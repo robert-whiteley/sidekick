@@ -321,6 +321,35 @@ export function vocabulary(extra?: string[]): Vocabulary {
   return v;
 }
 
+let leads: { key: string; words: Set<string> } | null = null;
+
+/**
+ * The words a language writes right before a clock time ("at 7:00", "um 7:00", "a las 7:00"), as
+ * the platform's own long dates have them, in the app's languages and the phone's own.
+ */
+export function clockLeadWords(extra?: string[]): Set<string> {
+  const locales = [
+    ...new Set([...LANGUAGES.map((l) => l.code as string), ...(extra ?? [phoneLocale() ?? ''])]),
+  ].filter(Boolean);
+  const key = locales.join(',');
+  if (leads?.key === key) return leads.words;
+  const words = new Set<string>();
+  for (const l of locales) {
+    const parts = tryOr(
+      () =>
+        new Intl.DateTimeFormat(l, { dateStyle: 'long', timeStyle: 'short' }).formatToParts(
+          new Date(2026, 0, 4, 7),
+        ),
+      [],
+    );
+    const hour = parts.findIndex((p) => p.type === 'hour');
+    const before = hour > 0 && parts[hour - 1].type === 'literal' ? parts[hour - 1].value : '';
+    for (const w of plainText(before).match(/\p{L}+/gu) ?? []) words.add(w);
+  }
+  leads = { key, words };
+  return words;
+}
+
 const LETTER = /[\p{L}\p{M}]/u;
 const WORD_CHAR = /[\p{L}\p{M}\p{N}]/u;
 

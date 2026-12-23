@@ -68,7 +68,8 @@ describe('the notes (f-020, f-018, f-006, f-023)', () => {
     // from D: the warn cases are scored in the decide bench ("warn look").
     expect(parseCareCheck('H')).toBe('access');
     expect(parseCareCheck('W')).toBe('forecast');
-    const order = ['A', 'C', 'D', 'H', 'W', 'L', 'E', 'F', 'G', 'B'];
+    // N: a request about the phone's notifications (snooze-routing-test.ts).
+    const order = ['A', 'C', 'D', 'H', 'W', 'L', 'N', 'E', 'F', 'G', 'B'];
     expect(CARE_CHECK_SYSTEM.match(/^[A-Z](?=: )/gm)).toEqual(order);
   });
   it('practical help is answered in its own terms, fitted to the person, with a next step', () => {

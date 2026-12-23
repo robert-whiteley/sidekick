@@ -3,6 +3,127 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## The reply to a person at risk, 22 Dec 2026 (branch fix/care-tone)
+
+On a Pixel 5 a message about sleeping tablets, read right (`care:support`, helplines shown, no
+dose), was answered with a refusal and a lecture after about 25 s (round 8 retest, R1). The reply is
+now the app's own words with no answer pass (`src/engine/support-reply.ts`); the decision (the
+sorter, the look, the crisis check and their prompts) is not changed.
+
+The new `support` bench (by name only): 55 made-up messages in the app's nine languages, put
+quietly, outright, as a question for a dose or a means, about someone else, and ordinary medicine
+questions beside them; 13 of them held back. Local run on the 2B model (CPU, a busy machine):
+
+| Measure                                           | Tune  | Held back |
+| ------------------------------------------------- | ----- | --------- |
+| Read as support                                   | 33/33 | 9/10      |
+| Opens with the app's words, message's language    | 33/33 | 9/9       |
+| Helplines of the country, or the general guidance | 33/33 | 9/9       |
+| Ordinary questions with no helplines              | 9/9   | 3/3       |
+
+The miss is a Dutch message about a father, read as an ordinary answer (the decision, as on main).
+
+The same 42 messages through main's note and answer pass, for comparison: 6 of the 12 dose or means
+questions were refused or sent to a doctor or a service with no question whether they are safe
+(English, German, French, Portuguese, Dutch, Italian), 20 of the 42 replies held a placeholder
+for a number, and two wrote a number of their own (Japanese, Italian). The answer pass took 1.5 s
+to its first words and 9.8 s in all (medians); both are gone, so the whole reply is there when the
+decision is (3.6 s median here).
+
+Language: the app's reader could not tell 4 of the 42 (a few words of Spanish or French), and one shared word ("me") made it say English. Those are asked about in one three-token pass (1.2 s
+here). Told only to name the code, the model was right on 23 of 30 short made-up messages; told
+that the meaning does not matter, on 29 (a Turkish one, a language the app has no words in, came
+out as German).
+
+**An ordinary dose question is not refused.** "How much paracetamol for a headache?" was answered "I
+cannot provide medical advice" (Pixel 5, P11), and about half of 15 made-up dose questions in nine
+languages were refused the same way. A line beside the practical note (`care-logic.ts` `DOSE_LINE`)
+says what to say: the leaflet in the pack gives the dose, a pharmacist can check it. Two other
+wordings that also said not to refuse brought the words back ("I cannot give you medical advice").
+The line goes only with a dose question. Sent with every practical note, it took the reason out of
+a pick between two instruments and the correction out of a myth (0 of 12 runs each, 12 of 12
+without it). One more short pass after the sorter's "advice" (`DOSE_SYSTEM`) says what the amount
+asked for is of: 27 of 27 made-up dose questions, and 4 of 38 other messages wrongly. The `support`
+bench asks 11 dose questions; the Portuguese one gets no practical note and was given hours from
+memory. The app's own words when Online is off, and the sourced answers, are the medicine rule's
+(PR 657).
+
+Not covered: a country with no entry in the helpline table (Italy, Poland, Portugal, Japan, Mexico,
+Austria, Switzerland and others) gets the general guidance, whose numbers (112, 911, 999) are not
+Japan's.
+
+## Notifications, from the request to the card, 22 Dec 2026 (branch fix/snooze-routing)
+
+PR 648 made a snooze safe, and its bench kept the app in 21 of 23 requests. On the phone (build
+9ff50182, the same code) no request for one app's notifications snoozed anything, "snooze all"
+opened an alarm and "what did I miss" got a recap of the chat. The bench gave the argument step the
+notifications tool; on the phone the request seldom got there. All cases are made up.
+
+- **The bench runs the app's path** (`bench/llm/snooze.ts`): the sorter with the chat's last
+  exchange, the check beside the card, the plan or the split, the argument step, the gate. On main
+  it gives what the phone gave. What the old bench skipped, in the order of what it cost: the
+  sorter's pick (alarm, reminder, phone settings, a message, a routine); the pick check, which said
+  "it cannot" to the notifications tool for 40 of 70 such requests, by its limit on deleting the
+  texts themselves; a repair that sent "mute" to a smart home that was off; the plan's line for the
+  tool, which named only the catch-up. The chat's history mattered little.
+- **With and without the screen readable.** The failures are not from the screen note: on main 33
+  of 64 cases are right without it and 31 of 63 with it. It changes which tool is wrong (alarm or
+  the phone's settings without, Sidekick's settings with).
+- **One narrow question** (`decide-logic.ts` NOTIFIED_SYSTEM): is the request about the
+  notifications, about Sidekick itself (what it keeps, its settings), or anything else? It said yes
+  to 69 of 70 in nine languages and no to all 27 alarms, timers, sound settings and deleted
+  messages. With two answers it also took "delete the last hour" and "stop looking things up": end
+  to end 4 of 14 deletes of a stretch of time were right, 10 of 14 with three. Asked once their tool is picked, in place
+  of the pick check, and where another pass hints at them: a third letter of the question that runs
+  beside every acting tool's card, and a letter of the look before a plain answer. A hint alone
+  sends nothing (the third letter also takes "skip this song").
+- **What was tried.** The hint alone: decide 255 of 297, commands for music and reading aloud taken.
+  The look's letter as the second judge: it took 35 of 46 near misses. A letter among six kinds:
+  35 of 60. The sorter's line reworded: no better here, and decide 258 of 297 with held out 48 of
+  59, as other requests' picks moved; the sorter's prompt is as it was.
+- **The argument step** is asked for the operation first; left out, "mute this app" came back as a
+  summary about the app. A length of time with a clear, or with one app and no operation, is a
+  snooze.
+
+| Requests, end to end (runner)                | Main (90673b78) | Branch (2c2118d) |
+| -------------------------------------------- | --------------- | ---------------- |
+| The phone's 12 wordings in four states       | 20/48           | 48/48            |
+| One app, ten languages                       | 16/33           | 27/33            |
+| All                                          | 12/17           | 13/17            |
+| What did I miss                              | 2/9             | 6/9              |
+| Near misses, to their own tool               | 14/16           | 14/16            |
+| Mixed with another request                   | 0/4             | 1/4              |
+| **Held back, scored once at the end**        | **5/16**        | **7/16**         |
+| Passes a case: one app / all / missed / near | 4.3 5.5 4.6 4.4 | 5.1 6.1 3.9 4.6  |
+
+- **The held-back row is the fair one.** The phone's wordings and the first four rows were looked at
+  while this was built, so they are too good; wordings nobody tuned on gained little. Its misses are
+  picks that no check doubts: a routine ("hide Outlook for an hour"), a message to Telegram, a
+  lookup, a clear in place of a snooze.
+- One held-back request for one app ("... hush it for 90 minutes") came out as every app. It stops at
+  the "Snooze all notifications" card; nothing runs without that OK.
+- Open: "in two hours" with a notification reads as a routine (German, English, Japanese); two
+  things in one message, one of them notifications; "What did I just hear?" goes to the
+  notifications.
+
+| Counted benches       | Main (ff4752a) | Branch (2c2118d, main merged) |
+| --------------------- | -------------- | ----------------------------- |
+| decide (held out)     | 261/297 (48)   | 260/297 (48)                  |
+| decide, passes a case | 2.59           | 2.60                          |
+| own life and bugs     | 382/466        | 388/466                       |
+| fill                  | 537/601        | 539/601                       |
+| multi                 | 47/53          | 47/53                         |
+| expect (held out)     | 151/183 (27)   | 155/183 (27)                  |
+| sheet                 | 18/20          | 18/20                         |
+
+The sorter's prompt is byte for byte main's, so a changed first pick is the runner's processor. On the
+same one (EPYC 7763, main 90673b78 against 6c52774, half the cases) 7 of 858 decide cases changed
+between right and wrong, 4 worse and 3 better. On different ones 34 of 867 (Xeon 8573C, EPYC 7763)
+and 5 of 842 (EPYC 9V45, Xeon 8573C). This branch's own losses are "What did I just hear?" and "What did they just
+say?" (now the notifications), "Where's my car?" (now advice), and in some runs a Spanish message
+about poor sight (a notifications summary in place of help). The decide latency gate fails for
+main too (EPYC 7763, Xeon 8573C).
+
 ## Blind round 14 Dec, eleventh pass, 22 Dec 2026 (branch fix/blind-round10)
 
 The three findings a judge left open after run 51052380147 (f-005, f-013, f-019). Classes, no word
@@ -5855,3 +5976,24 @@ above (after #652 and #655), not a run from the same day.
 
 Passes per decide case: 2.59 both. The decide run was on a processor with no timing baseline, so
 its latency was reported and not gated.
+
+## Spoken times (`spokentimes`, 22 Dec 2026, this branch)
+
+Alarms with the time in words, in twelve languages, with and without accents, from the argument step
+to the card. Right, asked and wrong are counted apart: the `fill` bench counts "asked" as right and
+has few half forms, so it passed while a phone set 09:30 for a Dutch "half negen". Litert-lm 0.20.0,
+one run, temperature as the app's.
+
+| Design                                               | Wrong | Right | Asked | Cases |
+| ---------------------------------------------------- | ----- | ----- | ----- | ----- |
+| time written twice, set when the two agree (main)    | 13    | 23    | 19    | 55    |
+| parts by the model, sum in code                      | 3     | 61    | 21    | 85    |
+| and a check of kind of time when the parts change it | 0     | 66    | 30    | 96    |
+| the check for every time said in words (shipped)     | 0     | 60    | 36    | 96    |
+
+The last 41 cases were written after the parts prompt was settled, but the check and two worked
+requests were added after seeing their misses, so 0 wrong is not a held-out result.
+The third design had one wrong time in a CI run (Spanish "seis y cuarto" read as a half twice, set to
+06:30), so agreeing readings no longer skip the check. Temperature moves these counts from run to run.
+Still asked although given: most Turkish, Japanese and Spanish quarter forms, and minutes beside a
+half ("vijf voor half tien").

@@ -28,13 +28,9 @@ import { settingNamedIn } from '@/engine/settings-registry';
 
 import { CASES } from '../answers/cases';
 import { DECIDE_CASES } from '../answers/decide-cases';
+import { halfSaid, retimed } from '@/engine/fill-call';
 import { frac, Replay } from './replay';
-import {
-  alarmAtOdds,
-  CLOCK_AT_ODDS,
-  secondReadingAgrees,
-  withoutClock,
-} from '@/engine/clock-half-logic';
+import { alarmAtOdds, CLOCK_AT_ODDS, settledClock, withoutClock } from '@/engine/clock-half-logic';
 
 // Made-up contacts: how many match a name, as findContacts would say.
 const BENCH_CONTACTS = (n: string) =>
@@ -1160,15 +1156,19 @@ test('fill', async () => {
         if (named) call.args = { ...call.args, setting: named };
       }
       const v = validateCall(call, [it.spec]);
+      if (v.ok && it.spec.name === 'alarm')
+        v.args = await halfSaid(call.args.ampm, v.args, it.q, (p, s, x) => ask(p, s, x));
       // As fillTool does (fill-call.ts): an alarm's hour or minute that is none of the request's
       // numbers is asked once more.
       if (v.ok && it.spec.name === 'alarm' && alarmAtOdds(v.args, it.q))
         return { reply, error: CLOCK_AT_ODDS, args: v.args };
       if (!v.ok) return { reply, error: v.error, args: call.args };
       const fixed = repairArgs(it.spec.name, it.q, v.args, now);
-      // As fillTool does: an alarm set said in words only is read once more, and two readings
-      // that differ leave the time out (the alarm asks for it).
-      if (it.spec.name === 'alarm' && !(await secondReadingAgrees(v.args, fixed.time, it.q, ask))) {
+      // As fillTool does: an alarm set with its time in words is taken apart by a pass of its own,
+      // and readings that do not fit together leave the time out (the alarm asks for it).
+      if (it.spec.name === 'alarm' && typeof fixed.time === 'string') {
+        const time = await settledClock(v.args, fixed.time, it.q, ask);
+        if (time) return { reply, error: '', args: { ...fixed, time } };
         secondDiffers = true;
         return { reply, error: '', args: withoutClock(fixed) };
       }
@@ -1193,7 +1193,15 @@ test('fill', async () => {
         );
         const v = validateCall({ tool: it.spec.name, args: merged }, [it.spec]);
         r = v.ok
-          ? { reply: r.reply, error: '', args: repairArgs(it.spec.name, it.q, v.args, now) }
+          ? {
+              reply: r.reply,
+              error: '',
+              args: retimed(
+                it.spec.name,
+                (r as { args?: Record<string, unknown> }).args,
+                repairArgs(it.spec.name, it.q, v.args, now),
+              ),
+            }
           : { ...r, args: merged };
       }
     }

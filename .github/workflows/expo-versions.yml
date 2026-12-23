@@ -1,0 +1,46 @@
+name: Expo versions
+# expo-doctor on main, once a day. Expo publishes patch versions at any time; a pull request that
+# changes no dependency is not failed for that (ci.yml), so this is where it shows. Red: opens an
+# issue with doctor's output (one at a time). Green again: closes it.
+on:
+  schedule:
+    - cron: '41 4 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency: expo-versions
+jobs:
+  doctor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: expo-doctor
+        run: |
+          set -o pipefail
+          npx expo-doctor 2>&1 | tee doctor.txt
+      - name: Open or close the issue
+        if: ${{ !cancelled() && hashFiles('doctor.txt') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ job.status }}
+          TITLE: expo-doctor fails on main
+        run: |
+          open=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" \
+            --jq "[.[] | select(.title == env.TITLE and (.pull_request | not))][0].number // empty")
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if [ "$RESULT" = failure ] && [ -z "$open" ]; then
+            { echo "$run"; echo; echo '```'; sed 's/\x1b\[[0-9;]*m//g' doctor.txt | tail -60; echo '```'; } > body.md
+            gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$TITLE" -F body=@body.md --jq .html_url
+          elif [ "$RESULT" = success ] && [ -n "$open" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$open/comments" -f body="Passes again: $run" --silent
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$open" -f state=closed --silent
+          fi

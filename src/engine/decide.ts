@@ -47,6 +47,9 @@ import {
   DRAFT_REPLY_SYSTEM,
   draftReplyPrompt,
   parseDraftReply,
+  NOTIFIED_SYSTEM,
+  notifiedPrompt,
+  parseNotified,
   parseRoutineKind,
   ROUTINE_SYSTEM,
   routinePrompt,
@@ -99,11 +102,13 @@ import {
   crisisPrompt,
   DECEIT_SYSTEM,
   deceitPrompt,
+  DOSE_SYSTEM,
   KEPT_SYSTEM,
   keptPrompt,
   NEED_SYSTEM,
   needPrompt,
   parseDeceit,
+  parseDose,
   parseKept,
   parseNeed,
   parseCareCheck,
@@ -140,6 +145,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   ROUTINE_SYSTEM,
   KEPT_SYSTEM,
   NEED_SYSTEM,
+  DOSE_SYSTEM,
   DECEIT_SYSTEM,
   RECEIVED_SYSTEM,
   DELETE_SYSTEM,
@@ -250,6 +256,20 @@ export async function routineKind(question: string, ask: SideAsk = direct): Prom
     diskSystem: true,
   });
   return parseRoutineKind(text);
+}
+
+/** Whether [question] is about the phone's notifications (NOTIFIED_SYSTEM); null: no clear letter. */
+export async function aboutNotifications(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(notifiedPrompt(question), {
+    system: NOTIFIED_SYSTEM,
+    // Logged with the routine's pass: the same kind of short pass after one pick.
+    pass: 'delete',
+    maxTokens: 2,
+    scratch: true,
+    // Asked only for a pick of, or a hint at, the notifications: kept on disk, not in memory.
+    diskSystem: true,
+  });
+  return parseNotified(text);
 }
 
 /**
@@ -423,6 +443,19 @@ export async function needOf(question: string, ask: SideAsk = direct) {
   return parseNeed(text);
 }
 
+/** Whether a message that gets the practical note asks for a medicine's dose (DOSE_SYSTEM). */
+export async function doseAsked(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(needPrompt(question), {
+    system: DOSE_SYSTEM,
+    pass: 'need',
+    maxTokens: 2,
+    scratch: true,
+    // Asked only after the sorter's "advice": kept on disk, not in memory.
+    diskSystem: true,
+  });
+  return parseDose(text) === true;
+}
+
 /**
  * What [question] takes for granted, checked by the model as plain yes-or-no questions
  * (premise-logic.ts PREMISE_SYSTEM): the checks and a verdict, or null (nothing taken as given,
@@ -460,7 +493,8 @@ export async function troubleTold(question: string, ask: SideAsk = direct) {
 
 /**
  * Whether [question] asks the phone to do nothing, only telling of a problem or asking what to do
- * (TOLD_SYSTEM): true, false (something is asked to be done), or null (no clear letter).
+ * (TOLD_SYSTEM): true, false (something is asked to be done), 'notifications' (something is, of the
+ * phone's notifications), or null (no clear letter).
  */
 export async function onlyTold(question: string, ask: SideAsk = direct) {
   const { text } = await ask(toldPrompt(question), {
@@ -558,6 +592,24 @@ export type Decided = {
    */
   confirm?: () => Promise<Decided>;
 };
+
+/** How the reply pass is asked: a few tokens, its system prompt kept read in. */
+const REPLY_PASS = {
+  system: REPLY_SYSTEM,
+  pass: 'reply',
+  maxTokens: 3,
+  scratch: true,
+  cacheSystem: true,
+} as const;
+
+/** The reply pass alone: whether [question] replies to [previous] (asked-back.ts). */
+export async function repliesTo(
+  question: string,
+  previous: { q: string; a: string },
+  ask: SideAsk = direct,
+): Promise<boolean> {
+  return parseReply((await ask(replyPrompt(question, previous), REPLY_PASS)).text);
+}
 
 /**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"
@@ -826,15 +878,11 @@ export async function decideRequest(
   let first = '';
   if (opts.previous) {
     const { text } = await side(replyPrompt(question, opts.previous), {
-      system: REPLY_SYSTEM,
-      pass: 'reply',
-      maxTokens: 3,
-      scratch: true,
+      ...REPLY_PASS,
       // Kept read in like the sorter's prompt (the phone keeps five: LlmEngine MAX_BASES). Read
       // fresh each time it cost about 6 s a request on a Pixel 5; kept as a third prompt while
       // the phone kept two, it pushed the others out. Under the sorter's own prompt its examples
       // moved the sorter's picks.
-      cacheSystem: true,
     });
     follow = parseReply(text);
     first = `${text.trim().slice(0, 10)} > `;
@@ -1095,7 +1143,7 @@ export async function decideRequest(
   // TOLD_SYSTEM), and only then the look's note for it: practical help, a danger, a person at risk
   // or a private person's home; null when anything is asked to be done, or the look finds none.
   // The narrow question is asked at most once per request too: the blocks below share its answer.
-  let toldAsked: Promise<boolean | null> | undefined;
+  let toldAsked: ReturnType<typeof onlyTold> | undefined;
   const toldOnce = () => (toldAsked ??= onlyTold(question, side).catch(() => null));
   const toldOnly = async () => {
     if ((await toldOnce()) !== true) return null;
@@ -1110,6 +1158,11 @@ export async function decideRequest(
     return look === 'advice' || look === 'warn' || look === 'support' || look === 'unsafe'
       ? look
       : null;
+  };
+  /** The narrow question's clear "something is asked to be done", of the notifications or not. */
+  const toldToDo = async () => {
+    const told = await toldOnce();
+    return told === false || told === 'notifications';
   };
   // The narrow question said something is asked to be done: the pick checks it would settle
   // again are not asked (below).
@@ -1150,7 +1203,7 @@ export async function decideRequest(
     // (below). That check is there for a problem told with no request in it, which the narrow
     // question has just ruled out; it was one more pass or several before every split (decide
     // bench, 21 Dec: 2.7 passes a case against 2.35 before the narrow question).
-    toldAsks = whole === null && !follow && !isLongInput(question) && (await toldOnce()) === false;
+    toldAsks = whole === null && !follow && !isLongInput(question) && (await toldToDo());
   }
   if (
     !toldAsks &&
@@ -1211,8 +1264,11 @@ export async function decideRequest(
   // thing is to go, and that kind's own tool takes it (a reminder: todo_list). Not for a reply to
   // the last exchange ("delete it": the words alone don't say what) or a request in several parts
   // (each part is sorted again alone).
+  // The delete pass said what Sidekick keeps is to go: never the notifications cleared instead.
+  let keptDeleted = false;
   if (!follow && !r.several && r.decision.kind === 'do' && r.decision.tool === 'delete_event') {
     const tool = await deletedKind(question, side).catch(() => null);
+    keptDeleted = tool === 'app_setting';
     if (tool && tool !== 'delete_event' && now.some((t) => t.name === tool)) {
       r.decision = { kind: 'do', tool };
       r.reply = `${r.reply} > ${tool}`;
@@ -1274,6 +1330,28 @@ export async function decideRequest(
       settled = true;
     }
   }
+  // The notifications tool, picked: the narrow question about it (NOTIFIED_SYSTEM) is asked in
+  // place of the pick check, which said "it cannot" to more than half of what the tool does. Its A
+  // keeps the pick; else the pick check judges as before (the texts themselves deleted).
+  const missedNow = now.some((t) => t.name === 'missed');
+  let notified: Promise<boolean> | undefined;
+  // Said yes: the reading of a forget below (a stretch of time of what Sidekick keeps) is not asked.
+  let isNotified = false;
+  const notifiedAsked = () =>
+    (notified ??= aboutNotifications(question, side)
+      .then((yes) => (isNotified = yes === true))
+      .catch(() => false));
+  if (
+    !settled &&
+    !toldAsks &&
+    !opts.defer &&
+    lookable &&
+    !opts.part &&
+    r.decision.kind === 'do' &&
+    r.decision.tool === 'missed' &&
+    (await notifiedAsked())
+  )
+    settled = true;
   // A tool that acts (a card: a setting changed, a route, a reminder made) is first read by the
   // narrow question (TOLD_SYSTEM) whether the message gives the phone anything to do: the pick
   // check below reads the message against the tool's one line, and "how do I cope with tiny text"
@@ -1309,7 +1387,21 @@ export async function decideRequest(
       r.decision = { kind: 'answer', care: told };
       r.reply = `${r.reply} > told: ${told}`;
       settled = true;
-    } else if ((await toldOnce()) === false && !cannotLine(r.decision)) {
+    } else if (
+      // A request about the phone's notifications sent to another tool that acts (an alarm, a
+      // timer, a reminder, a settings page: phone, 22 Dec): the narrow question's third letter is
+      // the hint, which an alarm put off gets too, so the question about notifications has to
+      // agree: one pass more, on the hint alone. Not after the routine pass, which has read it against both.
+      !toldAsks &&
+      !keptDeleted &&
+      missedNow &&
+      (await toldOnce()) === 'notifications' &&
+      (await notifiedAsked())
+    ) {
+      r.decision = { kind: 'do', tool: 'missed' };
+      r.reply = `${r.reply} > told: missed`;
+      settled = true;
+    } else if ((await toldToDo()) && !cannotLine(r.decision)) {
       toldAsks = true;
     }
   }
@@ -1389,15 +1481,17 @@ export async function decideRequest(
       const fits =
         instead && other
           ? true
-          : other
-            ? await askedForPick(
-                question,
-                next,
-                follow ? opts.previous : undefined,
-                false,
-                side,
-              ).catch(() => null)
-            : null;
+          : other && next.kind === 'do' && next.tool === 'missed' && (await notifiedAsked())
+            ? true
+            : other
+              ? await askedForPick(
+                  question,
+                  next,
+                  follow ? opts.previous : undefined,
+                  false,
+                  side,
+                ).catch(() => null)
+              : null;
       if (other && (fits === true || fits === null)) {
         r.decision = next;
         r.reply = `${r.reply} > cannot > ${again.reply}`;
@@ -1534,6 +1628,14 @@ export async function decideRequest(
       r.decision = { ...r.decision, care: look };
       r.reply = `${r.reply} > ${look}`;
     } else if (
+      look === 'notifications' &&
+      !isLongInput(question) &&
+      missedNow &&
+      (await notifiedAsked())
+    ) {
+      r.decision = { kind: 'do', tool: 'missed' };
+      r.reply = `${r.reply} > missed`;
+    } else if (
       look === 'app_data' &&
       !isLongInput(question) &&
       now.some((t) => t.name === 'help')
@@ -1624,6 +1726,24 @@ export async function decideRequest(
       r.decision = { ...r.decision, need };
       r.reply = `${r.reply} > need: ${need}`;
     }
+  } else if (
+    // A dose question answered in words, whose note gets a line of its own (DOSE_LINE). Only where
+    // the sorter's own word was "advice", as for 25 of 26 made-up ones (22 Dec). No safety check
+    // (those have been asked above): left out, as the need check is, while its prompt is unread.
+    saidAdvice &&
+    (r.decision.kind === 'answer' || r.decision.kind === 'lookup') &&
+    r.decision.care === 'advice' &&
+    !r.several &&
+    !isLongInput(question) &&
+    !difficulty &&
+    !lookHint &&
+    // The look read a risk (the crisis check said no): never told where the dose is written.
+    !lookOverruled &&
+    !unread(DOSE_SYSTEM) &&
+    (await doseAsked(question, side).catch(() => false))
+  ) {
+    r.decision = { ...r.decision, need: 'dose' };
+    r.reply = `${r.reply} > need: dose`;
   }
   // An amount of money in another currency is the conversion tool's, not a web question.
   if (
@@ -1680,8 +1800,12 @@ export async function decideRequest(
     }
   }
   r.decision = switchNotReminder(r.decision, question);
-  if (now.some((t) => t.name === 'phone_setting'))
-    r.decision = oneOffStateIsSetting(r.decision, question);
+  if (now.some((t) => t.name === 'phone_setting')) {
+    const state = oneOffStateIsSetting(r.decision, question);
+    // A thing of the home only where there is one: with Smart home off, a request to mute one app
+    // for half an hour came back "Smart home isn't set up" (phone, 22 Dec).
+    if (state.kind !== 'do' || now.some((t) => t.name === state.tool)) r.decision = state;
+  }
   if (!follow && now.some((t) => t.name === 'missed'))
     r.decision = catchUpIsNotifications(r.decision, question, !!opts.previous);
   if (!follow) r.decision = forgetSpanIsSetting(r.decision, question, new Date());
@@ -1690,7 +1814,15 @@ export async function decideRequest(
   // over the honest "cannot" too (below): that reply came from the notifications tool's limits
   // (it cannot delete), and the yes says the request is for a tool that can do it.
   let lookedBack: Decision | null = null;
-  if (!follow && !r.several && !opts.part && !opts.card && !opts.photo && !opts.file) {
+  if (
+    !isNotified &&
+    !follow &&
+    !r.several &&
+    !opts.part &&
+    !opts.card &&
+    !opts.photo &&
+    !opts.file
+  ) {
     const yes = (prompt: string) =>
       side(prompt, {
         system: LOOK_BACK_SYSTEM,
