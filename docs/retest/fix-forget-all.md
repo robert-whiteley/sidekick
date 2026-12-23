@@ -8,3 +8,5 @@ Nothing here was tried on a phone. Android, Pixel 5, Online lookup off, a few fa
 4. **[DEVICE: Pixel 5]** By voice, tell it to do something it has no tool for (delete a playlist, change a password). Pass: neither the screen nor the voice says it was done, at any moment.
 5. **[DEVICE: Pixel 5]** Row 4 again hands-free, from the widget, and with the screen off. Pass: as in 4. If a correction comes later, it is heard, not only written.
 6. **[DEVICE: Pixel 5]** Ask three plain questions. Pass: the first word comes at most about a second later than on the build before (one more short check).
+7. **[DEVICE: Pixel 5]** Ask who won a sports event you know, and to sum up a news story. Pass: no "Correction" line appears under either.
+8. **[DEVICE: Pixel 5]** Needs a build with the phone's own words for units (fix/said-days). In German or Spanish, tell it to forget the last few minutes. Pass: the delete sheet opens for that stretch, nothing is gone until it is confirmed. Then set a plain timer in that language. Pass: it is a timer.
