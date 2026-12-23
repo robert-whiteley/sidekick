@@ -212,7 +212,8 @@ function label(c: Call): string {
   if (c.system === care.NEED_SYSTEM) return 'need';
   if (c.system === care.DOSE_SYSTEM) return 'dose';
   if (c.system.startsWith(tl.ROUTER_SYSTEM)) return 'fill';
-  if (c.system === premiseLogic.PREMISE_SYSTEM) return 'premise';
+  if (c.system === premiseLogic.CLAIM_SYSTEM) return 'premise';
+  if (c.system === premiseLogic.VERDICT_SYSTEM) return 'premise verdict';
   if (c.system === clockHalf.CLOCK_PARTS_SYSTEM) return 'clock read';
   if (c.system === clockHalf.CLOCK_CHECK_SYSTEM) return 'clock check';
   if (c.system === claims.CLAIM_SYSTEM) return 'claim';
@@ -346,8 +347,8 @@ const model =
     if (system === dl.ASKED_SYSTEM) return 'A';
     if (system === care.TOLD_SYSTEM) return 'A';
     if (system.startsWith(tl.ROUTER_SYSTEM)) return fill ?? '{}';
-    // The premise check's reply is one short check and its answer.
-    if (system === premiseLogic.PREMISE_SYSTEM) return 'Was there a World Cup in 2022? Yes.';
+    // The premise check's statement: a question that states nothing comes back as it was.
+    if (system === premiseLogic.CLAIM_SYSTEM) return 'Who won the 2022 World Cup?';
     // An alarm said with no digits is taken apart: the hour named and what stands beside it.
     if (system === clockHalf.CLOCK_PARTS_SYSTEM) return 'en; 7; 0';
     if (system === clockHalf.CLOCK_CHECK_SYSTEM) return 'English; whole hour';

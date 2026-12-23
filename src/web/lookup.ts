@@ -4,7 +4,7 @@ import { askLlmAside, askLlmSide, cancelLlm, ensureLlm, undoLastTurn } from '@/e
 import { isDictionarySource } from '@/engine/knowledge-packs-logic';
 import { onlineAllowed } from '@/engine/online-access';
 import { mayGoOut } from '@/engine/outward-gate';
-import { premiseNote, type Premise } from '@/engine/premise-logic';
+import { evidenceFor, wrongNote, type ClaimVerdict, type Premise } from '@/engine/premise-logic';
 import { getSettings } from '@/engine/settings';
 import { listSpeakers } from '@/memory/store';
 import {
@@ -795,11 +795,16 @@ export async function askWithLookup<T extends Asked>(
     product?: boolean;
     sorted?: boolean;
     /**
-     * What the question takes for granted, checked by the model (decide.ts premiseOf): asked
-     * while the search and the page reads wait on the network, and named in the answer's prompt
-     * for the answer to check against the sources (premise-logic.ts premiseNote).
+     * The statement the question makes on its way to what it asks (decide.ts claimOf), written
+     * while the search and the page reads wait on the network, and what the sources' sentences
+     * show about it (decide.ts claimVerdict), asked only when there is a statement and a source
+     * that shares its words. Only a "wrong" is named in the answer's prompt
+     * (premise-logic.ts wrongNote).
      */
-    premise?: () => Promise<Premise | null>;
+    premise?: {
+      claim: () => Promise<string | null>;
+      verdict: (claim: string, evidence: string) => Promise<ClaimVerdict | null>;
+    };
   } = {},
 ): Promise<
   T & {
@@ -895,7 +900,7 @@ export async function askWithLookup<T extends Asked>(
   /** That search was for the news with no topic: the headlines are what was asked for. */
   let headlinesOnly = false;
   /** The premise check, started once the search words are written (the model is free then). */
-  let premise: Promise<Premise | null> | undefined;
+  let premise: Promise<string | null> | undefined;
   const lookup = async (words?: string): Promise<WebSource[]> => {
     const reachable = deps.enabled() && (await deps.online());
     if (!reachable && !local) {
@@ -918,7 +923,7 @@ export async function askWithLookup<T extends Asked>(
     if (!words) wordsByModel = !!fromModel;
     // The model is free while the search and the page reads wait on the network: the premise
     // check runs then, not in front of the answer.
-    premise ??= opts.premise?.().catch(() => null);
+    premise ??= opts.premise?.claim().catch(() => null);
     const q =
       fromModel?.query ??
       (follows && previous
@@ -995,13 +1000,36 @@ export async function askWithLookup<T extends Asked>(
   let shown = withEarlier(web);
   // Three different things to tell the model: what was found, that the search found nothing, or
   // that no search could run. Only the last may be answered as "could not get online".
-  // What the question takes for granted, to check against the sources (premise-logic.ts).
-  const checked = premise ? await premise : null;
-  if (premise) console.log(`[lookup] premise ${checked?.verdict ?? 'none'}`);
+  // What the question states, checked against the sources by their own sentences
+  // (premise-logic.ts): the verdict is asked only with a statement and a sentence that shares
+  // its words, and only a "wrong" reaches the answer.
+  const claim = premise ? await premise : null;
+  let checked: Premise | null = null;
+  if (claim && shown.length) {
+    // The packs on the phone are searched for the statement itself too (no model pass, nothing
+    // online): the page about the city may not name the country's capital, the country's does.
+    // Read by the verdict only; the answer's sources stay what the question's search found.
+    const more = local
+      ? await deps.packs!.search(claim).catch(() => [] as WebSource[])
+      : ([] as WebSource[]);
+    const texts = [...shown, ...more.slice(0, 2)].map((x) => x.text);
+    const evidence = evidenceFor(claim, question, texts);
+    const verdict = evidence
+      ? await opts.premise!.verdict(claim, evidence).catch(() => null)
+      : null;
+    checked = { claim, verdict, evidence };
+  }
+  // none: the question states nothing; unsaid also when no sentence of the sources is about it.
+  const premiseFound = !claim
+    ? 'none'
+    : !shown.length
+      ? 'no sources'
+      : (checked?.verdict ?? 'unsaid');
+  if (premise) console.log(`[lookup] premise ${premiseFound}`);
   // A current page, or only old news: the answer says when its information is from.
   const part = (sources: WebSource[], again: boolean) =>
     sources.length
-      ? `${webContext(sources, deps.now(), again)}${freshnessNote(sources, deps.now())}${premiseNote(checked, true)}`
+      ? `${webContext(sources, deps.now(), again)}${freshnessNote(sources, deps.now())}${wrongNote(checked)}`
       : offline
         ? LOOKUP_OFFLINE_NOTE
         : lookupFailedNote(webQuery);

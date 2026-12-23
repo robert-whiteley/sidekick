@@ -145,7 +145,16 @@ import {
   TROUBLE_SYSTEM,
   troublePrompt,
 } from './care-logic';
-import { parsePremise, PREMISE_SYSTEM, PREMISE_TOKENS, premisePrompt } from './premise-logic';
+import {
+  CLAIM_SYSTEM,
+  CLAIM_TOKENS,
+  claimPrompt,
+  parseClaim,
+  parseVerdict,
+  VERDICT_SYSTEM,
+  VERDICT_TOKENS,
+  verdictPrompt,
+} from './premise-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
 import { TOOL_RISK } from './approval-logic';
 
@@ -166,6 +175,9 @@ export const CHECK_PROMPTS: readonly string[] = [
   TOLD_SYSTEM,
   // Asked of every request that shares words with a saved fact.
   FORGET_FACT_SYSTEM,
+  // Asked in every lookup, and the verdict when the question states something.
+  CLAIM_SYSTEM,
+  VERDICT_SYSTEM,
   CRISIS_SYSTEM,
   TROUBLE_SYSTEM,
   ROUTINE_SYSTEM,
@@ -581,21 +593,35 @@ export async function doseAsked(question: string, ask: SideAsk = direct) {
 }
 
 /**
- * What [question] takes for granted, checked by the model as plain yes-or-no questions
- * (premise-logic.ts PREMISE_SYSTEM): the checks and a verdict, or null (nothing taken as given,
- * or no check read). Asked before an answer from what the model knows, its sources or a reading.
+ * The statement [question] makes on its way to what it asks (premise-logic.ts CLAIM_SYSTEM), or
+ * null when it states nothing. Asked inside a lookup, while the search waits on the network.
  */
-export async function premiseOf(question: string, ask: SideAsk = direct) {
-  const { text } = await ask(premisePrompt(question), {
-    system: PREMISE_SYSTEM,
+export async function claimOf(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(claimPrompt(question), {
+    system: CLAIM_SYSTEM,
     pass: 'premise',
-    maxTokens: PREMISE_TOKENS,
+    maxTokens: CLAIM_TOKENS,
     scratch: true,
-    // Not kept read in memory (LlmEngine MAX_BASES: the sorter's, the look's and the chat's stay
-    // there): kept on disk, so it is loaded, not read afresh.
+    // Kept on disk and read ahead with the other checks' prompts (CHECK_PROMPTS): its first use
+    // on the phone read all of the old prompt in front of the answer (22 Dec: prepare 4031 ms).
     diskSystem: true,
   });
-  return parsePremise(text);
+  return parseClaim(text, question);
+}
+
+/**
+ * What [evidence] (sentences of the lookup's sources) shows about [claim], from the text alone
+ * (VERDICT_SYSTEM): right, wrong, unsaid, or null when the reply was none of them.
+ */
+export async function claimVerdict(claim: string, evidence: string, ask: SideAsk = direct) {
+  const { text } = await ask(verdictPrompt(evidence, claim), {
+    system: VERDICT_SYSTEM,
+    pass: 'premise',
+    maxTokens: VERDICT_TOKENS,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseVerdict(text);
 }
 
 /**

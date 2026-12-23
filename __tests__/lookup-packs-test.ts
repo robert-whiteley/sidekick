@@ -172,6 +172,61 @@ describe('lookup with offline packs', () => {
     expect(d.search).toHaveBeenCalled();
     expect(r.web.map((s) => s.title)).toEqual(['Paris']);
   });
+  describe("the premise check reads the sources, never the model's memory (23 Dec)", () => {
+    const porto: WebSource = { ...wikiPack, title: 'Porto', text: 'Porto is a city on the Douro with about 230,000 residents.' }; // prettier-ignore
+    const country: WebSource = { ...wikiPack, title: 'Portugal', text: 'The capital of Portugal is Lisbon.' }; // prettier-ignore
+    const claim = 'Porto is the capital of Portugal.';
+    const check = (said: string | null, verdict: 'right' | 'wrong' | 'unsaid' | null = 'wrong') => ({
+      claim: jest.fn(async () => said),
+      verdict: jest.fn(async (_claim: string, _evidence: string) => verdict),
+    }); // prettier-ignore
+
+    test('a question that states nothing: no verdict pass, no line', async () => {
+      const premise = check(null);
+      const ask = reply('answer');
+      await run(deps({ packs: packs([wikiPack]) }), ask, { premise });
+      expect(premise.verdict).not.toHaveBeenCalled();
+      expect(ask.mock.calls[0][0]).not.toContain('show that this is not so');
+    });
+
+    test('the packs are searched for the statement; a "wrong" gives the answer its line', async () => {
+      const premise = check(claim);
+      const p = packs([porto]);
+      p.search.mockImplementation(async (words: string) => (words === claim ? [country] : [porto]));
+      const ask = reply('answer');
+      const r = await run(deps({ enabled: () => false, packs: p }), ask, { premise });
+      expect(premise.verdict.mock.calls[0][1]).toContain('The capital of Portugal is Lisbon.');
+      expect(ask.mock.calls[0][0]).toContain('“Porto is the capital of Portugal.”');
+      expect(ask.mock.calls[0][0]).toContain('The capital of Portugal is Lisbon.');
+      // The statement's page is evidence only: the answer's sources are the question's own.
+      expect(r.web.map((s) => s.title)).toEqual(['Porto']);
+    });
+
+    test('right, unsaid or an unread verdict: nothing is corrected', async () => {
+      for (const v of ['right', 'unsaid', null] as const) {
+        const ask = reply('answer');
+        await run(deps({ enabled: () => false, packs: packs([porto]) }), ask, { premise: check(claim, v) }); // prettier-ignore
+        expect(ask.mock.calls[0][0]).not.toContain('show that this is not so');
+      }
+    });
+
+    test('no sentence of the sources shares a word with the statement: no verdict pass', async () => {
+      const premise = check('Bread is baked from rye.');
+      const ask = reply('answer');
+      await run(deps({ enabled: () => false, packs: packs([porto]) }), ask, { premise });
+      expect(premise.verdict).not.toHaveBeenCalled();
+      expect(ask.mock.calls[0][0]).not.toContain('show that this is not so');
+    });
+
+    test('a lookup the model asked for itself ("not sure") runs the check too', async () => {
+      const premise = check(claim);
+      const ask = reply('LOOKUP', 'answer');
+      await run(deps({ packs: packs([country]) }), ask, { force: false, mayLookup: true, premise });
+      expect(premise.claim).toHaveBeenCalledTimes(1);
+      expect(premise.verdict).toHaveBeenCalledTimes(1);
+      expect(ask.mock.calls[1][0]).toContain('“Porto is the capital of Portugal.”');
+    });
+  });
 });
 
 describe('the search plan names a word question', () => {

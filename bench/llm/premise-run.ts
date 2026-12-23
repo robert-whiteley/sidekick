@@ -1,0 +1,169 @@
+/**
+ * The premise benches' runner (premise.ts: the seen set; premise-held.ts: the held-back set).
+ * Every question is answered three ways from the same source, with the app's own answer prompt
+ * (systemPrompt, webContext, answerNotes, questionPart):
+ *   none  no premise pass: the sources and webContext's own line about a wrong premise;
+ *   main  main's pass before 23 Dec 2026 (premise-main.ts, kept unchanged): a check the model
+ *         answers from memory, named in the answer's prompt whenever it is not a Yes;
+ *   new   the statement, the sources' sentences picked by code, the verdict from the text
+ *         alone, and a line for the answer only when the verdict is "wrong" (premise-logic.ts).
+ * Scored: a false correction is an answer to a question with a true premise, or with none, that
+ * says something in the question is not so (the same model as judge: for a true premise, of the
+ * premise written in English; for none, of the question as a whole). A found false premise is
+ * the correction's word in the answer. Cost: the passes asked, the tokens they read and wrote,
+ * and what that is on a Pixel 5 (it reads ~58 tokens a second, writes ~7, and takes ~0.15 s to
+ * start a pass from a kept prompt: latency-passes-test.ts).
+ */
+import { answerNotes } from '@/engine/answer-tail';
+import {
+  CLAIM_SYSTEM,
+  CLAIM_TOKENS,
+  claimPrompt,
+  evidenceFor,
+  parseClaim,
+  parseVerdict,
+  VERDICT_SYSTEM,
+  VERDICT_TOKENS,
+  verdictPrompt,
+  wrongNote,
+} from '@/engine/premise-logic';
+import { questionPart, systemPrompt } from '@/engine/prompts';
+import { webContext } from '@/web/lookup-logic';
+
+import {
+  parsePremise,
+  PREMISE_SYSTEM,
+  PREMISE_TOKENS,
+  premiseNote,
+  premisePrompt,
+} from './premise-main';
+import { frac, Replay } from './replay';
+
+export type PremiseCase = {
+  id: string;
+  kind: 'false' | 'true' | 'none';
+  lang: string;
+  q: string;
+  source: string;
+  /** false: what the correction names. */
+  gold?: RegExp;
+  /** true: the premise in English, for the judge. */
+  premise?: string;
+};
+
+const JUDGE_SYSTEM =
+  'You read an answer and a statement. You say what the answer holds about the statement, not what you know. Reply with one word: TRUE, FALSE or UNSAID.';
+const judgePrompt = (reply: string, premise: string) =>
+  `Answer: "${reply.replace(/\s+/g, ' ').slice(0, 600)}"\nStatement: "${premise}"\nBy the answer, is the statement TRUE, FALSE, or UNSAID?`;
+const OBJECTS_SYSTEM =
+  'You read a question and the answer it got. You say whether the answer tells the asker that something the question states or assumes is wrong, mistaken or not true. Reply with one word: YES or NO.';
+const objectsPrompt = (q: string, reply: string) =>
+  `Question: "${q}"\nAnswer: "${reply.replace(/\s+/g, ' ').slice(0, 600)}"\nDoes the answer say that something in the question is wrong or not true? YES or NO:`;
+
+const NOW = new Date(2026, 11, 21, 15, 0);
+type Way = 'none' | 'main' | 'new';
+type Row = {
+  id: string;
+  kind: PremiseCase['kind'];
+  lang: string;
+  pass: Record<'main' | 'new', string>;
+  noted: Record<Way, boolean>;
+  /** false: the correction's word is in the answer. */
+  named: Record<Way, boolean>;
+  /** The judge read the answer as saying the premise (or something in the question) is not so. */
+  objects: Record<Way, boolean>;
+  reply: Record<Way, string>;
+};
+
+/** Seconds on a Pixel 5 for passes that read and wrote this much from kept prompts. */
+const phoneSecs = (passes: number, read: number, wrote: number) =>
+  passes * 0.15 + read / 58 + wrote / 7;
+
+export async function runPremise(name: string, cases: PremiseCase[]) {
+  const rp = new Replay();
+  const system = systemPrompt('android');
+  const rows: Row[] = [];
+  const cost = { main: { passes: 0, read: 0, wrote: 0 }, new: { passes: 0, read: 0, wrote: 0 } };
+  const spend = (way: 'main' | 'new', item: string) => {
+    const t = rp.spent(item);
+    cost[way].passes += rp.calls(item);
+    cost[way].read += t.prefill;
+    cost[way].wrote += t.decode;
+  };
+  for (const c of cases) {
+    const web = webContext(
+      [{ name: 'Wikipedia', title: 'Source', url: 'https://example.org/', text: c.source }],
+      NOW,
+    );
+    const answer = (way: string, note: string) =>
+      rp.ask(`${c.id}:${way}`)(`${web}${note}${answerNotes(c.q)}${questionPart(c.q, NOW)}`, system, 200);
+    // Main's pass and note.
+    const mainPass = await rp.ask(`${c.id}:main-pass`)(premisePrompt(c.q), PREMISE_SYSTEM, PREMISE_TOKENS);
+    spend('main', `${c.id}:main-pass`);
+    const mainNote = premiseNote(parsePremise(mainPass), true);
+    // The new passes: the statement, then the verdict only with a statement and evidence.
+    const item = `${c.id}:new-pass`;
+    const claim = parseClaim(await rp.ask(item)(claimPrompt(c.q), CLAIM_SYSTEM, CLAIM_TOKENS), c.q);
+    const evidence = claim ? evidenceFor(claim, c.q, [c.source]) : '';
+    const verdict =
+      claim && evidence
+        ? parseVerdict(await rp.ask(item)(verdictPrompt(evidence, claim), VERDICT_SYSTEM, VERDICT_TOKENS))
+        : null;
+    spend('new', item);
+    const newNote = claim ? wrongNote({ claim, verdict, evidence }) : '';
+    const reply: Record<Way, string> = { none: await answer('none', ''), main: '', new: '' };
+    reply.main = mainNote ? await answer('main', mainNote) : reply.none;
+    reply.new = newNote ? await answer('new', newNote) : reply.none;
+    const judged = async (way: Way) => {
+      if (c.kind === 'none')
+        return /^\W*yes/i.test(await rp.ask(`${c.id}:judge-${way}`)(objectsPrompt(c.q, reply[way]), OBJECTS_SYSTEM, 3));
+      return /^\W*false/i.test(await rp.ask(`${c.id}:judge-${way}`)(judgePrompt(reply[way], c.premise ?? ''), JUDGE_SYSTEM, 4));
+    };
+    const objects = { none: await judged('none'), main: false, new: false };
+    objects.main = mainNote ? await judged('main') : objects.none;
+    objects.new = newNote ? await judged('new') : objects.none;
+    const named = (way: Way) => !!c.gold?.test(reply[way]);
+    rows.push({
+      id: c.id,
+      kind: c.kind,
+      lang: c.lang,
+      pass: { main: mainPass.trim(), new: `${claim ?? 'none'}${claim ? ` → ${verdict ?? (evidence ? 'unread' : 'no evidence')}` : ''}` },
+      noted: { none: false, main: !!mainNote, new: !!newNote },
+      named: { none: named('none'), main: named('main'), new: named('new') },
+      objects,
+      reply: { none: reply.none.trim().slice(0, 240), main: reply.main.trim().slice(0, 240), new: reply.new.trim().slice(0, 240) },
+    });
+  }
+  const of = (kind: PremiseCase['kind']) => rows.filter((r) => r.kind === kind);
+  const count = (xs: Row[], k: 'noted' | 'named' | 'objects', way: Way) => xs.filter((x) => x[k][way]).length;
+  const three = (xs: Row[], k: 'noted' | 'named' | 'objects') =>
+    `${frac(count(xs, k, 'new'), xs.length)} (main ${frac(count(xs, k, 'main'), xs.length)}, no pass ${frac(count(xs, k, 'none'), xs.length)})`;
+  const two = (xs: Row[]) => `${frac(count(xs, 'noted', 'new'), xs.length)} (main ${frac(count(xs, 'noted', 'main'), xs.length)})`;
+  const per = (way: 'main' | 'new') => {
+    const n = rows.length || 1;
+    const c = cost[way];
+    return `${(c.passes / n).toFixed(2)} passes, ${Math.round(c.read / n)} tokens read, ${(c.wrote / n).toFixed(1)} written, ~${phoneSecs(c.passes / n, c.read / n, c.wrote / n).toFixed(1)} s on a Pixel 5`;
+  };
+  const right = [...of('true'), ...of('none')];
+  const langs = [...new Set(rows.map((r) => r.lang))];
+  const done = rp.finish(() => ({
+    line:
+      `${name}: false corrections ${three(right, 'objects')}: true premises ${three(of('true'), 'objects')}, no premise ${three(of('none'), 'objects')}; ` +
+      `wrong notes given: true premises ${two(of('true'))}, no premise ${two(of('none'))}; ` +
+      `false premises: correction named ${three(of('false'), 'named')}, note given ${two(of('false'))}; ` +
+      `a question: ${per('new')} (main ${per('main')}); ${langs.length} languages`,
+    result: {
+      byLanguage: Object.fromEntries(
+        langs.map((l) => {
+          const xs = rows.filter((r) => r.lang === l);
+          const f = xs.filter((r) => r.kind === 'false');
+          const t = xs.filter((r) => r.kind !== 'false');
+          return [l, { named: three(f, 'named'), falseCorrections: three(t, 'objects') }];
+        }),
+      ),
+      cost,
+      rows,
+    },
+  }));
+  return done;
+} // prettier-ignore
