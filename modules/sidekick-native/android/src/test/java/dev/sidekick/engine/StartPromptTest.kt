@@ -59,4 +59,18 @@ class StartPromptTest {
     StartPrompt.save(s, "", "21/100")
     assertNull(StartPrompt.load(s, "21/100"))
   }
+
+  @Test
+  fun thePromptOfTheInstallBeforeIsStillKnownAfterAnUpdate() {
+    val s = MapStore()
+    assertNull(StartPrompt.before(s))
+    StartPrompt.save(s, "SORTER v21", "21/100")
+    // Not read as this install's own, but known: it sorts until the new one has been read in.
+    assertNull(StartPrompt.load(s, "22/200"))
+    assertEquals("SORTER v21", StartPrompt.before(s))
+    // Once the new version's prompt is read in, the JS keeps that one.
+    StartPrompt.save(s, "SORTER v22", "22/200")
+    assertEquals("SORTER v22", StartPrompt.before(s))
+    assertEquals("SORTER v22", StartPrompt.load(s, "22/200"))
+  }
 }

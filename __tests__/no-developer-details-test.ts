@@ -51,6 +51,18 @@ function git(args: string[]): string {
   }
 }
 
+/** The coding tool commits under this address. It is a tool, so its name is not a person's. */
+const TOOL_EMAIL = 'noreply@anthropic.com';
+
+/** Names and emails of the people in `git log --format=%ae%x09%an` output, without the tool. */
+export function people(log: string): string[] {
+  return log
+    .split('\n')
+    .map((l) => l.split('\t'))
+    .filter(([email]) => email !== TOOL_EMAIL)
+    .flatMap(([email, name]) => [name, email]);
+}
+
 /**
  * Who works on the repo, from git: every commit author's name and email, the remote's GitHub
  * owner, and CI's repository owner. Bots are left out.
@@ -58,7 +70,7 @@ function git(args: string[]): string {
 export function identities(): string[] {
   const remote = /github\.com[/:]([^/]+)\//.exec(git(['remote', 'get-url', 'origin']))?.[1];
   return [
-    ...git(['log', '--format=%an%n%ae']).split('\n'),
+    ...people(git(['log', '--format=%ae%x09%an'])),
     remote,
     process.env.GITHUB_REPOSITORY_OWNER,
   ].filter((x): x is string => !!x && !/\[bot\]|^github|^noreply/i.test(x));
@@ -120,6 +132,15 @@ describe('no developer details in the app', () => {
     expect(namedLines('placeholder="e.g. call me Sam, metric units"', words)).toHaveLength(1);
     expect(namedLines('const sample = sameThing; // Samples', words)).toHaveLength(0);
     expect(nameWords(['dependabot[bot]'].filter((x) => !/\[bot\]/.test(x)))).toEqual([]);
+  });
+
+  it('the coding tool is not a person, but a person with the same name still is', () => {
+    const tool = `${TOOL_EMAIL}\tClaude`;
+    expect(people(tool)).toEqual([]);
+    expect(people(`${tool}\nclaude@home.example\tClaude Example`)).toEqual([
+      'Claude Example',
+      'claude@home.example',
+    ]);
   });
 
   it('src/ names none of the people who work on the repo', () => {

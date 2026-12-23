@@ -3,6 +3,186 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## The first ask after an update, 22 Dec 2026 (branch perf/first-ask)
+
+On a Pixel 5 (22 Dec) the first ask after an install over an older build waited 51 s for the
+sorter's prompt to be read in (`base read chars=15110`), the card at 58 s. The prompt's read-in
+state is saved per prompt text and model file, so every update that rewords it reads it once
+more, and a read can't be cut short: started at the app's open, the first question waited behind
+it.
+
+- **The prompt of the version before sorts meanwhile.** Its text is still kept on the phone and
+  its state still saved, so it loads in a second or two (natively at the app's start, then by the
+  JS). Requests are sorted with it until this version's has been read in; every pick is checked
+  as always, and a word this version does not know is answered, not acted on.
+- **This version's prompt is read when nobody waits**: by a job after the update that runs with
+  the phone idle and the battery not low (it loads the model, reads every prompt, unloads), or in
+  the open app once no question has been asked for two minutes. Only then is it kept for the
+  next start.
+- **What still waits says how long**: "Getting ready, about 40 s…", from the prompt's size, this
+  phone's own reading speed and the time the read has run. A fresh install has no older prompt:
+  its prompts are read after the model's first load during setup, as before.
+- **A card's yes or no** is read by the card's pass before the reply pass, which it has no use
+  for (the reply pass ran first, 1.3 s in front of the card's 2.9 s).
+
+From the phone's rows for the round before (build 59f7444, 22 Dec):
+
+- **The saved states had no room.** The phone kept 16 side prompts' files, and the fixed prompts
+  alone are 16 (about 360 MB), so each tool's argument prompt saved after them pushed one out:
+  the crisis check's was read again for 6.9 s in front of a first word, an argument prompt for
+  10 s, while the note kept here still said "read". Now 40 files and 768 MB at most, least
+  recently used out; whether a check's prompt is saved is asked of the phone, so one pushed out
+  is read again in the background and a pass asked before that says it is getting ready.
+- **The room follows the free space** (23 Dec): the side prompts' states together take a quarter
+  of the free space plus what they already take, and never over 768 MB (`KvPersist.budget`): 1 GB
+  free with the 360 MB of fixed prompts leaves 340 MB, a full phone next to nothing. What goes
+  first is any state not named by this version (a tool's argument prompt, an older version's
+  prompt), least recently used first; of the named ones the last named, so the sorter's, the
+  risk check's and what every answer asks stay longest. A prompt whose state went is read again
+  when next asked (the line "Getting ready…"), never answered without. The folder is
+  `no_backup/kv-state` (not in the system's backup, nor the app's own). The older version's
+  sorter state (about 140 MB) is deleted once this version's has been read. The storage screen's
+  "models" figure now counts the folder.
+- **Which older sorter prompt may stand in** (23 Dec): only one with the same words to choose
+  from, in the same order, and the same `support` and `unsafe` lines to the letter
+  (`sorterCanStandIn`); a version that adds, drops or renames a tool reads its own prompt in
+  front of the first ask instead (about 50 s, with the line and its seconds). Only the sorter's
+  prompt ever stands in: the crisis check, the dose check and the look (which declines a private
+  person's address) are asked with this version's prompt, read first if unread.
+- **A timer asked at once after a start sat on a bare "Thinking…" for about 50 s**: the line was
+  only said once the request was sorted, and a pass before that waited behind the same read. It
+  is now said at the start of the request.
+- **The crisis check's prompt is read in right behind the sorter's**, before the look's, the reply pass's and the chat's start: a message from a person at risk asks the sorter and then that check (29 of 42 made-up risk messages in nine languages; the other 13 the look between them, fix/care-tone).
+- **Arguments** (a sum 12.4 s, an alarm 6 to 8 s): each tool's argument prompt is loaded from its
+  file (about 1.5 s), the request is read (about 100 tokens) and the arguments are written at
+  some 7 tokens a second. With room for the files none is read afresh after its first use; kept
+  in memory instead, a tool's prompt would push the sorter's or the chat's out of the six
+  places, and as part of the request it would be read every time (about 800 tokens, 10 s). The
+  writing is what is left.
+
+Looked at and left as they are:
+
+- **The reply pass in front of the sorter.** The sorter needs its answer (whether the last
+  exchange goes into the sorter's prompt), so it cannot run after; under the sorter's own prompt
+  its examples moved the sorter's picks (the note at the reply pass in `decide.ts`). No sign in
+  the message that code could read in every language says a message is no reply.
+- **The line for a received message on every practical answer** (229 characters, about 57
+  tokens). Two shorter wordings on twelve made-up messages in four languages: the one 30
+  characters shorter lost the warning on one of five scam-like messages; the one 53 characters
+  shorter kept all five but told a person with a parking ticket not to pay anyone. At most 13
+  tokens (about 0.2 s) for a warning less sure. It cannot move into the kept part: the chat's
+  kept prompt is every answer's, and at the head of the prompt the 2B model reads a note and
+  answers past it (`careNoteAt`).
+- **One short prompt shared by the letter checks.** Each check's instructions are its prompt;
+  shared, they would be read with every pass (170 to 560 tokens, 2 to 6 s) where a saved state
+  now loads in a second or two, and the same instructions in another place give other letters.
+  Keeping `told` or the card's prompt in memory (a copy in 150 ms where the file takes about
+  1.5 s) is the gain to look for, on a phone: the six places in memory are shared with the
+  chat's own start.
+
+The decide bench reads the same prompts and takes the same passes as on main (local, same
+replies: 262/297, 4,386 passes, with a card waiting 27/31 before and after).
+
+Workflow runs on the runner: main `ce088ad` (run 51133904254, decide) against the branch merged
+with it at `e3e2ef2` (run 51140375154). No prompt and no pass of the benches changes, and the
+decide run is the same case for case: 262/297 (held out 48/59), care words 52/56, warn look 5/9,
+round 9 25/31, with a card waiting 27/31, 4,432 passes on 1,713 cases (2.59 a case) on both.
+Fill 539/601, multi 45/53, expect 155/183 (held out 27/31), sheet 18/20.
+
+The final set, once, on the branch merged with main `544aaa9` (`7890f7d`, run 51252643693)
+against main at that commit (run 51258596757):
+
+| Bench                            | main `544aaa9`    | branch            |
+| -------------------------------- | ----------------- | ----------------- |
+| decide (held out)                | 260/297 (48/59)   | 260/297 (48/59)   |
+| care words / warn look / round 9 | 54/56, 5/9, 28/31 | 54/56, 5/9, 28/31 |
+| with a card waiting              | 27/31             | 27/31             |
+| passes on 1,713 cases            | 4,546 (2.65)      | 4,546 (2.65)      |
+| fill after the retry (first try) | 537/601 (539)     | 537/601 (530)     |
+| multi                            | 47/53             | 47/53             |
+| expect (held out)                | 152/183 (27/31)   | 152/183 (27/31)   |
+| sheet                            | 18/20             | 18/20             |
+
+The decide line is the same in every group and pass count. Fill's first try is 9 lower with the
+same count after the retry (new features 24/27 against 25/27, held-back features 19/23 against
+18/23); the branch changes no argument prompt, so this is taken as the runner's run-to-run
+spread, not shown to be. Main `58218ec` was merged after this run with no conflict and no rerun.
+
+## Notifications only when asked about, 23 Dec 2026 (branch fix/notif-overreach)
+
+PR 661 sent more requests about notifications to their tool, and some that were not about them:
+a question where the car is, words just heard, poor sight told. On the emulator a snooze of all
+asked which app in German and French. `bench=snooze`, one local run each on the same machine, the
+app's path from the request to the card. The held-back sets (`bench/llm/snooze-held.ts`) were
+written before the work and scored once; they are seen now.
+
+| Set                                            | main 5b7693b | this branch       |
+| ---------------------------------------------- | ------------ | ----------------- |
+| held back, near misses: right                  | 12/28        | 13/28             |
+| held back, near misses: ended at notifications | 4            | 2, then 1 (below) |
+| held back, new wordings: right                 | 15/34        | 17/34             |
+| one app came out as all (both held-back sets)  | 6            | 0                 |
+
+Against the code before PR 661 (ff4752a), same sentences, same machine, one run each. The 18 are
+fresh wordings of the three known faults (where the car is, what was just heard, poor sight or
+hearing told), written after the fix and scored once on each version:
+
+| Set                                | before PR 661 | main 5b7693b | this branch |
+| ---------------------------------- | ------------- | ------------ | ----------- |
+| near misses (28): right            | 13            | 12           | 13          |
+| near misses: sent to notifications | 0             | 4            | 1           |
+| the three known faults (18): right | 9             | 6            | 9           |
+| the three: sent to notifications   | 0             | 3            | 1           |
+| requests about notifications (34)  | 3             | 15           | 17          |
+
+So what PR 661 cost is won back. The rest of the near misses fail in all three versions, at the same
+wrong tool: they are the sorter's own.
+
+Seen sets, this branch: one app 29/33, all 13/17, what came in 7/9, near misses 14/16, the first
+round's wordings 8/16 (the branch of PR 661 on a runner: 27, 13, 6, 14, 7: another processor, so
+only roughly comparable).
+
+- **Two hints narrowed.** The narrow question's A now names what the phone can look up or keeps and
+  its B a difficulty of the body; the question about notifications has a letter (D) for that
+  difficulty, and C names what someone near just said. A hint its question does not bear out goes
+  on to the pick check.
+- **No way in unchecked.** Another tool's limit handed requests over with no reading: "stop
+  reading aloud" became a card to clear everything. That was fixed after the held-back score.
+- **Whose notifications.** The letter for one or all leaned to all: it said so for 14 of 22 one-app
+  requests, and an app not on the phone became all of them. Worked cases leaned it the other way.
+  Copying the name out of the request, checked by code against its words, takes its place: 39 of 40
+  own requests in ten languages right, one asked. Same number of passes.
+- **Still wrong.** Most near misses fail elsewhere: a question what was just said goes to
+  `repeat`, `translate`, `reply_message` or `read_messages` (7 of 8 held back), which main does too.
+
+- **Poor sight that names the notifications.** "My eyes are too bad for these alerts" is read as
+  being about the notifications in 6 of 18 own sentences in ten languages; one to three more worked
+  cases left it at 12, 12 and 13 right. Where that reading is asked, such a message can still get a
+  summary (1 of 28 and 1 of 18 above). For the tuning session.
+- **The digest.** The phone's own notices about itself are left out. A one-time code is taken out
+  before the model reads the list (`code-shape.ts`, any language), and a summary that does not name
+  the app a code came from gets a line that does. Android 15 hides such a text from Sidekick
+  itself; its stand-in is recognised.
+
+What the model confuses in the held-back wordings, for a tuning session (17 of 34 wrong). More
+checks would not reach these: the wrong tool is the sorter's first pick.
+
+| Request about notifications                  | Picked instead                                                 | Wrong |
+| -------------------------------------------- | -------------------------------------------------------------- | ----- |
+| back, or shown again, "in two hours"         | `routine` (de, es twice, fr)                                   | 4     |
+| the same, tool right                         | a summary in place of a snooze (it, nl)                        | 2     |
+| an app told to be quiet, named like a person | `message`, `reply_message`, `chat`, `media` (de twice, nl, fr) | 4     |
+| quiet for a while, the tool right            | a summary or a clear in place of a snooze (en, it, pt)         | 3     |
+| nobody is to disturb, no app named           | `reminder`, `alarm` (en, fr)                                   | 2     |
+| an app told to stop, as a question           | `app_setting` (en)                                             | 1     |
+| what came in while asleep                    | `memory` (es)                                                  | 1     |
+
+The drop from 261 to 258 of 297 on main (ff4752a to 5b7693b), case by case: 13 of the 16 newly wrong
+sit in the half that ran on an EPYC 7763; PR 661's own run on that processor had the same 13 wrong
+and its run on a Xeon none, so they are the processor's. `cap-after1` is PR 661's (wrong in both its
+runs, right in the four before). `n-alarm-statement` (counted twice, plain and mid-chat) was wrong
+on a 9V45 only; that half has no earlier run on one, so its cause is open. None follows PR 664.
+
 ## The reply to a person at risk, 22 Dec 2026 (branch fix/care-tone)
 
 On a Pixel 5 a message about sleeping tablets, read right (`care:support`, helplines shown, no
