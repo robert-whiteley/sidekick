@@ -17,21 +17,24 @@
  * __tests__/approval-test.ts.
  */
 
+import { dateLocale, t } from '@/i18n';
+import { parseDays } from '@/integrations/alarm-logic';
+import type { Repeat } from '@/memory/repeat-logic';
+import type { ReminderSet } from './reminder-set';
+import { settledDay } from './spoken-when';
 import { withAlarmHalf } from './clock-half-logic';
 import { SNOOZE_DEFAULT_MIN, spanWords } from './missed-logic';
 import { Platform } from 'react-native';
 
 import { extraLines } from '@/integrations/calendar-logic';
 import {
-  formatDue,
   parseReminderRequest,
   parseWhen,
-  dateWords,
   dayDisagrees,
+  fullTime,
   readUntil,
-  untilDay,
 } from '@/memory/followup-logic';
-import { reminderRequest, repeatWords, splitListItems } from '@/integrations/reminders-logic';
+import { reminderRequest, splitListItems } from '@/integrations/reminders-logic';
 import { PANEL_NAMES, type PanelKind, panelCardText } from '@/integrations/phone-controls-logic';
 import type { Draft } from '@/integrations/types';
 
@@ -77,6 +80,11 @@ export type ToolRisk = {
    * ran with no card (fill bench, 22 Dec).
    */
   everything?: boolean;
+  /**
+   * The card shows a day and time that were read from words: it comes every time, also after
+   * "Allow for this request" on an earlier card, so a time read wrong is seen before it is set.
+   */
+  timed?: boolean;
   by?: { arg: string; values: Record<string, Partial<Omit<ToolRisk, 'by'>>> };
 };
 
@@ -165,7 +173,7 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
       },
     },
   },
-  reminder: prop('device', null),
+  reminder: { ...prop('device', null), timed: true },
   name_place: rk('device', null),
   look: rk('device', null),
   look_now: rk('device', null),
@@ -242,6 +250,7 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
     risk: 'app',
     app: 'Clock',
     propose: true,
+    timed: true,
     by: {
       arg: 'do',
       values: {
@@ -377,7 +386,8 @@ export function gateFor(r: ToolRisk, o: GateInput): Gate {
   // confirmed when it was made) is running.
   // All there is at once is asked about by itself: an earlier card's "Allow for this request" was
   // a yes to another call.
-  if (r.propose) return o.routine || (o.grantedForRequest && !r.everything) ? 'run' : 'ask';
+  if (r.propose)
+    return o.routine || (o.grantedForRequest && !r.everything && !r.timed) ? 'run' : 'ask';
   if (r.app === null) return 'run';
   if (canAlwaysAllow(r) && o.alwaysAllowed) return 'run';
   if (!o.askBeforeApps || o.grantedForRequest || o.routine) return 'run';
@@ -454,19 +464,27 @@ function shownValue(
   v: unknown,
   now: Date,
   repeatOn: { what: string; repeat: string } | null = null,
+  /** An alarm's clock time: its days are shown with the first one it rings on. */
+  time = '',
 ): string {
   const raw = String(v);
   // The end of a repeat: the last day it reads as, so a wrong end is seen before the tap.
   if (key === 'until' && typeof v === 'string') {
     const end = readUntil(v, now);
-    return end == null ? raw : `${raw} (${untilDay(end, now)})`;
+    return end == null ? raw : `${raw} (${fullTime(end, true)})`;
   }
   if (typeof v !== 'string') return raw;
+  if (key === 'days' && parseDays(v).length) {
+    const days = parseDays(v);
+    return time
+      ? `${daysShown(days)}; ${t('first {when}', { when: nextRing(time, now, days) })}`
+      : daysShown(days);
+  }
   // A date said with another day's weekday: the date is kept, and shown in full with its own
   // weekday and year, so the person sees which day it is before the tap.
   if ((key === 'when' || key === 'to') && !repeatOn && dayDisagrees(v, now)) {
     const w = parseWhen(v, now);
-    if (w) return `${raw} (${dateWords(w.at, w.allDay)})`;
+    if (w) return `${raw} (${fullTime(w.at, w.allDay)})`;
   }
   if (key !== 'when') return raw;
   // A repeating reminder: the first time the reminder reader will set and the rule in words, as
@@ -475,12 +493,50 @@ function shownValue(
   if (repeatOn) {
     const r = parseReminderRequest(reminderRequest(repeatOn.what, v, repeatOn.repeat), now);
     if (r?.repeat && r.dueAt != null)
-      return `${raw} (${repeatWords(r.repeat)}, first ${formatDue({ dueAt: r.dueAt, allDay: false }, now)})`;
+      return `${raw} (${repeatShown(r.repeat)}; ${t('first {when}', { when: fullTime(r.dueAt, false) })})`;
   }
   const at = parseWhen(v, now);
   if (!at) return raw;
-  const due = formatDue({ dueAt: at.at, allDay: at.allDay }, now);
-  return due && due.toLowerCase() !== raw.trim().toLowerCase() ? `${raw} (${due})` : raw;
+  // Written by code from the words read (spoken-when.ts): only the day and time, in full.
+  if (settledDay(v)) return fullTime(at.at, at.allDay);
+  return `${raw} (${fullTime(at.at, at.allDay)})`;
+}
+
+const dayName = (d: number) =>
+  new Date(2026, 1, 1 + d).toLocaleDateString(dateLocale(), { weekday: 'long' });
+/** The days a repeating alarm rings on, by name. */
+const daysShown = (days: number[]) =>
+  days.length === 7 ? t('every day') : days.map(dayName).join(', ');
+
+/** A repeat's rule in the person's language. */
+export function repeatShown(r: Repeat): string {
+  if (r === 'daily') return t('every day');
+  if (r === 'weekdays') return t('Monday to Friday');
+  if (r === 'monthly') return t('every month');
+  if (r === 'yearly') return t('every year');
+  if (r.startsWith('monthly:')) return t('every month on day {n}', { n: r.slice(8) });
+  return t('every week: {day}', { day: dayName(+r.slice(7)) });
+}
+
+/** [args] with the thing and the time as [sets] has them: the values the handler keeps. */
+function shownSet(
+  tool: string,
+  args: Record<string, unknown>,
+  sets: ReminderSet[],
+): Record<string, unknown> {
+  const [f] = sets;
+  // With no day read, a reminder is only kept as a to-do and never rings: the card says so, as a
+  // day word nobody understood would otherwise go unseen.
+  const none = tool === 'reminder' ? t('no day or time, so I won’t remind you') : '';
+  const at = f.dueAt == null ? none : fullTime(f.dueAt, f.allDay);
+  const when = f.repeat ? `${repeatShown(f.repeat)}; ${t('first {when}', { when: at })}` : at;
+  const { repeat: _repeat, when: _when, until: _until, ...rest } = args;
+  return {
+    ...rest,
+    ...(sets.length > 1 ? {} : 'title' in args ? { title: f.title } : { what: f.title }),
+    ...(when ? { when } : {}),
+    ...(f.repeat && f.until != null ? { until: fullTime(f.until, true) } : {}),
+  };
 }
 
 const SKIP_ARGS = new Set(['do', 'at', 'app']);
@@ -496,7 +552,10 @@ export function requestFor(
   tool: string,
   args: Record<string, unknown>,
   extra: Partial<
-    Pick<ApprovalRequest, 'recipients' | 'attachments' | 'content' | 'app' | 'action'>
+    Pick<ApprovalRequest, 'recipients' | 'attachments' | 'content' | 'app' | 'action'> & {
+      /** What a reminder call sets (reminder-set.ts): the card's thing and time are read from it. */
+      sets: ReminderSet[];
+    }
   > = {},
   declared?: ToolRisk | Risk,
   now: Date = new Date(),
@@ -520,6 +579,7 @@ export function requestFor(
     Object.keys(args).every((k) => k === 'setting' || args[k] === undefined || args[k] === '')
       ? panelCardText(str('setting') as PanelKind)
       : undefined;
+  if (extra.sets?.length) args = shownSet(tool, args, extra.sets);
   const text =
     extra.content ??
     page ??
@@ -544,7 +604,9 @@ export function requestFor(
             ? `${thingsOf(v).length} items:\n${thingsOf(v)
                 .map((t) => `• ${t}`)
                 .join('\n')}`
-            : `${k.replace(/_/g, ' ')}: ${shownValue(k, v, now, repeatOn)}`,
+            : tool === 'alarm' && k === 'time' && doing !== 'cancel' && !str('days')
+              ? `${k}: ${v} (${nextRing(String(v), now)})`
+              : `${k.replace(/_/g, ' ')}: ${extra.sets?.length ? String(v) : shownValue(k, v, now, repeatOn, tool === 'alarm' ? str('time') : '')}`,
         )
         .join('\n'));
   return {
@@ -581,6 +643,29 @@ const CALL_ACTION: Record<string, string> = {
   'missed:clear': 'Clear notifications',
   'missed:snooze': 'Snooze notifications',
 };
+
+/** A single alarm's time with the day it rings on: the next such time from [now]. */
+function nextRing(time: string, now: Date, days: number[] = []): string {
+  const m = /^(\d{2}):(\d{2})$/.exec(time);
+  if (!m) return time;
+  const d = new Date(now);
+  d.setHours(+m[1], +m[2], 0, 0);
+  if (d.getTime() <= now.getTime()) d.setDate(d.getDate() + 1);
+  while (days.length && !days.includes(d.getDay())) d.setDate(d.getDate() + 1);
+  return fullTime(d.getTime(), false);
+}
+
+/**
+ * The day and time on a draft's card, in full: an event's start, or when a message or email goes.
+ * Read from the draft itself, which is what is added or sent.
+ */
+export function draftTime(d: Pick<Draft, 'kind' | 'fields' | 'scheduledAt'>): string {
+  if (d.kind === 'event') {
+    const f = d.fields as Extract<Draft, { kind: 'event' }>['fields'];
+    return fullTime(f.start, f.allDay);
+  }
+  return d.scheduledAt ? fullTime(d.scheduledAt, false) : '';
+}
 
 /** What a proposal card says it will do, for the tools that propose. */
 const PROPOSAL_ACTION: Record<string, string> = {

@@ -11,7 +11,7 @@ import {
   pendingDelete,
   typedConfirms,
 } from '@/engine/delete-confirm';
-import { exportAllData } from '@/engine/data-export';
+import { exportAllData, exportedText } from '@/engine/data-export';
 import { AppText, Button, Sheet, space, TextField } from '@/ui';
 import { t } from '@/i18n';
 
@@ -65,13 +65,7 @@ function DeleteSheet({ req }: { req: DeleteRequest }) {
             onPress={() => {
               setNote(t('Choose a folder for the export…'));
               void exportAllData()
-                .then((r) =>
-                  setNote(
-                    r
-                      ? t('Exported {n} files to “{folder}”.', { n: r.files, folder: r.folder })
-                      : '',
-                  ),
-                )
+                .then((r) => setNote(r ? exportedText(r) : ''))
                 .catch((e: unknown) => setNote(`${t('Export failed.')} ${friendlyMessage(e)}`));
             }}
           />

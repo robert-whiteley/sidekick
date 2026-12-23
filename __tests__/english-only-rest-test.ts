@@ -454,14 +454,20 @@ describe('a catch-up and a forget in any language (M13)', () => {
       'Vergiss das von heute',
     ])
       expect([q, mayBeForget(recap, q, NOW)]).toEqual([q, true]);
-    // The picks such a request strays to, and the honest answer; never a timer or a reminder.
+    // The picks such a request strays to, and the honest answer; never a reminder.
     const q = 'Lösch die letzten fünf Minuten';
-    for (const name of ['missed', 'activity', 'memory_search', 'todo_list', 'delete_event'])
+    for (const name of [
+      'missed',
+      'activity',
+      'memory_search',
+      'todo_list',
+      'delete_event',
+      'timer',
+    ])
       expect([name, mayBeForget(tool(name), q, NOW)]).toEqual([name, true]);
     expect(mayBeForget({ kind: 'answer', cannot: 'I cannot do that.' }, q, NOW)).toBe(true);
     expect(mayBeForget({ kind: 'answer', memory: true }, q, NOW)).toBe(true);
     for (const d of [
-      tool('timer'),
       tool('reminder'),
       tool('app_setting'),
       { kind: 'answer' },

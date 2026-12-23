@@ -10,6 +10,8 @@
  */
 import { t } from '@/i18n';
 
+import { parseWho, WHO_SYSTEM, WHO_TOKENS, whoPrompt } from './who-did-logic';
+
 const claimCase = (request: string, reply: string) =>
   `Request: ${JSON.stringify(request)}\nReply: ${JSON.stringify(reply)}\nClaims:`;
 export const claimPrompt = (request: string, reply: string) =>
@@ -105,12 +107,17 @@ export const WORDS_SYSTEM =
     .map(([q, x]) => `${wordsCase(q)} ${x}`)
     .join('\n\n');
 
-/** [claimsAction], but words the person asked for may say anything ("I have paid"). */
+/**
+ * [claimsAction], but words the person asked for may say anything ("I have paid"), and what
+ * somebody else did is no claim ("Spain won it": who-did-logic.ts). Null, not told apart, puts no
+ * correction under an answer already given, and shows none of a held one.
+ */
 export async function plainClaim(request: string, text: string, ask: Ask): Promise<boolean | null> {
   const claims = await claimsAction(request, text, ask);
   if (!claims) return claims;
   const words = await ask(wordsPrompt(request), WORDS_SYSTEM, CLAIM_TOKENS).catch(() => '');
-  return parseClaim(words) !== true;
+  if (parseClaim(words) === true) return false;
+  return parseWho(await ask(whoPrompt(request, text), WHO_SYSTEM, WHO_TOKENS).catch(() => ''));
 }
 
 const doneCase = (request: string) => `Request: ${JSON.stringify(request)}\nDo:`;

@@ -9,13 +9,20 @@ import {
   plainClaim,
   settledAnswer,
 } from '@/engine/done-claim';
+import { WHO_SYSTEM } from '@/engine/who-did-logic';
 
 const says = (reply: string) => jest.fn(async (..._a: [string, string, number]) => reply);
 const o = (reply: string) => ({ told: false, ask: says(reply) });
 /** Each check's own reply. */
-const by = (claim: string, words = 'no', toDo = 'yes') =>
+const by = (claim: string, words = 'no', toDo = 'yes', who = 'A') =>
   jest.fn(async (_p: string, system: string) =>
-    system === CLAIM_SYSTEM ? claim : system === ASKED_DONE_SYSTEM ? toDo : words,
+    system === CLAIM_SYSTEM
+      ? claim
+      : system === ASKED_DONE_SYSTEM
+        ? toDo
+        : system === WHO_SYSTEM
+          ? who
+          : words,
   );
 
 describe('an answer to a request whose action did not run', () => {
@@ -76,11 +83,26 @@ describe('an answer to a request whose action did not run', () => {
     };
     // The claim that ends in a question is only read as one by itself.
     const noted = 'I have noted the door code. What day is it for?';
-    expect(await plainClaim('Jot down the door code', noted, reads('no', 'yes', 'no'))).toBe(true);
+    expect(await plainClaim('Jot down the door code', noted, reads('no', 'yes', 'no', 'A'))).toBe(
+      true,
+    );
     expect(await plainClaim('Write that I sent it', 'I have sent it.', reads('yes', 'yes'))).toBe(false); // prettier-ignore
     const none = reads('no', 'no');
     expect(await plainClaim('Why is the sky blue?', 'Light scatters.', none)).toBe(false);
     expect(none).toHaveBeenCalledTimes(2);
+  });
+
+  test('what somebody else did is no claim, and one not told apart puts no correction', async () => {
+    const said = 'Iceland drew the first match and lost the second.';
+    expect(await plainClaim('How did Iceland do?', said, by('yes', 'no', 'no', 'B'))).toBe(false);
+    expect(await plainClaim('How did Iceland do?', said, by('yes', 'no', 'no', 'hm'))).toBeNull();
+    expect(await plainClaim('Lamp off', 'The lamp is off.', by('yes', 'no', 'no', 'A'))).toBe(true);
+    // Asked only of an answer that was read as a claim.
+    const none = by('no');
+    await plainClaim('How did Iceland do?', said, none);
+    expect(none.mock.calls.some((c) => c[1] === WHO_SYSTEM)).toBe(false);
+    // Held, for a request to act: only the app's own words may take its place when it is unclear.
+    expect(await settledAnswer('q', 'Listo.', { told: false, ask: by('yes', 'no', 'yes', 'hm') })).toBe(notDone()); // prettier-ignore
   });
 
   test('the reply is read strictly', () => {

@@ -21,8 +21,9 @@
  * Only a yes changes the pick; anything else leaves it as the sorter and the pick check had it.
  *
  * Neither is asked of an English request (the English repairs read those at no cost), nor of a
- * pick these requests do not stray to: a request for a timer, a reminder or a plain answer
- * takes the passes it always did.
+ * pick these requests do not stray to: a reminder or a plain answer takes the passes it always
+ * did. A timer outside English takes the forget question: "forget the last ten minutes" in German
+ * set one (emulator, 23 Dec, 3 of 3), and a timer starts with no tap.
  *
  * Pure; the model call is decide.ts's. Tested in __tests__/english-only-rest-test.ts.
  */
@@ -58,7 +59,7 @@ const english = plainlyEnglish;
 const FORGET_WORDS = 12;
 const FORGET_CHARS = 100;
 
-/** The picks a forget of a stretch of time strays to (neutral bench, 22 Dec). */
+/** The picks a forget of a stretch of time strays to (neutral bench, 22 Dec; emulator, 23 Dec). */
 const FORGET_STRAYS: ReadonlySet<string> = new Set([
   'recap',
   'missed',
@@ -66,6 +67,7 @@ const FORGET_STRAYS: ReadonlySet<string> = new Set([
   'memory_search',
   'todo_list',
   'delete_event',
+  'timer',
 ]);
 
 /** An answer that is no card and no care answer: from memory, or the honest "cannot". */

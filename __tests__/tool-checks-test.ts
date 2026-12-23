@@ -180,7 +180,7 @@ describe('a named list', () => {
       ctx,
       NOW,
     );
-    expect(out).toEqual({ kind: 'rules', text: 'remind me to eggs (shopping list)' });
+    expect(out).toMatchObject({ kind: 'rules', text: 'remind me to eggs (shopping list)' });
     expect(parseReminderRequest('remind me to eggs (shopping list)', NOW)?.title).toBe(
       'Eggs (shopping list)',
     );
@@ -199,6 +199,7 @@ describe('a named list', () => {
         '',
         NOW,
         undefined,
+        expect.arrayContaining([expect.objectContaining({ dueAt: null })]),
       ]);
       expect((mockAddItems.mock.calls[0] as unknown[])[0]).toHaveLength(3);
     }
@@ -212,7 +213,7 @@ describe('a named list', () => {
         ctx,
         NOW,
       ),
-    ).toEqual({ kind: 'rules', text: 'remind me to Water the test plants' });
+    ).toMatchObject({ kind: 'rules', text: 'remind me to Water the test plants' });
   });
   it('adds to the to-do list itself unmarked', async () => {
     expect(
@@ -223,7 +224,7 @@ describe('a named list', () => {
         ctx,
         NOW,
       ),
-    ).toEqual({ kind: 'rules', text: 'remind me to stamps' });
+    ).toMatchObject({ kind: 'rules', text: 'remind me to stamps' });
   });
 });
 

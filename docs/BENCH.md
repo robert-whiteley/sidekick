@@ -3,6 +3,36 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Every check prompt read ahead, 23 Dec 2026 (branch perf/read-ahead)
+
+Several checks were asked from a prompt the phone had never read: the check of words sent to
+someone (in front of every message's card), the two readings of an alarm's time in words, the
+things of a list, the split of a request in parts, the notifications check. Each was read in
+front of its first use after every update, at about 58 tokens a second (140 to 690 tokens: 2 to
+12 s). They are now in the one list the phone reads in the background (`CHECK_PROMPTS`,
+`src/engine/decide.ts`): 27 prompts, about 10,400 tokens, some 3 minutes of background reading
+after an update (it was 21 prompts and about 2.4 minutes) and about 80 MB more of saved state
+where the phone has room. The order is what protects a person first, then by how often a check
+is asked.
+
+`__tests__/read-ahead-test.ts` reads the source and fails for a fixed prompt asked as a side pass
+that is not in the list, not read at the start, and not named as an exception with a reason; and
+for a listed prompt that is asked afresh instead of from its kept state. Nine prompts are
+exceptions today because they are read afresh on paths with other work in front (a receipt, a
+picture, a call); none was changed.
+
+A phone with room keeps seven prompts in memory, not six (`KeptChats.room`): six were in use
+every day, and a check asked of every message would push one out at each request. Seven only
+where Android reports 7 GB or more (an 8 GB phone) and no memory pressure; a 6 GB phone keeps
+six as before, and any phone goes back to six while Android reports low memory and for ten
+minutes after it asked apps for memory back. From known sizes: the app holds about 1.1 GB with
+the chat model loaded on a Pixel 5 and up to 1.4 GB more with Listen on; the seventh prompt is
+25 MB for a 650-token check and 52 MB for the largest. Not measured on a phone: the memory row
+is in `docs/retest/perf-read-ahead.md`.
+
+No prompt and no pass changes, so no bench score can move; the pass budget page is
+`docs/perf/pass-budget-1223.md`.
+
 ## The first ask after an update, 22 Dec 2026 (branch perf/first-ask)
 
 On a Pixel 5 (22 Dec) the first ask after an install over an older build waited 51 s for the
@@ -6358,3 +6388,27 @@ main holds a release. (1) Questions about what the camera saw are answered from 
 person is told that the app has no pictures or no access, while it holds them. (2) After an answer with two or
 more pictures, the chat shows nothing below the pictures, and its arrow to the latest message does not help.
 Do not lower a floor to make a group green.
+
+## A reminder's time in words (`remindertimes`, 23 Dec 2026, this branch)
+
+One-off reminders with the time or the day in words, in eleven languages, from the argument step to
+the card. Each held-out set was scored once and is tuning since. Litert-lm 0.20.0, local, one run.
+
+| Held-out set | Cases | Wrong | Right | Asked |
+| ------------ | ----- | ----- | ----- | ----- |
+| first        | 42    | 3     | 29    | 10    |
+| second       | 41    | 2     | 23    | 16    |
+| third        | 31    | 3     | 14    | 14    |
+| fourth       | 63    | 5     | 43    | 15    |
+| fifth        | 62    | 3     | 40    | 19    |
+
+Two of the fourth set's wrong ones are repeats set once, which are not this bench's. The fifth's:
+Dutch "volgende week vrijdag" (set for this Friday; now asked), Polish "za kwadrans czwarta" (a
+quarter to four, read as a quarter past by both readings: 16:15 for 15:45), and a Turkish "yarın"
+left out by the argument step, so no date (the app has no Turkish day words unless the phone is
+Turkish). The last two remain. A third reading that names the side of the hour was tried on 87 times
+with minutes: 68 right, and it reads the Polish one wrong as well, so it was not added.
+
+Counted benches on 8f4426ac (run 51284044926): fill 537/601 (main 539), expect 155/183 with held out
+27/31 (156, 27/31), decide 258/297 with held out 49/59 (260, 48/59), multi 47/53 (47), support 33/33,
+`spokentimes` 0 wrong, 62 right, 34 asked of 96.

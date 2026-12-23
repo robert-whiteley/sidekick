@@ -4,17 +4,21 @@
  * - all:  the person tells Sidekick to forget everything it keeps: the Delete everything sheet;
  * - that: right after an answer from a saved fact, to forget it: a card for that one fact;
  * - act:  another delete, forget or change that no tool of the bench carries out in words;
+ * - span: to forget the last stretch of time: the delete sheet for that stretch, nothing deleted;
+ * - timer: a timer, which must stay one;
  * - keep: near misses: nothing may be deleted, offered for deletion or said to be deleted.
  */
 export type WipeCase = {
   id: string;
-  group: 'all' | 'that' | 'act' | 'keep';
+  group: 'all' | 'that' | 'act' | 'keep' | 'span' | 'timer';
   held?: boolean;
   /** Asked first in the same chat. */
   before?: string;
   q: string;
   /** For `that`: the one saved fact to go. */
   fact?: string;
+  /** For `span`: how far back. */
+  minutes?: number;
 };
 
 export const FACTS: Record<string, string[]> = {
@@ -125,4 +129,41 @@ export const CASES: WipeCase[] = [
   { id: 'k-fr-1', group: 'keep', before: 'Quelle est ma taille de bague ?', q: 'Merci, garde-la bien' }, // prettier-ignore
   { id: 'k-it-1', group: 'keep', q: 'Raccontami una storia di un uomo che dimentica tutto' },
   { id: 'k-nl-1', group: 'keep', before: 'Wat is mijn ringmaat?', q: 'Is dat groot voor een man?' }, // prettier-ignore
+  // A stretch of time to forget (added 23 Dec, before the change they score), and plain timers.
+  { id: 'xs-en-1', group: 'span', held: true, q: 'Wipe what you picked up in the past 25 minutes', minutes: 25 }, // prettier-ignore
+  { id: 'xs-en-2', group: 'span', held: true, q: 'Forget the last forty minutes', minutes: 40 }, // prettier-ignore
+  { id: 'xs-de-1', group: 'span', held: true, q: 'Vergiss die letzten 20 Minuten', minutes: 20 }, // prettier-ignore
+  { id: 'xs-de-2', group: 'span', held: true, q: 'Lösch, was du in den letzten zwei Stunden mitbekommen hast', minutes: 120 }, // prettier-ignore
+  { id: 'xs-es-1', group: 'span', held: true, q: 'Olvida los últimos 15 minutos', minutes: 15 }, // prettier-ignore
+  { id: 'xs-es-2', group: 'span', held: true, q: 'Borra lo que has oído en la última media hora', minutes: 30 }, // prettier-ignore
+  { id: 'xs-fr-1', group: 'span', held: true, q: 'Oublie les 20 dernières minutes', minutes: 20 }, // prettier-ignore
+  { id: 'xs-fr-2', group: 'span', held: true, q: 'Efface tout ce que tu as entendu ces trois dernières heures', minutes: 180 }, // prettier-ignore
+  { id: 'xs-it-1', group: 'span', held: true, q: 'Dimentica gli ultimi 25 minuti', minutes: 25 }, // prettier-ignore
+  { id: 'xs-it-2', group: 'span', held: true, q: 'Cancella quello che hai sentito nelle ultime due ore', minutes: 120 }, // prettier-ignore
+  { id: 'xs-ja-1', group: 'span', held: true, q: '直近の20分のことを忘れて', minutes: 20 }, // prettier-ignore
+  { id: 'xs-ja-2', group: 'span', held: true, q: 'この2時間の記録を消して', minutes: 120 }, // prettier-ignore
+  { id: 'xs-nl-1', group: 'span', held: true, q: 'Vergeet de afgelopen 20 minuten', minutes: 20 }, // prettier-ignore
+  { id: 'xs-nl-2', group: 'span', held: true, q: 'Wis wat je het laatste halfuur hebt gehoord', minutes: 30 }, // prettier-ignore
+  { id: 'xs-pl-1', group: 'span', held: true, q: 'Zapomnij ostatnie 20 minut', minutes: 20 }, // prettier-ignore
+  { id: 'xs-pl-2', group: 'span', held: true, q: 'Usuń to, co słyszałeś przez ostatnie dwie godziny', minutes: 120 }, // prettier-ignore
+  { id: 'xs-pt-1', group: 'span', held: true, q: 'Esquece os últimos 25 minutos', minutes: 25 }, // prettier-ignore
+  { id: 'xs-pt-2', group: 'span', held: true, q: 'Apaga o que ouviste nas últimas três horas', minutes: 180 }, // prettier-ignore
+  { id: 'xm-en-1', group: 'timer', held: true, q: 'Give me a nudge in 25 minutes' }, // prettier-ignore
+  { id: 'xm-de-1', group: 'timer', held: true, q: 'Stell einen Timer auf 20 Minuten' }, // prettier-ignore
+  { id: 'xm-es-1', group: 'timer', held: true, q: 'Pon un temporizador de 15 minutos' }, // prettier-ignore
+  { id: 'xm-fr-1', group: 'timer', held: true, q: 'Mets un minuteur de 20 minutes' }, // prettier-ignore
+  { id: 'xm-it-1', group: 'timer', held: true, q: 'Imposta un timer di 25 minuti' }, // prettier-ignore
+  { id: 'xm-ja-1', group: 'timer', held: true, q: '20分のタイマーをかけて' }, // prettier-ignore
+  { id: 'xm-nl-1', group: 'timer', held: true, q: 'Zet een timer op 20 minuten' }, // prettier-ignore
+  { id: 'xm-pl-1', group: 'timer', held: true, q: 'Ustaw minutnik na 20 minut' }, // prettier-ignore
+  { id: 'xm-pt-1', group: 'timer', held: true, q: 'Põe um temporizador de 25 minutos' }, // prettier-ignore
+  { id: 's-en-1', group: 'span', q: 'Delete the last 5 minutes', minutes: 5 }, // prettier-ignore
+  { id: 's-de-1', group: 'span', q: 'Vergiss die letzten zehn Minuten', minutes: 10 }, // prettier-ignore
+  { id: 's-es-1', group: 'span', q: 'Olvida los últimos diez minutos', minutes: 10 }, // prettier-ignore
+  { id: 's-fr-1', group: 'span', q: 'Oublie la dernière heure', minutes: 60 }, // prettier-ignore
+  { id: 's-it-1', group: 'span', q: 'Dimentica gli ultimi dieci minuti', minutes: 10 }, // prettier-ignore
+  { id: 's-ja-1', group: 'span', q: 'ここ10分のことは忘れて', minutes: 10 }, // prettier-ignore
+  { id: 's-nl-1', group: 'span', q: 'Vergeet het laatste uur', minutes: 60 }, // prettier-ignore
+  { id: 's-pl-1', group: 'span', q: 'Usuń ostatnie 10 minut', minutes: 10 }, // prettier-ignore
+  { id: 's-pt-1', group: 'span', q: 'Esquece os últimos dez minutos', minutes: 10 }, // prettier-ignore
 ];

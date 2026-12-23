@@ -265,6 +265,8 @@ const table: Record<string, string> = {
   'Restore this backup': 'Przywróć tę kopię',
   'Restored {rows} items and {files} files. Restarting Sidekick…':
     'Przywrócono elementy: {rows}, pliki: {files}. Ponowne uruchamianie Sidekick…',
+  'Restored {rows} items and 1 file. Restarting Sidekick…':
+    'Przywrócono elementy: {rows} i 1 plik. Ponowne uruchamianie Sidekick…',
   'Restored. Close Sidekick and open it again to see your data.':
     'Przywrócono. Zamknij Sidekick i otwórz ponownie, aby zobaczyć swoje dane.',
   'Restoring replaces the chat, memories, people, notes, reminders and settings Sidekick holds on this phone with the backup. This can’t be undone.':
@@ -653,6 +655,7 @@ const table: Record<string, string> = {
   'Export everything first': 'Najpierw wyeksportuj wszystko',
   'Export failed.': 'Eksport się nie udał.',
   'Exported {n} files to “{folder}”.': 'Wyeksportowano pliki ({n}) do „{folder}”.',
+  'Exported 1 file to “{folder}”.': 'Wyeksportowano 1 plik do „{folder}”.',
   'Filling it in…': 'Wypełnianie…',
   'Find Sidekick under Downloaded apps or Installed apps and switch it on. If the switch is greyed out because Sidekick was installed from a file, open Sidekick’s App info, tap the three dots and choose Allow restricted settings, then try again.':
     'Znajdź Sidekicka w Pobranych aplikacjach lub Zainstalowanych aplikacjach i włącz go. Jeśli przełącznik jest szary, bo Sidekick został zainstalowany z pliku, otwórz informacje o aplikacji Sidekick, dotknij trzech kropek, wybierz Zezwól na ustawienia z ograniczeniami i spróbuj ponownie.',
@@ -1026,10 +1029,15 @@ const table: Record<string, string> = {
     'Pobrane pliki ({n}) zajmują na tym telefonie około {size}. Wolne jest {free}.',
   '{n} kept screens will be deleted from this phone. This can’t be undone.':
     'Zachowane ekrany ({n}) zostaną usunięte z tego telefonu. Tej operacji nie można cofnąć.',
+  '1 kept screen will be deleted from this phone. This can’t be undone.':
+    '1 zachowany ekran zostanie usunięty z tego telefonu. Tej operacji nie można cofnąć.',
   '{n} lines': 'wiersze: {n}',
+  '1 line': '1 wiersz',
   '{n} memories': 'Wspomnienia: {n}',
   '{n} passages read.': 'Odczytane fragmenty: {n}.',
+  '1 passage read.': 'Odczytano 1 fragment.',
   '{n} positions kept.': 'Zachowane pozycje: {n}.',
+  '1 position kept.': 'Zachowano 1 pozycję.',
   '{n} screens kept.': 'Zachowane ekrany: {n}.',
   '{phone} · {speed} for AI': '{phone} · {speed} dla AI',
   '"{word}" can\'t be used as a wake word (unsupported letters). Keeping "{kept}".':
@@ -1783,6 +1791,15 @@ const table: Record<string, string> = {
     'Nie pomagam ustalać, gdzie mieszka osoba prywatna, ani szukać innych prywatnych danych o kimś. Niczego nie wyszukałem.',
   '{name} is in your contacts, with no address saved.':
     '{name} jest w Twoich kontaktach, ale bez zapisanego adresu.',
+  'every day': 'codziennie',
+  'Monday to Friday': 'od poniedziałku do piątku',
+  'every month': 'co miesiąc',
+  'every year': 'co rok',
+  'every month on day {n}': 'co miesiąc, dnia {n}',
+  'every week: {day}': 'co tydzień: {day}',
+  'first {when}': 'pierwszy raz {when}',
+  'Sends {when}': 'Wysyłka: {when}',
+  'no day or time, so I won’t remind you': 'bez dnia i godziny, więc nie przypomnę',
 };
 
 export default table;

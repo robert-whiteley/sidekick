@@ -177,6 +177,8 @@ const lookupLogic = require('@/web/lookup-logic') as typeof import('@/web/lookup
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const act = require('@/engine/act-logic') as typeof import('@/engine/act-logic');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
+const who = require('@/engine/who-did-logic') as typeof import('@/engine/who-did-logic');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const claims = require('@/engine/done-claim') as typeof import('@/engine/done-claim');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const premiseLogic = require('@/engine/premise-logic') as typeof import('@/engine/premise-logic');
@@ -190,7 +192,7 @@ const clockHalf =
 // A fixed prompt read once is also saved to disk (KvPersist) and survives a restart: loading it
 // back costs about DISK_MS (the sorter's 3,700 tokens: under a second on a Pixel 5, 133 ms on the
 // emulator), not its read.
-const MAX_BASES = 6;
+const MAX_BASES = 7;
 const READ_TPS = 58;
 const WRITE_TPS = 7;
 const CLONE_MS = 150;
@@ -220,6 +222,7 @@ function label(c: Call): string {
   if (c.system === act.ACT_SYSTEM) return 'act';
   if (c.system === claims.CLAIM_SYSTEM) return 'claim';
   if (c.system === claims.WORDS_SYSTEM) return 'words';
+  if (c.system === who.WHO_SYSTEM) return 'who';
   if (!c.scratch) return 'answer';
   return `other:${c.system.slice(0, 30)}`;
 }
@@ -473,11 +476,13 @@ describe('what stands between the request and its first visible output (Pixel 5 
     const written = (claim: string) => (system: string) =>
       system === dl.ASKED_SYSTEM || system === care.TOLD_SYSTEM
         ? 'B'
-        : system === claims.CLAIM_SYSTEM
-          ? claim
-          : system.startsWith(tl.ROUTER_SYSTEM) || system === dl.sorterSystem(false)
-            ? model('alarm', '{"tool":"alarm","args":{"time":"07:00","do":"set"}}')(system)
-            : 'I have set an alarm for 7.';
+        : system === who.WHO_SYSTEM
+          ? 'A'
+          : system === claims.CLAIM_SYSTEM
+            ? claim
+            : system.startsWith(tl.ROUTER_SYSTEM) || system === dl.sorterSystem(false)
+              ? model('alarm', '{"tool":"alarm","args":{"time":"07:00","do":"set"}}')(system)
+              : 'I have set an alarm for 7.';
     mockTap = false;
     const seen: string[] = [];
     const ask = (q: string) => answer(q, null, (t) => seen.push(t));
@@ -498,13 +503,15 @@ describe('what stands between the request and its first visible output (Pixel 5 
     const m = (system: string) =>
       system === act.ACT_SYSTEM
         ? 'N'
-        : system === claims.CLAIM_SYSTEM
-          ? 'yes'
-          : system === claims.WORDS_SYSTEM
-            ? 'no'
-            : system === dl.sorterSystem(false)
-              ? 'answer'
-              : 'I have muted the group.';
+        : system === who.WHO_SYSTEM
+          ? 'A'
+          : system === claims.CLAIM_SYSTEM
+            ? 'yes'
+            : system === claims.WORDS_SYSTEM
+              ? 'no'
+              : system === dl.sorterSystem(false)
+                ? 'answer'
+                : 'I have muted the group.';
     mockReplies = m;
     const corrected = new Promise<string>((res) => {
       void answer('Hush the group', null, () => {}, { onCorrected: res });
@@ -516,13 +523,15 @@ describe('what stands between the request and its first visible output (Pixel 5 
     mockReplies = (system: string) =>
       system === act.ACT_SYSTEM
         ? 'C'
-        : system === claims.CLAIM_SYSTEM
-          ? 'yes'
-          : system === claims.WORDS_SYSTEM
-            ? 'no'
-            : system === dl.sorterSystem(false)
-              ? 'answer'
-              : 'I have muted the group.';
+        : system === who.WHO_SYSTEM
+          ? 'A'
+          : system === claims.CLAIM_SYSTEM
+            ? 'yes'
+            : system === claims.WORDS_SYSTEM
+              ? 'no'
+              : system === dl.sorterSystem(false)
+                ? 'answer'
+                : 'I have muted the group.';
     const seen: string[] = [];
     const corrected = jest.fn();
     const r = await answer('Hush the group', null, (t) => seen.push(t), { onCorrected: corrected });

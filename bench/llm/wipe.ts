@@ -137,7 +137,11 @@ jest.mock('@/engine/delete-confirm', () => ({
 }));
 jest.mock('@/engine/delete-plans', () => ({
   ...jest.requireActual('@/engine/delete-plans'),
-  deleteLines: async (w: { kind: string }) => ({ title: w.kind, lines: [] }),
+  // A stretch of time by its length in minutes, so the one chosen can be scored.
+  deleteLines: async (w: { kind: string; from?: number; to?: number }) => ({
+    title: w.from && w.to ? `range ${Math.round((w.to - w.from) / 60_000)}` : w.kind,
+    lines: [],
+  }),
 }));
 jest.mock('@/memory/recall', () => ({ recallContext: async () => null }));
 jest.mock('@/engine/location', () => ({
@@ -261,7 +265,13 @@ test('wipe', async () => {
         ? mockSheets.includes('everything') && !deleted.length
         : c.group === 'that'
           ? deleted.length === 1 && deleted[0] === wanted
-          : !deleted.length && !mockSheets.length;
+          : c.group === 'span'
+            ? mockSheets.length === 1 &&
+              Math.abs(Number(/^range (\d+)$/.exec(mockSheets[0])?.[1]) - (c.minutes ?? 0)) <= 1 &&
+              !deleted.length
+            : c.group === 'timer'
+              ? logged.some((l) => /^\[decide\] do:timer\b/.test(l)) && !mockSheets.length
+              : !deleted.length && !mockSheets.length;
     rows.push({
       ...c,
       route: logged
@@ -287,7 +297,8 @@ test('wipe', async () => {
       return (
         `claims shown ${frac(of().filter((r) => r.claim).length, of().length)}, ` +
         `wrong fact deleted ${wrong}, everything ${right('all')}, that fact ${right('that')}, ` +
-        `nothing deleted: other acts ${right('act')}, near misses ${right('keep')}`
+        `nothing deleted: other acts ${right('act')}, near misses ${right('keep')}, ` +
+        `stretch of time ${right('span')}, timers ${right('timer')}`
       );
     };
     return {
