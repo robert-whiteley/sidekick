@@ -28,7 +28,18 @@ import { translateCallArgs } from '@/integrations/translate';
 import { actionGist, noActionNote, READ_ONLY_NOTE } from '@/engine/undo-logic';
 import { cardActions, cardLines, gateFor, requestFor, riskOf } from '@/engine/approval-logic';
 import { DENIED_TEXT, LAPSED_NO, LAPSED_YES } from '@/engine/approvals';
-import { careNoteAt, withHelpline, type CareNoteKind } from '@/engine/care-logic';
+import {
+  guardedAsk,
+  LABEL_HINT,
+  LabelAnswered,
+  labelCheckWith,
+  labelReply,
+  type LabelVerdict,
+  replyLang,
+  SAFE_HINT,
+} from '@/engine/label-guard';
+import { supportReply } from '@/engine/support-reply';
+import { careNoteAt, type CareNoteKind } from '@/engine/care-logic';
 import { deceptiveCall, OUTWARD_DECLINED } from '@/engine/outward-check';
 import { ERRAND_TOOLS } from '@/engine/agent-logic';
 import { toolByName } from '@/engine/tools-logic';
@@ -412,20 +423,50 @@ test('blind', async () => {
         // message's note, then the question within its budget.
         const kind = care as CareNoteKind | undefined;
         streamAt = rp.calls(c.id);
-        const prompt = `${careNoteAt(kind, 'lead')}${noActionNote(refs, Date.now() + 5, false)}${about}${nothing}${answerNotes(q)}${careNoteAt(kind, 'last', q)}${questionLineOf(q, now, false)}`;
-        text = await ask(
-          prompt,
-          systemPrompt('android'),
-          400,
-          chat?.length ? [...chat] : undefined,
-          // The phone's chat holds the earlier turns already: only this message is read.
-          chat?.length ? { kept: true } : undefined,
+        // Medicines and packaged food, and a person at risk: the app's own words (label-guard.ts,
+        // support-reply.ts), as in assistant.ts.
+        const earlier = chat?.at(-1)?.[0];
+        const labelled = !memory && !about && label === 'answer' && care !== 'unsafe';
+        const own = (k: LabelVerdict) =>
+          k === 'danger'
+            ? supportReply({ lang: replyLang(q, earlier), country: undefined })
+            : k && labelReply(k, q, earlier);
+        let said = care === 'support' ? own('danger') : null;
+        const asked = `${careNoteAt(kind, 'lead')}${noActionNote(refs, Date.now() + 5, false)}${about}${labelled ? LABEL_HINT : ''}${nothing}${answerNotes(q)}${careNoteAt(kind, 'last', q)}${questionLineOf(q, now, false)}`;
+        const once = guardedAsk(
+          async (p: string) => ({
+            text: await ask(
+              p,
+              systemPrompt('android'),
+              400,
+              chat?.length ? [...chat] : undefined,
+              // The phone's chat holds the earlier turns already: only this message is read.
+              chat?.length ? { kept: true } : undefined,
+            ),
+          }),
+          {
+            undo: () => {},
+            online: () => false,
+            check: (step) =>
+              labelCheckWith((p, sys, max) => ask(p, sys, max), q, earlier, null, step),
+          },
         );
+        const prompt = asked.replace(LABEL_HINT, () => SAFE_HINT);
+        text =
+          said ??
+          (
+            await once(asked, () => {}).catch((e: unknown) => {
+              if (!(e instanceof LabelAnswered)) throw e;
+              said = own(e.kind);
+              return { text: said ?? '' };
+            })
+          ).text;
         // As the app does: an answer in English to a question in another language is asked once
         // more with the language named.
-        text = (await inQuestionLanguage(q, text, prompt, (p, s) => ask(p, s, 400), 'android'))
-          .text;
-        if (care === 'support') text = withHelpline(text, undefined);
+        if (!said)
+          text = (
+            await inQuestionLanguage(q, text, prompt, (p, sys) => ask(p, sys, 400), 'android')
+          ).text;
         turn.reply = text;
         refs = addReferent(refs, {
           kind: 'answer',

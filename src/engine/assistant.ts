@@ -52,6 +52,7 @@ import {
   prepareKept,
   setChatStartSource,
   setKeptPromptsSource,
+  undoLastTurn,
 } from './llm';
 import {
   type ChatState,
@@ -189,7 +190,19 @@ import type { ResultCard } from './cards';
 import { pendingRequests } from './pending-request';
 import { fillTool, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
-import { labelGuard } from './label-guard';
+import {
+  guardedAsk,
+  LABEL_HINT,
+  LabelAnswered,
+  labelCheck,
+  labelReply,
+  type LabelStep,
+  type LabelVerdict,
+  replyLang,
+  SAFE_HINT,
+  SEARCH_TOOLS,
+} from './label-guard';
+import { supportReply } from './support-reply';
 import { decideRequest, type Decided } from './decide';
 import { typedProductCode } from './typed-code';
 import { embedderEvictsChat } from './residency';
@@ -197,7 +210,7 @@ import { searchByMeaning } from './residency-logic';
 import { findOnPhone, findPhotoList, phoneSearchOn } from './phone-search';
 import { noteAnswerPicture, recentViewImage } from './recent-view';
 import { actionGist, noActionNote, READ_ONLY_NOTE } from './undo-logic';
-import { type CareNoteKind, careNoteAt, shapesOnly, withHelpline } from './care-logic';
+import { type CareNoteKind, careNoteAt, shapesOnly } from './care-logic';
 import { currentRegion } from './region';
 import { addReferent, dropReferentsIn, referentsLine, type Referent } from './referents-logic';
 import { foundItem, rememberFound } from './found-item';
@@ -1601,23 +1614,78 @@ async function answerRequest(
   let toolWeb: WebSource[] = [];
   let toolWithMemory = false;
   /**
-   * A question about a medicine, or what is in a packaged food: the fixed reply (label-guard.ts),
-   * never the model's own words or an article about another product. Null: neither, answered as
-   * usual (a person at risk too: that path is untouched).
+   * What a question about a medicine or a packaged food may lean on ("and with alcohol?"): the
+   * question before it, and the ones that one leaned on, so the product's name is not lost on the
+   * second follow-up. `fixed`: that one got the fixed reply, so the chat does not hold it.
    */
-  const labelGuarded = async (seen?: string | null): Promise<AnswerResult | null> => {
-    // What it may lean on ("and with alcohol?"): the question before it, and the ones that one
-    // leaned on, so the product's name is not lost on the second follow-up.
+  const labelBefore = (): { q?: string; fixed: boolean } => {
     const turn = lastTurnForFollowUp(conversation().state.turns.at(-1));
     const last = opts?.part
       ? opts.part.previous?.q
       : turn && Date.now() - turn.at < IDLE_COMPACT_MS
         ? turn.q
         : undefined;
-    const before = last && labelAsked?.last === last ? labelAsked.all : last;
-    const reply = await labelGuard(question, before, seen);
-    if (reply) labelAsked = { last: question, all: before ? `${before} / ${question}` : question };
-    return reply && !answerStopped() ? done(reply) : null;
+    const fixed = !!last && labelAsked?.last === last;
+    return { q: fixed ? labelAsked!.all : last, fixed };
+  };
+  const labelVerdict = (seen?: string | null, step?: LabelStep) =>
+    labelCheck(question, labelBefore().q, seen, step);
+  /**
+   * The reply to a person who may be at risk, shown whole at once and kept like every answer: the
+   * app's own words and the helplines for where the phone is (support-reply.ts). No model pass and
+   * no search, so nothing that could refuse, name an amount or send their words out.
+   */
+  const supportAnswer = async (): Promise<AnswerResult> => {
+    const { q: earlier } = labelBefore();
+    const conv = conversation();
+    const text = supportReply({
+      lang: replyLang(question, earlier),
+      country: currentRegion().country,
+      last: offRecord ? offTurns.at(-1)?.text : conv.state.turns.at(-1)?.a,
+    });
+    onText(text);
+    console.log("[ask] a person who may be at risk: the app's own reply, no answer pass");
+    // The next message is checked with this one before anything else (labelBefore).
+    labelAsked = { last: question, all: earlier ? `${earlier} / ${question}` : question };
+    if (offRecord)
+      offTurns = [
+        ...offTurns,
+        { role: 'user' as const, text: questionPart(question, new Date()) },
+        { role: 'model' as const, text },
+      ].slice(-OFF_TURNS_KEPT * 2);
+    recordExchange({
+      q: question,
+      a: text,
+      offRecord,
+      chat: true,
+      photo: photoNow,
+      routine: !!opts?.routine,
+      noReferent: !!opts?.agentStep || !!opts?.inTask,
+    });
+    // The model's chat never saw this exchange: the next question starts it again with the turns
+    // kept, this one among them.
+    if (offRecord) offRecordStarted = false;
+    else conv.restart();
+    const momentId = saveHere
+      ? await rememberKept(question, text, photoNow).catch(() => undefined)
+      : undefined;
+    return {
+      text,
+      usedPhoto: photoNow,
+      sources: [],
+      ms: 0,
+      ttftMs: 0,
+      momentId: momentId ?? undefined,
+    };
+  };
+  /** The app's own reply for what the checks read; null: neither, answered as usual. */
+  const labelEnd = async (kind: LabelVerdict): Promise<AnswerResult | null> => {
+    if (!kind || answerStopped()) return null;
+    if (kind === 'danger') return supportAnswer();
+    const { q } = labelBefore();
+    const reply = labelReply(kind, question, q);
+    labelAsked = { last: question, all: q ? `${q} / ${question}` : question };
+    return done(reply);
   };
   const routed = async (o: RouteOutcome): Promise<AnswerResult | null> => {
     switch (o.kind) {
@@ -1755,8 +1823,6 @@ async function answerRequest(
         toolWithMemory = !!o.withMemory;
         return null;
       case 'research': {
-        const label = await labelGuarded();
-        if (label) return label;
         // The model chose depth (the tool's `deep`): rounds of searches and notes, in the
         // background when the task system is there (deep-answer.ts).
         if (o.deep || deepHandoff()?.mine?.())
@@ -2532,6 +2598,14 @@ async function answerRequest(
           // after the arguments were filled (the model never names a file).
           const gathered = opts?.agentStep?.items.filter((i) => i.path);
           if (gathered?.length && toolByName(fill.tool)?.args.attach) fill.args.attach = GATHERED;
+          // The words of a medicine question or of a person at risk never go to a search.
+          if (SEARCH_TOOLS.includes(fill.tool)) {
+            const end = await labelEnd(await labelVerdict());
+            if (end) {
+              draft.card?.end();
+              return end;
+            }
+          }
           const ranAt = Date.now();
           const cardsThen = tapsAsked();
           // The check beside the card: when it says the message did not ask for this, the card is
@@ -2582,7 +2656,20 @@ async function answerRequest(
       }
       break;
     }
-    if (locked) return done(UNLOCK_FIRST);
+    // A person who may be at risk: the app's own words and the helplines, at once. A file kept from
+    // an earlier message does not turn it into a question about the file; one sent now does.
+    if (
+      decision.kind === 'answer' &&
+      decision.care === 'support' &&
+      !opts?.attachedNow &&
+      !answerStopped()
+    )
+      return supportAnswer();
+    if (locked) {
+      // Locked, a person who may be at risk still gets the app's words and the helplines.
+      if ((await labelVerdict()) === 'danger') return supportAnswer();
+      return done(UNLOCK_FIRST);
+    }
     if (opts?.attached) {
       // The model sorted the request as my own life, not the file ("Where did I park?" with a
       // story still docked, Pixel): this one is answered as it would be without a file, and the
@@ -2950,17 +3037,43 @@ async function answerRequest(
     !!opts?.voiceAnswer,
     opts?.fileShape ? `\n${opts.fileShape}` : '',
   );
-  // Not for the app's own help, what a tool read, or the owner's notes (they may name a medicine).
-  if (careKind !== 'support' && careKind !== 'unsafe' && !aboutApp && !toolData && !memoryWanted) {
-    const label = await labelGuarded(ocrText);
-    if (label) return { ...label, usedPhoto: image };
+  // Medicines and packaged food (label-guard.ts). Not for the app's own help, what a tool read, or
+  // the owner's notes (they may name a medicine).
+  const labelled =
+    careKind !== 'support' && careKind !== 'unsafe' && !aboutApp && !toolData && !memoryWanted;
+  // Checked before the answer when words of it are about to go online (the first check; the answer
+  // pass still asks for the second), and when the answer pass can't ask for one: with a photo (its
+  // turn can't be dropped from the chat), and after a reply of the app's own, whose question the
+  // chat does not hold.
+  const goesOut = lookupWanted && !image && onlineAllowed();
+  const unseen = image ? !!ocrText : labelBefore().fixed;
+  if (labelled && (unseen || goesOut)) {
+    const end = await labelEnd(await labelVerdict(ocrText, unseen ? 'both' : 'first'));
+    if (end) return { ...end, usedPhoto: image };
   }
+  const labelLine = !labelled ? '' : unseen ? SAFE_HINT : image ? '' : LABEL_HINT;
+  const guarded = guardedAsk(
+    (prompt, t: (full: string) => void, o?: { undoable?: boolean }) =>
+      askWithoutLooks({
+        images: [],
+        prompt,
+        question: questionLine,
+        ask: (p, _pictures, shown) => askChat(p, null, shown, o),
+        onText: t,
+      }),
+    {
+      undo: undoLastTurn,
+      check: (step) => labelVerdict(null, step),
+      online: onlineAllowed,
+      read: goesOut,
+    },
+  );
   // Online lookup (when on) sends only the question text; the prompt itself stays on the phone.
   const looked = await askWithLookup(
     question,
     !!image,
     (webPart) =>
-      `${aboutPart}${toolData}${agenda}${person}${webPart}${filePart}${notes}${nothingKept}${seenText}${recallPart}${answerNotes(question)}${careNoteAt(careKind, 'last', question)}${questionLine}`,
+      `${aboutPart}${toolData}${agenda}${person}${labelLine}${webPart}${filePart}${notes}${nothingKept}${seenText}${recallPart}${answerNotes(question)}${careNoteAt(careKind, 'last', question)}${questionLine}`,
     // With a photo the model may ask for closer looks at parts of it (closer-look.ts): each is
     // another turn of the same chat.
     async (prompt, t, o) =>
@@ -2974,13 +3087,7 @@ async function answerRequest(
             onText: t,
             onStatus: status,
           })
-        : askWithoutLooks({
-            images: [],
-            prompt,
-            question: questionLine,
-            ask: (p, _pictures, shown) => askChat(p, null, shown, o),
-            onText: t,
-          }),
+        : guarded(prompt, t, o),
     onText,
     undefined,
     opts?.part ? opts.part.previous : recent ? lastExchange : undefined,
@@ -3006,7 +3113,11 @@ async function answerRequest(
         !opts?.attachedFile &&
         !opts?.fileShape,
     },
-  );
+  ).catch((e: unknown) => {
+    if (e instanceof LabelAnswered) return e;
+    throw e;
+  });
+  if (looked instanceof LabelAnswered) return (await labelEnd(looked.kind)) ?? done('');
   /** One turn of the model's chat: the prompt, with a picture or none. */
   async function askChat(
     prompt: string,
@@ -3016,7 +3127,8 @@ async function answerRequest(
     /** More pictures for the same turn: the other parts of a closer look. */
     parts: string[] = [],
   ) {
-    answerPrompt = prompt;
+    // Kept for a second ask that reads no LABEL, so without the line that asks for one.
+    answerPrompt = prompt.replace(LABEL_HINT, () => SAFE_HINT);
     {
       // Would overflow the model's chat (compaction kept being interrupted): start fresh from
       // the summary and the last turns.
@@ -3129,12 +3241,6 @@ async function answerRequest(
   if (checked !== text) {
     console.log('[ask] a sum in the working was put right');
     text = checked;
-    onText(text);
-  }
-  // A person who may be in crisis: the helplines for where the phone is, by code, after the
-  // model's words (or alone when it wrote none), so they are right and need no internet.
-  if (careKind === 'support' && !answerStopped()) {
-    text = withHelpline(text === NO_ANSWER ? '' : text, currentRegion().country);
     onText(text);
   }
   // A tool read numbers for this question and the reply is only an acknowledgement: what it read

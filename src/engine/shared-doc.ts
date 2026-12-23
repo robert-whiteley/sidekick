@@ -45,7 +45,9 @@ import { countReply } from '@/memory/recall-logic';
 import { canReadVideo, readVideoLink, rememberVideo } from './video-link';
 import { LONG_VIDEO_NOTE, thumbnailAt, videoPlan, videoSummary } from './video-attach-logic';
 import { videoReading } from './video-reading';
-import { labelGuard } from './label-guard';
+import { labelCheck, labelReply, replyLang, SAFE_HINT } from './label-guard';
+import { currentRegion } from './region';
+import { supportReply } from './support-reply';
 import { answerStopped, askLlm } from './llm';
 import { queueOnline } from './online-queue';
 import { onlineAllowed } from './online-access';
@@ -1014,13 +1016,22 @@ export async function answerShared(
     onText(a.error);
     return { text: a.error, ms: 0 };
   }
-  // Pictures (of a pack): a question about a medicine or what a food holds gets the fixed reply.
+  // Pictures with text in them (a pack): a question about a medicine or what a food holds gets the
+  // fixed reply, and any other answer states nothing about such a product.
+  let labelLine = '';
   if (a.kind === 'image' || a.kind === 'set') {
     const seen = a.text ?? (a.sections ?? []).map((x) => x.text).join(' ');
-    const reply = await labelGuard(q, undefined, seen);
-    if (reply) {
-      onText(reply);
-      return { text: reply, ms: 0 };
+    if (seen.trim()) {
+      labelLine = SAFE_HINT;
+      const kind = await labelCheck(q, undefined, seen);
+      if (kind) {
+        const reply =
+          kind === 'danger'
+            ? supportReply({ lang: replyLang(q), country: currentRegion().country })
+            : labelReply(kind, q);
+        onText(reply);
+        return { text: reply, ms: 0 };
+      }
     }
   }
   if (a.kind === 'sheet' && a.sheets?.length)
@@ -1055,7 +1066,7 @@ export async function answerShared(
         });
   if (pics.length) {
     const t0 = Date.now();
-    const seen = await askLlm(setPhotosPrompt(q, a.sections ?? []), pics[0], onText, {
+    const seen = await askLlm(labelLine + setPhotosPrompt(q, a.sections ?? []), pics[0], onText, {
       system: SET_PHOTOS_SYSTEM,
       maxTokens: 320,
       scratch: true,

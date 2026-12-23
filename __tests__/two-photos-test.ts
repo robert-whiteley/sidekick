@@ -12,7 +12,7 @@ import {
   setPhotosPrompt,
 } from '@/engine/many-inputs-logic';
 import { cardReplyFits } from '@/engine/decide-logic';
-import { LABEL_GUARD_SYSTEM, labelReply } from '@/engine/label-guard';
+import { LABEL_CHECK_SYSTEM, LABEL_GUARD_SYSTEM, labelReply } from '@/engine/label-guard';
 import { answerShared } from '@/engine/shared-doc';
 
 const mockAsk = jest.fn();
@@ -39,8 +39,11 @@ jest.mock('expo-sharing', () => ({}));
 
 beforeEach(() => mockAsk.mockReset());
 
-/** The passes that answer: the label guard's one-letter check (label-guard.ts) is not one. */
-const answers = () => mockAsk.mock.calls.filter((c) => c[3]?.system !== LABEL_GUARD_SYSTEM);
+/** The passes that answer: the label guard's one-letter checks (label-guard.ts) are not. */
+const answers = () =>
+  mockAsk.mock.calls.filter(
+    (c) => ![LABEL_CHECK_SYSTEM, LABEL_GUARD_SYSTEM].includes(c[3]?.system),
+  );
 
 const photo = (n: number): ChatInput => ({ kind: 'photo', path: `/c/p${n}.jpg` });
 

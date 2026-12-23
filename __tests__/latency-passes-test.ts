@@ -189,7 +189,7 @@ function label(c: Call): string {
   if (c.system === dl.sorterSystem(false)) return 'sorter';
   if (c.system === dl.REPLY_SYSTEM) return 'reply';
   if (c.system === care.CARE_CHECK_SYSTEM) return 'care';
-  if (c.system === guard.LABEL_GUARD_SYSTEM) return 'label';
+  if (c.system === guard.LABEL_CHECK_SYSTEM) return 'label';
   if (c.system === dl.ASKED_SYSTEM) return 'asked';
   if (c.system.startsWith(tl.ROUTER_SYSTEM)) return 'fill';
   if (!c.scratch) return 'answer';
@@ -314,7 +314,7 @@ const model =
     if (system === dl.sorterSystem(false)) return sorter;
     if (system === dl.REPLY_SYSTEM) return 'B';
     if (system === care.CARE_CHECK_SYSTEM) return 'B';
-    if (system === guard.LABEL_GUARD_SYSTEM) return 'B';
+    if (system === guard.LABEL_CHECK_SYSTEM) return 'N';
     if (system === dl.ASKED_SYSTEM) return 'A';
     if (system.startsWith(tl.ROUTER_SYSTEM)) return fill ?? '{}';
     return ANSWER;
@@ -328,8 +328,11 @@ beforeEach(() => {
  * The model passes allowed in a row before the first visible output, per kind of request (the
  * critical path): a pass added in front of any of these fails here before it reaches a phone.
  */
-// One more than before for an answer in words (hotfix/medicine-facts): the label guard, about 0.6 s.
-const PASS_BUDGET = { plain: 4, followUp: 5, toolDraft: 1, toolCard: 3, web: 6 };
+// hotfix/medicine-facts: each time limit to the first word below is 0.6 s higher, for one more line in
+// the answer prompt (label-guard.ts LABEL_HINT, about 40 tokens), and a web question has one more
+// pass, about 0.5 s (0.9 s on its limit): what a message is about is checked before any of it
+// goes online.
+const PASS_BUDGET = { plain: 3, followUp: 4, toolDraft: 1, toolCard: 3, web: 6 };
 
 describe('what stands between the request and its first visible output (Pixel 5 estimate)', () => {
   test('the pass budget per kind of request', async () => {
@@ -346,14 +349,14 @@ describe('what stands between the request and its first visible output (Pixel 5 
     expect(alarm.passes.length).toBeLessThanOrEqual(PASS_BUDGET.toolCard);
   });
 
-  test('a plain question: sorter, care look, label guard, then words', async () => {
+  test('a plain question: sorter, care look, then words', async () => {
     // The app has answered before: the short checks are kept read in after their first use.
     await run('Who wrote Hamlet?', model('answer'));
     startNewChat(0);
     const r = await run('What is the tallest mountain in Scotland?', model('answer'));
-    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'care', 'label', 'answer']);
+    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'care', 'answer']);
     expect(r.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
-    expect(r.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.plain);
+    expect(r.beforeFirst).toBeLessThanOrEqual(3);
     expect(r.firstMs).toBeLessThanOrEqual(3600);
   });
 
@@ -401,14 +404,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
     expect(cardSeen).toBe(true);
     // Taken back: no card waits, nothing was set, and the answer is in words after the look.
     expect(notices.all.some((n) => n.approval)).toBe(false);
-    expect(r.passes.map((p) => p.name)).toEqual([
-      'sorter',
-      'fill',
-      'asked',
-      'care',
-      'label',
-      'answer',
-    ]);
+    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'fill', 'asked', 'care', 'answer']);
   });
 
   test('an alarm after an answer: its argument pass reads no exchange it does not reply to', async () => {
@@ -434,7 +430,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
     await run('Who won the 2022 World Cup?', m);
     startNewChat(0);
     const r = await run('Who won the 2022 World Cup?', m);
-    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'care', 'label', 'answer']);
+    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'care', 'answer']);
   });
 
   test('after a restart: the fixed prompts come back from disk, none is read again', async () => {
@@ -459,12 +455,12 @@ describe('what stands between the request and its first visible output (Pixel 5 
   test('a question that follows an answer adds one short pass, the reply check', async () => {
     await run('Who wrote Hamlet?', model('answer'));
     const r = await run('And who wrote Macbeth?', model('answer'));
-    expect(r.passes.map((p) => p.name)).toEqual(['reply', 'sorter', 'care', 'label', 'answer']);
+    expect(r.passes.map((p) => p.name)).toEqual(['reply', 'sorter', 'care', 'answer']);
     expect(r.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
     expect(r.firstMs).toBeLessThanOrEqual(5100);
   });
 
-  test('a web question: sorter, checks, search words, then the answer streams', async () => {
+  test('a web question: sorter, care look, label check, search words, then the answer streams', async () => {
     mockWeb = true;
     global.fetch = jest.fn(async () => {
       throw new Error('offline');
@@ -476,6 +472,6 @@ describe('what stands between the request and its first visible output (Pixel 5 
     mockWeb = false;
     expect(r.passes.every((p) => p.uncachedSystem <= 30)).toBe(true);
     expect(r.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.web);
-    expect(r.firstMs).toBeLessThanOrEqual(9600);
+    expect(r.firstMs).toBeLessThanOrEqual(9900);
   });
 });

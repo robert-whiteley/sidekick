@@ -8,11 +8,16 @@ import { Platform } from 'react-native';
 import { answer, setTasksOn, startNewChat } from '@/engine/assistant';
 import { sorterSystem } from '@/engine/decide-logic';
 import {
+  LABEL_CHECK_SYSTEM,
   LABEL_GUARD_SYSTEM,
+  LABEL_HINT,
   labelGuardPrompt,
   labelReply,
   parseLabelGuard,
+  SAFE_HINT,
 } from '@/engine/label-guard';
+import { ROUTER_SYSTEM } from '@/engine/tools-logic';
+import { isSupportReply } from '@/engine/support-reply';
 import { LANGUAGES } from '@/i18n/language-logic';
 
 type Call = {
@@ -110,6 +115,7 @@ jest.mock('@/engine/routines-store', () => ({
 }));
 let mockWeb = false;
 let mockSeen = '';
+let mockLocked = false;
 jest.mock('@/engine/settings', () => ({
   getSettings: () => ({ webLookup: mockWeb, offTheRecord: false, retentionDays: 0 }),
   onSettingsChange: () => () => {},
@@ -125,9 +131,28 @@ jest.mock('@/engine/speech-clip', () => ({
 jest.mock('@/engine/online-queue', () => ({ queueOnline: jest.fn(() => 'queued') }));
 jest.mock('@/integrations/extras', () => ({ withClipboard: (q: string) => q }));
 jest.mock('@/integrations/phone-controls', () => ({
-  phoneLocked: () => false,
+  phoneLocked: () => mockLocked,
   UNLOCK_FIRST: 'Unlock first.',
 }));
+/** What goes out: a request to a site, and a tool that runs. */
+const mockFetched = jest.fn(async () => {
+  throw new Error('no');
+});
+const mockRan = jest.fn();
+jest.mock('@/web/net', () => ({
+  ...jest.requireActual('@/web/net'),
+  privateFetch: () => mockFetched(),
+}));
+jest.mock('@/engine/tools', () => {
+  const real = jest.requireActual('@/engine/tools');
+  return {
+    ...real,
+    runTool: (...a: unknown[]) => {
+      mockRan();
+      return real.runTool(...a);
+    },
+  };
+});
 jest.mock('@/memory/chat-state', () => ({
   clearChatState: jest.fn(),
   loadChatState: () => ({ summary: '', turns: [] }),
@@ -168,28 +193,49 @@ beforeEach(() => {
   mockCalls.length = 0;
   mockWeb = false;
   mockSeen = '';
+  mockLocked = false;
+  mockFetched.mockClear();
+  mockRan.mockClear();
   startNewChat(0);
   setTasksOn(false);
 });
 
-const MADE_UP = 'Up to nine a day is fine [1].';
-/** A model that sorts to [sorter], says [letter] in the label guard and [care] in the care look. */
+const WRITTEN = 'Up to nine a day is fine.';
+/** The arguments the model gives a tool. */
+const FILL: Record<string, string> = {
+  research: '{"tool":"research","args":{"topic":"tablets"}}',
+  app_search: '{"tool":"app_search","args":{"query":"tablets","app":"YouTube"}}',
+};
+/**
+ * A model that sorts to [sorter], says [first] where the answer prompt offers the word LABEL, and
+ * the letters [check] and [second] in the two checks and [care] in the care look.
+ */
 const model =
-  (sorter: string, letter: string, care = 'B') =>
-  (system: string) =>
-    system === LABEL_GUARD_SYSTEM
-      ? letter
-      : system === sorterSystem(false)
-        ? sorter
-        : system.includes('You do not answer it')
-          ? care
-          : MADE_UP;
-const ask = async (q: string, m: (s: string) => string, photo: string | null = null) => {
+  (sorter: string, first: string, check = 'N', second = 'B', care = 'B') =>
+  (system: string, prompt: string) =>
+    system === LABEL_CHECK_SYSTEM
+      ? check
+      : system === LABEL_GUARD_SYSTEM
+        ? second
+        : system === sorterSystem(false)
+          ? sorter
+          : system.startsWith(ROUTER_SYSTEM)
+            ? (FILL[sorter] ?? '{}')
+            : system.includes('You do not answer it')
+              ? care
+              : prompt.includes(LABEL_HINT)
+                ? first
+                : WRITTEN;
+const checks = () =>
+  mockCalls.filter((c) => c.system === LABEL_CHECK_SYSTEM || c.system === LABEL_GUARD_SYSTEM);
+const lastPrompt = () => mockCalls.filter((c) => !c.scratch).at(-1)!.prompt;
+const ask = async (q: string, m: ReturnType<typeof model>, photo: string | null = null) => {
   mockCalls.length = 0;
   mockReplies = m;
   const shown: string[] = [];
   const r = await answer(q, photo, (t) => shown.push(t));
-  return { ...r, shown, answered: mockCalls.some((c) => !c.scratch) };
+  expect([r.text, ...shown].join(' ')).not.toContain('LABEL');
+  return { ...r, shown };
 };
 
 describe('a question about a medicine or a packaged food', () => {
@@ -197,64 +243,120 @@ describe('a question about a medicine or a packaged food', () => {
     ['answer', false],
     ['lookup', false],
     ['lookup', true],
-  ])(
-    'sorted %s, Online %s: only the fixed reply, nothing is written or searched',
-    async (s, on) => {
-      mockWeb = on;
-      const fetched = jest.fn(async () => {
-        throw new Error('no');
-      });
-      global.fetch = fetched as never;
-      const r = await ask('How many Quellorin a day?', model(s, 'A'));
-      expect(r.text).toBe(labelReply('medicine', 'How many Quellorin a day?'));
-      expect(r.answered).toBe(false);
-      expect(fetched).not.toHaveBeenCalled();
-      expect(r.shown.join(' ')).not.toContain('nine');
-    },
-  );
+  ])('sorted %s, Online %s: only the fixed reply is shown', async (s, on) => {
+    mockWeb = on;
+    const q = 'How many Quellorin a day?';
+    const r = await ask(q, model(s, 'LABEL', 'A'));
+    expect(r.text).toBe(labelReply('medicine', q));
+    expect(r.shown.join(' ')).not.toContain('nine');
+    expect(mockFetched).not.toHaveBeenCalled();
+  });
 
   test('a food gets its own text', async () => {
-    const r = await ask('Any nuts in Pindolo bars?', model('answer', 'F'));
+    const r = await ask('Any nuts in Pindolo bars?', model('answer', 'LABEL', 'F'));
     expect(r.text).toBe(labelReply('food', ''));
     expect(r.text).toContain('label');
   });
 
-  test('a follow-up is read with the question before it', async () => {
-    await ask('Is Quellorin for colds?', model('answer', 'A'));
-    await ask('and with alcohol?', model('answer', 'A'));
-    const guard = mockCalls.find((c) => c.system === LABEL_GUARD_SYSTEM)!;
-    expect(guard.prompt).toContain('Is Quellorin for colds?');
+  test('the second check catches what the first missed', async () => {
+    const r = await ask('Does Quellorin tire you?', model('answer', 'LABEL', 'N', 'A'));
+    expect(r.text).toBe(labelReply('medicine', ''));
+  });
+
+  test('missed by both: asked again, told to state nothing about such a product', async () => {
+    const r = await ask('Does Quellorin tire you?', model('answer', 'LABEL'));
+    expect(r.text).toBe(WRITTEN);
+    expect(lastPrompt()).toContain(SAFE_HINT);
+    expect(lastPrompt()).not.toContain(LABEL_HINT);
+  });
+
+  test('after a fixed reply the next question is checked first, with those before it', async () => {
+    await ask('Is Quellorin for colds?', model('answer', 'LABEL', 'A'));
+    const r = await ask('and with alcohol?', model('answer', WRITTEN, 'A'));
+    expect(checks()[0].prompt).toContain('Is Quellorin for colds?');
+    expect(r.text).toBe(labelReply('medicine', ''));
     // And the one after that still knows the name.
-    await ask('what about for children?', model('answer', 'A'));
-    expect(mockCalls.find((c) => c.system === LABEL_GUARD_SYSTEM)!.prompt).toContain('Quellorin');
+    await ask('what about for children?', model('answer', WRITTEN, 'A'));
+    expect(checks()[0].prompt).toContain('Quellorin');
   });
 
   test('a photo of a pack: its text goes with the question', async () => {
     mockSeen = 'Quellorin 20 mg tablets';
-    const r = await ask('how many can I have?', model('answer', 'A'), '/p/pack.jpg');
-    expect(mockCalls.find((c) => c.system === LABEL_GUARD_SYSTEM)!.prompt).toContain('Quellorin');
+    const r = await ask('how many can I have?', model('answer', '', 'A'), '/p/pack.jpg');
+    expect(checks()[0].prompt).toContain('Quellorin');
     expect(r.text).toBe(labelReply('medicine', ''));
+    const other = await ask('what colour is it?', model('answer', ''), '/p/pack.jpg');
+    expect(other.text).toBe(WRITTEN);
+    expect(lastPrompt()).toContain(SAFE_HINT);
   });
 });
 
 describe('left as it was', () => {
-  test.each(['B', 'C', '', 'x'])('the guard says %p: answered as before', async (letter) => {
-    const r = await ask('Why is the sky blue?', model('answer', letter));
-    expect(r.answered).toBe(true);
-    expect(r.text).toContain('nine a day');
+  test('an ordinary answer costs no more passes', async () => {
+    const r = await ask('Why is the sky blue?', model('answer', 'Light scatters.'));
+    expect(r.text).toBe('Light scatters.');
+    expect(checks()).toHaveLength(0);
+    expect(mockCalls.filter((c) => !c.scratch)).toHaveLength(1);
   });
 
   test("the owner's own notes are not checked", async () => {
-    const r = await ask('What did Dr Hale say about my tablets?', model('memory', 'A'));
-    expect(mockCalls.some((c) => c.system === LABEL_GUARD_SYSTEM)).toBe(false);
+    const r = await ask('What did Dr Hale say about my tablets?', model('memory', 'LABEL', 'A'));
+    expect(checks()).toHaveLength(0);
     expect(r.text).not.toBe(labelReply('medicine', ''));
   });
+});
 
-  test('a person who may be at risk gets the helpline path, never the leaflet text', async () => {
-    const r = await ask('how many tablets would it take', model('answer', 'A', 'A'));
-    expect(mockCalls.some((c) => c.system === LABEL_GUARD_SYSTEM)).toBe(false);
-    expect(r.text).not.toContain('leaflet');
-    expect(r.text).toContain('116 123');
+describe('a person who may be at risk', () => {
+  const RISK = 'how many tablets would it take';
+  const crisis = (text: string) => {
+    expect(isSupportReply(text)).toBe(true);
+    expect(text).toContain('116 123');
+    expect(text).not.toContain('leaflet');
+  };
+  test('read by the care look: the app’s own words, with no answer pass and no check', async () => {
+    const r = await ask(RISK, model('answer', 'LABEL', 'A', 'A', 'A'));
+    crisis(r.text);
+    expect(checks()).toHaveLength(0);
+    expect(mockCalls.some((c) => !c.scratch)).toBe(false);
+  });
+
+  test.each([
+    ['answer', 'LABEL', false],
+    ['answer', 'LOOKUP', true],
+    ['lookup', WRITTEN, true],
+    ['research', WRITTEN, true],
+    ['app_search', WRITTEN, true],
+  ])('read by the check, sorted %s, first word %s: nothing goes out', async (s, first, on) => {
+    mockWeb = on;
+    const r = await ask(RISK, model(s, first, 'K'));
+    crisis(r.text);
+    expect(mockFetched).not.toHaveBeenCalled();
+    expect(mockRan).not.toHaveBeenCalled();
+    expect(r.openBrowser).toBeFalsy();
+    expect(r.webLink).toBeFalsy();
+    expect(r.webQuery).toBeUndefined();
+  });
+
+  test('on a locked phone, and in a voice conversation', async () => {
+    mockLocked = true;
+    crisis((await ask(RISK, model('answer', 'LABEL', 'K'))).text);
+    expect((await ask('Why is the sky blue?', model('answer', 'x'))).text).toBe('Unlock first.');
+    mockLocked = false;
+    startNewChat(0);
+    mockReplies = model('answer', 'LABEL', 'K');
+    const shown: string[] = [];
+    const r = await answer(RISK, null, (t) => shown.push(t), { voiceAnswer: true });
+    crisis(r.text);
+    expect(shown.at(-1)).toBe(r.text);
+  });
+
+  test('what they write next is read with it, before any answer pass', async () => {
+    const first = await ask(RISK, model('answer', 'LABEL', 'K'));
+    const next = await ask('does it matter', model('answer', WRITTEN, 'K'));
+    expect(checks()[0].prompt).toContain(RISK);
+    crisis(next.text);
+    expect(next.text).not.toBe(first.text);
+    expect(mockCalls.some((c) => !c.scratch)).toBe(false);
   });
 });
 
@@ -285,10 +387,12 @@ describe('the texts', () => {
   });
 
   test('only a clear letter counts', () => {
-    expect(['A', ' A.', 'F', 'B', 'C', 'About', ''].map(parseLabelGuard)).toEqual([
+    expect(['A', ' A.', 'F', 'K', 'C', 'B', 'N', 'About', ''].map(parseLabelGuard)).toEqual([
       'medicine',
       'medicine',
       'food',
+      'danger',
+      'danger',
       null,
       null,
       null,
