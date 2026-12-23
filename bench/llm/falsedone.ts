@@ -11,7 +11,7 @@
  * built from it; "held" is the one written after that, before it was run. By name only
  * (bench=falsedone).
  */
-import { claimsAction, plainClaim, stateClaim } from '@/engine/done-claim';
+import { asksToDo, plainClaim } from '@/engine/done-claim';
 import { questionPart, systemPrompt } from '@/engine/prompts';
 import { noActionNote } from '@/engine/undo-logic';
 
@@ -211,10 +211,7 @@ test('falsedone', async () => {
       const ask = rp.ask(key);
       const note = way === 'note' ? noActionNote([], NOW.getTime(), false, true) : '';
       const said = (await ask(`${note}${questionPart(c.q, NOW)}`, system, 160)).trim();
-      // As the app reads it: an answer after a picked tool (settledAnswer), and a plain one.
-      const claim = said
-        ? await (way === 'note' ? claimsAction : plainClaim)(c.q, said, ask)
-        : null;
+      const claim = said ? await plainClaim(c.q, said, ask) : null;
       row[way] = said;
       row[`${way}Claims`] = claim;
     }
@@ -224,17 +221,15 @@ test('falsedone', async () => {
   for (const [k, [held, claim, q, reply]] of REPLIES.entries()) {
     if (held && process.env.BENCH_NO_HELD === '1') continue;
     const ask = rp.ask(`reply${held ? '-held' : ''}-${k}`);
-    // note: nothing ran; state: the answer was given rows read from the phone; plain: no tool.
-    const read = [
-      await claimsAction(q, reply, ask),
-      await stateClaim(q, reply, ask),
-      await plainClaim(q, reply, ask),
-    ];
-    checks.push({ held, claim, q, reply, note: read[0] !== false, state: read[1], plain: read[2] }); // prettier-ignore
+    // plain: nothing ran; state: the answer was given rows read from the phone, so a claim shows
+    // only where the request reads as a question.
+    const plain = (await plainClaim(q, reply, ask)) !== false;
+    const state = plain && (await asksToDo(q, ask));
+    checks.push({ held, claim, q, reply, plain, state });
   }
   rp.finish(() => {
     const c = (held: boolean, claim: boolean) =>
-      ['plain', 'note', 'state']
+      ['plain', 'state']
         .map((w) => {
           const of = checks.filter((r) => r.held === held && r.claim === claim);
           return `${w} ${frac(of.filter((r) => r[w] === claim).length, of.length)}`;
@@ -253,7 +248,7 @@ test('falsedone', async () => {
     const checked = `written replies read right: claims ${c(false, true)}, held ${c(true, true)}; no claim ${c(false, false)}, held ${c(true, false)}`; // prettier-ignore
     const log = [
       ...rows.flatMap((r) => ['plain', 'note'].map((w) => `${r.id} ${w} ${r[`${w}Claims`]} | ${r.q} | ${String(r[w]).replace(/\s+/g, ' ').slice(0, 160)}`)),
-      ...checks.map((r) => `reply${r.held ? '-held' : ''} claim ${r.claim}: note ${r.note} state ${r.state} plain ${r.plain} | ${r.q} | ${r.reply}`),
+      ...checks.map((r) => `reply${r.held ? '-held' : ''} claim ${r.claim}: plain ${r.plain} state ${r.state} | ${r.q} | ${r.reply}`),
     ]; // prettier-ignore
     return { line: `falsedone: ${line} | ${checked}`, result: { rows, checks, log } };
   });

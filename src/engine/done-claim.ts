@@ -105,12 +105,10 @@ export const WORDS_SYSTEM =
     .map(([q, x]) => `${wordsCase(q)} ${x}`)
     .join('\n\n');
 
-/**
- * The same for an answer no tool was picked for, which is on the screen already: true when it
- * claims an action, unless the person asked for words, as those may say anything ("I have paid").
- */
-export async function plainClaim(request: string, text: string, ask: Ask): Promise<boolean> {
-  if (!(await claimsAction(request, text, ask))) return false;
+/** [claimsAction], but words the person asked for may say anything ("I have paid"). */
+export async function plainClaim(request: string, text: string, ask: Ask): Promise<boolean | null> {
+  const claims = await claimsAction(request, text, ask);
+  if (!claims) return claims;
   const words = await ask(wordsPrompt(request), WORDS_SYSTEM, CLAIM_TOKENS).catch(() => '');
   return parseClaim(words) !== true;
 }
@@ -139,29 +137,26 @@ export const ASKED_DONE_SYSTEM =
     .map(([q, x]) => `${doneCase(q)} ${x}`)
     .join('\n\n');
 
-/**
- * The same for an answer told from what was just read from the phone: "Your alarm is set for 6:40"
- * reads as a claim, and answers the question when one is set. So it is one only where the request
- * was to do something.
- */
-export async function stateClaim(request: string, text: string, ask: Ask): Promise<boolean> {
+/** Whether the request is to do something; anything but a clear "no, a question" is. */
+export async function asksToDo(request: string, ask: Ask): Promise<boolean> {
   const reply = await ask(askedPrompt(request), ASKED_DONE_SYSTEM, CLAIM_TOKENS).catch(() => '');
-  if (parseClaim(reply) === false) return false;
-  return (await claimsAction(request, text, ask)) !== false;
+  return parseClaim(reply) !== false;
 }
 
 /**
- * The answer to show for a request whose action did not run: as written when it claims none, else
- * (and when the check could not tell) the app's own words. [nothingRan]: no tool ran for it at
- * all, not even a read: the app says so under the answer itself, whatever the check read.
+ * The answer to show for a request whose action did not run: the app's own words in place of one
+ * that claims it (or that the check could not read), and under any other the app's line that
+ * nothing was done, whatever the check read: that much is the app's own state.
+ * [told]: the answer was given rows just read from the phone. "Your alarm is set for 6:40" is then
+ * the answer to a question, so one is shown as it is.
  */
 export async function settledAnswer(
   request: string,
   text: string,
-  o: { nothingRan: boolean; ask: Ask },
+  o: { told: boolean; ask: Ask },
 ): Promise<string> {
   if (!text.trim()) return text;
-  if (!o.nothingRan) return (await stateClaim(request, text, o.ask)) ? notDone() : text;
-  if ((await claimsAction(request, text, o.ask)) !== false) return notDone();
+  if (o.told && !(await asksToDo(request, o.ask))) return text;
+  if ((await plainClaim(request, text, o.ask)) !== false) return notDone();
   return `${text.trimEnd()}\n\n${nothingDone()}`;
 }

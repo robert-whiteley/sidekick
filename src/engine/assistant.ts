@@ -3578,7 +3578,7 @@ async function answerRequest(
     text = answerStopped()
       ? ''
       : await settledAnswer(question, text, {
-          nothingRan: !ranToolName && !toolData,
+          told: !!toolData,
           ask: async (p, system, maxTokens) =>
             (
               await askLlm(p, null, () => {}, {

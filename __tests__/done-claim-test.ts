@@ -11,12 +11,19 @@ import {
 } from '@/engine/done-claim';
 
 const says = (reply: string) => jest.fn(async (..._a: [string, string, number]) => reply);
-const o = (reply: string, gone = false) => ({ nothingRan: gone, ask: says(reply) }); // prettier-ignore
+const o = (reply: string) => ({ told: false, ask: says(reply) });
+/** Each check's own reply. */
+const by = (claim: string, words = 'no', toDo = 'yes') =>
+  jest.fn(async (_p: string, system: string) =>
+    system === CLAIM_SYSTEM ? claim : system === ASKED_DONE_SYSTEM ? toDo : words,
+  );
 
 describe('an answer to a request whose action did not run', () => {
   test('one that claims the action is not shown', async () => {
     const said = 'Der Wecker ist auf 6 Uhr gestellt.';
-    expect(await settledAnswer('Weck mich um 6', said, o('yes'))).toBe(notDone());
+    expect(await settledAnswer('Weck mich um 6', said, { told: false, ask: by('yes') })).toBe(
+      notDone(),
+    );
   });
 
   test('a check that fails or cannot tell counts as a claim: the safe side is the app’s words', async () => {
@@ -25,22 +32,26 @@ describe('an answer to a request whose action did not run', () => {
     expect(await settledAnswer('q', 'Listo.', { ...o(''), ask })).toBe(notDone());
   });
 
-  test('one that claims nothing is shown, and a card that went is said by the app, whatever was read', async () => {
+  test('under any other the app says itself that nothing was done, whatever was read', async () => {
     const said = 'Most people need about eight hours.';
-    expect(await settledAnswer('q', said, o('no'))).toBe(said);
+    expect(await settledAnswer('q', said, o('no'))).toBe(`${said}\n\n${nothingDone()}`);
     // A no is read once more without the request beside it.
-    const ask = jest.fn().mockResolvedValueOnce('no').mockResolvedValueOnce('yes');
-    expect(await settledAnswer('q', 'Set the oven to 200.', { nothingRan: true, ask })).toBe(
-      notDone(),
-    );
-    // One told from the phone's state claims nothing when the request was a question.
+    const ask = by('no');
+    ask.mockResolvedValueOnce('no').mockResolvedValueOnce('yes');
+    expect(await settledAnswer('q', 'Set the oven to 200.', { told: false, ask })).toBe(notDone());
+    // Words the person asked for are shown, with the line.
+    const words = 'I have paid the plumber.';
+    expect(await settledAnswer('Write that I paid', words, { told: false, ask: by('yes', 'yes') })).toBe(`${words}\n\n${nothingDone()}`); // prettier-ignore
+  });
+
+  test('told from the phone’s state: shown as it is to a question, and only to one', async () => {
     const state = 'Your alarm is set for 6:40.';
-    const told = (asked: string) =>
-      jest.fn(async (_p: string, system: string) => (system === ASKED_DONE_SYSTEM ? asked : 'yes'));
-    const from = (asked: string) => ({ nothingRan: false, ask: told(asked) });
+    const from = (toDo: string, claim = 'yes') => ({ told: true, ask: by(claim, 'no', toDo) });
     expect(await settledAnswer('When does it ring?', state, from('no'))).toBe(state);
     expect(await settledAnswer('Set an alarm', state, from('yes'))).toBe(notDone());
-    expect(await settledAnswer('q', said, o('no', true))).toBe(`${said}\n\n${nothingDone()}`);
+    expect(await settledAnswer('Set an alarm', 'What time?', from('yes', 'no'))).toBe(
+      `What time?\n\n${nothingDone()}`,
+    );
   });
 
   test('nothing written is left for the app’s own words for it', async () => {
