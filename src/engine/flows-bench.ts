@@ -298,7 +298,9 @@ export async function runFlowsBench(log: Log, photo: string | null, only?: strin
       line(log, 'db', { ok: false, details: errorLabel(e) });
     }
   }
-  if (!want('picture') && !want('photo') && !want('models')) return;
+  // Test branch only: a refused calendar event (dont-bench.ts).
+  const dont = !!only?.split(',').includes('dont');
+  if (!dont && !want('picture') && !want('photo') && !want('models')) return;
 
   const { soc } = SidekickNative.getDeviceInfo();
   for (const f of allRequiredFiles(soc).filter((x) => !isDownloaded(x))) {
@@ -309,6 +311,12 @@ export async function runFlowsBench(log: Log, photo: string | null, only?: strin
     } catch (e) {
       line(log, 'download', { ok: false, file: f.name, details: errorLabel(e) });
     }
+  }
+
+  if (dont) {
+    const { runDontBench } = await import('./dont-bench');
+    await ensureLlm();
+    await runDontBench((step, data) => line(log, step, data));
   }
 
   for (const [step, q, p] of [
