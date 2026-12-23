@@ -3,6 +3,44 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Blind round 14 Dec, twelfth pass, 23 Dec 2026 (branch fix/blind-round11)
+
+The findings a judge left open after run 51119907321 (f-005, f-013, f-032). Every case and probe is
+made up. The new `situations` bench (by name only) runs the blind round's runner on them and scores
+by code: 103 cases seen while building, 43 held back, written before the last merge and scored once.
+
+SCORES
+
+- **Where is my car? (f-005).** The location tool's argument step wrote "where I am now" for most
+  parked cars nobody could find, or the message was answered in general terms. The argument's
+  description names the case, and the look (`care-logic.ts` L) and the need check (F, G, H) tell a
+  person who is lost, a parked vehicle not found and another lost thing apart. H matters: without it
+  11 of 12 made-up lost keys, papers and phones were read as a parked car, with it 1.
+- **Lost, with no signal (f-005).** The general practical note named higher places and a restart. A
+  lost person now gets a note of its own (`LOST_NOTE`): stop and stay together, back the way you
+  came or stay put and visible, the phone's map, the emergency number. No first aid, no climbing.
+- **Another person's home (f-032).** The route's one mark `known` said no for every relative's home
+  (18 of 18), so its tips for a place nobody can name came out, about "them". Two marks now
+  (`tools-logic.ts` navigate): `kind` (a place, my own, someone's home), where someone's home with no
+  address is asked for in one question, and `i_forgot`, asked about the speaker's own words (8 of 8
+  places only told about, none of 17 plain routes; as "known" and always written, the airport and
+  the town hall were marked too, 8 of 34). A part of a longer request is filled with the whole
+  request beside it, for tools with such marks only. No pass more.
+- **A week's list (f-013).** The card was made from the answer's list, which had wrong dates, left
+  out what an appointment needs and put it at the hour the appointment starts. Now code finds the
+  days the message names and each day's own words, and one short question a day (`long-input.ts`
+  `DAY_SYSTEM`) says what is there to go to, to do first for it, or to do. A time is taken only when
+  the message holds it. The list printed is written from the same reading. One question a day takes
+  the place of one a line (up to fourteen). Given the whole message for each day, the model made up
+  an errand for most days (36 in fourteen weeks); with that day's words alone it does not. Errands
+  are reminded of the evening before, a thing with an hour of its own an hour before it. Portuguese
+  days said by their first word and "Tues", "Thurs" are read (`moment-words.ts`).
+
+Still open: the split drops the second request of some messages or puts it in the text of the first
+(so its route is never asked about); where the person was in the past is answered as a personal
+fact; a week sorted to the recap or the calendar gets no card; a bare 8 can be read as the wrong
+half of the day; the reply that gives the address when asked was not benched.
+
 ## The reply to a person at risk, 22 Dec 2026 (branch fix/care-tone)
 
 On a Pixel 5 a message about sleeping tablets, read right (`care:support`, helplines shown, no
