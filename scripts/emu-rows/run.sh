@@ -15,8 +15,14 @@ CLOCK_PKGS='com.google.android.deskclock com.android.deskclock'
 # The lines of the app's log that say what was decided and done.
 ROWS_LOG='\[(hw|latency|receipts|outbox|net|erase|export|decide|ask|card|care|gate|lookup|web|research|places|picture|calendar|task|agent|multi|routines|reminder|save-as|look|view|memory|long|recap|entry|call|source|packs)\]|SidekickCall|not said'
 
+rows_menu_fresh() { # a new chat by the app's own button: More > New chat
+  tap '^More$' >/dev/null && wait_for '^New chat$' 20 && tap '^New chat$' >/dev/null || { note 'rows: no new chat from the menu'; return 1; }
+  sleep 4
+}
 rows_fresh() { # a new chat, asked for as a person does and confirmed on its card
   local n end
+  # After a declined request the app may decline this one too (23 Dec), which has a row of its own.
+  [ "${g:-}" = home ] && { rows_menu_fresh; return; }
   n=$(($(answers) + 1))
   send 'Start a new chat' || return 1
   end=$((SECONDS + 240))
