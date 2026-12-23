@@ -3658,6 +3658,9 @@ export function AskScreen({
     };
     scrollYRef.current = contentOffset.y;
     const bottom = nearBottom(at);
+    console.log(
+      `[blank] scroll y=${Math.round(at.offsetY)} h=${Math.round(at.contentHeight)} view=${Math.round(at.viewHeight)} drag=${draggingRef.current}`,
+    );
     // A programmatic scroll to the end passes through positions short of it: only the user's
     // own scrolling stops the following.
     if (bottom) followRef.current = true;
@@ -3893,6 +3896,9 @@ export function AskScreen({
               contentContainerStyle={styles.chat}
               onContentSizeChange={(_w, h) => {
                 contentHRef.current = h;
+                console.log(
+                  `[blank] content h=${Math.round(h)} follow=${followRef.current} y=${Math.round(scrollYRef.current)}`,
+                );
                 const to = anchor.settle(h);
                 if (to !== null) {
                   scroll.current?.scrollTo({ y: to, animated: false });
@@ -3977,6 +3983,11 @@ export function AskScreen({
                     key={it.key}
                     ref={(r) => void messageViews.current.set(it.m.id, r as never)}
                     collapsable={false}
+                    onLayout={(e) =>
+                      console.log(
+                        `[blank] item ${it.key} y=${Math.round(e.nativeEvent.layout.y)} h=${Math.round(e.nativeEvent.layout.height)}`,
+                      )
+                    }
                     style={
                       marked === it.m.id
                         ? [styles.marked, { backgroundColor: theme.card }]

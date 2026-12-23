@@ -42,8 +42,11 @@ export function PhotoGroup({ photos }: { photos: ChatMedia[] }) {
   const inset = useInsets();
   useOnScreen('modal:photos', open !== null && "Full-screen viewer of a message's photos is open");
   return (
-    <View>
+    <View
+      onLayout={(e) => console.log(`[blank] group h=${Math.round(e.nativeEvent.layout.height)}`)}
+    >
       <ScrollView
+        onLayout={(e) => console.log(`[blank] strip h=${Math.round(e.nativeEvent.layout.height)}`)}
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.row}

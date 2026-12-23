@@ -484,6 +484,29 @@ flow_media_edit() {
 # bench/llm/twophotos_photos.py (a skyline at dusk, a red brick house, coats: blue, green, yellow
 # and grey). Two shares in a row wait together as two photos (the first joins the second), so the
 # message goes as a set. Run by name: `-f flows=two_photos` on android-emu/voice-images-<topic>.
+# blank_chat: two photos in one message, then two more questions: everything after the photos must be on screen.
+blank_dump() {
+  shot "blank_$1"
+  note "texts $1:"; ftexts | cut -c1-120 | sed "s/^/  t $1: /"
+  note "views $1:"; A shell dumpsys activity top | grep -A400 'View Hierarchy' | grep -E 'Scroll|ReactViewGroup|ReactTextView|ReactImage' | cut -c1-170 | sed "s/^/  v $1: /" | head -160
+}
+flow_blank_chat() {
+  local fail=0
+  share sk-test-skyline.jpg image/jpeg
+  wait_for "^(What's in this picture\\?|Ask about it)\$" 60 || { shot blank_no_first; return 1; }
+  share sk-test-house.jpg image/jpeg
+  sleep 6
+  ask 'What is in these two pictures?' 900 || fail=1
+  keyboard_down; sleep 3; blank_dump one
+  ask 'What is the capital of Spain?' 900 || fail=1
+  keyboard_down; sleep 3; blank_dump two
+  has 'Madrid' || { note 'the answer is not on the screen'; fail=1; }
+  has '^Scroll to the latest message$' && { tap '^Scroll to the latest message$'; sleep 3; blank_dump three; }
+  A logcat -d | grep -F '[blank]' | tail -150 | cut -c1-200
+  A logcat -d | grep -iE 'SoftException|clipping' | tail -20 | cut -c1-300
+  return $fail
+}
+
 flow_two_photos() {
   local fail=0
   share sk-test-skyline.jpg image/jpeg
