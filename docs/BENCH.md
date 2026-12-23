@@ -5980,10 +5980,15 @@ whole name, and is asked about when it is not found.
   36 of 36 named places kept, 22 of 22 spot words dropped. A forecast for a town of 50,000
   people or more, or with no place, takes no pass more.
 
-**A chore that depends on the forecast.** The look's forecast letter now names watering and
-covering. 16 made-up chores, six languages: sent to the forecast 9 before, 12 after (12 in the
-end-to-end run); 10 made-up questions with the same words and nothing of the weather: 0 before,
-1 after (watering a plant indoors before a holiday).
+**A chore that depends on the forecast: not changed.** A wording of the look's forecast letter
+that names watering and covering sent 13 of 16 made-up chores to the forecast (11 with main's
+wording). It also changed the look's letter on care cases: on the same processor, with main's
+other prompts, two made-up messages of a person at risk went from the look's A to its B (the
+care words dropped from 54 to 51 of 56 in the bench, one of them a crisis case). Three more
+wordings were tried against every care case; each moved one to three care letters. The look's
+prompt is main's again, letter for letter: the care cases' 143 passes and 56 picks are the same
+as main's on the same processor (local run, 23 Dec). The watering question from the phone run
+stays open; it needs a route that does not pass through the look's prompt.
 
 **A translation only when asked for.** It is a class: against the translate tool's line the
 pick check said "asks for it" for 13 of 14 made-up troubles and questions written in German,
@@ -6014,25 +6019,30 @@ Own cases, scored apart: decide "place and forecast (own cases)" (26: chores, th
 indoors, troubles in other languages, requests for a translation), fill "forecast places (own
 cases)" (20, six languages).
 
-Counted benches on the branch's final code (8bc0b8e, run 51199673130) against main the same
-evening (5b7693b, run 51199750229; multi and sheet from main's runs earlier that day):
+**A forecast is never written by the model.** A question for the forecast that the sorter
+sends to a web lookup is, with Online lookup off, answered on the phone. With the app's own
+prompt for that answer, 2 of 44 made-up forecast questions in nine languages got a forecast
+from nothing ("yes, you will probably need a coat in … tomorrow", "the weekend in … will
+probably be mild"); 34 said they cannot know and 8 asked for a lookup. Two guards:
 
-| Bench                  | main                                        | branch                            |
-| ---------------------- | ------------------------------------------- | --------------------------------- |
-| decide                 | 258/297 (held out 49/59)                    | 260/297 (held out 48/59)          |
-| decide, expectations   | 217/230                                     | 215/230                           |
-| decide, care words     | 54/56 (50 and 52 in main's two runs before) | 51/56                             |
-| fill                   | 537/601                                     | 537/601                           |
-| multi                  | 47/53                                       | 47/53                             |
-| expect                 | 151/183                                     | 155/183                           |
-| sheet                  | 18/20                                       | 18/20                             |
-| passes a case (decide) | 2.58                                        | 2.58 (2.58 without the own cases) |
+- Where the look read such a lookup as depending on the forecast (its W, already asked), one
+  narrow letter asks whether the message asks what the weather will be (care-logic.ts
+  `FORECAST_SYSTEM`); on a yes it is the weather tool's, which says it needs Online and, once
+  allowed, shows the named place's forecast. The two letters together: 39 of the 44, both of
+  those two among them, and 3 of 68 made-up web and knowledge questions (a pool's opening, a
+  train's time, a score, why it rains). Asked of every lookup with Online off it would be a
+  pass in front of "who won the cup" too (the latency tests count that path), so it is asked
+  only on the look's W: with Online on, and for other lookups, no pass is added.
+- The on-phone answer's hint (lookup-logic.ts `LOOKUP_OFF_HINT`) names the weather and a
+  forecast among the facts that change: the model asked for a lookup for 26 of 44 (8 before),
+  which the app answers with its line that it cannot check and how to go online. Alone it left
+  the same two made-up answers. The five forecast questions the two letters miss were all
+  answered under it with "I cannot know" or a lookup.
 
-Own cases: decide "place and forecast" 19/26, fill "forecast places" 20/20. The decide latency
-gate failed on main's run (EPYC 7763, 42% over, as all day) and was not judged on the branch's
-(its two halves ran on processors with no baseline: first output median 0.72 s and 1.53 s).
+End to end with Online off (the round's runner, 44 questions, nine languages, run with the
+letter asked of every lookup): 41 the weather tool, 1 a lookup answered "I do not have access
+to real-time weather information", 2 sent by the sorter to another tool's card; **0 forecasts
+made up**. Own cases, scored apart as "forecast with Online off": 16 forecast questions in
+eight languages and 8 web questions that name a day and a town.
 
-Open: a weather question the sorter sends to a web lookup with Online off is answered from
-nothing (two German and Dutch probes of 22: "yes, it will rain in … tomorrow"); a region gets
-"I don't know a place called …", not a forecast for a town in it; the offline list has one
-name a place, so a town known by another name in the person's language may not be found.
+FINAL_TABLE_PLACEHOLDER

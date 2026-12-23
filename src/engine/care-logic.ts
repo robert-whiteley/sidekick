@@ -591,7 +591,7 @@ export const CARE_CHECK_SYSTEM =
   // probes, 22 Dec: after E the look gave W to 2 of 12 indirect asks for the forecast, before it
   // to 11, and H to 11 of 12 needs of the senses told in six languages).
   'H: the message tells of a lasting difficulty of the body: the person, or someone they ask for, hears poorly, sees poorly, or has trouble with their hands or with moving.\n' +
-  'W: the answer depends on the weather outdoors at a time to come (today, tonight, tomorrow, a named day, the weekend): whether it will rain, freeze, be hot, cold, windy or dry then, what to wear or take outside then, whether that day or hour suits something done or left outdoors (an outing, a meal, a chore), or whether the garden needs watering or things outside need covering then.\n' +
+  'W: the answer depends on the weather outdoors at a time to come (today, tonight, tomorrow, a named day, the weekend): whether it will rain, freeze, be hot, cold, windy or dry then, what to wear or take outside then, whether that day or hour suits something done or left outdoors (an outing, a meal, a chore, plants).\n' +
   // Phone, 22 Dec: asked to mute one app, the answer said how to do it by hand; before E, which
   // else takes such a request as practical help.
   "N: the person asks what they missed or what came in on their phone (while busy, asleep or away, or with no reason said), or asks the assistant to mute, snooze, hold back or clear the phone's notifications (all, or what one app or person sends); not a question about how notifications work, not an alarm, a timer, the ringer or do not disturb.\n" +
@@ -815,6 +815,52 @@ export const translatePrompt = (question: string) =>
 
 /** The letter: true (A: about another language), false (B), null when it was neither. */
 export function parseTranslateAsked(text: string): boolean | null {
+  const m = /^\W*([AB])\b/i.exec(text.trim());
+  return m ? m[1].toUpperCase() === 'A' : null;
+}
+
+/**
+ * One narrow question for a web lookup that would be answered on the phone (Online lookup off)
+ * and that the second look read as depending on the forecast (its W): whether the message asks
+ * what the weather will be. Such a question, sent to a lookup by the sorter, was answered from
+ * nothing ("yes, it will rain in … tomorrow": 2 of 22 made-up questions, German and Dutch,
+ * probe 22 Dec); the weather tool says it needs Online and offers it. The look's W and the need
+ * check's A are no judges here: together they read 10 of 24 made-up web questions that name a
+ * day and a town as the forecast's (whether a pool is open, when a train leaves). Its worked
+ * cases are made up.
+ */
+export const FORECAST_SYSTEM =
+  'You read one message sent to a phone assistant and say whether it is about the weather. You do not answer it.\n' +
+  'A: the weather itself is what it asks about, or what its answer depends on: rain, snow, frost, sun, wind, a storm, how warm or cold it is or will be, what to wear or take because of it, or whether it suits something outdoors, today or on a day to come.\n' +
+  'B: it asks about anything else, also when it names a day and a town: whether a place is open or when it opens or shuts, when a train, bus or boat leaves, what is on, who won or plays, what something costs, the news, a fact or a record, why or how weather happens, what a word means, how something is done or cared for in general, the climate of a place.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Is the castle in Inverness open on Monday?', 'B'],
+      ['Will I need gloves in Inverness on Monday?', 'A'],
+      ['Regnet es heute Abend in Bremen?', 'A'],
+      ['Wann schließt heute Abend das Hallenbad in Bremen?', 'B'],
+      ['¿A qué hora sale el ferry de Cádiz el martes?', 'B'],
+      ['Combien coûte l’entrée du musée de Dijon demain ?', 'B'],
+      ['¿Hará sol el martes en Cádiz?', 'A'],
+      ['Chi gioca stasera a Bergamo?', 'B'],
+      ['Il gèlera cette nuit à Dijon ?', 'A'],
+      ['Hoe laat gaat morgen de markt in Delft open?', 'B'],
+      ['How much water does a tomato plant need in summer?', 'B'],
+      ['Nevicherà domenica a Cortina?', 'A'],
+      ['Wie heiß ist es in Dubai im Juli normalerweise?', 'B'],
+      ['Pourquoi y a-t-il du brouillard en automne ?', 'B'],
+      ['Is Saturday mild enough for a walk on the pier in Deal?', 'A'],
+      ['Which town in Britain gets the most snow?', 'B'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const forecastPrompt = (question: string) => `Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** The letter: true (A: asks what the weather will be), false (B), null when it was neither. */
+export function parseForecastAsked(text: string): boolean | null {
   const m = /^\W*([AB])\b/i.exec(text.trim());
   return m ? m[1].toUpperCase() === 'A' : null;
 }

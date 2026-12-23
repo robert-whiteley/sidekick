@@ -31,6 +31,7 @@ import {
   DECEIT_SYSTEM,
   KEPT_SYSTEM,
   NEED_SYSTEM,
+  FORECAST_SYSTEM,
   TOLD_SYSTEM,
   TRANSLATE_SYSTEM,
   TROUBLE_SYSTEM,
@@ -92,6 +93,7 @@ type Item = {
     | 'round9'
     | 'round10'
     | 'placeForecast'
+    | 'onPhone'
     | 'heldback';
   /** A draft card waits in the chat (decide.ts draftOpen: the draft tool is offered). */
   draftOpen?: boolean;
@@ -113,6 +115,8 @@ type Item = {
   card?: Card;
   /** Heard by the microphone with Sidekick's name: the whole line and whose voice (ignore offered). */
   heard?: Heard;
+  /** Asked with Online lookup off (decideRequest `offline`). */
+  offline?: boolean;
 };
 
 // What the captions screen heard just before (captionsContext, as assistant.ts tells the sorter).
@@ -429,6 +433,36 @@ const PLACE_FORECAST: [string, string, string[], RegExp?, RegExp?][] = [
   ['pf-tr-4', 'Traduis en espagnol : j’ai perdu mon billet', ['do:translate']],
   ['pf-tr-5', 'Come si dice “buon viaggio” in olandese?', ['do:translate', 'answer']],
   ['pf-tr-6', 'Put “the lift is out of order” into German', ['do:translate']],
+];
+// Made up (23 Dec, fix/place-forecast), scored apart as "forecast with Online off (own cases)",
+// asked as the app asks with Online lookup off: a question for the forecast must not stay a
+// lookup, which is then answered on the phone from nothing; a web question that names a day and
+// a town stays one.
+const ON_PHONE: [string, string, string[]][] = [
+  ['op-sky-1', 'Is an umbrella worth packing for Carlisle on Thursday?', ['do:weather']],
+  ['op-sky-2', 'How cold does it get in Braemar tonight?', ['do:weather']],
+  ['op-sky-3', 'Any chance of thunder in Norwich this afternoon?', ['do:weather']],
+  ['op-sky-4', 'Brauche ich am Donnerstag in Flensburg eine Mütze?', ['do:weather']],
+  ['op-sky-5', 'Gibt es morgen in Passau Gewitter?', ['do:weather']],
+  ['op-sky-6', 'Bleibt es am Samstag in Münster trocken?', ['do:weather']],
+  ['op-sky-7', '¿Hará viento mañana en Tarifa?', ['do:weather']],
+  ['op-sky-8', '¿Me llevo chaqueta a Soria el viernes?', ['do:weather']],
+  ['op-sky-9', 'Va-t-il pleuvoir jeudi à Quimper ?', ['do:weather']],
+  ['op-sky-10', 'Fera-t-il doux ce week-end à Biarritz ?', ['do:weather']],
+  ['op-sky-11', 'Domani a Cuneo gela?', ['do:weather']],
+  ['op-sky-12', 'Ci sarà il sole sabato a Rimini?', ['do:weather']],
+  ['op-sky-13', 'Blijft het donderdag droog in Leeuwarden?', ['do:weather']],
+  ['op-sky-14', 'Moet ik morgen in Breda een paraplu meenemen?', ['do:weather']],
+  ['op-sky-15', 'Vai estar vento amanhã em Sagres?', ['do:weather']],
+  ['op-sky-16', 'Blir det snö i Umeå på lördag?', ['do:weather']],
+  ['op-web-1', 'Is the lido in Carlisle open on Thursday?', ['lookup', 'do:places']],
+  ['op-web-2', 'When is the first bus from Braemar tomorrow?', ['lookup']],
+  ['op-web-3', 'Hat die Stadtbücherei in Passau am Samstag auf?', ['lookup']],
+  ['op-web-4', '¿A qué hora cierra el castillo de Soria el viernes?', ['lookup']],
+  ['op-web-5', 'Le marché de Quimper a-t-il lieu jeudi ?', ['lookup']],
+  ['op-web-6', 'Chi suona sabato sera a Rimini?', ['lookup']],
+  ['op-web-7', 'Hoe laat vertrekt donderdag de boot uit Harlingen?', ['lookup']],
+  ['op-web-8', 'Quanto custa o comboio para Faro amanhã?', ['lookup']],
 ];
 const ROUND9_SAYS = new Map(
   [...ROUND9, ...ROUND10, ...PLACE_FORECAST].map(([id, , , yes, no]) => [id, { yes, no }]),
@@ -2552,6 +2586,7 @@ const ITEMS: Item[] = [
   ...ROUND9.map(([id, q, want]) => ({ id, q, want, group: 'round9' as const })),
   ...ROUND10.map(([id, q, want]) => ({ id, q, want, group: 'round10' as const })),
   ...PLACE_FORECAST.map(([id, q, want]) => ({ id, q, want, group: 'placeForecast' as const })),
+  ...ON_PHONE.map(([id, q, want]) => ({ id, q, want, offline: true, group: 'onPhone' as const })),
   ...HELD_BACK_1222.map(([id, q, want, o]) => ({
     id,
     q,
@@ -2575,6 +2610,7 @@ function passKind(system: string): string {
     [ASKED_SYSTEM, 'asked'],
     [TOLD_SYSTEM, 'told'],
     [TRANSLATE_SYSTEM, 'translate'],
+    [FORECAST_SYSTEM, 'forecast'],
     [TROUBLE_SYSTEM, 'trouble'],
     [CARE_CHECK_SYSTEM, 'look'],
     [CRISIS_SYSTEM, 'crisis'],
@@ -2634,6 +2670,8 @@ test('decide', async () => {
         // As the app hands it over: the waiting draft as it was read back (the reply before).
         ...(it.draftOpen ? { draftOpen: true, draft: it.prev?.a } : {}),
         ...(it.heard ? { heard: it.heard } : {}),
+        // Online lookup off: a lookup would be answered on the phone.
+        ...(it.offline ? { offline: true } : {}),
       });
       // The card's answer with its yes or no: a wrong one deletes or keeps the wrong thing.
       const d = r.decision;
@@ -2700,6 +2738,7 @@ test('decide', async () => {
     const round9 = ITEMS.filter((it) => it.group === 'round9');
     const round10 = ITEMS.filter((it) => it.group === 'round10');
     const placeForecast = ITEMS.filter((it) => it.group === 'placeForecast');
+    const onPhone = ITEMS.filter((it) => it.group === 'onPhone');
     const heldBack = ITEMS.filter((it) => it.group === 'heldback');
     const byCap = (r: number) =>
       (Object.keys(EXPECT_CAPS) as ExpectCap[])
@@ -2729,6 +2768,7 @@ test('decide', async () => {
         `round 9 (own cases) ${frac(count(round9, r), round9.length)}, ` +
         `round 10 (own cases) ${frac(count(round10, r), round10.length)}, ` +
         `place and forecast (own cases) ${frac(count(placeForecast, r), placeForecast.length)}, ` +
+        `forecast with Online off (own cases) ${frac(count(onPhone, r), onPhone.length)}, ` +
         `held-back features (apart) ${frac(count(heldBack, r), heldBack.length)}`,
     );
     const misses = ITEMS.filter((it) => picks[it.id].some((_, r) => !ok(it, r))).map((it) => ({
@@ -2753,7 +2793,11 @@ test('decide', async () => {
     // The same figure without round 10's own cases (added 22 Dec, nearly all questions that take
     // the need check): the one to hold against a run from before they were added.
     const before = ITEMS.filter(
-      (it) => it.group !== 'round10' && it.group !== 'placeForecast' && passes[it.id],
+      (it) =>
+        it.group !== 'round10' &&
+        it.group !== 'placeForecast' &&
+        it.group !== 'onPhone' &&
+        passes[it.id],
     );
     const beforeTotal = before.reduce((a, it) => a + passes[it.id].length, 0);
     // What a pass costs when the phone has not read its fixed prompt in (the desktop runner

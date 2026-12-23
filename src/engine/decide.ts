@@ -118,6 +118,9 @@ import {
   toldPrompt,
   TROUBLE_SYSTEM,
   troublePrompt,
+  FORECAST_SYSTEM,
+  forecastPrompt,
+  parseForecastAsked,
   parseTranslateAsked,
   TRANSLATE_SYSTEM,
   translatePrompt,
@@ -476,6 +479,18 @@ export async function troubleTold(question: string, ask: SideAsk = direct) {
     diskSystem: true,
   });
   return parseTrouble(text);
+}
+
+/** Whether [question] asks what the weather will be (FORECAST_SYSTEM): true, false, or null. */
+export async function forecastAsked(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(forecastPrompt(question), {
+    system: FORECAST_SYSTEM,
+    pass: 'need',
+    maxTokens: 2,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseForecastAsked(text);
 }
 
 /** Whether [question] is about another language at all (TRANSLATE_SYSTEM): true, false, or null. */
@@ -1747,6 +1762,35 @@ export async function decideRequest(
       r.decision = { ...r.decision, need };
       r.reply = `${r.reply} > need: ${need}`;
     }
+  }
+  // A web lookup that will be answered on the phone (Online lookup off) and that the look read as
+  // depending on the forecast (its W): when the message asks what the weather will be, it is the
+  // weather tool's, which says it needs Online and offers it. Answered on the phone, such a
+  // question got a forecast from nothing ("yes, you will probably need a coat in … tomorrow",
+  // "the weekend in … will probably be mild": 2 of 44 made-up questions in nine languages with
+  // the app's own answer prompt, probe 23 Dec). Its own narrow question (FORECAST_SYSTEM): the
+  // look's W and the need check's A read 10 of 24 made-up web questions with a day and a town as
+  // the forecast's (a pool's opening, a train's time); the W with this letter 3 of 68, and 39 of
+  // the 44 forecast questions, both of those two among them. The other five are answered under
+  // the on-phone hint, which names the weather among the facts not to give (lookup-logic.ts
+  // LOOKUP_OFF_HINT): none of them got a forecast. Asked of every such lookup it was a pass in
+  // front of "who won the cup" too; so only on the look's W. With Online on the lookup keeps its
+  // route and no pass is added.
+  if (
+    opts.offline &&
+    r.decision.kind === 'lookup' &&
+    !r.decision.news &&
+    (!r.decision.care || r.decision.care === 'advice') &&
+    lookHint === 'forecast' &&
+    !r.several &&
+    !opts.part &&
+    !isLongInput(question) &&
+    takenBack !== 'weather' &&
+    now.some((t) => t.name === 'weather') &&
+    (await forecastAsked(question, side).catch(() => null)) === true
+  ) {
+    r.decision = { kind: 'do', tool: 'weather', needed: true };
+    r.reply = `${r.reply} > forecast: weather`;
   }
   // An amount of money in another currency is the conversion tool's, not a web question.
   if (
