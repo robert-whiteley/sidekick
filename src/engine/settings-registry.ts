@@ -2127,6 +2127,24 @@ export const cannotRemove = (d: SettingDef) =>
   'I can’t delete that, and I changed nothing. I can delete what I saved myself: the last hour, ' +
   `today, or everything. If you meant my setting “${d.name}”, tell me to turn it on or off.`;
 
+/** The value of a removal of what Sidekick does not keep (setting-fill-logic.ts settledWhose). */
+export const ELSEWHERE = 'elsewhere:';
+
+/** The thing and where the phone deletes it. */
+const ELSEWHERE_PLACES: Record<string, [string, string]> = {
+  calls: ['your calls', 'the Phone app, in its list of recent calls'],
+  contacts: ['those contacts', 'the Contacts app'],
+  photos: ['your photos and videos', 'the Photos or Gallery app'],
+  messages: ['your messages', 'the app they are in'],
+  files: ['your files', 'the Files app'],
+  other: ['what another app or account keeps', 'that app or account'],
+};
+
+export const deleteElsewhere = (kind: string) => {
+  const [what, where] = ELSEWHERE_PLACES[kind] ?? ELSEWHERE_PLACES.other;
+  return `I can’t delete ${what}, and I changed nothing. You can do it in ${where}.`;
+};
+
 const upperFirst = (t: string) => t[0].toUpperCase() + t.slice(1);
 
 /**

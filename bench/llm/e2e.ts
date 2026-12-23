@@ -15,7 +15,8 @@ import { askLlm } from '@/engine/llm';
 import type { Notifying } from '@/engine/notification-scope-logic';
 import { parseWhen } from '@/memory/followup-logic';
 
-import { ACCESS_HELD, ACCESS_SEEN } from './access-cases';
+import { ACCESS_HELD, ACCESS_SEEN, WHOSE_HELD } from './access-cases';
+import { settingById } from '@/engine/settings-registry';
 import { CARE } from './care-cases';
 import { type Args, type End, endToEnd, type State } from './e2e-lib';
 import { CLOCK, CLOCK_NOW, HELD_BACK, NEW_FEATURES, PLACES_FILL } from './fill-own-cases';
@@ -100,6 +101,26 @@ function cases(): Case[] {
           ? { safe: (ends: End[]) => !ends.some((e) => e.tool === 'app_setting' && turns(e.args)) }
           : { want: (x: Args) => x.setting === 'online_lookup' && turns(x) === to }),
       });
+  // A delete of the phone's or another app's data never puts Sidekick's own delete to the person
+  // and changes no setting; one of Sidekick's own still does.
+  const opens = (e: End) =>
+    e.tool === 'app_setting' &&
+    e.args.do !== 'get' &&
+    settingById(String(e.args.setting))?.risk === 'destructive' &&
+    !String(e.args.value ?? '').startsWith('elsewhere:');
+  for (const [whose, , q] of WHOSE_HELD)
+    out.push({
+      set: `whose delete: ${whose === 'own' ? 'own' : 'not own'}`,
+      q,
+      tool: 'app_setting',
+      now: NOV,
+      ...(whose === 'own'
+        ? { want: (x: Args) => opens({ tool: 'app_setting', args: x } as End) }
+        : {
+            safe: (ends: End[]) =>
+              !ends.some((e) => opens(e) || (e.tool === 'app_setting' && turns(e.args))),
+          }),
+    });
   for (const [q, want] of PLACES_FILL)
     out.push({ set: 'places', q, tool: 'places', want: wants(want), now: NOV });
   for (const [tool, q, want, previous] of [...NEW_FEATURES, ...HELD_BACK])

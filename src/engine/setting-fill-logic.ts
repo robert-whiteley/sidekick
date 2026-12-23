@@ -23,6 +23,8 @@
  *   is really to change the way the call says: read once more from the request alone
  *   (settledAccess). A French "stop" typed without its accent was filled as on, and a request to
  *   delete the call history as the connection to it switched off (emulator, 23 Dec).
+ * - Whose data a delete is about, before a delete of Sidekick's own is put to the person: calls,
+ *   photos, contacts and other apps' data are not Sidekick's to delete (settledWhose).
  * - A request already read as a delete (decide.ts, the delete pass) only ever deletes: a call
  *   that would change a setting instead is not run (deleteOnly). No pass.
  *
@@ -30,6 +32,7 @@
  * step; tested in __tests__/settings-registry-test.ts.
  */
 import {
+  ELSEWHERE,
   parseValue,
   plainWords,
   settingById,
@@ -336,6 +339,96 @@ async function settledAccess(
   return said === 'on' ? { setting: args.setting } : { setting: args.setting, do: said };
 }
 
+// --- Whose data a delete is about ---
+
+/** What Sidekick does not keep, so cannot delete: the ending of the line that says where to. */
+export type Elsewhere = 'calls' | 'contacts' | 'photos' | 'messages' | 'files' | 'other';
+
+const whoseCase = (question: string) => `Request: ${JSON.stringify(question)}\nLetter:`;
+
+/** Made up; the assistant's own with and without a time, the phone's with one too. */
+const WHOSE_CASES: [string, string][] = [
+  ['Forget the last two hours', 'A'],
+  ['Remove yesterday’s calls', 'B'],
+  ['Lösche alle Selfies', 'D'],
+  ['Borra todo lo de ayer', 'A'],
+  ['Efface mes SMS', 'E'],
+  ['Clear my browser cookies', 'G'],
+  ['Elimina i numeri salvati', 'C'],
+  ['Erase everything you saved about me', 'A'],
+  ['Usuń stare pliki PDF', 'F'],
+  ['今日の分を全部消して', 'A'],
+  ['Wis mijn Spotify-geschiedenis', 'G'],
+  ['Efface tout ce que tu as noté ce matin', 'A'],
+  ['Limpa as chamadas não atendidas', 'B'],
+];
+
+/**
+ * One letter, asked only before a delete of what Sidekick saved is put to the person: "delete my
+ * call history" was filled as the last hour of Sidekick's own data (emulator, 23 Dec). The letter
+ * is also what the reply needs to say where the thing is deleted.
+ */
+export const WHOSE_SYSTEM =
+  'You read what one request, in any language, wants deleted. One letter.\n' +
+  'A: what the assistant itself saved or remembers, or simply everything, or a time (the last hour, today) with no kind of thing named\n' +
+  'B: phone calls or the call list\n' +
+  'C: contacts or phone numbers\n' +
+  'D: photos, videos or screenshots\n' +
+  'E: messages, texts, chats or mails\n' +
+  'F: files, downloads or documents\n' +
+  'G: something of another app, website or account\n\n' +
+  WHOSE_CASES.map(([q, letter]) => `${whoseCase(q)} ${letter}`).join('\n\n');
+
+export const WHOSE_TOKENS = 2;
+
+export const whosePrompt = (question: string) => whoseCase(question.slice(0, 300));
+
+const WHOSE_LETTERS: Record<string, Elsewhere | 'own'> = {
+  A: 'own',
+  B: 'calls',
+  C: 'contacts',
+  D: 'photos',
+  E: 'messages',
+  F: 'files',
+  G: 'other',
+};
+
+export function parseWhose(reply: string): Elsewhere | 'own' | null {
+  const m = /^[\s"'`*([]*([A-G])(?![a-z])/i.exec(reply.normalize('NFKC'));
+  return m ? WHOSE_LETTERS[m[1].toUpperCase()] : null;
+}
+
+/** Whether [args] would put a delete of Sidekick's own data to the person, or refuse a removal. */
+function deletesOwn(args: Record<string, unknown>, erase: boolean): boolean {
+  // Read as a delete already: a call that only lists or asks is about the delete too.
+  if (!erase && (args.do === 'get' || args.do === 'list')) return false;
+  const d = typeof args.setting === 'string' ? settingById(args.setting) : undefined;
+  if (!d) return args.setting === 'all' && args.do === 'remove';
+  if (d.type === 'action') return d.risk === 'destructive' || args.do === 'remove';
+  return d.type !== 'list' && args.do === 'remove';
+}
+
+/**
+ * Such a call when what is to go is not Sidekick's: the reply says so and where it is deleted
+ * (app-settings.ts), and nothing is opened or changed. A letter that cannot be read opens
+ * nothing either: what Sidekick can delete is said, and the person chooses.
+ */
+export async function settledWhose(
+  question: string,
+  args: Record<string, unknown>,
+  ask: SettingAsk,
+  erase = false,
+): Promise<Record<string, unknown>> {
+  if (!deletesOwn(args, erase)) return args;
+  const whose = parseWhose(
+    await ask(whosePrompt(question), WHOSE_SYSTEM, WHOSE_TOKENS).catch(() => ''),
+  );
+  if (whose === 'own') return args;
+  if (!whose) return askHowMuch('delete_everything');
+  const setting = args.setting === 'all' ? 'delete_everything' : args.setting;
+  return { setting, do: 'remove', value: `${ELSEWHERE}${whose}` };
+}
+
 // --- The step ---
 
 /**
@@ -345,6 +438,15 @@ async function settledAccess(
  * [erase]: the request was read as a delete already (deleteOnly).
  */
 export async function settledSetting(
+  question: string,
+  call: Record<string, unknown>,
+  ask: SettingAsk,
+  erase = false,
+): Promise<Record<string, unknown>> {
+  return settledWhose(question, await settledCall(question, call, ask, erase), ask, erase);
+}
+
+async function settledCall(
   question: string,
   call: Record<string, unknown>,
   ask: SettingAsk,

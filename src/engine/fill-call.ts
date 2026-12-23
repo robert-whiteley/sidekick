@@ -50,7 +50,7 @@ import {
   withoutClock,
 } from './clock-half-logic';
 import { type Notifying, type ScopeNote, settledNotifications } from './notification-scope-logic';
-import { settledSetting } from './setting-fill-logic';
+import { settledSetting, settledWhose } from './setting-fill-logic';
 import { settingNamedIn } from './settings-registry';
 import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import {
@@ -560,6 +560,13 @@ export async function fillCall(
   if (needed) return { offered: [tool], tool, args: needed, ms, ...again };
   if (r.none) return { offered: [tool], tool: 'none', args: {}, reply, ms, ...again };
   if (r.asksCan) return { offered: [tool], tool: 'help', args: {}, reply, ms, ...again };
+  // Help about one of the deletes of Sidekick's own data, for a request to delete the phone's
+  // ("delete my call history"): the settings tool says it cannot and where to, not the guide.
+  if (tool === 'help' && !r.error && r.args) {
+    const said = await settledWhose(question, { setting: r.args.setting }, ask);
+    if (typeof said.value === 'string')
+      return { offered: [tool, 'app_setting'], tool: 'app_setting', args: said, ms, ...again };
+  }
   if (!r.error) return { offered: [tool], tool, args: r.args ?? {}, ms, ...again };
   return {
     offered: [tool],

@@ -13,6 +13,8 @@ import {
   INTERNAL_KEYS,
   parseValue,
   planSetting,
+  deleteElsewhere,
+  ELSEWHERE,
   PAGES,
   REGISTRY,
   type RegistryCtx,
@@ -29,6 +31,7 @@ import { fillCall } from '@/engine/fill-call';
 import { namesInEveryLanguage } from '@/i18n/names';
 import {
   ACCESS_SYSTEM,
+  WHOSE_SYSTEM,
   DELETE_KIND_SYSTEM,
   DELETE_MINUTES_SYSTEM,
   deleteKindPrompt,
@@ -634,6 +637,7 @@ describe('a setting named in the request', () => {
  */
 const NOW = new Date(2026, 11, 21, 14, 0);
 type Replies = {
+  whose?: string;
   fill: string;
   time?: string;
   kind?: string;
@@ -652,12 +656,55 @@ const settle = async (q: string, r: Replies) => {
       if (system === DELETE_MINUTES_SYSTEM) return r.minutes ?? '';
       if (system === SWITCH_SYSTEM) return r.turn ?? '';
       if (system === ACCESS_SYSTEM) return r.access ?? '';
+      if (system === WHOSE_SYSTEM) return r.whose ?? 'A';
       return r.fill;
     },
   });
-  return { args: g?.args, error: g?.error, asked };
+  // Whose data a delete is about (WHOSE_SYSTEM) is counted by itself: one pass, on deletes only.
+  const whose = asked.filter((a) => a.system === WHOSE_SYSTEM).length;
+  return {
+    args: g?.args,
+    error: g?.error,
+    asked: asked.filter((a) => a.system !== WHOSE_SYSTEM),
+    whose,
+  };
 };
 const EVERYTHING = '{"setting":"delete_everything"}';
+
+describe('a delete of what Sidekick does not keep opens and changes nothing', () => {
+  const HOUR_CALL = '{"setting":"delete_last_hour"}';
+  it.each([
+    ['B', 'calls'],
+    ['C', 'contacts'],
+    ['D', 'photos'],
+    ['E', 'messages'],
+    ['F', 'files'],
+    ['G', 'other'],
+  ])('read as %s: said, with where it is deleted', async (whose, kind) => {
+    const { args } = await settle('q', { fill: HOUR_CALL, whose });
+    expect(args).toEqual({
+      setting: 'delete_last_hour',
+      do: 'remove',
+      value: `${ELSEWHERE}${kind}`,
+    });
+    expect(deleteElsewhere(kind)).toMatch(/can’t delete .* changed nothing\. You can do it in /);
+  });
+  it('Sidekick’s own: the delete stands', async () => {
+    expect((await settle('q', { fill: HOUR_CALL, whose: 'A' })).args).toEqual({
+      setting: 'delete_last_hour',
+    });
+  });
+  it('no letter: asked which, nothing opened', async () => {
+    expect((await settle('q', { fill: HOUR_CALL, whose: '?' })).args).toEqual({
+      setting: 'delete_everything',
+      do: 'get',
+    });
+  });
+  it('any other settings call takes no pass more', async () => {
+    const r = await settle('q', { fill: '{"setting":"quiet_hours","do":"get"}' });
+    expect(r.whose).toBe(0);
+  });
+});
 // A request for the last hour in four languages, with its own words for that time: the outcome
 // must be the same in each, since only the model's replies are read.
 const HOUR: [string, string][] = [
@@ -694,18 +741,18 @@ describe('a switch that gives access is read once more, from the request alone',
 });
 
 describe('a request read as a delete never changes a setting', () => {
-  const erased = async (fill: string, q = '…') => {
+  const erased = async (fill: string, q = '…', whose = 'A') => {
     const asked: string[] = [];
     const g = await fillCall(q, 'app_setting', {
       erase: true,
       ask: async (_p, system) => {
         asked.push(system ?? '');
-        return asked.length === 1 ? fill : '';
+        return asked.length === 1 ? fill : system === WHOSE_SYSTEM ? whose : '';
       },
     });
     return { args: g?.args, passes: asked.length };
   };
-  it('a call that would change one is a removal, with no pass more', async () => {
+  it('a call that would change one is a removal, with the one pass for whose it is', async () => {
     for (const [id, more] of [
       ['calls_log', '"do":"off"'],
       ['calls_log', '"value":"off"'],
@@ -715,7 +762,15 @@ describe('a request read as a delete never changes a setting', () => {
     ])
       expect(await erased(`{"setting":"${id}",${more}}`)).toEqual({
         args: { setting: id, do: 'remove' },
-        passes: 1,
+        passes: 2,
+      });
+  });
+  it('one filled as a list or a question still says it is not Sidekick’s to delete', async () => {
+    for (const op of ['list', 'get'])
+      expect((await erased(`{"setting":"delete_last_hour","do":"${op}"}`, '…', 'B')).args).toEqual({
+        setting: 'delete_last_hour',
+        do: 'remove',
+        value: `${ELSEWHERE}calls`,
       });
   });
   it('a delete, a time to keep and a setting named by its name stand', () => {

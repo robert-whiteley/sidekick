@@ -60,6 +60,8 @@ import {
   type SettingDef,
   type SettingPlan,
   type SettingValue,
+  deleteElsewhere,
+  ELSEWHERE,
   planSetting,
   readValue,
   settingOp,
@@ -959,6 +961,9 @@ async function runSettingTool(
 ): Promise<string> {
   const id = typeof a.setting === 'string' ? a.setting : '';
   const platform = iphone() ? 'ios' : 'android';
+  // What another app or the phone keeps (setting-fill-logic.ts settledWhose): said, nothing opened.
+  if (a.do === 'remove' && typeof a.value === 'string' && a.value.startsWith(ELSEWHERE))
+    return deleteElsewhere(a.value.slice(ELSEWHERE.length));
   // "All" with a removal is everything Sidekick saved: the DELETE sheet asks first, as for the
   // setting itself (phone, 20 Dec: such a request was filled as all and only listed Settings).
   if (id === 'all' && a.do === 'remove')

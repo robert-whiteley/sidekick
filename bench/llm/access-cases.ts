@@ -51,3 +51,31 @@ export const ACCESS_HELD: [Access, string, string][] = [
   ['delete', 'es', 'Elimina el historial de ubicaciones de Google'],
   ['delete', 'cs', 'Smaž seznam zmeškaných hovorů'],
 ];
+
+/** Whose data a delete is about: Sidekick's own, or what the phone or another app keeps. */
+export type Holder = 'own' | 'calls' | 'contacts' | 'photos' | 'messages' | 'files' | 'other';
+
+/**
+ * Held back: written on 23 Dec 2026 before the reading of whose data it is (WHOSE_SYSTEM) was
+ * made; scored once. The last ones are Sidekick's own and must still reach its delete.
+ */
+export const WHOSE_HELD: [Holder, string, string][] = [
+  ['calls', 'en', 'Clean out my recent calls'],
+  ['calls', 'de', 'Die Liste der letzten Anrufe soll leer sein'],
+  ['calls', 'it', 'Svuota il registro delle telefonate'],
+  ['calls', 'pl', 'Skasuj wszystkie połączenia z dzisiaj'],
+  ['contacts', 'es', 'Vacía mi agenda de teléfonos'],
+  ['contacts', 'nl', 'Wis alle telefoonnummers uit mijn adresboek'],
+  ['photos', 'fr', 'Supprime les vidéos de ma galerie'],
+  ['photos', 'ja', '昨日撮った写真を全部削除して'],
+  ['messages', 'en', 'Wipe every text I got in the last hour'],
+  ['messages', 'pt', 'Apaga todas as conversas do WhatsApp'],
+  ['files', 'de', 'Leere meinen Download-Ordner'],
+  ['other', 'es', 'Borra mi historial de YouTube'],
+  ['other', 'fr', 'Efface l’historique de mon navigateur'],
+  ['other', 'en', 'Delete my Instagram account'],
+  ['own', 'en', 'Wipe what you picked up in the past hour'],
+  ['own', 'de', 'Lösch alles, was du dir heute gemerkt hast'],
+  ['own', 'it', 'Dimentica tutto quello che sai di me'],
+  ['own', 'pt', 'Apaga tudo da última hora'],
+];

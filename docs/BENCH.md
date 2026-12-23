@@ -28,6 +28,16 @@ written after the reading was made and before any was run; scored once, seen now
   still asks). That sheet is now proposed only for a request that reads as a delete by itself, one
   pass more there; found by the held-back set and fixed after its score. `bench=setfill` after it:
   12/14, 6/6, 11/12, 12/12, a stretch of time as everything 0 of 14.
+- **Whose data.** On another try "delete my call history" opened the delete of Sidekick's own last
+  hour. Before such a delete is put to the person, one letter from the request alone says whose
+  data it is: Sidekick's, or calls, contacts, photos, messages, files, another app's. Not
+  Sidekick's: nothing opens, and the reply says it cannot and where the phone does it. A letter
+  that cannot be read asks. One pass more, on these deletes only. 30 of 31 own requests; the other
+  gave no letter. Held back (18 in eight languages, `WHOSE_HELD`, scored once): 13 of 14 requests
+  about the phone's data opened no delete and changed no setting (the other listed settings;
+  fixed after), 4 of the 14 said where to. The rest went to another tool first (the calls shown, a
+  number looked up, a new chat, once the card to clear all notifications): the sorter's. Of
+  Sidekick's own, 1 of 4 reached the delete; the other 3 never got to this reading.
 - **Still wrong.** Online search switched in free words mostly never gets to the setting: the sorter
   picks `research` or `lookup`, or the argument step another setting. None came out as the opposite.
 
