@@ -148,6 +148,7 @@ import {
   troublePrompt,
 } from './care-logic';
 import { parsePremise, PREMISE_SYSTEM, PREMISE_TOKENS, premisePrompt } from './premise-logic';
+import { QUERY_KEPT_SYSTEM, QUERY_WORD_KEPT_SYSTEM } from '@/web/lookup-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
 import { TOOL_RISK } from './approval-logic';
 
@@ -191,6 +192,9 @@ export const CHECK_PROMPTS: readonly string[] = [
   DRAFT_REPLY_SYSTEM,
   SIGHT_SYSTEM,
   CALENDAR_ENTRY_SYSTEM,
+  // The search-words pass of every lookup (web/lookup.ts), and its form with a dictionary on the phone.
+  QUERY_KEPT_SYSTEM,
+  QUERY_WORD_KEPT_SYSTEM,
 ];
 
 /**
