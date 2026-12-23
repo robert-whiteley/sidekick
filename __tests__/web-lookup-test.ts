@@ -223,6 +223,59 @@ describe('fetch and orchestration', () => {
     expect(d.search).not.toHaveBeenCalled();
   });
 
+  test('stopped before the lookup: no search words, nothing goes online', async () => {
+    const d = deps({ stopped: () => true, writeQuery: jest.fn(async () => null) });
+    const ask = jest.fn(async () => ({ text: '', stats: stats(10) }));
+    const steps: string[] = [];
+    const r = await askWithLookup(
+      'Who is the president of France?',
+      false,
+      build,
+      ask,
+      () => {},
+      d,
+      undefined,
+      (s) => steps.push(s),
+      { force: true },
+    );
+    expect(d.search).not.toHaveBeenCalled();
+    expect(d.writeQuery).not.toHaveBeenCalled();
+    expect(steps).toEqual([]);
+    expect(r.text).toBe('');
+    expect(r.web).toEqual([]);
+  });
+
+  test('stopped while the search words are written, or during the search: nothing after it', async () => {
+    let stopped = false;
+    const ask = jest.fn(async () => ({ text: '', stats: stats(10) }));
+    const words = deps({
+      stopped: () => stopped,
+      writeQuery: async () => {
+        stopped = true;
+        return null;
+      },
+    });
+    const go = (d: LookupDeps) =>
+      askWithLookup('Who leads France?', false, build, ask, () => {}, d, undefined, undefined, {
+        force: true,
+      });
+    await go(words);
+    expect(words.search).not.toHaveBeenCalled();
+    stopped = false;
+    const read = jest.fn(async () => null);
+    const search = deps({
+      stopped: () => stopped,
+      search: jest.fn(async () => {
+        stopped = true;
+        return [parseWikipedia(wiki)!];
+      }),
+      read,
+    });
+    await go(search);
+    expect(search.search).toHaveBeenCalledTimes(1);
+    expect(read).not.toHaveBeenCalled();
+  });
+
   test('not asked for: one plain answer, nothing searched', async () => {
     const d = deps();
     const ask = jest.fn(async (p: string) => ({ text: 'a', stats: stats(10), prompt: p }));

@@ -10,6 +10,8 @@ import {
   STALL_MS,
   STALLED_PHOTO_TEXT,
   STOP_WAIT_MS,
+  WIND_DOWN_MS,
+  woundDown,
 } from '@/features/ask/answer-watch';
 
 test('a slow step shows its seconds; a quick one stays plain', () => {
@@ -76,4 +78,36 @@ test("a card waiting for the user's tap is not a stall; the clock starts again a
 test('Thinking shows no number for 3 s, then "Thinking · 7 s"', () => {
   expect(progressLine('Thinking…', 2_999)).toBe('Thinking…');
   expect(progressLine('Thinking…', 7_400)).toBe('Thinking · 7 s');
+});
+
+test('the model at work counts as something happening: the clock runs from its last sign', () => {
+  const w = new AnswerWatch(0);
+  w.step('Getting ready, about 20 s…', 0);
+  // Still reading its prompts in after two minutes (emulator, 23 Dec: 99 s for the first).
+  expect(w.stalled(STALL_MS + 5_000, false, STALL_MS + 5_000)).toBe(false);
+  // Read in, then nothing at all: given up on STALL_MS after that.
+  expect(w.stalled(2 * STALL_MS + 4_999, false, STALL_MS + 5_000)).toBe(false);
+  expect(w.stalled(2 * STALL_MS + 5_000, false, STALL_MS + 5_000)).toBe(true);
+});
+
+test('an answer given up on is waited out while the model still works, not for ever', async () => {
+  jest.useFakeTimers();
+  try {
+    let life = Date.now();
+    let over: boolean | null = null;
+    void woundDown(new Promise(() => {}), () => life).then((x) => (over = x));
+    // The read it waits behind goes on: so does the wait.
+    for (let i = 0; i < 90; i++) {
+      life = Date.now();
+      await jest.advanceTimersByTimeAsync(1000);
+    }
+    expect(over).toBeNull();
+    // Then no sign of anything.
+    await jest.advanceTimersByTimeAsync(WIND_DOWN_MS + 2000);
+    expect(over).toBe(false);
+    await expect(woundDown(Promise.resolve(), () => life)).resolves.toBe(true);
+    await expect(woundDown(Promise.reject(new Error('x')), () => life)).resolves.toBe(true);
+  } finally {
+    jest.useRealTimers();
+  }
 });

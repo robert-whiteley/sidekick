@@ -84,6 +84,7 @@ import {
   STALL_MS,
   STALLED_PHOTO_TEXT,
   STALLED_TEXT,
+  woundDown,
   STOP_WAIT_MS,
 } from './answer-watch';
 import { takeIntroMessage } from '@/features/onboarding/after-setup';
@@ -129,10 +130,13 @@ import {
   ensureLlm,
   holdBackground,
   holdSideReads,
+  lastSignOfLife,
+  readingPromptIn,
   releaseBackground,
   releaseSideReads,
   stopAnswer,
 } from '@/engine/llm';
+import { GETTING_READY } from '@/engine/progress';
 import { stopResearch } from '@/web/research';
 import { stopPicture } from '@/engine/picture';
 import { readBackDone } from '@/engine/actions';
@@ -610,6 +614,8 @@ export function AskScreen({
   /** A spoken answer is still being said: background passes are held until the voice is idle. */
   const awaitingVoiceRef = useRef(false);
   const busyRef = useRef(true);
+  /** An answer given up on (nothing happened for STALL_MS) that has not ended yet. */
+  const windingRef = useRef<Promise<void> | null>(null);
   /** A Shortcut waiting for the answer to this question (app-intents-logic.ts answerKey). */
   const intentReplyRef = useRef<{ token: string; q: string } | null>(null);
   const askRef = useRef<(q: string, followUp?: boolean, heard?: Heard) => void>(() => {});
@@ -2386,7 +2392,8 @@ export function AskScreen({
     busyRef.current = true;
     bargedRef.current = false;
     stopReasonRef.current = null;
-    answerOver();
+    // One given up on may still be ending: it stays stopped, and is waited for below.
+    if (!windingRef.current) answerOver();
     // This is the question a Shortcut is waiting on: its answer is handed back when it ends.
     const replyTo = intentReplyRef.current?.q === q ? intentReplyRef.current : null;
     if (replyTo) intentReplyRef.current = null;
@@ -2539,9 +2546,23 @@ export function AskScreen({
       const stalled = new Promise<'stalled'>((res) => (giveUp = res));
       tick = setInterval(() => {
         const now = Date.now();
-        if (watch.stalled(now, approvalWaiting())) giveUp('stalled');
-        else if (!answered && !gaveUp) setProgress(watch.line(now));
+        const reading = readingPromptIn(now);
+        // Background reads stay behind this question however long the one it waits for takes.
+        if (reading) holdBackground();
+        if (watch.stalled(now, approvalWaiting(), lastSignOfLife(now))) giveUp('stalled');
+        else if (!answered && !gaveUp) {
+          // A bare "Thinking…" while a prompt is read in: it says what it waits for.
+          if (reading && watch.status === 'Thinking…') watch.step(GETTING_READY, now);
+          setProgress(watch.line(now));
+        }
       }, 1000);
+      // The answer before this one was given up on and has not ended yet: until it has, letting
+      // the model answer again would let that one go on too.
+      if (windingRef.current) {
+        await windingRef.current;
+        // Unless Stop was pressed on this one meanwhile.
+        if (!stopReasonRef.current) answerOver();
+      }
       // The background passes are stopped so the question has the model at once. Under the
       // watch, and never waited on for long: a pass that never ended held the question on
       // "Thinking…" for minutes, before it was even sorted (phone, vc17).
@@ -2858,11 +2879,19 @@ export function AskScreen({
       watch.finish();
       if (first === 'stalled') {
         // Nothing happened for minutes: stop it and say so, instead of a line that never ends.
+        // Stopped as by the Stop button: its later steps get nothing, so nothing is looked up or
+        // done after the line that says so. It stays stopped until it has ended (windingRef).
         gaveUp = true;
-        answering.catch(() => {});
+        stopAnswer();
+        const winding = woundDown(answering, () => lastSignOfLife(Date.now())).then((ended) => {
+          if (!ended) console.log('[ask] the answer given up on has not ended');
+          if (windingRef.current !== winding) return;
+          windingRef.current = null;
+          if (!busyRef.current) answerOver();
+        });
+        windingRef.current = winding;
         stopResearch();
         stopPicture();
-        cancelLlm();
         const waitedOn = watch.status;
         console.log(`[ask] no progress for ${STALL_MS / 1000} s (${logLabel(waitedOn)}); stopped`);
         const message = t(imagePath ? STALLED_PHOTO_TEXT : STALLED_TEXT);
@@ -3061,7 +3090,7 @@ export function AskScreen({
         failed: answerFailed,
       });
       stopReasonRef.current = null;
-      answerOver();
+      if (!windingRef.current) answerOver();
       if (replyTo)
         SidekickNative.kvSet(
           answerKey(replyTo.token),

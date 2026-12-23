@@ -1,6 +1,13 @@
 import { getNetworkStateAsync } from 'expo-network';
 
-import { askLlmAside, askLlmSide, cancelLlm, ensureLlm, undoLastTurn } from '@/engine/llm';
+import {
+  answerStopped,
+  askLlmAside,
+  askLlmSide,
+  cancelLlm,
+  ensureLlm,
+  undoLastTurn,
+} from '@/engine/llm';
 import { isDictionarySource } from '@/engine/knowledge-packs-logic';
 import { onlineAllowed } from '@/engine/online-access';
 import { mayGoOut } from '@/engine/outward-gate';
@@ -611,6 +618,8 @@ export type LookupDeps = {
   read?: (url: string) => Promise<unknown>;
   /** Drops the chat's last turn (a LOOKUP or SEARCH reply asked with undoable). */
   undoLast?: () => void;
+  /** The answer was stopped (or given up on): nothing more is searched or read for it. */
+  stopped?: () => boolean;
 };
 
 /**
@@ -696,6 +705,7 @@ const defaultDeps: LookupDeps = {
   undoLast: () => {
     undoLastTurn();
   },
+  stopped: () => answerStopped(),
 };
 
 /**
@@ -897,6 +907,7 @@ export async function askWithLookup<T extends Asked>(
   /** The premise check, started once the search words are written (the model is free then). */
   let premise: Promise<Premise | null> | undefined;
   const lookup = async (words?: string): Promise<WebSource[]> => {
+    if (deps.stopped?.()) return [];
     const reachable = deps.enabled() && (await deps.online());
     if (!reachable && !local) {
       offline = true;
@@ -915,6 +926,7 @@ export async function askWithLookup<T extends Asked>(
       : await deps
           .writeQuery(question, names, previous, ...(deps.packs?.hasDictionary() ? [true] : []))
           .catch(() => null);
+    if (deps.stopped?.()) return [];
     if (!words) wordsByModel = !!fromModel;
     // The model is free while the search and the page reads wait on the network: the premise
     // check runs then, not in front of the answer.
@@ -963,6 +975,7 @@ export async function askWithLookup<T extends Asked>(
       MAX_SOURCES + web.filter((s) => s.current).length,
     );
     const searchMs = Date.now() - t0 - tWords;
+    if (deps.stopped?.()) return [];
     const read = found.length && deps.read ? await readPages(found, question, q, deps.read) : found;
     onStatus?.(
       read.length

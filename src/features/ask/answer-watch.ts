@@ -38,6 +38,33 @@ export function endsWithin(work: Promise<unknown>, ms: number): Promise<boolean>
   });
 }
 
+/** An answer given up on, with the model silent for this long: the next question goes on anyway. */
+export const WIND_DOWN_MS = 30_000;
+
+/**
+ * Waits for an answer that was given up on ([work], already told to stop) to end: until then it
+ * must stay stopped, or it goes on beside the next question (emulator, 23 Dec: "I stopped" on the
+ * screen, and its lookup went online after it). It ends as soon as the pass or the prompt read it
+ * is in ends, which can't be cut short; [life]: when the model last did something. False: neither
+ * it nor the model did anything for WIND_DOWN_MS.
+ */
+export function woundDown(work: Promise<unknown>, life: () => number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const from = Date.now();
+    const tick = setInterval(() => {
+      if (Date.now() - Math.max(from, life()) >= WIND_DOWN_MS) end(false);
+    }, 1000);
+    const end = (ended: boolean) => {
+      clearInterval(tick);
+      resolve(ended);
+    };
+    work.then(
+      () => end(true),
+      () => end(true),
+    );
+  });
+}
+
 /** "Reading the picture · 12 s" once a step is slow (3 s); the plain line before that. */
 export function progressLine(status: string, stepMs: number): string {
   if (!status || stepMs < SHOW_SECONDS_AFTER_MS) return status;
@@ -83,9 +110,11 @@ export class AnswerWatch {
   /**
    * Nothing new for STALL_MS. [waitingOnUser]: a card waits for the user's tap, which is not the
    * phone being slow: the clock starts again from now, and the card's own expiry decides.
+   * [modelAt]: when the model last did something (llm.ts lastSignOfLife): a prompt still being
+   * read in, or a check that has just ended, is progress though no line says so.
    */
-  stalled(now: number, waitingOnUser = false): boolean {
-    if (waitingOnUser) this.lastAt = now;
+  stalled(now: number, waitingOnUser = false, modelAt = 0): boolean {
+    this.lastAt = Math.max(this.lastAt, waitingOnUser ? now : modelAt);
     return !this.done && now - this.lastAt >= STALL_MS;
   }
 }

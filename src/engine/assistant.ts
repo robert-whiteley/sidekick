@@ -2598,6 +2598,13 @@ async function answerRequest(
             sorter: null,
           };
         });
+    // Stopped, or given up on, while it was sorted: a pick that came through all the same is not
+    // run and not looked up (emulator, 23 Dec: "I stopped" was on the screen as the lookup began).
+    if (answerStopped()) {
+      draft.card?.end();
+      console.log('[ask] stopped while it was sorted');
+      return { text: '', usedPhoto: null, sources: [], ms: Date.now() - requestAt, ttftMs: 0 };
+    }
     const { ms, reply, several, cold, sorter } = sorted;
     let follow = sorted.follow;
     let home = !!sorted.home;
