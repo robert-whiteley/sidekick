@@ -50,6 +50,8 @@ import {
   withoutClock,
 } from './clock-half-logic';
 import { type Notifying, type ScopeNote, settledNotifications } from './notification-scope-logic';
+import { asksEvents, FREE_SYSTEM, FREE_TOKENS, freePrompt, parseFree } from './free-ask-logic';
+import { moveTime } from './move-time-logic';
 import { settledSetting } from './setting-fill-logic';
 import { settingNamedIn } from './settings-registry';
 import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
@@ -67,6 +69,7 @@ import {
   unreadWhen,
   validateCall,
   withFirstArgs,
+  freeAsk,
 } from './tools-logic';
 
 /** The tools whose `when` is one time: a reminder, a to-do, a calendar event. */
@@ -520,6 +523,22 @@ export async function fillCall(
       reply: r.reply,
       args: await settledNotifications(question, r.args, ask, ctx.notifying, ctx.onScope),
     };
+  // The calendar asked for events: whether free time was meant is read once more
+  // (free-ask-logic.ts); a part of the day said comes with the answer.
+  if (tool === 'calendar' && r.args && !r.error && !r.none && !r.asksCan && asksEvents(r.args)) {
+    const said = parseFree(await ask(freePrompt(question), FREE_SYSTEM, FREE_TOKENS).catch(() => '')); // prettier-ignore
+    if (said?.free) {
+      // A name written for the free time itself ("free", "time") is no event to look for.
+      const { about: _about, ...rest } = r.args;
+      r = { reply: r.reply, args: freeAsk({ ...rest, want: 'free', part: said.part }) };
+    }
+  }
+  // A move's new time the time reader cannot read as written ("4", "um 16 Uhr"): read here, so
+  // it is not asked for again (move-time-logic.ts).
+  if (tool === 'move_event' && r.args && !r.error && typeof r.args.to === 'string') {
+    const to = await moveTime(r.args.to, question, now, ask);
+    if (to) r = { reply: r.reply, args: { ...r.args, to } };
+  }
   const again = retry ? { retry } : {};
   const ms = Date.now() - t0;
   const reply = r.reply.trim().slice(0, 200);

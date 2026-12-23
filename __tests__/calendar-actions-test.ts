@@ -4,6 +4,7 @@ import {
   drafts,
   planDeleteEvents,
   moveEventTo,
+  noEventNamed,
   planIntent,
   readCalendar,
   runAction,
@@ -237,6 +238,30 @@ it('an event is renamed or moved on a card, saved only on Save', async () => {
     text: expect.stringMatching(/^When should/),
   });
   mockCal.found = null;
+});
+
+it('a time of day alone keeps the event on its own day; a day said moves it there', async () => {
+  mockCal.status = 'granted';
+  mockCal.found = { ...dentist };
+  const start = async (to: string) => {
+    const p = await moveEventTo('dentist', to, now);
+    if (p?.kind !== 'draft' || p.draft.kind !== 'event') throw new Error();
+    return p.draft.fields.start;
+  };
+  expect(await start('at 4:00pm')).toBe(new Date(2026, 10, 30, 16, 0).getTime());
+  expect(await start('Thursday at 4pm')).toBe(new Date(2026, 11, 3, 16, 0).getTime());
+  expect(await start('Thursday')).toBe(new Date(2026, 11, 3, 15, 0).getTime());
+  expect(await noEventNamed('dentist', now)).toBe(false);
+  // None of that name: said, and which one is asked.
+  mockCal.found = null;
+  expect(await noEventNamed('dentist', now)).toBe(true);
+  expect(await noEventNamed('', now)).toBe(false);
+  expect(await moveEventTo('dentist', 'at 4:00pm', now)).toMatchObject({
+    text: expect.stringMatching(/no event called “dentist”.*Which one/),
+  });
+  // No access: nothing is known of the calendar.
+  mockCal.status = 'undetermined';
+  expect(await noEventNamed('dentist', now)).toBe(false);
 });
 
 it('a new contact needs a number or an email before the Contacts screen opens', async () => {

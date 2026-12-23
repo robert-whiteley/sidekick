@@ -102,7 +102,12 @@ export type ItemLink = { label: string; open: string };
 /** What the chat should do with a request. */
 export type PlannedAction =
   /** Show a card and wait for Send. */
-  | { kind: 'draft'; draft: Draft }
+  | {
+      kind: 'draft';
+      draft: Draft;
+      /** Said before the card, which then only waits for a tap: no countdown, no read-back. */
+      again?: string;
+    }
   /** Already done (alarm set, music paused) or an answer (what's playing): say this. */
   | {
       kind: 'reply';

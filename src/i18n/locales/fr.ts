@@ -1086,6 +1086,7 @@ const table: Record<string, string> = {
     'Un message peut contenir jusqu’à {n} photos et fichiers.',
   'About “{subject}”': 'À propos de « {subject} »',
   'Adding in {n} s': 'Ajout dans {n} s',
+  'Saving in {n} s': 'Enregistrement dans {n} s',
   'Allow the camera to capture.': 'Autorise l’appareil photo à capturer.',
   'Answer ready': 'Réponse prête',
   'Answer: {text}': 'Réponse : {text}',
@@ -1545,7 +1546,7 @@ const table: Record<string, string> = {
   'Lets Sidekick switch Do Not Disturb on and off when you ask.':
     'Permet à Sidekick d’activer et de désactiver « Ne pas déranger » quand tu le demandes.',
   'Listen is on: it keeps what it usually keeps. These captions are not saved unless you tap Keep.':
-    'Écoute activée : elle conserve ce qu’elle conserve d’habitude. Ces sous-titres ne sont pas enregistrés sauf si tu touches Garder.',
+    'Écoute activée : elle conserve ce qu’elle conserve d’habitude. Ces sous-titres ne sont pas enregistrés sauf si tu touches Conserver.',
   'Listening pauses every day between the start and end times.':
     'L’écoute se met en pause chaque jour entre l’heure de début et l’heure de fin.',
   'Location track, named places and parking, kept on the phone.':
@@ -1644,7 +1645,7 @@ const table: Record<string, string> = {
   'Read, search and draft mail in your own mailbox (IMAP and SMTP); Android only.':
     'Lire, chercher et rédiger du courrier dans ta propre boîte (IMAP et SMTP) ; Android uniquement.',
   'Reads what this phone plays, on the phone; nothing is saved unless you tap Keep. Calls, and apps that block capture (most paid video and music apps), stay silent here. Use split screen to watch while you read.':
-    'Lit ce que ce téléphone joue, sur le téléphone ; rien n’est enregistré sauf si tu touches Garder. Les appels et les applis qui bloquent la capture (la plupart des applis vidéo et musique payantes) restent muets ici. Utilise l’écran partagé pour regarder pendant que tu lis.',
+    'Lit ce que ce téléphone joue, sur le téléphone ; rien n’est enregistré sauf si tu touches Conserver. Les appels et les applis qui bloquent la capture (la plupart des applis vidéo et musique payantes) restent muets ici. Utilise l’écran partagé pour regarder pendant que tu lis.',
   'Recent frames looked at for a question.': 'Images récentes regardées pour une question.',
   'Recommended for this phone, or a fixed model.':
     'Recommandé pour ce téléphone, ou un modèle fixe.',
@@ -1680,7 +1681,7 @@ const table: Record<string, string> = {
   'Show what is said on the main screen while listening (display only).':
     'Afficher ce qui est dit sur l’écran principal pendant l’écoute (affichage seulement).',
   'Shown here only. Nothing is saved unless you tap Keep.':
-    'Affiché ici seulement. Rien n’est enregistré sauf si tu touches Garder.',
+    'Affiché ici seulement. Rien n’est enregistré sauf si tu touches Conserver.',
   'Sign in with Google': 'Se connecter avec Google',
   'Sign in with Google the first time you send': 'Se connecter avec Google au premier envoi',
   'Small app fixes on Wi-Fi, without an App Store update.':

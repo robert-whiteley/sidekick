@@ -3,6 +3,7 @@ import { Image, Platform, StyleSheet, View } from 'react-native';
 
 import { t, tx } from '@/i18n';
 import { type Draft, drafts, holdDraft, runAction } from '@/engine/actions';
+import { draftButton } from '@/engine/draft-button';
 import { fileCardNote } from '@/integrations/share';
 import { requestForDraft } from '@/engine/approval-logic';
 import { extraLines } from '@/integrations/calendar-logic';
@@ -70,14 +71,6 @@ function Attachments({ items, theme }: { items: ShareItem[]; theme: Theme }) {
   );
 }
 
-const ACTION: Record<Draft['kind'], string> = {
-  message: tx('Send'),
-  email: tx('Send'),
-  event: tx('Add'),
-  call: tx('Call'),
-  lens: tx('Search with Google Lens'),
-};
-
 const STATUS: Record<Draft['status'], string> = {
   draft: '',
   queued: tx('Waiting for internet: sends by itself'),
@@ -123,7 +116,9 @@ export function DraftCard({ id, theme }: { id: string; theme: Theme }) {
       ? d.scheduledAt
         ? t('Scheduling in {n} s', { n: left })
         : d.kind === 'event'
-          ? t('Adding in {n} s', { n: left })
+          ? d.fields.eventId
+            ? t('Saving in {n} s', { n: left })
+            : t('Adding in {n} s', { n: left })
           : d.kind === 'call'
             ? t('Calling in {n} s', { n: left })
             : t('Sending in {n} s', { n: left })
@@ -201,7 +196,7 @@ export function DraftCard({ id, theme }: { id: string; theme: Theme }) {
           ) : (
             <>
               <Btn
-                label={d.kind === 'event' && d.fields.eventId ? t('Save') : t(ACTION[d.kind])}
+                label={t(draftButton(d))}
                 primary
                 onPress={() => void runAction(id)}
                 theme={theme}

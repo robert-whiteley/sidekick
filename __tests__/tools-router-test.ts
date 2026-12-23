@@ -43,6 +43,7 @@ jest.mock('@/engine/actions', () => ({
   readCalendar: jest.fn(),
   planTelephony: jest.fn(),
   moveEventTo: jest.fn(),
+  noEventNamed: jest.fn(async () => false),
   // The real one also stores the draft; here it only marks the send time.
   scheduleDraft: (plan: { kind: string; draft?: object } | null, at: number) =>
     plan?.kind === 'draft' ? { kind: 'draft', draft: { ...plan.draft, scheduledAt: at } } : plan,

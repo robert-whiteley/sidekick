@@ -1053,6 +1053,7 @@ const table: Record<string, string> = {
     '1 通のメッセージに添付できる写真とファイルは最大 {n} 個です。',
   'About “{subject}”': '「{subject}」について',
   'Adding in {n} s': '{n} 秒後に追加',
+  'Saving in {n} s': '{n} 秒後に保存',
   'Allow the camera to capture.': '撮影するにはカメラを許可してください。',
   'Answer ready': '回答の準備ができました',
   'Answer: {text}': '回答:{text}',

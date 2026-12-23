@@ -20,6 +20,7 @@ import {
   answerReadBack,
   autoSend,
   beginReadBack,
+  closedDraftPlan,
   draftSummary,
   drafts,
   planLens,
@@ -198,6 +199,15 @@ import {
   otherViewLine,
 } from '@/memory/recall-logic';
 import { askedBack, finishAsked } from './asked-back';
+import {
+  changedCall,
+  CLOSED_ASK,
+  CLOSED_SYSTEM,
+  CLOSED_TOKENS,
+  closedCard,
+  closedPrompt,
+  parseClosed,
+} from './closed-card';
 import { pendingQuestions } from './pending-question';
 import type { ResultCard } from './cards';
 import { pendingRequests } from './pending-request';
@@ -775,6 +785,7 @@ export function startNewChat(now = Date.now()) {
   }
   pendingQuestions.clear();
   askedBack.clear();
+  closedCard.clear();
   // The old chat's cards and lines (an Allow card, "Deleted 1 reminder", Listen notes) and the
   // request waiting on a card go with it; the app's own notices stay (notices.ts `app`).
   forgetChatCards();
@@ -1688,14 +1699,17 @@ async function answerRequest(
     let text =
       plan.kind === 'reply'
         ? plan.text
-        : draftSummary(plan.draft, opts?.routine ? 'ask' : undefined);
+        : plan.again
+          ? `${plan.again} ${draftSummary(plan.draft, 'ask')}`
+          : draftSummary(plan.draft, opts?.routine ? 'ask' : undefined);
     const photoCard = plan.kind === 'draft' && plan.draft.kind === 'lens';
-    if (draftId && !photoCard && !opts?.routine && readBackOn(!!opts?.spoken)) {
+    const again = plan.kind === 'draft' && !!plan.again;
+    if (draftId && !photoCard && !again && !opts?.routine && readBackOn(!!opts?.spoken)) {
       const said = beginReadBack(draftId);
       if (said) [text, readBackId] = [said, draftId];
     }
     // A task never sends on a timer: its drafts wait for the user's tap, whatever the setting.
-    if (draftId && !readBackId && !opts?.routine && !taskContext()) autoSend(draftId);
+    if (draftId && !readBackId && !again && !opts?.routine && !taskContext()) autoSend(draftId);
     if (!opts?.routine && !opts?.agentStep && !opts?.inTask) noteAction(question, text);
     onText(text);
     return {
@@ -2411,6 +2425,11 @@ async function answerRequest(
       opts?.routine || opts?.part || opts?.agentStep || opts?.inTask || photoNow || opts?.attached
         ? null
         : askedBack.take();
+    // The card that has just gone, for this message only (closed-card.ts).
+    const closed =
+      opts?.routine || opts?.part || opts?.agentStep || opts?.inTask || photoNow || opts?.attached
+        ? null
+        : closedCard.take();
     if (asked && !phoneLocked()) {
       const finished = await finishAsked(asked, question, {
         isReply: (previous) => repliesTo(question, previous),
@@ -2668,6 +2687,60 @@ async function answerRequest(
       own = !!final.own;
       wasRead ||= !!final.looked;
     };
+    // A card has just gone, and nothing else waits: whether this message is about it comes before
+    // anything the sorter picked, so a change to it never goes on to a search (closed-card.ts).
+    if (
+      closed &&
+      !openDraft &&
+      !several &&
+      !phoneLocked() &&
+      decision.kind !== 'ignore' &&
+      !(decision.kind === 'answer' && decision.care) &&
+      !(decision.kind === 'do' && decision.tool === 'card')
+    ) {
+      const about = await askLlm(closedPrompt(question, closed.text), null, () => {}, {
+        system: CLOSED_SYSTEM,
+        maxTokens: CLOSED_TOKENS,
+        scratch: true,
+        diskSystem: true,
+        pass: 'card',
+      })
+        .then((x) => parseClosed(x.text))
+        .catch(() => null);
+      console.log(
+        `[card] gone (${closed.how === 'done' ? 'done' : 'cancelled'}): the message is ${about ? 'about it' : 'its own'}`,
+      );
+      // The check left to here is read first: a person who may be at risk is answered as such,
+      // whatever card came before.
+      const checked = about ? await confirmNow(false) : null;
+      const care = checked?.decision.kind === 'answer' && !!checked.decision.care;
+      if (checked && care) take(checked);
+      if (about && !care) {
+        draft.card?.end();
+        draft.card = null;
+        if (opts?.dryActions) return done('[dry] closed card');
+        const previous = { q: closed.call?.question ?? '', a: closed.text };
+        const f = await fillTool(question, closed.call?.tool ?? 'draft', {
+          previous,
+          people: personNow(),
+        }).catch(() => null);
+        const got = f && !f.error && f.tool === (closed.call?.tool ?? 'draft') ? f.args : null;
+        if (closed.draft) {
+          const plan = await closedDraftPlan(closed.draft, got, new Date());
+          return finishPlan(plan);
+        }
+        const args = closed.call ? changedCall(closed.call, got) : null;
+        const outcome =
+          args && closed.call
+            ? await runTool(closed.call.tool, args, `${closed.call.question}\n${question}`, {
+                offRecord,
+                chatText: `${closed.call.question}\n${closed.text}`,
+              }).catch(() => null)
+            : null;
+        const r = outcome ? await routed(outcome) : null;
+        return r ?? done(CLOSED_ASK);
+      }
+    }
     // Ready now: the line that said so gives way to the answer's own steps.
     if (gettingReady || waitAtStart != null) status('Thinking…');
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';

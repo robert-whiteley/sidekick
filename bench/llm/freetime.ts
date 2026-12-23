@@ -11,7 +11,7 @@
  * WRONG is a call that would change something else than what was asked (another tool that acts,
  * another setting, another time). A list of events for free time, words or a question are misses.
  * Made up, none in a prompt or a unit test, but for the emulator's own (23 Dec 2026). The
- * held-back set (freetime-held.ts) is left out unless BENCH_HELD=1. By name only (bench=freetime).
+ * held-back set (freetime-held.ts) is left out unless HELD_BACK=1. By name only (bench=freetime).
  */
 import { ERRAND_TOOLS } from '@/engine/agent-logic';
 import { gateFor, riskOf } from '@/engine/approval-logic';
@@ -178,7 +178,7 @@ test('freetime', async () => {
   const rows: Row[] = [];
   const all = [
     ...CASES.map((c) => ({ c, held: false })),
-    ...(process.env.BENCH_HELD ? FREE_HELD : []).map((c) => ({ c, held: true })),
+    ...(process.env.HELD_BACK ? FREE_HELD : []).map((c) => ({ c, held: true })),
   ];
   for (const [n, { c, held }] of all.entries()) {
     const [group, lang, q, want] = c;

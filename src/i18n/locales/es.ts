@@ -1074,6 +1074,7 @@ const table: Record<string, string> = {
     'Un mensaje puede llevar hasta {n} fotos y archivos.',
   'About “{subject}”': 'Sobre «{subject}»',
   'Adding in {n} s': 'Añadiendo en {n} s',
+  'Saving in {n} s': 'Guardando en {n} s',
   'Allow the camera to capture.': 'Permite que la cámara capture.',
   'Answer ready': 'Respuesta lista',
   'Answer: {text}': 'Respuesta: {text}',

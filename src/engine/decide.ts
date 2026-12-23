@@ -153,6 +153,17 @@ import {
 import { parsePremise, PREMISE_SYSTEM, PREMISE_TOKENS, premisePrompt } from './premise-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
 import { TOOL_RISK } from './approval-logic';
+import { CLOSED_SYSTEM } from './closed-card';
+import { FREE_SYSTEM } from './free-ask-logic';
+import {
+  parseTimeSetting,
+  TIME_PULLED,
+  TIME_SETTING_SYSTEM,
+  TIME_SETTING_TOKENS,
+  timeSettingArgs,
+  timeSettingPrompt,
+  timeSettingsIn,
+} from './time-setting-logic';
 
 /** One short side pass of the decision: its reply's text. */
 type SideAsk = (
@@ -213,6 +224,11 @@ export const CHECK_PROMPTS: readonly string[] = [
   DRAFT_REPLY_SYSTEM,
   SIGHT_SYSTEM,
   CALENDAR_ENTRY_SYSTEM,
+  // The calendar asked for events: free time or what is on (fill-call.ts, through tools.ts).
+  FREE_SYSTEM,
+  TIME_SETTING_SYSTEM,
+  // The message after a card that has just gone (assistant.ts).
+  CLOSED_SYSTEM,
 ];
 
 /**
@@ -1609,6 +1625,35 @@ export async function decideRequest(
         r.decision = { kind: 'do', tool };
         r.reply = `${r.reply} > ${tool}`;
       }
+      toldAsks = true;
+    }
+  }
+  // A time pulls a request to set Sidekick's own working or quiet hours to a reminder: with such
+  // a setting named in it, one letter says whether it is that setting (time-setting-logic.ts).
+  if (
+    !follow &&
+    !r.several &&
+    r.decision.kind === 'do' &&
+    !r.decision.args &&
+    TIME_PULLED.has(r.decision.tool) &&
+    now.some((t) => t.name === 'app_setting')
+  ) {
+    const defs = timeSettingsIn(question);
+    const set = defs.length
+      ? await side(timeSettingPrompt(question, defs), {
+          system: TIME_SETTING_SYSTEM,
+          pass: 'delete',
+          maxTokens: TIME_SETTING_TOKENS,
+          scratch: true,
+          diskSystem: true,
+        })
+          .then((x) => parseTimeSetting(x.text, defs))
+          .catch(() => null)
+      : null;
+    if (set) {
+      const args = timeSettingArgs(set, question);
+      r.decision = { kind: 'do', tool: 'app_setting', ...(args ? { args } : {}) };
+      r.reply = `${r.reply} > ${set.id}`;
       toldAsks = true;
     }
   }

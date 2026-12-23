@@ -36,6 +36,9 @@ on:
       deep_only:
         description: 'deep bench only: the case ids to run, by prefix, commas between (empty: every case)'
         default: ''
+      held:
+        description: 'freetime and closedcard only: also score the held-back set (once, on the final code)'
+        default: ''
       parts:
         description: 'Parts per long bench (empty: decide 2, context 4, fill 2; 1: every bench in one job)'
         default: ''
@@ -61,7 +64,7 @@ jobs:
           python3 - >> "$GITHUB_OUTPUT" <<'EOF'
           import json, os, re, sys
           parts = {'decide': 2, 'decide-cold': 2, 'context': 4, 'webno': 1, 'fill': 2, 'sheet': 1, 'multi': 1, 'agent': 1, 'subagents': 1, 'honest': 1, 'honest-designs': 1,
-                   'multi-sorter': 1, 'multi-steps': 1, 'multi-shared': 1, 'multi-designs': 1, 'gate': 1, 'submodel': 1, 'facts': 1, 'followups': 1, 'vision': 4, 'twophotos': 1, 'lang': 1, 'lookup': 1, 'expect': 3, 'expect-route': 2, 'widen': 1, 'deep': 1, 'limits': 1, 'premise': 1, 'setfill': 1, 'neutral': 1, 'snooze': 1, 'state': 1, 'spokentimes': 1, 'support': 1, 'homes': 3, 'falsedone': 1, 'emptystate': 1, 'forget': 1, 'freetime': 1}
+                   'multi-sorter': 1, 'multi-steps': 1, 'multi-shared': 1, 'multi-designs': 1, 'gate': 1, 'submodel': 1, 'facts': 1, 'followups': 1, 'vision': 4, 'twophotos': 1, 'lang': 1, 'lookup': 1, 'expect': 3, 'expect-route': 2, 'widen': 1, 'deep': 1, 'limits': 1, 'premise': 1, 'setfill': 1, 'neutral': 1, 'snooze': 1, 'state': 1, 'spokentimes': 1, 'support': 1, 'homes': 3, 'falsedone': 1, 'emptystate': 1, 'forget': 1, 'freetime': 1, 'closedcard': 1}
           # "all": the benches of the app as built; the multi designs tried run only by name.
           every = ['decide', 'context', 'webno', 'fill', 'sheet', 'multi', 'honest', 'facts']
           raw = [b for b in re.split(r'[,\s]+', os.environ['BENCH'].strip()) if b]
@@ -120,6 +123,7 @@ jobs:
           RECENT_STYLE: ${{ inputs.recent_style }}
           STEP_MODEL: ${{ inputs.step_model }}
           BENCH_DEEP_ONLY: ${{ inputs.deep_only }}
+          HELD_BACK: ${{ inputs.held && '1' || '' }}
         run: |
           if [ "$BENCH" = submodel ]; then
             PYTHON="$RUNNER_TEMP/venv/bin/python" bash bench/llm/submodel.sh "$RUNNER_TEMP/models" "$RUNNER_TEMP/out/$BENCH"
