@@ -185,3 +185,39 @@ export function parseForgetFact(reply: string): boolean | null {
   const m = /^[\s"'`*([]*(yes|no)(?![a-z])/i.exec(reply.normalize('NFKC'));
   return m ? m[1].toLowerCase() === 'yes' : null;
 }
+
+/**
+ * Asked only when the forget question said yes for a request the sorter gave to the calendar's
+ * delete: whether the request is about an entry in the calendar. With a person's birthday saved,
+ * "take the birthday party off the calendar" got the fact's forget card (forget bench, 22 Dec);
+ * a yes here leaves it with the calendar. On the bench's requests and the probes written to
+ * break it: every calendar request yes (22), 1 of 56 forget requests yes (a birthday to forget).
+ */
+const ENTRY_WORKED: [string, 'yes' | 'no'][] = [
+  ['Cancel the hairdresser on Friday', 'yes'],
+  ['Forget my bike lock code', 'no'],
+  ['Supprime le concert de samedi de mon agenda', 'yes'],
+  ['Efface ce que je t’ai dit sur mon allergie', 'no'],
+  ['Delete where I left the ladder', 'no'],
+  ['Verwijder de afspraak bij de tandarts', 'yes'],
+  ['駐車した場所はもう忘れて', 'no'],
+  ['会議の予定を消して', 'yes'],
+  ['Borra dónde dejé las llaves', 'no'],
+  ['Quita la cena con Marta del calendario', 'yes'],
+  ['Lösch meine Kundennummer', 'no'],
+  ['Usuń wizytę u lekarza w środę', 'yes'],
+  ['Apaga o que te disse sobre a minha morada', 'no'],
+  ['Take the PIN for the alarm out of what you keep', 'no'],
+];
+
+const entryCase = (message: string) =>
+  `Message: ${JSON.stringify(message)}\nIs it about an entry in the calendar? yes or no:`;
+
+export const CALENDAR_ENTRY_SYSTEM =
+  'You read one message sent to a phone assistant. You do not answer it. You say whether it is ' +
+  'about an entry in the calendar: an appointment, meeting, party, dinner, class, trip or other ' +
+  'event to cancel, delete, move or take off the calendar. A fact, code, number, password, size ' +
+  'or place the assistant was told to keep is not a calendar entry. Reply with yes or no.\n\n' +
+  ENTRY_WORKED.map(([message, said]) => `${entryCase(message)} ${said}`).join('\n\n');
+
+export const calendarEntryPrompt = (request: string) => entryCase(request.slice(0, 300));

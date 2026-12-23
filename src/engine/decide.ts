@@ -23,6 +23,8 @@ import {
 } from './look-back-logic';
 import {
   factsNamed,
+  CALENDAR_ENTRY_SYSTEM,
+  calendarEntryPrompt,
   FORGET_FACT_SYSTEM,
   FORGET_FACT_TOKENS,
   forgetFactPrompt,
@@ -162,6 +164,8 @@ const direct: SideAsk = (prompt, o) => askLlm(prompt, null, () => {}, o);
  */
 export const CHECK_PROMPTS: readonly string[] = [
   TOLD_SYSTEM,
+  // Asked of every request that shares words with a saved fact.
+  FORGET_FACT_SYSTEM,
   CRISIS_SYSTEM,
   TROUBLE_SYSTEM,
   ROUTINE_SYSTEM,
@@ -179,7 +183,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   CARD_SYSTEM,
   DRAFT_REPLY_SYSTEM,
   SIGHT_SYSTEM,
-  FORGET_FACT_SYSTEM,
+  CALENDAR_ENTRY_SYSTEM,
 ];
 
 /**
@@ -1186,7 +1190,22 @@ export async function decideRequest(
       })
         .then((x) => parseForgetFact(x.text))
         .catch(() => null);
-      if (said === true) {
+      // The sorter gave it to the calendar's delete and the forget question said yes: one more
+      // question says whether it is about a calendar entry, and its yes leaves it there.
+      const entry =
+        said === true && r.decision.kind === 'do' && r.decision.tool === 'delete_event'
+          ? await side(calendarEntryPrompt(question), {
+              system: CALENDAR_ENTRY_SYSTEM,
+              pass: 'asked',
+              maxTokens: FORGET_FACT_TOKENS,
+              scratch: true,
+              diskSystem: true,
+            })
+              .then((x) => parseForgetFact(x.text) === true)
+              .catch(() => false)
+          : false;
+      if (entry) r.reply = `${r.reply} > calendar entry`;
+      if (said === true && !entry) {
         return {
           decision: {
             kind: 'do',
@@ -1201,7 +1220,7 @@ export async function decideRequest(
           sorter,
         };
       }
-      r.reply = `${r.reply} > fact kept`;
+      if (!entry) r.reply = `${r.reply} > fact kept`;
     }
   }
   if (mayForget && !r.several && r.decision.kind === 'do') opts.onPick?.(r.decision.tool);

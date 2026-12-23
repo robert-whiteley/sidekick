@@ -6,6 +6,7 @@
  */
 import { decideRequest } from '@/engine/decide';
 import {
+  CALENDAR_ENTRY_SYSTEM,
   factsNamed,
   factWords,
   FORGET_FACT_SYSTEM,
@@ -133,7 +134,7 @@ describe('the sorter’s step (decideRequest)', () => {
   };
 
   test('a yes for a request that names a saved fact is the forget tool’s, whatever was sorted', async () => {
-    for (const sorted of ['memory', 'delete_event', 'location', 'answer']) {
+    for (const sorted of ['memory', 'todo_list', 'location', 'answer']) {
       const asked = model(sorted, 'yes');
       const onPick = jest.fn();
       const r = await decideRequest('Stop keeping where the bike is locked up', {
@@ -151,6 +152,30 @@ describe('the sorter’s step (decideRequest)', () => {
       // The sorter and the one question: no argument pass, no other check.
       expect(asked).toEqual(['other', `forget? ${forgetFactPrompt('Stop keeping where the bike is locked up', FACTS[2])}`]); // prettier-ignore
     }
+  });
+
+  test('given to the calendar’s delete: one more question, and a calendar entry stays there', async () => {
+    const run = async (entry: string) => {
+      const asked: string[] = [];
+      jest.mocked(askLlm).mockImplementation(async (_p, _i, _t, opts) => {
+        const system = opts?.system ?? '';
+        const which =
+          system === FORGET_FACT_SYSTEM ? 'forget' : system === CALENDAR_ENTRY_SYSTEM ? 'entry' : 'other'; // prettier-ignore
+        asked.push(which);
+        const text =
+          which === 'forget' ? 'yes' : which === 'entry' ? entry : asked.length === 1 ? 'delete_event' : 'A'; // prettier-ignore
+        return { text } as Awaited<ReturnType<typeof askLlm>>;
+      });
+      const r = await decideRequest('Take the bakery trip off Friday', { facts: FACTS });
+      return { r, asked };
+    };
+    const stays = await run('yes');
+    expect(stays.asked.slice(0, 3)).toEqual(['other', 'forget', 'entry']);
+    expect(stays.r.decision).not.toMatchObject({ tool: 'remember' });
+    expect(stays.r.reply).toMatch(/^delete_event > calendar entry/);
+    const forgets = await run('no');
+    expect(forgets.asked).toEqual(['other', 'forget', 'entry']);
+    expect(forgets.r.decision).toMatchObject({ tool: 'remember', args: { do: 'forget' } });
   });
 
   test('a no leaves the sorter’s way as it was', async () => {
