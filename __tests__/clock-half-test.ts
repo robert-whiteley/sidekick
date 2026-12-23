@@ -1,13 +1,15 @@
 import {
   alarmAtOdds,
   CLOCK_AT_ODDS,
-  clockReadPrompt,
+  CLOCK_CHECK_SYSTEM,
+  clockFromParts,
+  clockInDigits,
+  clockPartsPrompt,
   clockAtOdds,
   clockWithHalf,
-  parseClockRead,
-  readingsAgree,
-  secondReadingAgrees,
-  wantsSecondReading,
+  parseClockParts,
+  settledClock,
+  wantsClockParts,
   withAlarmHalf,
   withoutClock,
 } from '@/engine/clock-half-logic';
@@ -156,31 +158,107 @@ describe('readings checked against the request', () => {
     });
   });
 
-  it('reads a time in words a second time, and asks when the readings differ', async () => {
-    expect(wantsSecondReading({ hour: 8 }, 'words only')).toBe(true);
-    expect(wantsSecondReading({ hour: 8 }, 'at 8')).toBe(false);
-    expect(wantsSecondReading({ hour: 8, do: 'cancel' }, 'words')).toBe(false);
-    expect(wantsSecondReading({ in_minutes: 20 }, 'words')).toBe(false);
-    expect(parseClockRead('7:40')).toEqual({ h: 7, m: 40, whole: false });
-    expect(parseClockRead('0630')).toEqual({ h: 6, m: 30, whole: true });
-    expect(parseClockRead('at 1,345 metres')).toBeNull();
-    expect(readingsAgree('19:40', '7:40')).toBe(true);
-    // Two digits for the hour say the half of the day: a pm the request never said is caught.
-    expect(readingsAgree('18:30', '06:30')).toBe(false);
-    expect(readingsAgree('06:30', '06:30')).toBe(true);
-    expect(readingsAgree('21:30', '9:30')).toBe(true);
-    expect(readingsAgree('08:00', '7:40')).toBe(false);
-    expect(readingsAgree('08:00', 'no idea')).toBe(true);
-    const asked: string[] = [];
-    const ask = async (p: string) => {
-      asked.push(p);
-      return '7:40';
+  it('takes a time in words apart: asked when the digits alone do not say it', () => {
+    for (const q of [
+      'words only',
+      'Wake me at half 8',
+      'Zet een wekker om half 9',
+      'Budzik na wpol do 8',
+      '7時半に起こして',
+      'kwart voor 9',
+      'Despiértame a las 6 y media',
+      'Alarm at 5 past 6',
+    ])
+      // prettier-ignore
+      expect([q, wantsClockParts({ hour: 8 }, q)]).toEqual([q, true]);
+    for (const q of [
+      'Wake me at 8',
+      'Wake me at 8 tomorrow',
+      'Weck mich morgen um 8',
+      'Wake me at 8 in the morning',
+      'Weck mich um 8',
+      'Zet een wekker om 8',
+      'alarm 6:30',
+      'half 6.30',
+      '8',
+    ])
+      // prettier-ignore
+      expect([q, wantsClockParts({ hour: 8 }, q)]).toEqual([q, false]);
+    expect(wantsClockParts({ hour: 8, do: 'cancel' }, 'words')).toBe(false);
+    expect(wantsClockParts({ in_minutes: 20 }, 'words')).toBe(false);
+    expect(clockInDigits('Réveille-moi à 7')).toBe(true);
+  });
+
+  it('a half counts to the hour named or past it, by the language', () => {
+    const at = (r: string) => {
+      const p = parseClockParts(r);
+      return p && `${Math.floor(p.at / 60)}:${String(p.at % 60).padStart(2, '0')}`;
     };
-    expect(await secondReadingAgrees({ hour: 8 }, '08:00', 'words', ask)).toBe(false);
-    expect(await secondReadingAgrees({ hour: 7, minute: 40 }, '07:40', 'words', ask)).toBe(true);
-    expect(await secondReadingAgrees({ hour: 8 }, '08:00', 'at 8', ask)).toBe(true);
-    expect(asked).toHaveLength(2);
-    expect(asked[0]).not.toContain('Now');
+    expect(['nl', 'de', 'pl', 'en', 'fr', 'it'].map((l) => at(`${l}; 9; half`))).toEqual(['8:30', '8:30', '8:30', '9:30', '9:30', '9:30']); // prettier-ignore
+    expect(at('de; 9; 30 after')).toBe('9:30');
+    expect(at('nl; 10; half, 5 before')).toBe('9:25');
+    expect(at('de; 11; half, 10 after')).toBe('10:40');
+    expect(at('nl; 1; half')).toBe('0:30');
+    expect(at('es; 9; 10 before')).toBe('8:50');
+    expect(at('pl; 8; 0')).toBe('8:00');
+    for (const r of ['', '7:40', 'nl; 30; half', 'nl; 9; noon', 'I cannot'])
+      expect(at(r)).toBeNull();
+  });
+
+  it('sets the time only when the two readings fit together, else asks', () => {
+    const fits = (time: string, r: string) => clockFromParts(time, parseClockParts(r));
+    expect(fits('09:30', 'nl; 9; half')).toBe('08:30');
+    expect(fits('08:00', 'pl; 8; half')).toBe('07:30');
+    expect(fits('08:00', 'en; 8; half')).toBe('08:30');
+    expect(fits('06:10', 'en; 6; 10 after')).toBe('06:10');
+    expect(fits('05:00', 'de; 6; 15 before')).toBe('05:45');
+    expect(fits('21:30', 'nl; 9; half')).toBe('20:30');
+    expect(fits('13:00', 'nl; 1; half')).toBe('12:30');
+    expect(fits('12:00', 'en; 12; 0')).toBe('12:00');
+    expect(fits('20:30', 'nl; 20; 30 after')).toBe('20:30');
+    expect(fits('06:30', 'de; 7; half, 5 before')).toBe('06:25');
+    // Not the same thing said: asked.
+    expect(fits('06:30', 'de; 6; half, 5 before')).toBeNull();
+    expect(fits('08:00', 'German; 8; half')).toBe('07:30');
+    expect(fits('07:45', 'Portuguese; 8; 15 before')).toBe('07:45');
+    expect(fits('09:15', 'pl; 9; 15 before')).toBeNull();
+    expect(fits('10:30', 'nl; 6; half')).toBeNull();
+    expect(fits('07:30', 'zh; 8; 10 before')).toBeNull();
+    expect(fits('08:00', '')).toBeNull();
+  });
+
+  const settled = (time: string, q: string, parts: string, kind = '') =>
+    settledClock({ hour: +time.slice(0, 2) }, time, q, async (_p, system) =>
+      system === CLOCK_CHECK_SYSTEM ? kind : parts,
+    );
+
+  it('an evening hour the words never say is asked about', async () => {
+    expect(await settled('20:30', 'Alarmi sekiz bucuga kur', 'tr; 8; half')).toBeNull();
+    expect(await settled('20:30', 'Alarm at half eight in the evening', 'en; 8; half', 'English; half')).toBe('20:30'); // prettier-ignore
+  });
+
+  it('two readings that share a mistake are not enough: a quarter read twice as a half', async () => {
+    const q = 'Pon la alarma a las seis y cuarto';
+    expect(await settled('06:30', q, 'es; 6; half', 'Spanish; minutes')).toBeNull();
+    expect(await settled('06:15', q, 'es; 6; 15 after', 'Spanish; half')).toBeNull();
+    expect(await settled('06:15', q, 'es; 6; 15 after', 'Spanish; minutes')).toBe('06:15');
+  });
+
+  it('parts that change the time written need a third reading that agrees', async () => {
+    const q = 'Zet een wekker om half negen';
+    expect(await settled('09:30', q, 'nl; 9; half', 'Dutch; half')).toBe('08:30');
+    expect(await settled('08:00', 'Budzik na wpol do osmej', 'pl; 8; half', 'Polish; half')).toBe('07:30'); // prettier-ignore
+    expect(await settled('08:00', 'Wake me at half eight', 'en; 8; half', 'English; half')).toBe('08:30'); // prettier-ignore
+    // A whole hour taken apart as a half, a half in minutes, no clear answer: asked.
+    expect(await settled('09:00', 'Wek me om negen uur', 'nl; 9; half', 'Dutch; whole hour')).toBeNull(); // prettier-ignore
+    expect(await settled('07:00', 'Budzik na za piec siodma', 'pl; 7; half', 'Polish; minutes')).toBeNull(); // prettier-ignore
+    expect(await settled('09:30', q, 'nl; 9; half', '')).toBeNull();
+    // The parts' language misnamed: the time written stands, or it is asked.
+    expect(await settled('06:30', 'Beni altı buçukta kaldır', 'de; 6; half', 'Turkish; half')).toBe('06:30'); // prettier-ignore
+    expect(await settled('06:00', 'Beni altı buçukta kaldır', 'de; 6; half', 'Turkish; half')).toBeNull(); // prettier-ignore
+    // Minutes both readings dropped.
+    expect(await settled('07:00', 'Budzik za piec siodma', 'pl; 7; 0', 'Polish; minutes')).toBeNull(); // prettier-ignore
+    expect(await settled('07:00', 'Wake me at seven', 'en; 7; 0', 'English; whole hour')).toBe('07:00'); // prettier-ignore
   });
 });
 
@@ -201,10 +279,31 @@ describe('the alarm argument step (fill-call.ts)', () => {
     const g = await fillCall(
       'alarm 8 x',
       'alarm',
-      asking(['{"hour":18}', '{"hour":8,"ampm":"pm"}'], prompts),
+      asking(['{"hour":18}', '{"hour":8,"ampm":"pm"}', 'en; 8; 0', 'once; 0; clock'], prompts),
     );
     expect(prompts[1]).toContain(CLOCK_AT_ODDS);
     expect(g?.args).toEqual({ time: '20:00' });
+  });
+
+  it('a time refused on the retry is not put back from the first reply', async () => {
+    const g = await fillCall(
+      'alarm 8 x',
+      'alarm',
+      asking(['{"hour":18}', '{"hour":8}', 'en; 5; 0']),
+    );
+    expect(g?.args).toEqual({ do: 'set' });
+  });
+
+  it('a half written in another word is read by the half pass, or the time is asked for', async () => {
+    const fill = '{"hour":9,"ampm":"tonight"}';
+    const g = await fillCall('Set an alarm at 9 tonight', 'alarm', asking([fill, 'B', 'en; 9; 0']));
+    expect(g?.args).toEqual({ time: '21:00' });
+    const none = await fillCall(
+      'Set an alarm at 9 tonight',
+      'alarm',
+      asking([fill, '?', 'en; 9; 0']),
+    );
+    expect(none?.args).toEqual({ do: 'set' });
   });
 
   it('two readings at odds: the time is left out, so the alarm asks for it', async () => {
@@ -213,12 +312,16 @@ describe('the alarm argument step (fill-call.ts)', () => {
     expect(fitCall('alarm', g!.args)).toEqual({ reply: ASK_ALARM_TIME });
   });
 
-  it('a time in words is read a second time; differing, it is asked for', async () => {
+  it('a time in words is taken apart; not fitting, it is asked for', async () => {
     const prompts: string[] = [];
-    const g = await fillCall('words only', 'alarm', asking(['{"hour":8}', '7:40'], prompts));
-    expect(prompts[1]).toBe(clockReadPrompt('words only'));
+    const g = await fillCall('words only', 'alarm', asking(['{"hour":8}', 'en; 5; 0'], prompts));
+    expect(prompts[1]).toBe(clockPartsPrompt('words only'));
     expect(g?.args).toEqual({ do: 'set' });
-    const same = await fillCall('words only', 'alarm', asking(['{"hour":7,"minute":40}', '7:40']));
+    const same = await fillCall(
+      'words only',
+      'alarm',
+      asking(['{"hour":7,"minute":40}', 'en; 8; 20 before', 'English; minutes', 'once; 0; 0']),
+    );
     expect(same?.args).toEqual({ time: '07:40' });
   });
 });

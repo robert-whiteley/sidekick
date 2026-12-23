@@ -7,7 +7,7 @@
  * Pure but for that pass. Tested in __tests__/recurrence-test.ts.
  */
 import { splitWhen } from '@/memory/followup-logic';
-import { plainText } from '@/memory/moment-words';
+import { marksIn, plainText } from '@/memory/moment-words';
 import { parseRepeat } from '@/memory/repeat-logic';
 
 type Args = Record<string, unknown>;
@@ -39,7 +39,7 @@ export function wordsLeftOut(question: string, args: Args): boolean {
   return false;
 }
 
-const endCase = (request: string) => `Request: ${JSON.stringify(request)}\nStops:`;
+export const repeatEndPrompt = (request: string) => `Request: ${JSON.stringify(request)}\nStops:`;
 
 export const REPEAT_END_SYSTEM =
   'Something is to repeat. Copy the words of the request that say when the repeating stops, also when they are vague. If the request does not say that it stops, write none.\n\n' +
@@ -52,8 +52,11 @@ export const REPEAT_END_SYSTEM =
     ['Recuérdame cada lunes sacar la basura, que siempre se me olvida', 'none'],
     ['Rappelle-moi chaque jour de marcher jusqu’à nouvel ordre', 'jusqu’à nouvel ordre'],
     ['Remind me every week to check the oil before I drive', 'none'],
+    ['Me lembra todo sábado às 11h de lavar o carro', 'none'],
+    ['Ricordami ogni giorno alle 10 di leggere, per un mese', 'per un mese'],
+    ['Herinner me elke woensdag om 14 uur aan de was', 'none'],
   ]
-    .map(([q, x]) => `${endCase(q)} ${x}`)
+    .map(([q, x]) => `${repeatEndPrompt(q)} ${x}`)
     .join('\n\n');
 
 export const REPEAT_END_TOKENS = 20;
@@ -66,6 +69,8 @@ export function parseRepeatEnd(reply: string, question: string): string | null {
     .replace(/^["“'‘]+|["”'’.!]+$/gu, '')
     .trim();
   if (!said || /^none$/i.test(said)) return null;
+  // The start's own clock time is no end (the pass copied "toda segunda às 15h").
+  if (marksIn(said).some((m) => m.kind === 'clock')) return null;
   const at = plainText(question).indexOf(plainText(said));
   return at >= 0 && said.length < question.trim().length ? said : null;
 }
@@ -76,6 +81,13 @@ const repeats = (tool: string, args: Args): boolean =>
     ? !!args.repeat
     : tool === 'routine' && (args.do ?? 'add') === 'add' && !!parseRepeat(String(args.when ?? ''));
 
+/** Whether [settledEnd] asks for the end of this call. */
+export const endLookedFor = (tool: string, question: string, args: Args): boolean =>
+  repeats(tool, args) &&
+  !String(args.until ?? '').trim() &&
+  question.length <= 400 &&
+  wordsLeftOut(question, args);
+
 /** [args] with the end the request says, when the call repeats and has none. */
 export async function settledEnd(
   tool: string,
@@ -83,12 +95,16 @@ export async function settledEnd(
   args: Args,
   ask: (prompt: string, system: string, maxTokens: number) => Promise<string>,
 ): Promise<Args> {
-  if (!repeats(tool, args) || String(args.until ?? '').trim()) return args;
-  if (question.length > 400 || !wordsLeftOut(question, args)) return args;
-  const reply = await ask(endCase(question), REPEAT_END_SYSTEM, REPEAT_END_TOKENS).catch(() => '');
+  if (!endLookedFor(tool, question, args)) return args;
+  const reply = await ask(repeatEndPrompt(question), REPEAT_END_SYSTEM, REPEAT_END_TOKENS).catch(
+    () => '',
+  );
   const until = parseRepeatEnd(reply, question);
-  if (!until) return args;
-  // The end's words are not part of what is to be done.
+  return until ? withEnd(args, until) : args;
+}
+
+/** [args] with the end [until], its words taken out of what is to be done. */
+export function withEnd(args: Args, until: string): Args {
   const out: Args = { ...args, until };
   for (const k of ['what', 'instruction', 'when']) {
     const v = out[k];

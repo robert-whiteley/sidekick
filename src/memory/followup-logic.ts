@@ -160,7 +160,7 @@ function cleanTitle(s: string): string {
 
 const NUMBERS: Record<string, number> = {
   a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8,
-  nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, 'forty-five': 45,
+  nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, 'twenty-five': 25, 'twenty five': 25, thirty: 30, 'forty-five': 45,
 }; // prettier-ignore
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const PART_OF_DAY: Record<string, number> = {
@@ -320,6 +320,12 @@ function withTime(
   return { at, allDay: false };
 }
 
+/** Minutes beside an hour, both as numbers ("ten past six", "5 minutes to 9"). */
+const HOUR_SAID = '\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve';
+const MINUTES_BESIDE = new RegExp(
+  `\\b(\\d{1,2}|five|ten|twenty|twenty[- ]five) (?:minutes? )?(past|to) (${HOUR_SAID})\\b`,
+);
+
 function timeOfDay(s: string): { h: number; m: number } | null {
   if (/\b(noon|midday)\b/.test(s)) return { h: 12, m: 0 };
   if (/\bmidnight\b/.test(s)) return { h: 23, m: 59 };
@@ -331,7 +337,14 @@ function timeOfDay(s: string): { h: number; m: number } | null {
   let m = 0;
   let mer: string | undefined;
   let r: RegExpExecArray | null;
-  if ((r = /\b(half|quarter) (past|to) (\d{1,2}|[a-z]+)\b/.exec(s))) {
+  if ((r = MINUTES_BESIDE.exec(s))) {
+    // "ten past six", "20 to 7": read as ten o'clock and 20:00 without this.
+    const n = num(r[1]);
+    h = num(r[3]) - (r[2] === 'to' ? 1 : 0);
+    m = r[2] === 'to' ? 60 - n : n;
+    if (h < 0) h = 23;
+    if (r[2] === 'to' && h === 0 && num(r[3]) === 1) h = 12;
+  } else if ((r = /\b(half|quarter) (past|to) (\d{1,2}|[a-z]+)\b/.exec(s))) {
     h = num(r[3]);
     m = r[1] === 'half' ? 30 : r[2] === 'past' ? 15 : -15;
     if (m < 0) [h, m] = [h - 1, 45];
@@ -778,6 +791,7 @@ export const TIME_WORDS = [
   /\b(on )?(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?) (the )?\d{1,2}(st|nd|rd|th)?(,? \d{4})?\b(?!:)/g,
   /\b(at|by|around) (noon|midday|midnight|lunchtime|lunch)\b/g,
   /\b(at|by|around) (half|quarter) (past|to) (\d{1,2}|[a-z]+)\b/g,
+  /\b(at|by|around) (\d{1,2}|five|ten|twenty|twenty[- ]five) (minutes? )?(past|to) (\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/g,
   /\b(at|by|around) \d{1,2}([:h]\d{2})? ?(am|pm|a m|p m|o'?clock)?\b/g,
   /\b(at|by|around) (one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)( (am|pm|o'?clock))?\b/g,
   /\b\d{1,2}([:h]\d{2})? ?(am|pm|a m|p m)\b/g,
@@ -807,6 +821,14 @@ export function parseReminderRequest(
     const title = cleanTitle(list[1].trim());
     return title ? { kind: 'todo', title, dueAt: null, allDay: false, whenText: '' } : null;
   }
+  // A time settled apart from the thing (reminders-logic.ts reminderRequest): the thing's own
+  // words are never read as its time.
+  const set = /^remind me \[([^\]]+)\] to (.+)$/i.exec(asked);
+  if (set) {
+    const title = cleanTitle(set[2].trim());
+    const f = title ? parseReminderRequest(`remind me to x ${set[1]}`, now) : null;
+    return f && { ...f, title };
+  }
   const m = /^remind me (.+?)[.!?]*$/i.exec(
     asked.replace(/^(?:don'?t|do not) (?:let me|you let me) forget (to|about)\b/i, 'remind me $1'),
   );
@@ -827,7 +849,9 @@ export function parseReminderRequest(
   if (/^(what|where|who|whom|whose|when|how|which|why|if|whether|again)\b/i.test(rest)) return null;
   // A request: "to …", "about …", "that …", or a time first ("in 20 minutes to …").
   if (!/^(to|about|that|of)\b/i.test(rest) && !/\b(to|about|that)\b/i.test(rest)) return null;
-  const when = parseWhen(`${rest}${repeatDay}`, now);
+  // "Every night at 8" is eight in the evening: the part of the day in the rule goes with the time.
+  const part = rep ? (/\b(morning|afternoon|evening|night)$/i.exec(rep.words)?.[1] ?? '') : '';
+  const when = parseWhen(`${rest}${repeatDay}${part ? ` ${part}` : ''}`, now);
   let title = ` ${rest} `;
   let whenText = '';
   for (const re of TIME_WORDS) {

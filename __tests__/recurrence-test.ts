@@ -85,7 +85,11 @@ describe('an end the argument step left out', () => {
 
   test('is asked for, and kept so that the tool asks when to stop', async () => {
     const r = await run(Q, reply, 'until whenever');
-    expect(r.args).toMatchObject({ what: 'stretch', when: '3pm', until: 'until whenever' });
+    expect(r.args).toMatchObject({
+      what: 'stretch',
+      when: 'at 3:00pm',
+      until: 'until whenever',
+    });
     expect(readUntil('until whenever', NOW)).toBeNull();
   });
 

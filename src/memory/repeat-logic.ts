@@ -71,9 +71,10 @@ export function parseRepeat(q: string): { repeat: SaidRepeat; words: string } | 
   }
   let m: RegExpExecArray | null;
   if (
-    (m = /\b(every (single )?day|each day|daily|every morning|every evening|every night)\b/i.exec(
-      q,
-    ))
+    (m =
+      /\b(every (single )?day|each day|daily|(?:every|each) (?:morning|afternoon|evening|night))\b/i.exec(
+        q,
+      ))
   )
     return { repeat: 'daily', words: m[0] };
   if (
@@ -105,6 +106,10 @@ export function parseRepeat(q: string): { repeat: SaidRepeat; words: string } | 
   }
   return null;
 }
+
+/** Whether English words of [q] may say a repeat, one [parseRepeat] reads or not. */
+export const namesEvery = (q: string): boolean =>
+  /\b(?:every|each|daily|weekly|biweekly|fortnightly|monthly|yearly|annually|(?:once|twice|times) an? \w+)\b/i.test(q); // prettier-ignore
 
 export function isRepeat(s: unknown): s is Repeat {
   return (

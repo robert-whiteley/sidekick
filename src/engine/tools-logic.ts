@@ -2693,6 +2693,9 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
     else if (c === 'previous') call = { tool, args: { ...call.args, command: 'back' } };
   }
   // alarm: a time written whole although the hour and minute are asked apart (clock-half-logic.ts).
+  // Its days as a list (["Tuesday", "Friday"]): as words, not dropped, or it would ring once.
+  if (call.tool === 'alarm' && Array.isArray(call.args.days))
+    call = { tool, args: { ...call.args, days: call.args.days.map(String).join(', ') } };
   if (call.tool === 'alarm')
     call = { tool, args: alarmTimeParts(call.args, spec.args.do?.values ?? []) };
   // calendar: the choice between events and free time is asked for as required, so the model

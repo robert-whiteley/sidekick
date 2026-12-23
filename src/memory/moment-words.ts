@@ -295,6 +295,35 @@ export function vocabulary(extra?: string[]): Vocabulary {
   return v;
 }
 
+let leads: { key: string; words: Set<string> } | null = null;
+
+/**
+ * The words a language writes right before a clock time ("at 7:00", "um 7:00", "a las 7:00"), as
+ * the platform's own long dates have them, in the app's languages and the phone's own.
+ */
+export function clockLeadWords(extra?: string[]): Set<string> {
+  const locales = [
+    ...new Set([...LANGUAGES.map((l) => l.code as string), ...(extra ?? [phoneLocale() ?? ''])]),
+  ].filter(Boolean);
+  const key = locales.join(',');
+  if (leads?.key === key) return leads.words;
+  const words = new Set<string>();
+  for (const l of locales) {
+    const parts = tryOr(
+      () =>
+        new Intl.DateTimeFormat(l, { dateStyle: 'long', timeStyle: 'short' }).formatToParts(
+          new Date(2026, 0, 4, 7),
+        ),
+      [],
+    );
+    const hour = parts.findIndex((p) => p.type === 'hour');
+    const before = hour > 0 && parts[hour - 1].type === 'literal' ? parts[hour - 1].value : '';
+    for (const w of plainText(before).match(/\p{L}+/gu) ?? []) words.add(w);
+  }
+  leads = { key, words };
+  return words;
+}
+
 const LETTER = /[\p{L}\p{M}]/u;
 const WORD_CHAR = /[\p{L}\p{M}\p{N}]/u;
 
@@ -328,6 +357,33 @@ function found(text: string, word: string, bend = false): [number, number][] {
     out.push([i, j]);
   }
   return out;
+}
+
+/**
+ * Weekdays [text] names in a form the locale data has only a part of: [joined], the whole name
+ * with more letters after it ("Samstagabend", "zondagavond"); [short], the name without the part
+ * all its language's weekdays share ("segunda" of "segunda-feira", "月曜" of "月曜日"). A short
+ * form can be another word ("segunda" is also "second"), so neither stands without a second reading.
+ */
+export function partWeekdays(text: string): { joined: number[]; short: number[] } {
+  const t = plainText(text);
+  const joined = new Set<number>();
+  const short = new Set<number>();
+  for (const [name, d] of vocabulary().weekdays) {
+    if (UNSPACED.test(name)) {
+      const stem = name.slice(0, -1);
+      if (stem.length >= 2 && t.includes(stem) && !t.includes(name)) short.add(d);
+      continue;
+    }
+    if (
+      name.length >= 6 &&
+      new RegExp(`(?<![\\p{L}\\p{N}])${escaped(name)}\\p{L}{3,}`, 'u').test(t)
+    )
+      joined.add(d);
+    const head = /^(\p{L}{5,})-\p{L}+$/u.exec(name)?.[1];
+    if (head && found(t, head).concat(found(t, `${head}s`)).length) short.add(d);
+  }
+  return { joined: [...joined], short: [...short] };
 }
 
 /** Whether [text] names a month, in any language the platform's locale data knows. */

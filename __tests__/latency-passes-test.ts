@@ -176,6 +176,9 @@ const llm = require('@/engine/llm') as typeof import('@/engine/llm');
 const lookupLogic = require('@/web/lookup-logic') as typeof import('@/web/lookup-logic');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const premiseLogic = require('@/engine/premise-logic') as typeof import('@/engine/premise-logic');
+const repeatParts =
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require('@/engine/repeat-parts-logic') as typeof import('@/engine/repeat-parts-logic');
 const clockHalf =
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   require('@/engine/clock-half-logic') as typeof import('@/engine/clock-half-logic');
@@ -210,7 +213,9 @@ function label(c: Call): string {
   if (c.system === care.NEED_SYSTEM) return 'need';
   if (c.system.startsWith(tl.ROUTER_SYSTEM)) return 'fill';
   if (c.system === premiseLogic.PREMISE_SYSTEM) return 'premise';
-  if (c.system === clockHalf.CLOCK_READ_SYSTEM) return 'clock read';
+  if (c.system === repeatParts.REPEAT_PARTS_SYSTEM) return 'repeat read';
+  if (c.system === clockHalf.CLOCK_PARTS_SYSTEM) return 'clock read';
+  if (c.system === clockHalf.CLOCK_CHECK_SYSTEM) return 'clock check';
   if (!c.scratch) return 'answer';
   return `other:${c.system.slice(0, 30)}`;
 }
@@ -342,8 +347,11 @@ const model =
     if (system.startsWith(tl.ROUTER_SYSTEM)) return fill ?? '{}';
     // The premise check's reply is one short check and its answer.
     if (system === premiseLogic.PREMISE_SYSTEM) return 'Was there a World Cup in 2022? Yes.';
-    // An alarm said with no digits is read a second time: only the time.
-    if (system === clockHalf.CLOCK_READ_SYSTEM) return '7:00';
+    // An alarm said with no digits is taken apart: the hour named and what stands beside it.
+    if (system === clockHalf.CLOCK_PARTS_SYSTEM) return 'en; 7; 0';
+    if (system === clockHalf.CLOCK_CHECK_SYSTEM) return 'English; whole hour';
+    // How often it repeats, in a request whose words no reader finds a rhythm or a time in.
+    if (system === repeatParts.REPEAT_PARTS_SYSTEM) return 'once; 0; 0';
     return ANSWER;
   };
 
@@ -435,11 +443,14 @@ describe('what stands between the request and its first visible output (Pixel 5 
     // Taken back: no card waits, nothing was set, and the answer is in words. Nothing to do (the
     // narrow question's B) with no help found by the look: the pick check judges the card.
     expect(notices.all.some((n) => n.approval)).toBe(false);
-    // No digits in the request: the alarm's time is read a second time before its card.
+    // No digits in the request: the alarm's time is taken apart, and a bare hour checked once
+    // more, before its card.
     expect(r.passes.map((p) => p.name)).toEqual([
       'sorter',
       'fill',
       'clock read',
+      'clock check',
+      'repeat read',
       'told',
       'care',
       'asked',

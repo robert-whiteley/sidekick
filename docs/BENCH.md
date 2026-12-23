@@ -5927,3 +5927,24 @@ above (after #652 and #655), not a run from the same day.
 
 Passes per decide case: 2.59 both. The decide run was on a processor with no timing baseline, so
 its latency was reported and not gated.
+
+## Spoken times (`spokentimes`, 22 Dec 2026, this branch)
+
+Alarms with the time in words, in twelve languages, with and without accents, from the argument step
+to the card. Right, asked and wrong are counted apart: the `fill` bench counts "asked" as right and
+has few half forms, so it passed while a phone set 09:30 for a Dutch "half negen". Litert-lm 0.20.0,
+one run, temperature as the app's.
+
+| Design                                               | Wrong | Right | Asked | Cases |
+| ---------------------------------------------------- | ----- | ----- | ----- | ----- |
+| time written twice, set when the two agree (main)    | 13    | 23    | 19    | 55    |
+| parts by the model, sum in code                      | 3     | 61    | 21    | 85    |
+| and a check of kind of time when the parts change it | 0     | 66    | 30    | 96    |
+| the check for every time said in words (shipped)     | 0     | 60    | 36    | 96    |
+
+The last 41 cases were written after the parts prompt was settled, but the check and two worked
+requests were added after seeing their misses, so 0 wrong is not a held-out result.
+The third design had one wrong time in a CI run (Spanish "seis y cuarto" read as a half twice, set to
+06:30), so agreeing readings no longer skip the check. Temperature moves these counts from run to run.
+Still asked although given: most Turkish, Japanese and Spanish quarter forms, and minutes beside a
+half ("vijf voor half tien").

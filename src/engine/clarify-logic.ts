@@ -20,7 +20,7 @@ import { parseRepeat } from '@/memory/repeat-logic';
 
 /** A word standing for what the request never said ("it", "that"), or nothing. */
 export const STAND_IN =
-  /^(?:about |to do |)?(?:|it|there|here|that|this|them|something|stuff|a thing|the thing)\W*$/i;
+  /^(?:about |to do |)?(?:|it|there|here|that|this|them|something|stuff|a thing|the thing)[^\p{L}\p{N}]*$/iu;
 
 // "Is there a pharmacy", "there are two": not a place being pointed at.
 const EXISTS =
@@ -111,6 +111,10 @@ export function askWhat(own: string | null, what: string, chatEmpty: boolean): s
  */
 export const WHEN_ERROR =
   'when: write the time as English words (tomorrow at 9am, in 20 minutes, next Monday at 5pm, every weekday at 8)';
+
+/** Asked when a repeat is to stop and the words for its end are no day. */
+export const ASK_REMINDER_STOP = 'When should the reminder stop? Say a day, e.g. 31 March.';
+export const ASK_ROUTINE_STOP = 'When should the routine stop? Say a day, e.g. 31 March.';
 
 /** The error for an end of a repeat the time reader cannot read (untilUnread). */
 export const UNTIL_ERROR =
@@ -430,6 +434,38 @@ export function mayListThings(args: Record<string, unknown>, question: string): 
   );
 }
 
+export const ASK_REMIND_TIME = 'What time should I remind you?';
+export const ASK_ROUTINE_TIME = 'What time should I do it?';
+export const ASK_REPEAT =
+  'How often should it repeat? I can do just once, every day, every weekday, one day a week, every month or every year.';
+export const ASK_REPEAT_DAY =
+  'Which day should it repeat on? I can do one day a week, every weekday, or a day of the month.';
+export const ASK_ALARM_DAYS = 'Which days should the alarm ring on?';
+export const ALARM_HAS_NO_END =
+  'An alarm in the Clock app can’t stop by itself on a set day, so I haven’t set one. I can remind you until then instead, or set the alarm with no end.';
+export const ALARM_NOT_THAT_DAY =
+  'The Clock app can’t set an alarm for that day: a single alarm rings within the next 24 hours, and a repeating one on days of the week. I can remind you on that day instead.';
+
+/** What to ask for a part of a repeat that is not settled (repeat-parts-logic.ts `unsure`). */
+function askUnsure(tool: string, unsure: unknown): string | null {
+  switch (unsure) {
+    case 'time':
+      return tool === 'reminder' ? ASK_REMIND_TIME : tool === 'routine' ? ASK_ROUTINE_TIME : 'What time should the alarm ring?'; // prettier-ignore
+    case 'repeat':
+      return tool === 'alarm' ? ASK_ALARM_DAYS : ASK_REPEAT;
+    case 'day':
+      return tool === 'alarm' ? ASK_ALARM_DAYS : ASK_REPEAT_DAY;
+    case 'until':
+      return tool === 'routine' ? ASK_ROUTINE_STOP : ASK_REMINDER_STOP;
+    case 'alarm_end':
+      return ALARM_HAS_NO_END;
+    case 'alarm_day':
+      return ALARM_NOT_THAT_DAY;
+    default:
+      return null;
+  }
+}
+
 export const ASK_REMIND_WHEN = 'When should I remind you? Say a day or a time.';
 
 /** How the error for a reminder's day left unchosen among several begins (dayNotChosen). */
@@ -625,6 +661,8 @@ export function askBeforeCall(
 ): { ask: string } | { who: string } | null {
   const where = askWhere(tool, args, question, o.chatEmpty);
   if (where) return { ask: where };
+  const open = askUnsure(tool, args.unsure);
+  if (open) return { ask: open };
   if (tool === 'reminder') {
     const own = parseReminderRequest(question, o.now);
     const what = typeof args.what === 'string' ? args.what : '';

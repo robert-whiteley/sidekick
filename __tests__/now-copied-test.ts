@@ -48,7 +48,13 @@ describe('nowCopied', () => {
 describe('fillCall with a copied time', () => {
   it('asks again with the reason, and takes the time the retry gives', async () => {
     const prompts: string[] = [];
-    const replies = ['{"do":"set","time":"10:00","days":"Sat"}', '{"do":"set","time":"07:00"}'];
+    const replies = [
+      '{"do":"set","time":"10:00","days":"Sat"}',
+      '{"do":"set","time":"07:00"}',
+      'en; 7; 0',
+      // How often: "for 7" is no start the English reader reads.
+      'once; 0; clock',
+    ];
     const g = await fillCall('Set an alarm for 7', 'alarm', {
       now,
       ask: async (p) => {

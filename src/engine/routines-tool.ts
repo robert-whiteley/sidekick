@@ -17,19 +17,16 @@ import { answerFromData, pickFromList, type Ask } from './data-answer';
 import { notices } from './notices';
 import { IPHONE } from './platform-text';
 import {
-  type ParseResult,
   type Routine,
   describeWhen,
   inReplyVoice,
   isSchedule,
   nextTime,
-  parseRoutine,
-  scheduleOf,
   type When,
 } from './routines-logic';
-import { reminderRequest } from '@/integrations/reminders-logic';
-import { parseReminderRequest, readUntil, untilText } from '@/memory/followup-logic';
-import { parseRepeat } from '@/memory/repeat-logic';
+import { readRoutine } from './routine-read';
+import { ASK_ROUTINE_STOP } from './clarify-logic';
+import { readUntil, untilText } from '@/memory/followup-logic';
 import {
   addRoutine,
   deleteRoutine,
@@ -67,31 +64,6 @@ function withoutWords(text: string, words: string): string {
   return i < 0
     ? text
     : `${text.slice(0, i)} ${text.slice(i + words.length)}`.replace(/\s+/g, ' ').trim();
-}
-
-/**
- * The schedule and action of a routine to set up, from the argument step's when and instruction,
- * else the request. A repeat rule the routine reader does not read ("on the 1st of every month")
- * is read as a reminder's is (repeat-logic.ts) and its first time by the reminder reader.
- */
-function readRoutine(when: string, instruction: string, question: string, now: Date): ParseResult {
-  const action = instruction.trim();
-  const byRepeat = (): ParseResult => {
-    const rep = parseRepeat(when);
-    if (!rep || !action) return null;
-    const r = parseReminderRequest(reminderRequest(action, when), now);
-    const sched = r?.repeat && r.dueAt != null ? scheduleOf(r.repeat, r.dueAt) : null;
-    return sched ? { ok: true, when: sched, action } : null;
-  };
-  // A monthly rule first: the routine reader has no monthly schedule, so it would read the rest
-  // of the words as something else.
-  const rule = parseRepeat(when)?.repeat;
-  if (rule && (rule === 'monthly' || rule.startsWith('monthly:'))) {
-    const p = byRepeat();
-    if (p) return p;
-  }
-  const words = `${when} ${instruction}`.trim();
-  return (words ? parseRoutine(words, now) : null) ?? parseRoutine(question, now) ?? byRepeat();
 }
 
 /**
@@ -210,8 +182,7 @@ export async function routineTool(
   // start is read without them.
   const untilWords = (a.until ?? '').trim();
   const until = untilWords ? readUntil(untilWords, now) : null;
-  if (untilWords && until == null)
-    return reply('When should the routine stop? Say a day, e.g. 31 March.');
+  if (untilWords && until == null) return reply(ASK_ROUTINE_STOP);
   const p = readRoutine(
     withoutWords(a.when, untilWords),
     a.instruction,
