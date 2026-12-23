@@ -108,6 +108,17 @@ rows_step() {
       sleep 2
       [ "$(rows_read call_log)" = on ]
       ;;
+    switch:*) # switch:<page of Settings > Connections, or none>:<its name>:on|off
+      IFS=: read -r _ a b c <<<"$s"
+      for _ in 1 2; do
+        [ "$(rows_switch "$a" "$b")" = "$c" ] && { home >/dev/null; return 0; }
+        tap "^$b" || return 1
+        sleep 4
+        has '^(Allow|ALLOW)$' && tap '^(Allow|ALLOW)$'
+        sleep 2
+      done
+      [ "$(rows_switch "$a" "$b")" = "$c" ] && home >/dev/null
+      ;;
     airplane_off) A shell cmd connectivity airplane-mode disable; sleep 12 ;;
     no_alarms) for p in $CLOCK_PKGS; do A shell pm clear "$p" >/dev/null 2>&1; done; sleep 2 ;;
     ring) # an alarm that rings now: set for the next minute, waited for
@@ -123,7 +134,16 @@ rows_step() {
       ;;
     locale:*) A shell cmd locale set-app-locales "$PKG" --user 0 --locales "${s#locale:}" >/dev/null 2>&1; sleep 4 ;;
     revoke:*) A shell pm revoke "$PKG" "android.permission.${s#revoke:}"; sleep 3 ;;
-    grant:*) A shell pm grant "$PKG" "android.permission.${s#grant:}"; sleep 1 ;;
+    deny:*) # refused for good, as "Don't allow" twice does: Android then never asks, nor gives it with its group
+      A shell pm revoke "$PKG" "android.permission.${s#deny:}"
+      A shell pm set-permission-flags "$PKG" "android.permission.${s#deny:}" user-set user-fixed
+      sleep 1
+      ;;
+    grant:*)
+      A shell pm clear-permission-flags "$PKG" "android.permission.${s#grant:}" user-set user-fixed
+      A shell pm grant "$PKG" "android.permission.${s#grant:}"
+      sleep 1
+      ;;
     dnd_access) A shell cmd notification allow_dnd "$PKG"; sleep 1 ;;
     listener) A shell cmd notification allow_listener "$PKG/dev.sidekick.engine.SidekickNotificationListener"; sleep 2 ;;
     no_listener) A shell cmd notification disallow_listener "$PKG/dev.sidekick.engine.SidekickNotificationListener"; sleep 2 ;;
@@ -233,6 +253,18 @@ rows_accept() {
   done
   return 0
 }
+# rows_switch <page of Settings > Connections, or none> <name>: shows it, and says on, off or UNREADABLE
+rows_switch() {
+  A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/connections${1:+/$1}'" >/dev/null 2>&1
+  rows_find "$2.*" >/dev/null 2>&1
+  python3 - "$DUMP" "$2" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+on = [n.get('checked') for n in ET.parse(sys.argv[1]).iter('node')
+      if re.match(sys.argv[2], n.get('content-desc') or '') and n.get('checkable') == 'true']
+print({'true': 'on', 'false': 'off'}.get(on[0], 'UNREADABLE') if on else 'UNREADABLE: no switch')
+PY
+}
+
 rows_read() {
   case $1 in
     waiting) # the notifications waiting now, as package and title
@@ -258,6 +290,10 @@ for block in re.split(r"\n\s+NotificationRecord\(", head)[1:]:
       home >/dev/null
       ;;
     contacts_all) A shell content query --uri content://com.android.contacts/raw_contacts --projection display_name:deleted | tr -d '\r' ;;
+    say_caller)
+      rows_switch '' 'Say who.s calling'
+      home >/dev/null
+      ;;
     call_log) # Settings > Connections > Phone calls: the switch that reads who called
       A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/connections/calls'" >/dev/null 2>&1
       wait_for '^Who called and missed calls' 30 >/dev/null 2>&1
