@@ -886,7 +886,10 @@ export const TOOLS: ToolSpec[] = [
     args: {
       minutes: num(0.1, 1440, false, 'may be a fraction, e.g. 1.5 for 90 seconds'),
       label: s(),
-      do: { ...oneOf(['set', 'cancel']), desc: 'cancel stops or cancels the timer' },
+      do: {
+        ...oneOf(['set', 'cancel', 'left']),
+        desc: 'cancel stops or cancels the timer; left for a question about a timer (how long is left, whether one runs)',
+      },
     },
   },
   {
@@ -2593,6 +2596,9 @@ export function choiceKeyed(
   return args;
 }
 
+/** A timer call that starts one: neither cancelled nor asked about. */
+const needsLength = (a: Record<string, unknown>) => a.do !== 'cancel' && a.do !== 'left';
+
 export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validated {
   const spec = tools.find((t) => t.name === call.tool);
   if (!spec) return { ok: false, error: `unknown tool ${call.tool}` };
@@ -2791,7 +2797,7 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
   if (call.tool === 'help' && typeof out.about === 'string' && !HELP_PARTS.includes(out.about))
     return { ok: true, args: { about: 'settings', setting: out.about } };
   // A timer of no time or less ("minus 5 minutes"): kept, so the timer says plainly it can't.
-  if (call.tool === 'timer' && out.do !== 'cancel' && out.minutes === undefined) {
+  if (call.tool === 'timer' && needsLength(out) && out.minutes === undefined) {
     const raw = call.args.minutes;
     const n = typeof raw === 'string' ? Number(raw.trim()) : raw;
     if (typeof n === 'number' && Number.isFinite(n) && n <= 0) out.minutes = n;
@@ -2842,8 +2848,8 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
       error:
         'nothing to change: name the camera setting, or none (the screen brightness is phone_setting)',
     };
-  // A timer needs its length, unless it is being cancelled.
-  if (call.tool === 'timer' && out.do !== 'cancel' && out.minutes === undefined)
+  // A timer needs its length, unless it is being cancelled or asked about.
+  if (call.tool === 'timer' && needsLength(out) && out.minutes === undefined)
     return { ok: false, error: 'minutes missing' };
   // A message to the user themselves is a mix-up ("tell me a fact"): answer instead.
   if (

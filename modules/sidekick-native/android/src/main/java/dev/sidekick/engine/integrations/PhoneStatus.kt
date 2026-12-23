@@ -289,8 +289,9 @@ object PhoneStatus {
       }
       names
     }
+    // 0 with none set, so that it differs from one that could not be read (left out).
     o.reading("nextAlarmAt") {
-      (ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextAlarmClock?.triggerTime
+      (ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextAlarmClock?.triggerTime ?: 0L
     }
   }
 

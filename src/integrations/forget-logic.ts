@@ -25,6 +25,18 @@ export function forgetAsk(facts: string[]): string {
   return `That is ${count(facts.length)}: ${quoted(facts)}. Tap Forget below to remove ${facts.length === 1 ? 'it' : 'them'}.`;
 }
 
+/**
+ * Several saved facts fit the request: each has a card of its own, and none is removed until its
+ * card is tapped. Never one card for all of them: the request asked for one.
+ */
+export function forgetWhich(facts: string[]): string {
+  return `${facts.length} saved facts match that: ${quoted(facts)}. Nothing is forgotten yet: tap Forget on the one you mean.`;
+}
+
+/** The request names no saved fact (a "forget it", or a thing never saved): said plainly. */
+export const NOTHING_NAMED =
+  'Nothing was forgotten: no saved fact matches that. To forget one, say what it is about, or remove it in Memory.';
+
 /** Nothing saved matches: said plainly, never "forgotten". */
 export function nothingToForget(what: string): string {
   return `I have no saved fact about “${what}”, so nothing was forgotten. What was heard while listening can be deleted in Memory.`;
