@@ -140,6 +140,16 @@ case "${1:-}" in
     ;;
   wipe)
     dir=$2 tag=$3 mark=marked-by-the-wipe-check
+    # Each install can move the app's data to a new folder, so it is asked for again every time.
+    # A folder that is not there or can't be read is a failure, never "nothing left".
+    marked() {
+      local data rc=0 found
+      data=$(xcrun simctl get_app_container booted "$BUNDLE" data)
+      [ -d "$data/Library" ] || { echo "no app data at $data" >&2; return 2; }
+      found=$(grep -rl "$mark" "$data") || rc=$?
+      [ "$rc" -le 1 ] || { echo "the app data could not be read" >&2; return 2; }
+      [ -z "$found" ] || sed "s|^$data/||" <<<"$found"
+    }
     "$0" reset
     xcrun simctl install booted "$(app_path "$dir")"
     data=$(xcrun simctl get_app_container booted "$BUNDLE" data)
@@ -148,12 +158,17 @@ case "${1:-}" in
       mkdir -p "$data/$f"
       echo "$mark" >"$data/$f/marked.jpg"
     done
-    echo "$tag before: $(grep -rl "$mark" "$data" | wc -l | tr -d ' ') marked files"
-    "$0" launch "$dir" "wipe-$tag" /nonexistent 'run=flows&only=wipe' 120
+    # Started once without deleting: the marked files must still be found, or the check sees nothing.
+    "$0" launch "$dir" "kept-$tag" /nonexistent 'run=flows&only=db' 200 >/dev/null
+    kept=$(marked) || exit 2
+    sed "s/^/$tag kept: /" <<<"$kept"
+    grep -q '/camera/' <<<"$kept" && grep -q 'Documents/sheets/' <<<"$kept" ||
+      { echo "the marked files did not outlive a normal start"; exit 2; }
+    "$0" launch "$dir" "wipe-$tag" /nonexistent 'run=flows&only=wipe' 200 >/dev/null
     # The step must have run, or files left say nothing.
     grep -q '\[flows\] {"step":"wipe","ok":true' "$LOGS/wipe-$tag-summary.log" || { echo "the wipe step did not run"; exit 2; }
-    left=$(grep -rl "$mark" "$data" | sed "s|^$data/|$tag left: |" || true)
-    echo "${left:-$tag left: nothing}"
+    left=$(marked) || exit 2
+    if [ -n "$left" ]; then sed "s/^/$tag left: /" <<<"$left"; else echo "$tag left: nothing"; fi
     "$0" launch "$dir" "wiped-$tag" /nonexistent 'run=flows&only=db' 200 | grep '\[flows\]' | sort -u || true
     [ -z "$left" ]
     ;;
