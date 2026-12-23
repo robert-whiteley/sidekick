@@ -415,7 +415,7 @@ rows_case() {
   n=$(($(answers) + 1))
   if [ "$q" = - ]; then
     sleep "$wait"
-  elif send "$q"; then
+  elif send "${q//¶/$'\n'}"; then
     end=$((SECONDS + wait))
     r=none
     while [ $SECONDS -lt $end ]; do

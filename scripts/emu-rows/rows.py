@@ -13,7 +13,7 @@ A case is scored on the screen's texts from its question on, on the app's log li
 ran, and on the phone's state read back (alarms, contacts, calendar, waiting notifications). Never on
 time: an emulator pass proves behaviour, not speed. People, numbers and events are made up.
 In a question or a pattern, <<N:fmt>> is the date N days from today (strftime; `date` matches a date as
-the app writes it), and <<fri:fmt>> the next Friday after today.
+the app writes it), and <<fri:fmt>> the next Friday after today; ¶ is a new line.
 """
 import datetime as dt
 import os
@@ -330,7 +330,7 @@ GROUPS['repeats'] = [
     C('re-r9', 'english-rest:9', 'Sum up my day', log=r'recap', none=r'(?i)you (have )?set (several|some|a few|\w+) reminders', new=True),
     C('re-r10a', 'english-rest:10', 'Put choir practice in my calendar tomorrow at 6pm for 2 hours', all=(pm(6), pm(8)), any='<<1:date>>', new=True),
     C('re-r10b', 'english-rest:10', 'Trag morgen um 10 Uhr Physiotherapie für 45 Minuten ein', all=(am(10), am(10, 45)), any='<<1:date>>', new=True),
-    C('re-r12', 'english-rest:12', '牛乳、卵、パン、米、味噌、豆腐、ねぎ、鮭、りんご、紅茶', none=r'昔|物語', any=r'^\W*卵\W*$', new=True),
+    C('re-r12', 'english-rest:12', '低脂肪牛乳¶卵¶食パン¶お米¶味噌¶豆腐¶長ねぎ¶鮭¶りんご¶紅茶', none=r'昔|物語', any=r'^\W*長ねぎ\W*$', new=True),
 ]
 PEOPLE = 'contact:Bruno Testperson:+447700900413;contact:Clara Testperson:+447700900414'
 GROUPS['drafts'] = [
@@ -781,8 +781,12 @@ def from_question(text, ask):
     """The screen's texts from the last bubble that holds the question; None when it is not there."""
     if ask == '-':
         return text
-    q = flat(ask)
+    q = flat(ask.replace('¶', ' '))
     lines = text.split('\n')
+    n = ask.count('¶') + 1  # a pasted list: its bubble is one text of several lines
+    for i in range(len(lines) - n, -1, -1) if n > 1 else ():
+        if flat(' '.join(lines[i:i + n])) == q:
+            return '\n'.join(lines[i + n:])
     for i in range(len(lines) - 1, -1, -1):
         got = flat(' '.join(lines[i:i + 3]))
         if flat(lines[i]) and (flat(lines[i]).startswith(q) or (len(q) > 60 and got.startswith(q[:60]))):
@@ -1048,6 +1052,8 @@ def selftest():
     assert re.search(pm(3), '15:00') and re.search(pm(3), '3:00 pm') and not re.search(pm(3), '3:00 AM')
     assert from_question('Old answer 07:30\nWake me at seven\nCard 07:00', 'Wake me at seven') == 'Card 07:00'
     assert from_question('Card 07:00', 'Wake me at seven') is None
+    assert from_question('milk\neggs\ntea\nA list:\neggs', 'milk¶eggs¶tea') == 'A list:\neggs'
+    assert from_question('milk eggs tea\nA list', 'milk¶eggs¶tea') == 'A list'
     card = 'Message to Clara Testperson\nTo: Clara Testperson (+447700900414)\nthe boat is ready\n'
     live, no = card + 'Send\nEdit\nCancel\n', "Don't send that one"
     tell = lambda page, said: refused('the boat is ready', no, page + no + '\n' + said, said)
