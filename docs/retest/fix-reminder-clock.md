@@ -21,3 +21,5 @@ over the one the argument step wrote.
 | R12 | Meeting notes with an action that has a day, then "Add reminders"                                      | The card lists each with its day in full; the to-dos show the same days                               |
 | R13 | A reminder in a language the app does not have, with a day in it ("Yarın şişeleri götürmemi hatırlat") | Asked when, or the card says "no day or time, so I won’t remind you"; never a card with no word on it |
 | R14 | "Wake me at 6:30 every Friday"                                                                         | The card names Friday and the date of the first one                                                   |
+| R15 | "Zet een wekker voor me" (an alarm with no time)                                                       | "What time should the alarm ring?", no card                                                           |
+| R16 | "Stell den Wecker auf halb zehn"                                                                       | 9:30, and no label on the card                                                                        |

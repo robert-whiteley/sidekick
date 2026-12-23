@@ -90,7 +90,7 @@ describe('the alarm tool', () => {
     const now = new Date(2026, 11, 21, 16, 20);
     const fill = (args: Record<string, unknown>) => {
       const v = validateCall({ tool: 'alarm', args }, [spec]);
-      return v.ok ? repairArgs('alarm', 'q', v.args, now) : v;
+      return v.ok ? repairArgs('alarm', 'Ring for the pills, as I said', v.args, now) : v;
     };
     expect(fill({ hour: 6, minute: 10, ampm: 'am' })).toEqual({ time: '06:10' });
     expect(fill({ hour: 8, ampm: 'pm', label: 'pills' })).toEqual({
@@ -118,7 +118,10 @@ describe('the alarm tool', () => {
   it('turns a filled call into the 24-hour time the handler reads', () => {
     const now = new Date(2026, 11, 21, 15, 0);
     const v = validateCall({ tool: 'alarm', args: { time: '5:30', do: 'set' } }, [spec]);
-    expect(v.ok && repairArgs('alarm', 'q', v.args, now)).toEqual({ time: '05:30', do: 'set' });
+    expect(v.ok && repairArgs('alarm', 'Ring for the pills, as I said', v.args, now)).toEqual({
+      time: '05:30',
+      do: 'set',
+    });
     const pm = validateCall({ tool: 'alarm', args: { time: '9:00', ampm: 'pm' } }, [spec]);
     expect(pm.ok && repairArgs('alarm', 'q', pm.args, now)).toEqual({ time: '21:00' });
     // A half the list does not hold is left out by the schema: the time as said.

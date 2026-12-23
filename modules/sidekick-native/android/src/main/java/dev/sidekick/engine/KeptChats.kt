@@ -51,6 +51,29 @@ object KeptChats {
     return long.turns.subList(0, short.turns.size) == short.turns
   }
 
+  /** Kept prompts on a phone with room; see [room]. */
+  const val MOST = 7
+  /** Kept prompts on a smaller phone, or while memory is short: as it was before 23 Dec. */
+  const val FEWER = 6
+  /** Seven only with this much memory as Android reports it (an 8 GB phone reports about 7.3). */
+  const val ROOMY_MB = 7 * 1024L
+
+  /**
+   * How many prompts stay read in now. Seven on a phone that reports [ROOMY_MB] or more and is
+   * not short of memory: six are used every day (the chat's, the sorter's, the reply pass's, the
+   * look's, the pick check's, the argument pass's), and a check asked of every message pushed one
+   * out at each request. Six otherwise: a phone of the 6 GB class (it reports about 5.6 GB) holds
+   * the chat model (about 1.1 GB with its prompts), speech-to-text (up to 1.4 GB) and the
+   * embedder together, with the camera open on top, and keeps what it had. While Android reports
+   * low memory, or for [PRESSED_MS] after it asked apps to give memory back, any phone keeps
+   * six: the seventh (about 38 KB a token: 25 MB for 650 tokens, 52 MB for the largest check) is
+   * the first thing given up, long before a model is unloaded (MemoryWatch).
+   */
+  fun room(totalRamMb: Long, lowMemory: Boolean, pressedAgoMs: Long? = null): Int =
+    if (totalRamMb < ROOMY_MB || lowMemory || (pressedAgoMs != null && pressedAgoMs < PRESSED_MS)) FEWER else MOST
+
+  const val PRESSED_MS = 10 * 60_000L
+
   /**
    * The kept starts to drop so that one more fits in [max]: least recently used first ([lru],
    * oldest first, as the engine's access-ordered map lists them). A conversation goes whole (every

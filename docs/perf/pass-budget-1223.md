@@ -89,11 +89,10 @@ the update.
   not exist yet.
 - They guard different people: the sender, and a private person named in a query. One prompt for
   both would need new held-back scores on both benches, and a miss on either is a safety loss.
-- What can be had instead, for #676's owner to judge: skip the query check when every word of the
-  query comes from the message itself, no decline is open in the chat, and the look did not read
-  the message as unsafe. Then the query says nothing the look and the harm check did not read.
-  A query worded from earlier turns or from memory is always checked. Worth 0.7 to 1 s on most
-  lookups. To be built only if the `homes` bench and both its held-back sets still leak nothing.
+- Considered and rejected (23 Dec): skipping the query check when every word of the query comes
+  from the message, no decline is open and the look read the message as harmless. The one leak
+  on #676's fresh set, a Swedish first question, was exactly that case. The query check stays on
+  every outgoing query.
 
 **Reminder in words: can the later readings be skipped?**
 

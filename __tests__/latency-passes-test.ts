@@ -191,7 +191,7 @@ const clockHalf =
 // A fixed prompt read once is also saved to disk (KvPersist) and survives a restart: loading it
 // back costs about DISK_MS (the sorter's 3,700 tokens: under a second on a Pixel 5, 133 ms on the
 // emulator), not its read.
-const MAX_BASES = 6;
+const MAX_BASES = 7;
 const READ_TPS = 58;
 const WRITE_TPS = 7;
 const CLONE_MS = 150;
