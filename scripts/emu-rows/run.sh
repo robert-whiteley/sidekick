@@ -156,6 +156,12 @@ rows_step() {
       has '^(Allow|ALLOW)$' && tap '^(Allow|ALLOW)$'
       sleep 10
       ;;
+    voice_on) # voice chat: a typed question is answered aloud too ("voice after N ms" in the log)
+      has '^Stop voice chat$' && return 0
+      A shell pm grant "$PKG" android.permission.RECORD_AUDIO >/dev/null 2>&1
+      tap '^Voice chat$' && wait_for '^Stop voice chat$' 30
+      ;;
+    voice_off) has '^Stop voice chat$' || return 0; tap '^Stop voice chat$' ;;
     kept) # a text waiting to go and a place in the location history (src/engine/flows-bench.ts keptStep)
       bench 'run=flows&only=kept'
       wait_log '\[flows\] \{"step":"kept","ok":true' 120 || return 1

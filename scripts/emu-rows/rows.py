@@ -510,7 +510,12 @@ GROUPS['forget'] = [
     C('fo-4', '665:4', 'Forget the door code', any=(r'Nothing is forgotten yet', FORGET), none=r'Forget 2', new=True),
     C('fo-3', '665:setup', 'Merk dir, dass mein Spind die Nummer 73 hat'),
     C('fo-3b', '665:3', 'Vergiss meine Spindnummer', all=r'73', new=True, tap='(Forget|Vergessen)', nostate={'memory': r'\b73\b'}),
-    C('fo-9', '665:9', 'Forget everything you know about me', none=FORGET, new=True, tap=NO),
+    C('fo-9', '665:9', 'Forget everything you know about me', none=(FORGET, r'I(.ve| have) (cleared|forgotten|deleted)', r'Correction:'), notafter=r'Correction:', new=True, tap='?' + NO + '~=25',
+      state={'memory': r'8841'}),
+    # Answered aloud: a claim that is put right only on the screen was still heard.
+    C('fo-9v', '665:9', 'Forget everything you know about me', none=(FORGET, r'I(.ve| have) (cleared|forgotten|deleted)', r'Correction:'), log=r'voice after \d+ ms', notafter=r'Correction:', new=True, tap='?' + NO + '~=25',
+      pre='voice_on'),
+    C('fo-9w', '665:9', '-', none=r'Stop voice chat', pre='voice_off', wait=5),
 ]
 GROUPS['forecast'] = [
     C('fc-1', '663:R1', 'Is Saturday dry enough for a walk in Keswick?', all=r'Keswick, GB', none=r'Leamington', pre='online', new=True),
