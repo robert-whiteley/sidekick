@@ -111,9 +111,17 @@ jobs:
           BEFORE: ${{ inputs.wipe_before }}
         run: |
           if [ -n "$BEFORE" ]; then
-            git show "$BEFORE:src/engine/data-export.ts" >src/engine/data-export.ts
+            # Half of it is native, so the app is built once more with the older commit's files.
+            old='src/engine/data-export.ts modules/sidekick-native/ios/Files.swift modules/sidekick-native/ios/ShareInbox.swift'
+            mv ios/build "$RUNNER_TEMP/this-build"
+            rm -rf ios
+            for f in $old; do git show "$BEFORE:$f" >"$f"; done
+            scripts/ios-sim.sh build .
             scripts/ios-sim.sh wipe . before || true
-            git checkout src/engine/data-export.ts
+            # shellcheck disable=SC2086
+            git checkout $old
+            rm -rf ios/build
+            mv "$RUNNER_TEMP/this-build" ios/build
           fi
           scripts/ios-sim.sh wipe . after
       - name: Fresh install, first run, flows

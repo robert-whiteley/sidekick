@@ -41,6 +41,7 @@ enum Files {
     for item in (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] {
       if (try? fm.removeItem(at: item)) == nil { ok = false }
     }
+    if !ShareInbox.clear() { ok = false }
     let tmp = URL(fileURLWithPath: NSTemporaryDirectory())
     for item in (try? fm.contentsOfDirectory(at: tmp, includingPropertiesForKeys: nil)) ?? [] {
       try? fm.removeItem(at: item)

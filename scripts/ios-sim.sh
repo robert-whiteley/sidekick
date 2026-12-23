@@ -149,6 +149,13 @@ case "${1:-}" in
       found=$(grep -rl "$mark" "$data") || rc=$?
       [ "$rc" -le 1 ] || { echo "the app data could not be read" >&2; return 2; }
       [ -z "$found" ] || sed "s|^$data/||" <<<"$found"
+      if inbox=$(share_inbox) && [ -f "$inbox/marked.jpg" ]; then echo 'share inbox/marked.jpg'; fi
+    }
+    # The Share sheet leaves its files in a folder the app shares with it, outside the app's data.
+    share_inbox() {
+      local at
+      at=$(xcrun simctl get_app_container booted "$BUNDLE" groups 2>/dev/null | awk '/group\.app\.ondevice\.sidekick/ {print $NF; exit}')
+      [ -d "$at" ] && echo "$at/inbox"
     }
     "$0" reset
     xcrun simctl install booted "$(app_path "$dir")"
@@ -158,6 +165,12 @@ case "${1:-}" in
       mkdir -p "$data/$f"
       echo "$mark" >"$data/$f/marked.jpg"
     done
+    if inbox=$(share_inbox); then
+      mkdir -p "$inbox"
+      echo "$mark" >"$inbox/marked.jpg"
+    else
+      echo "$tag: this build has no share inbox to look in"
+    fi
     # Started once without deleting: the marked files must still be found, or the check sees nothing.
     "$0" launch "$dir" "kept-$tag" /nonexistent 'run=flows&only=db' 200 >/dev/null
     kept=$(marked) || exit 2

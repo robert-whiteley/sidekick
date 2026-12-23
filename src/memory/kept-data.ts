@@ -276,6 +276,15 @@ export const EXPORTED_FOLDERS: Record<string, string> = {
   sheets: 'sheets',
 };
 
+/**
+ * Where an iPhone keeps things outside the app's own folder (Files.root), which the native wipe empties
+ * whole. "Delete everything" removes each of these by name (data-export.ts), so a new one goes here.
+ */
+export const IPHONE_FOLDERS_OUTSIDE: Record<string, 'support' | 'documents'> = {
+  camera: 'support',
+  sheets: 'documents',
+};
+
 export const FOLDERS_NOT_EXPORTED: Record<string, string> = {
   data: 'the parts of it are listed one by one; the memory itself is memory.json',
   'data/photos': 'in memory.zip, under photos',
