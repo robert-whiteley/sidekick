@@ -1790,6 +1790,7 @@ const table: Record<string, string> = {
   'Set up this routine?': 'Configurar esta rotina?',
   'until {when}': 'até {when}',
   '(or its last day)': '(ou no último dia)',
+  'no day or time, so I won’t remind you': 'sem dia nem hora, por isso não vou lembrar',
 };
 
 export default table;

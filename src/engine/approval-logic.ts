@@ -464,6 +464,8 @@ function shownValue(
   v: unknown,
   now: Date,
   repeatOn: { what: string; repeat: string } | null = null,
+  /** An alarm's clock time: its days are shown with the first one it rings on. */
+  time = '',
 ): string {
   const raw = String(v);
   // The end of a repeat: the last day it reads as, so a wrong end is seen before the tap.
@@ -472,7 +474,12 @@ function shownValue(
     return end == null ? raw : `${raw} (${fullTime(end, true)})`;
   }
   if (typeof v !== 'string') return raw;
-  if (key === 'days' && parseDays(v).length) return daysShown(parseDays(v));
+  if (key === 'days' && parseDays(v).length) {
+    const days = parseDays(v);
+    return time
+      ? `${daysShown(days)}; ${t('first {when}', { when: nextRing(time, now, days) })}`
+      : daysShown(days);
+  }
   // A date said with another day's weekday: the date is kept, and shown in full with its own
   // weekday and year, so the person sees which day it is before the tap.
   if ((key === 'when' || key === 'to') && !repeatOn && dayDisagrees(v, now)) {
@@ -519,9 +526,16 @@ export function repeatShown(r: Repeat): string {
 }
 
 /** [args] with the thing and the time as [sets] has them: the values the handler keeps. */
-function shownSet(args: Record<string, unknown>, sets: ReminderSet[]): Record<string, unknown> {
+function shownSet(
+  tool: string,
+  args: Record<string, unknown>,
+  sets: ReminderSet[],
+): Record<string, unknown> {
   const [f] = sets;
-  const at = f.dueAt == null ? '' : fullTime(f.dueAt, f.allDay);
+  // With no day read, a reminder is only kept as a to-do and never rings: the card says so, as a
+  // day word nobody understood would otherwise go unseen.
+  const none = tool === 'reminder' ? t('no day or time, so I won’t remind you') : '';
+  const at = f.dueAt == null ? none : fullTime(f.dueAt, f.allDay);
   const when = f.repeat ? `${repeatShown(f.repeat)}; ${t('first {when}', { when: at })}` : at;
   const { repeat: _repeat, when: _when, until: _until, ...rest } = args;
   return {
@@ -572,7 +586,7 @@ export function requestFor(
     Object.keys(args).every((k) => k === 'setting' || args[k] === undefined || args[k] === '')
       ? panelCardText(str('setting') as PanelKind)
       : undefined;
-  if (extra.sets?.length) args = shownSet(args, extra.sets);
+  if (extra.sets?.length) args = shownSet(tool, args, extra.sets);
   const text =
     extra.content ??
     page ??
@@ -598,8 +612,8 @@ export function requestFor(
                 .map((t) => `• ${t}`)
                 .join('\n')}`
             : tool === 'alarm' && k === 'time' && doing !== 'cancel' && !str('days')
-              ? `${k}: ${nextRing(String(v), now)}`
-              : `${k.replace(/_/g, ' ')}: ${extra.sets?.length ? String(v) : shownValue(k, v, now, repeatOn)}`,
+              ? `${k}: ${v} (${nextRing(String(v), now)})`
+              : `${k.replace(/_/g, ' ')}: ${extra.sets?.length ? String(v) : shownValue(k, v, now, repeatOn, tool === 'alarm' ? str('time') : '')}`,
         )
         .join('\n'));
   return {
@@ -638,13 +652,14 @@ const CALL_ACTION: Record<string, string> = {
 };
 
 /** A single alarm's time with the day it rings on: the next such time from [now]. */
-function nextRing(time: string, now: Date): string {
+function nextRing(time: string, now: Date, days: number[] = []): string {
   const m = /^(\d{2}):(\d{2})$/.exec(time);
   if (!m) return time;
   const d = new Date(now);
   d.setHours(+m[1], +m[2], 0, 0);
   if (d.getTime() <= now.getTime()) d.setDate(d.getDate() + 1);
-  return `${time} (${fullTime(d.getTime(), false)})`;
+  while (days.length && !days.includes(d.getDay())) d.setDate(d.getDate() + 1);
+  return fullTime(d.getTime(), false);
 }
 
 /**

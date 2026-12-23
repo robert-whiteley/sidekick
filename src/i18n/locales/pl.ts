@@ -1793,6 +1793,7 @@ const table: Record<string, string> = {
   'Set up this routine?': 'Ustawić tę rutynę?',
   'until {when}': 'do: {when}',
   '(or its last day)': '(lub ostatniego dnia)',
+  'no day or time, so I won’t remind you': 'bez dnia i godziny, więc nie przypomnę',
 };
 
 export default table;

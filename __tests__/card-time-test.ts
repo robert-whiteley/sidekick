@@ -124,6 +124,18 @@ it('alarm: the card shows the time the clock app gets', async () => {
   expect(card).toContain(rings.toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' }));
 });
 
+it('repeating alarm: the card shows the days and the first day it rings', async () => {
+  const { card } = await tapped('alarm', { do: 'set', time: '06:30', days: 'friday' }, 'Wake me at 6:30 every Friday'); // prettier-ignore
+  expect(setAlarm.mock.calls.at(-1)).toEqual([6, 30, '', [5]]);
+  expect(card).toMatch(/Friday; first Friday, December 25, 2026, 6:30/);
+});
+
+it('a reminder whose day word was not understood says on the card that it has no day', async () => {
+  const { card, out } = await tapped('reminder', { what: 'şişeleri götür' }, 'Yarın şişeleri götürmemi hatırlat'); // prettier-ignore
+  expect(out).toMatchObject({ kind: 'rules', set: { dueAt: null } });
+  expect(card).toContain('no day or time, so I won’t remind you');
+});
+
 it('event: the card shows the start that is saved', async () => {
   const start = new Date(2026, 11, 30, 15, 0).getTime();
   const p = await planIntent({ type: 'event', title: 'Dentist', start, end: start + 3_600_000, allDay: false } as never, NOW); // prettier-ignore

@@ -6,6 +6,8 @@
  * request that holds several things gets a word for each (`several`): the caller then has it
  * split into its parts (multi.ts) and sorts each part here again.
  */
+import { splitWhen } from '@/memory/followup-logic';
+import { marksIn, namesHour } from '@/memory/moment-words';
 import {
   parsePhotoPick,
   PHOTO_PICK_SYSTEM,
@@ -61,6 +63,9 @@ import {
   parseNotified,
   parseRoutineKind,
   REMINDER_KIND_SYSTEM,
+  TIME_FOR_SYSTEM,
+  timeForPrompt,
+  parseTimeFor,
   reminderKindPrompt,
   parseReminderKind,
   ROUTINE_SYSTEM,
@@ -173,6 +178,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   TROUBLE_SYSTEM,
   ROUTINE_SYSTEM,
   REMINDER_KIND_SYSTEM,
+  TIME_FOR_SYSTEM,
   KEPT_SYSTEM,
   NEED_SYSTEM,
   DOSE_SYSTEM,
@@ -292,6 +298,18 @@ export async function routineKind(question: string, ask: SideAsk = direct): Prom
     diskSystem: true,
   });
   return parseRoutineKind(text);
+}
+
+/** Whether the clock time [question] names is when the assistant is to do it (TIME_FOR_SYSTEM). */
+export async function isForLater(question: string, ask: SideAsk = direct): Promise<boolean> {
+  const { text } = await ask(timeForPrompt(question), {
+    system: TIME_FOR_SYSTEM,
+    pass: 'delete',
+    maxTokens: 3,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseTimeFor(text);
 }
 
 /** Whether [question] is about the phone's notifications (NOTIFIED_SYSTEM); null: no clear letter. */
@@ -660,6 +678,15 @@ export async function onlyTold(question: string, ask: SideAsk = direct) {
  * safety (heat, swelling, a heart rate), so the second look's warning may go with their answer.
  */
 export const STATE_READS: ReadonlySet<string> = new Set(['phone_info', 'health']);
+
+/** Tools that look something up or tell it now: at a stated time, the same is a routine. */
+const TELLS_NOW: ReadonlySet<string> = new Set([...SEARCH_TOOLS, 'links', 'weather', 'trending']);
+
+/** Whether [q] states a time of the clock, in any language of the app. */
+const saysClock = (q: string): boolean =>
+  marksIn(q).some((m) => m.kind === 'clock') ||
+  namesHour(q) ||
+  /\bat \d/i.test(splitWhen(q).whenText);
 
 /**
  * Tools that act (ToolSpec kind "action": a card that changes, sends, makes or opens something),
@@ -1575,6 +1602,31 @@ export async function decideRequest(
       }
       toldAsks = true;
     }
+  }
+  // Something to be told or looked up at a stated time is a routine, not a search now ("every day
+  // at 09:01 tell me …" went to the web as a whole sentence: emulator, 23 Dec). Asked only of a
+  // request that names a clock time and was sorted to a lookup, a search or an answer, and only
+  // when both passes say so: the routine pass alone took 14 of 42 questions with a time in them
+  // ("is there a market at 11 every Sunday", with no question mark, as speech has none) for one,
+  // the time's pass 7, both together 3; of 27 requests for later, both took all (probe, 23 Dec).
+  if (
+    !follow &&
+    !r.several &&
+    !opts.card &&
+    !opts.draftOpen &&
+    !opts.photo &&
+    !opts.file &&
+    now.some((t) => t.name === 'routine') &&
+    (r.decision.kind === 'lookup' ||
+      (r.decision.kind === 'answer' && !r.decision.care) ||
+      (r.decision.kind === 'do' && !r.decision.args && TELLS_NOW.has(r.decision.tool))) &&
+    saysClock(question) &&
+    (await isForLater(question, side).catch(() => false)) &&
+    (await routineKind(question, side).catch(() => null)) === 'routine'
+  ) {
+    r.decision = { kind: 'do', tool: 'routine' };
+    r.reply = `${r.reply} > routine`;
+    toldAsks = true;
   }
   // A message the look can read for a note: not a part of several, a card, a draft, a photo, a
   // file, a heard reply or a long input (whose budgeted prompt has no room for a note).

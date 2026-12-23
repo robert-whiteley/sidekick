@@ -138,7 +138,8 @@ describe('what a request sorted to routine sets up', () => {
     expect(parseRoutineKind('C')).toBe('app_setting');
     expect(parseRoutineKind('D')).toBeNull();
     expect(parseRoutineKind('routine')).toBeNull();
-    expect(ROUTINE_SYSTEM.length).toBeLessThan(1100);
+    // Four of its nine requests are there for a lookup with a time in it (decide.ts).
+    expect(ROUTINE_SYSTEM.length).toBeLessThan(1500);
   });
 });
 

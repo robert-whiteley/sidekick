@@ -373,6 +373,10 @@ export const ROUTINE_SYSTEM =
     ['When Dana texts me, read it out', 'A'],
     ['Tell me the name when a call comes in', 'C'],
     ['If a delivery notification comes, tell me straight away', 'A'],
+    ['Every evening at 19:20 look up the tides', 'A'],
+    ['Does the ferry sail at 10:15 every day?', 'D'],
+    ['Heute um 16:50 sag mir den Goldpreis', 'A'],
+    ['What have I got on at 4 today?', 'D'],
   ]
     .map(([q, x]) => `${routineCase(q)}\n${x}`)
     .join('\n\n');
@@ -497,6 +501,40 @@ export const REMINDER_KIND_SYSTEM =
 
 export const reminderKindPrompt = (request: string) =>
   reminderCase(request.length > 300 ? `${request.slice(0, 300)}…` : request);
+
+const timeForCase = (request: string) => `Request: ${JSON.stringify(request)}\nTime:`;
+
+export const timeForPrompt = (request: string) => timeForCase(request.slice(0, 300));
+
+/**
+ * What the clock time in a request is for: when the assistant is to do the thing (a routine), or
+ * part of what is asked about ("is there a ferry at 6:10 every morning"). Asked of a request with a
+ * clock time that was sorted to a lookup, a search or an answer (decide.ts). The routine pass read
+ * questions of this kind as routines.
+ */
+export const TIME_FOR_SYSTEM =
+  'A request to a phone assistant names a time of the clock. Say what the time is for, with one word.\n' +
+  'later: the assistant is to do or tell the thing when that time comes.\n' +
+  'about: the time belongs to what is asked about (when something opens, runs, starts, happened or will be), and the answer is wanted now.\n\n' +
+  [
+    ['At 6:10 every morning tell me the tides', 'later'],
+    ['Is there a ferry at 6:10 every morning', 'about'],
+    ['Tell me if the 6:10 ferry runs daily', 'about'],
+    ['Um 19 Uhr sag mir den Lottogewinn', 'later'],
+    ['Was kommt um 19 Uhr im Radio', 'about'],
+    ['Le bus de 7h30 passe tous les jours', 'about'],
+    ['Chaque jour à 7h30 cherche des offres de vélo', 'later'],
+    ['Dime si la oficina abre a las 8 los sábados', 'about'],
+    ['Can you read me the scores every Friday at 10', 'later'],
+    ['毎晩8時に天気を調べて', 'later'],
+    ['8時のバスは毎日ありますか', 'about'],
+    ['Who won at 3 yesterday', 'about'],
+  ]
+    .map(([q, a]) => `${timeForCase(q)} ${a}`)
+    .join('\n\n');
+
+/** Whether the pass said the thing is to be done when the time comes. */
+export const parseTimeFor = (text: string): boolean => /^\W*later\b/i.test(text);
 
 /** The reminder pass's letter as the tool that does that; null for D or no clear letter. */
 export function parseReminderKind(text: string): string | null {

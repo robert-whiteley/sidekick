@@ -1801,6 +1801,7 @@ const table: Record<string, string> = {
   'Set up this routine?': 'Impostare questa routine?',
   'until {when}': 'fino a {when}',
   '(or its last day)': '(o l’ultimo giorno)',
+  'no day or time, so I won’t remind you': 'senza giorno né ora, quindi non te lo ricorderò',
 };
 
 export default table;

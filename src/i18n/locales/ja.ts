@@ -1764,6 +1764,7 @@ const table: Record<string, string> = {
   'Set up this routine?': 'このルーティンを設定しますか？',
   'until {when}': '{when}まで',
   '(or its last day)': '（または月の最終日）',
+  'no day or time, so I won’t remind you': '日時がないため、お知らせはしません',
 };
 
 export default table;
