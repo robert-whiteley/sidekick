@@ -288,7 +288,7 @@ rows_case() {
     for r in "${rs[@]}"; do rows_read "$r" >"$dir/$id.state.$r" 2>&1; done
   fi
 }
-# rows_ask <folder> <plan>: asks each case of the plan. rows_group's own `stuck` and `stop` are used here.
+# rows_ask <folder> <plan>: asks each case of the plan. rows_group's own `g`, `stuck` and `stop` are used here.
 rows_ask() {
   local id fresh pre taps wait readers q
   stuck=0
@@ -296,6 +296,8 @@ rows_ask() {
     [ $SECONDS -ge "$stop" ] && { note "rows: out of time, not asked from $id on"; break; }
     note "row $id"
     rows_case "$1" "$id" "$fresh" "$pre" "$taps" "$wait" "$readers" "$q"
+    # Said and kept at once: a job stopped later still tells what was found so far.
+    python3 "$ROWS_PY" one "$g" "$1" "$id" | tee -a "$LOGS/rows/$g-now.txt"
     if grep -qE '^came=(none|notsent)' "$1/$id.meta"; then stuck=$((stuck + 1)); else stuck=0; fi
     [ "$stuck" -ge 3 ] && { note 'rows: stopping, three rows in a row got nothing'; break; }
   done 5<"$2"

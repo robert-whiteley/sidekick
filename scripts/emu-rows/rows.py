@@ -736,6 +736,22 @@ def again(group, d):
     return out
 
 
+def one(group, d, id):
+    """One case's result and its log lines, said as soon as it was asked."""
+    c = next(x for x in GROUPS[group] if x['id'] == id)
+    why = judge(c, d)
+    res = 'SKIP' if why is None else 'PASS' if not why else 'SETUP' if why[0].startswith('SETUP') else 'FAIL'
+    print(f'now {res} {id} {os.path.basename(d)}' + (' -- ' + '; '.join(why) if why else ''))
+    if c['same']:
+        print(f"   {c['same']}: before {flat(read(os.path.join(d, id + '.before.' + c['same'])) or 'unread')}, "
+              f"after {flat(read(os.path.join(d, id + '.state.' + c['same'])) or 'unread')}")
+    if why:
+        seen = from_question(read(os.path.join(d, id + '.screen')) or '', dates(c['ask'])) or ''
+        print(f'   said: {flat(seen)[:300]}')
+        for line in [x for x in (read(os.path.join(d, id + '.log')) or '').split('\n') if x.strip() and 'pass=' not in x][:8]:
+            print('   log: ' + re.sub(r'^.*?(\[|SidekickCall)', r'\1', line)[:200])
+
+
 def score(group, d):
     bad = []
     n = dict(PASS=0, ONEOFF=0, FAIL=0, SETUP=0, SKIP=0)
@@ -838,6 +854,8 @@ if __name__ == '__main__':
         plan(again(sys.argv[2], sys.argv[3]))
     elif cmd == 'score':
         sys.exit(score(sys.argv[2], sys.argv[3]))
+    elif cmd == 'one':
+        one(*sys.argv[2:5])
     elif cmd == 'covers':
         for g_, cs in GROUPS.items():
             for c_ in cs:
