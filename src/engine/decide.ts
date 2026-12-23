@@ -161,6 +161,7 @@ import {
   verdictPrompt,
 } from './premise-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
+import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { TOOL_RISK } from './approval-logic';
 
 /** One short side pass of the decision: its reply's text. */
@@ -211,6 +212,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   // An alarm's time said in words, on the way to its card (tools.ts).
   CLOCK_PARTS_SYSTEM,
   CLOCK_CHECK_SYSTEM,
+  // A reminder's, the same way.
+  SPOKEN_TIME_SYSTEM,
   // The things of a list add, on the way to its card (tools.ts).
   THINGS_SYSTEM,
   // A request in several parts (multi.ts).

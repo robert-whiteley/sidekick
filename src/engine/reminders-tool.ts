@@ -48,6 +48,7 @@ import { continueAfter } from './continue-request';
 import { answerFromData, pickFromList, type Ask } from './data-answer';
 import { errorLabel } from './log';
 import { notices } from './notices';
+import type { ReminderSet } from './reminder-set';
 import { getSettings } from './settings';
 
 /** A reply; `done` is added by a path that acted (activity-logic.ts). */
@@ -124,10 +125,12 @@ export async function addToAppleReminders(
   now: Date,
   repeat = '',
   until: number | null = null,
+  /** What the card showed: kept as it is, never read a second time. */
+  set?: ReminderSet,
 ): Promise<PlannedAction | null> {
   if (!remindersInApple()) return null;
   // The repeat goes in as its own field (reminderRequest), so it is not lost in the wording.
-  const parsed = parseReminderRequest(reminderRequest(what, when, repeat), now);
+  const parsed = set ?? parseReminderRequest(reminderRequest(what, when, repeat), now);
   // Time words the reader can't place: asked, rather than saved without a time.
   if (when.trim() && (!parsed || parsed.dueAt == null))
     return reply(`When should I remind you to ${what}? Say a day or a time.`);
@@ -167,26 +170,28 @@ export async function addItems(
   when: string,
   now: Date,
   offRecord = false,
+  sets: ReminderSet[] = [],
 ): Promise<PlannedAction> {
   const marked = things.map((t) => (list ? withListMark(t, list) : t));
   const where = list ? `your ${list} list` : 'your to-dos';
   if (remindersInApple()) {
     const said: string[] = [];
-    for (const m of marked) {
-      const r = await addToAppleReminders(m, when, now);
+    for (const [i, m] of marked.entries()) {
+      const r = await addToAppleReminders(m, when, now, '', null, sets[i]);
       if (r?.kind === 'reply') said.push(r.text);
     }
     return { ...reply(said.join(' '), [APPLE_LINK]), done: true };
   }
   const added: string[] = [];
-  for (const m of marked) {
-    const f = parseReminderRequest(`remind me to ${m} ${when}`.trim(), now) ?? {
-      kind: 'todo' as const,
-      title: m,
-      dueAt: null,
-      allDay: false,
-      whenText: '',
-    };
+  for (const [i, m] of marked.entries()) {
+    const f = sets[i] ??
+      parseReminderRequest(`remind me to ${m} ${when}`.trim(), now) ?? {
+        kind: 'todo' as const,
+        title: m,
+        dueAt: null,
+        allDay: false,
+        whenText: '',
+      };
     await addFollowup(f);
     added.push(list ? f.title.replace(listMark(list), '').trim() : f.title);
     record(
