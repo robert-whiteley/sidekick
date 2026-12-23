@@ -6000,6 +6000,18 @@ half ("vijf voor half tien").
 
 ## Forgetting one saved fact (22 Dec 2026, branch fix/forget-facts)
 
+**Held-back score, first.** A last set (32 forget requests and 34 near misses in nine
+languages, over facts and owners of its own) was written before the calendar question below was
+built and scored once, on the final code (93f365e, workflow): **forget 28/32, near misses with
+nothing offered 32/34**. The four forget misses: the question said no to three (an English
+"bin the … code", a German "lösch, wo … steht", an Italian plate to cancel "dalla memoria"),
+and a German compound ("Druckerpasswort" against a fact that says "Passwort für den Drucker")
+named no fact. The two near misses that got a forget card (the bench taps it, so they count as
+deleted): an English new value ("the … code is now …") got the card for the old value, and a
+German forget of a number never saved got the card of another fact that shares the word
+"meine". Nothing in this set was tuned afterwards. Every other figure in this section is on
+wordings seen while building.
+
 Phone, 22 Dec (docs/LOCAL-RUN-1222.md, round8 R5 and "Also seen"): "Forget my locker code" with
 the code saved was answered from memory in a fresh chat with nothing forgotten, and after a
 question about the code went to `remember`, to an answer, or to the calendar's delete; "Forget
@@ -6022,17 +6034,17 @@ subject).
 "Before" is main's code (ce088ad) with the first group, on the local runner model (the same
 model file as the workflow's); the second group did not exist yet. "After" is this branch (3b05595), on the local runner and in the workflow.
 
-| Group                                       | Before (local) | After (local) | After (workflow) |
-| ------------------------------------------- | -------------- | ------------- | ---------------- |
-| Forget, the fact asked for and no other     | 19/81          | 81/81         | 81/81            |
-| … fresh / after an exchange / with the list | 3, 11, 5 of 27 | 27, 27, 27    | 27, 27, 27       |
-| Another fact deleted                        | 0              | 0             | 0                |
-| Near misses, nothing deleted                | 17/17          | 17/17         | 17/17            |
-| Second group: forget                        |                | 24/24         | 24/24            |
-| Second group: two fit, asked which          |                | 1/1           | 1/1              |
-| Second group: nothing offered               |                | 27/28         | 27/28            |
-| Passes, the 81 forget runs                  | 289 (3.6 each) | 217 (2.7)     | 217 (2.7)        |
-| Passes, the 17 near misses                  | 51             | 55            | 56               |
+| Group                                       | Before (local) | After (local) | After (workflow)  |
+| ------------------------------------------- | -------------- | ------------- | ----------------- |
+| Forget, the fact asked for and no other     | 19/81          | 81/81         | 81/81             |
+| … fresh / after an exchange / with the list | 3, 11, 5 of 27 | 27, 27, 27    | 27, 27, 27        |
+| Another fact deleted                        | 0              | 0             | 0                 |
+| Near misses, nothing deleted                | 17/17          | 17/17         | 17/17             |
+| Second group: forget                        |                | 24/24         | 24/24             |
+| Second group: two fit, asked which          |                | 1/1           | 1/1               |
+| Second group: nothing offered               |                | 27/28         | 27/28, then 28/28 |
+| Passes, the 81 forget runs                  | 289 (3.6 each) | 217 (2.7)     | 217 (2.7)         |
+| Passes, the 17 near misses                  | 51             | 55            | 56                |
 
 By language before: en 1/15, de 2/9, es 3/9, fr 6/9, it 1/9, ja 2/9, nl 2/9, pl 1/6, pt 1/6;
 after: all. Where the 62 misses went before: left as an answer 29, the calendar's delete 10,
@@ -6068,11 +6080,30 @@ after: the failure was that nothing was forgotten while the answer could say it 
   nothing saved was answered "I have deleted your shoe size from my memory" before and "Nothing
   saved matches that request, so nothing was forgotten" after; four questions beside it were
   answered as before (local probe, 12 prompts in 4 settings).
-- **What is not right.** One of the ten cancellations that share a fact's subject got the
-  fact's forget card (Spanish, a birthday party to take off the calendar, with that person's
-  birthday saved): the card names the fact and nothing goes without the tap, but the calendar
-  was not reached. On 20 such requests written to break it, the question said yes to 1 to 4
-  depending on the worked cases; a second question about the kind of thing to delete was tried
-  and dropped (it called 11 of 56 real forget requests something else). The Portuguese
-  shopping-list near miss goes to the clipboard, as on main. A forget request sorted to a plain
-  answer (not memory) for a thing never saved does not get the note.
+- **A request about the calendar stays with the calendar.** With a person's birthday saved,
+  a Spanish request to take the birthday party off the calendar got the fact's forget card (one
+  of the ten such requests of the second group). When the forget question says yes for a request
+  the sorter gave to the calendar's delete, one more yes or no is asked, about the request
+  alone: is it about an entry in the calendar? Its yes leaves the request there. On the probes
+  (seen): yes for all 22 calendar requests and for 1 of 56 forget requests (a birthday to
+  forget). After it the second group's 28 are 28/28 and the last set's nine calendar requests
+  that share a fact's subject all stayed. It costs one pass only in that case (the 81 forget
+  runs: 217 passes before it, 231 with it, for the forget requests the sorter gives to the
+  calendar).
+- **Read ahead.** Both prompts are asked from their saved state on disk and are in the list
+  the phone reads in the background after an install or an update (`CHECK_PROMPTS`, the forget
+  question second in it), so neither is read in front of an answer.
+- **What this made worse, and what is not right.** A request that shares words with a saved
+  fact takes one more pass than on main. A new value for a saved fact can get a forget card for
+  the old one (1 of 4 such requests over the sets), and a forget of a thing never saved can get
+  the card of a fact that shares a common word with it (1 of 9): the card quotes the fact and
+  nothing goes without the tap. The question says no to about one forget request in ten on
+  unseen wordings (3 of 32), which then goes the sorter's way and nothing is forgotten; from
+  memory's answer it is told so, from another tool it is not. A compound word does not match
+  its parts. The Portuguese shopping-list near miss goes to the clipboard, as on main. A second
+  question about every kind of thing to delete was tried and dropped (it called 11 of 56 forget
+  requests something else); the calendar-only one above is what was kept.
+
+Counted benches on the final code (93f365e) against main the same day (75bb62a): decide 260/297
+with held out 48/59 (main 260, 48/59), care words 54/56 (52/56), fill 537/601 (539), multi
+47/53 (46), expect 156/183 with held out 27/31 (151, 27/31), sheet 18/20 (18/20).

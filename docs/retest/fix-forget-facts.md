@@ -32,8 +32,7 @@ Memory.
    saved; no forget card in any.
 8. **[DEVICE]** With a saved fact about a person or a place, ask to cancel a calendar event, a
    reminder and an alarm that share its subject (a dinner for that person's birthday). Pass:
-   the calendar's, reminder's or alarm's own card. A forget card for the fact here is a miss
-   (the runner has it in a few of such requests): note the words.
+   the calendar's, reminder's or alarm's own card, never the fact's forget card.
 9. **[DEVICE]** Ask it to forget everything it knows about you. Pass: the same confirmation as
    before this change; no single fact's card.
 10. **[DEVICE]** Time row 1 against a plain question about the same fact. Pass: the forget card
@@ -42,3 +41,9 @@ Memory.
 11. **[DEVICE]** With fifty or more saved facts, ask an ordinary question that shares a word
     with one of them. Pass: answered as before; the log shows one `asked` pass with `fact kept`
     and no card.
+12. **[DEVICE]** Give a new value for a saved fact ("the … is now …"). Pass: the new value is
+    saved. A forget card for the old value is a miss the runner has in one of four such
+    requests: note the words.
+13. **[DEVICE]** Right after installing this build, wait a minute, then ask it to forget a
+    fact. Pass: the log's `asked` pass for it shows no long `prepare` (its prompt was read
+    ahead).
