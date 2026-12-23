@@ -1801,6 +1801,16 @@ const table: Record<string, string> = {
     '{name} ist in deinen Kontakten, aber ohne gespeicherte Adresse.',
   'Your phone hides what some notifications say from me ({apps}). Open the app to read them.':
     'Dein Telefon verbirgt vor mir, was in einigen Benachrichtigungen steht ({apps}). Öffne die App, um sie zu lesen.',
+  'every day': 'jeden Tag',
+  'Monday to Friday': 'Montag bis Freitag',
+  'every month': 'jeden Monat',
+  'every year': 'jedes Jahr',
+  'every month on day {n}': 'jeden Monat am {n}.',
+  'every week: {day}': 'jede Woche: {day}',
+  'first {when}': 'zuerst {when}',
+  'Sends {when}': 'Wird gesendet: {when}',
+  'no day or time, so I won’t remind you':
+    'kein Tag und keine Uhrzeit, also erinnere ich dich nicht',
 };
 
 export default table;

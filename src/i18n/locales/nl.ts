@@ -1798,6 +1798,15 @@ const table: Record<string, string> = {
     '{name} staat in je contacten, maar zonder opgeslagen adres.',
   'Your phone hides what some notifications say from me ({apps}). Open the app to read them.':
     'Je telefoon verbergt voor mij wat er in sommige meldingen staat ({apps}). Open de app om ze te lezen.',
+  'every day': 'elke dag',
+  'Monday to Friday': 'maandag tot en met vrijdag',
+  'every month': 'elke maand',
+  'every year': 'elk jaar',
+  'every month on day {n}': 'elke maand op dag {n}',
+  'every week: {day}': 'elke week: {day}',
+  'first {when}': 'eerste keer {when}',
+  'Sends {when}': 'Wordt verzonden: {when}',
+  'no day or time, so I won’t remind you': 'geen dag of tijd, dus ik herinner je er niet aan',
 };
 
 export default table;

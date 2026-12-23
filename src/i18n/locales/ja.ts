@@ -1763,6 +1763,15 @@ const table: Record<string, string> = {
     '{name}さんは連絡先にありますが、住所は保存されていません。',
   'Your phone hides what some notifications say from me ({apps}). Open the app to read them.':
     '一部の通知の内容は、スマートフォンの設定により私には見えません（{apps}）。アプリを開いて確認してください。',
+  'every day': '毎日',
+  'Monday to Friday': '月曜日から金曜日',
+  'every month': '毎月',
+  'every year': '毎年',
+  'every month on day {n}': '毎月{n}日',
+  'every week: {day}': '毎週：{day}',
+  'first {when}': '初回 {when}',
+  'Sends {when}': '送信日時: {when}',
+  'no day or time, so I won’t remind you': '日時がないため、お知らせはしません',
 };
 
 export default table;
