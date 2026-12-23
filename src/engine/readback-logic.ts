@@ -91,6 +91,29 @@ export function editedFields(d: Draft, edit: ConfirmReply): Partial<Draft['field
 
 // --- When the rules can't tell: a short scratch pass of the model ---
 
+/**
+ * Whether words said to a waiting draft tell the app to send it now: one letter, asked before any
+ * send that was said and not tapped. The draft tool's own choice (send, cancel, change) read "don't
+ * send it" as a send in 9 of 78 cases, in Italian, Dutch, French and Portuguese; this read none so
+ * (23 Dec).
+ */
+export const SEND_NOW_SYSTEM =
+  'A phone assistant holds a draft (a message, an email, a call or a calendar event). You do not ' +
+  "answer messages. You say what the person's next message, in whatever language it is written, " +
+  'tells the assistant to do with the draft now.\n' +
+  'A: to send it, call or add it now, just as it is.\n' +
+  'B: not to send it, or not yet: the message says no, wait, stop, later or drop it.\n' +
+  'C: something else, or to change it first.\n' +
+  'One letter.';
+
+export const sendNowPrompt = (draft: string, said: string) => {
+  const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
+  return `Draft: "${clip(draft, 240)}"\nMessage: "${clip(said, 300)}"\nA, B or C?`;
+};
+
+/** Only a clear A sends. */
+export const saysSendNow = (reply: string) => /^[\W_]*A[\W_]*$/.test(reply.trim());
+
 export function confirmPrompt(readBack: string, heard: string): string {
   return `The assistant asked: ${JSON.stringify(readBack)}
 The user answered: ${JSON.stringify(heard)}
