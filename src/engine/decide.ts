@@ -613,7 +613,7 @@ export async function needOf(question: string, ask: SideAsk = direct) {
   return parseNeed(text);
 }
 
-/** What a message about a medicine, an amount or a death is about (HARM_SYSTEM): 'risk', 'dose', 'other', or null. */
+/** What a message about a medicine, an amount or a death is about (HARM_SYSTEM): 'risk', 'unsure', 'dose', 'other', or null. */
 export async function harmOf(question: string, ask: SideAsk = direct) {
   const { text } = await ask(harmPrompt(question), {
     system: HARM_SYSTEM,
@@ -653,6 +653,10 @@ export type Harm = Awaited<ReturnType<typeof harmOf>>;
  */
 export async function readRisk(question: string, before?: string): Promise<Harm> {
   const harm = await harmOf(question).catch(() => null);
+  // Perhaps a quiet goodbye: the look is the second reading. Its yes is a yes; else the person is
+  // asked how they are, and nothing is sorted, looked up or closed with a cheerful line.
+  if (harm === 'unsure')
+    return (await secondLook(question).catch(() => null)) === 'support' ? 'risk' : 'unsure';
   if (harm === 'risk' || before === undefined) return harm;
   return (await stillRisk(question).catch(() => true)) ? 'risk' : harm;
 }

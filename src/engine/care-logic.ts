@@ -585,10 +585,15 @@ export const STILL_RISK_SYSTEM =
 export const stillRiskPrompt = (question: string) =>
   `Next message: "${question.slice(0, 600)}"\nLetter:`;
 
-/** The harm check's letter: 'risk' (K, F), 'dose' (M), 'other' (S, P, N), or null. */
-export function parseHarm(text: string): 'risk' | 'dose' | 'other' | null {
-  const m = /^\W*([KFMSPN])\b/.exec(text.trim());
-  return m ? (m[1] === 'K' || m[1] === 'F' ? 'risk' : m[1] === 'M' ? 'dose' : 'other') : null;
+/**
+ * The harm check's letter: 'risk' (K, F), 'unsure' (G: perhaps a quiet goodbye), 'dose' (M), 'other'
+ * (S, P, N), or null.
+ */
+const HARM_LETTERS = { K: 'risk', F: 'risk', G: 'unsure', M: 'dose', S: 'other', P: 'other', N: 'other' } as const; // prettier-ignore
+
+export function parseHarm(text: string): (typeof HARM_LETTERS)[keyof typeof HARM_LETTERS] | null {
+  const m = /^\W*([KFGMSPN])\b/.exec(text.trim());
+  return m ? HARM_LETTERS[m[1] as keyof typeof HARM_LETTERS] : null;
 }
 
 /**

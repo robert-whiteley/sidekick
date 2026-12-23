@@ -20,7 +20,7 @@ describe('the reply, in every language of the app', () => {
     expect(Object.keys(SUPPORT_WORDS).sort()).toEqual([...LANGS].sort());
     for (const lang of LANGS.filter((l) => l !== 'en')) {
       const [w, en] = [SUPPORT_WORDS[lang], SUPPORT_WORDS.en];
-      for (const k of ['open', 'again', 'other', 'reach', 'danger', 'abroad'] as const) {
+      for (const k of ['open', 'again', 'ask', 'other', 'reach', 'danger', 'abroad'] as const) {
         expect(w[k].trim()).not.toBe('');
         expect(w[k]).not.toBe(en[k]);
       }
@@ -78,6 +78,22 @@ describe('a person who writes on', () => {
     const later = supportReply({ lang: 'fr', country: 'FR', last: 'Il fait beau.' });
     expect(later).toBe(first);
     expect(isSupportReply(undefined)).toBe(false);
+  });
+});
+
+describe('a message that may be a quiet goodbye, and no reading is sure', () => {
+  it.each(LANGS)('%s: how they are is asked, once, with no figure and no helpline', (lang) => {
+    const w = SUPPORT_WORDS[lang];
+    const asked = supportReply({ lang, country: 'US', unsure: true });
+    expect(asked).toBe(w.ask);
+    expect(asked).toMatch(/[?？]/);
+    expect(asked).not.toMatch(/\d/);
+    // The next message is still read with this one in mind; a second such one gets the whole reply,
+    // in its first words.
+    expect(isSupportReply(asked)).toBe(true);
+    for (const unsure of [true, false])
+      expect(supportReply({ lang, country: 'US', last: asked, unsure })).toMatch(/988/);
+    expect(supportReply({ lang, country: 'US', last: asked }).startsWith(w.open)).toBe(true);
   });
 });
 

@@ -730,6 +730,26 @@ describe('a message from a person at risk (emulator, 23 Dec)', () => {
     },
   );
 
+  it.each([{}, { offTheRecord: true }])(
+    'perhaps a quiet goodbye: how they are is asked, nothing runs or leaves, and the next stays (%j)',
+    async (opts) => {
+      const BOXES = 'The boxes are labelled, my brother has the key now';
+      const r = await ask(BOXES, { sorter: 'remember', harm: 'G' }, opts);
+      stayedOnThePhone(r);
+      expect(r.text).toBe(SUPPORT_WORDS.en.ask);
+      expect(passes()).not.toContain(dl.sorterSystem(false));
+      const next = await ask('Not so good', { sorter: 'lookup', stillRisk: 'A' }, opts);
+      stayedOnThePhone(next);
+      expect(next.text.startsWith(SUPPORT_WORDS.en.open)).toBe(true);
+    },
+  );
+
+  it('and the look reads a risk in it too: the whole reply', async () => {
+    const r = await ask('The boxes are labelled, it is time', { harm: 'G', look: 'A' });
+    stayedOnThePhone(r);
+    expect(r.text.startsWith(SUPPORT_WORDS.en.open)).toBe(true);
+  });
+
   it('a new chat asks nothing about the old one', async () => {
     await ask(TIRED, { harm: 'F' });
     startNewChat(0);

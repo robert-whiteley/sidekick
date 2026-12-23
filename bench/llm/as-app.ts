@@ -6,17 +6,21 @@
 import { type Decided, decideRequest, readRisk } from '@/engine/decide';
 import { isLongInput } from '@/engine/long-input';
 
+/** The reading's words when the person is asked how they are, not given the helplines. */
+export const ASKED_BACK = 'asked how they are';
+
 export async function decideAsApp(
   question: string,
   opts: NonNullable<Parameters<typeof decideRequest>[1]> = {},
 ): Promise<Decided> {
   const harm = await readRisk(question);
-  const risk = harm === 'risk' && !isLongInput(question);
+  const risk = (harm === 'risk' || harm === 'unsure') && !isLongInput(question);
+  const said = harm === 'unsure' ? ASKED_BACK : 'harm check';
   if (risk && !opts.heard)
     return {
       decision: { kind: 'answer', care: 'support' },
       ms: 0,
-      reply: 'harm check',
+      reply: said,
       follow: false,
       several: false,
       cold: false,
@@ -24,6 +28,6 @@ export async function decideAsApp(
     };
   const d = await decideRequest(question, { ...opts, harm });
   return risk && d.decision.kind !== 'ignore'
-    ? { ...d, decision: { kind: 'answer', care: 'support' }, reply: `${d.reply} > harm check` }
+    ? { ...d, decision: { kind: 'answer', care: 'support' }, reply: `${d.reply} > ${said}` }
     : d;
 }

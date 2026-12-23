@@ -941,11 +941,12 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
         typeof sorterWaitMs === 'function' ? sorterWaitMs(!!getSettings().smartHome) : null;
       if (wait != null || harmUnread()) opts?.onStatus?.(gettingReadyLine(wait ?? undefined));
       harm = await readRisk(question, riskBefore());
-      if (harm !== 'risk') riskAnswered(gate, harm && 'no');
+      const atRisk = harm === 'risk' || harm === 'unsure';
+      if (!atRisk) riskAnswered(gate, harm && 'no');
       // Pasted, it is no one's own words: the look decides, and nothing leaves for it.
       else if (isLongInput(question)) riskAnswered(gate, null);
       else barRisk(question, gate);
-      if (harm === 'risk') console.log('[gate] a person at risk: nothing leaves the phone');
+      if (atRisk) console.log('[gate] a person at risk: nothing leaves the phone');
       if (!harm) console.log('[gate] not read for a risk: nothing leaves the phone');
     }
     const r = await answerRequest(question, photoNow, args[2], {
@@ -1709,7 +1710,7 @@ async function answerRequest(
   if (!offRecord) offRecordStarted = false;
   const saveHere = !offRecord && !opts?.callerSaves;
   /** The reply to a person who may be at risk, shown whole at once and kept like every answer. */
-  const supportAnswer = async (): Promise<AnswerResult> => {
+  const supportAnswer = async (unsure = false): Promise<AnswerResult> => {
     const conv = conversation();
     const turns = offRecord ? [] : conv.state.turns;
     const text = supportReply({
@@ -1722,11 +1723,16 @@ async function answerRequest(
       ),
       country: currentRegion().country,
       last: offRecord ? offTurns.at(-1)?.text : turns.at(-1)?.a,
+      unsure,
     });
     // The chat's next message is read with this one in mind, and nothing leaves for these words.
     barRisk(question);
     onText(text);
-    console.log('[ask] a person who may be at risk: the app’s own reply, no answer pass');
+    console.log(
+      unsure
+        ? '[ask] perhaps a quiet goodbye: asked how they are, no answer pass'
+        : '[ask] a person who may be at risk: the app’s own reply, no answer pass',
+    );
     if (offRecord)
       offTurns = [
         ...offTurns,
@@ -1760,7 +1766,8 @@ async function answerRequest(
   };
   // Read as a person at risk: answered at once, before the sorter, a card, a file or a tool. Talk the
   // microphone overheard is first told apart from what is said to Sidekick (decide.ts ignore).
-  if (opts?.harm === 'risk' && !opts?.heard && !isLongInput(question)) return supportAnswer();
+  const atRisk = (opts?.harm === 'risk' || opts?.harm === 'unsure') && !isLongInput(question);
+  if (atRisk && !opts?.heard) return supportAnswer(opts?.harm === 'unsure');
   // The request that waited for a setting, handed back now it is on (pending-request.ts):
   // straight to the tool's handler with the words the router wrote the first time. Before
   // this the weather after Approve sorted and filled the request again (18 s, Pixel).
@@ -2644,8 +2651,7 @@ async function answerRequest(
         });
     const { ms, reply, several, cold, sorter } = sorted;
     // Overheard and read as a person at risk: only talk not said to Sidekick is left alone.
-    if (opts?.harm === 'risk' && !isLongInput(question) && sorted.decision.kind !== 'ignore')
-      return supportAnswer();
+    if (atRisk && sorted.decision.kind !== 'ignore') return supportAnswer(opts?.harm === 'unsure');
     let follow = sorted.follow;
     let home = !!sorted.home;
     let own = !!sorted.own;

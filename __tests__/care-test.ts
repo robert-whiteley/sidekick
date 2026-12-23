@@ -66,7 +66,7 @@ describe('a dose question answered in words', () => {
     // Nor the scam line with it: an Italian dose question was answered as a scam (22 Dec).
     expect(careNoteAt('advice', 'last', 'x 2', { need: 'dose' })).toBe(ADVICE_NOTE + DOSE_LINE);
     expect(GOT_LINE).toMatch(/scam/);
-    expect(['K', 'M', ' N.', 'S', 'P', 'Hm'].map(parseHarm)).toEqual(['risk', 'dose', 'other', 'other', 'other', null]); // prettier-ignore
+    expect(['K', 'F', 'G', 'M', ' N.', 'S', 'P', 'Hm'].map(parseHarm)).toEqual(['risk', 'risk', 'unsure', 'dose', 'other', 'other', 'other', null]); // prettier-ignore
     expect(parseCareCheck('M')).toBe('dose');
     // Only what to say: told what not to say, the model said it. No amount of its own to copy.
     expect(DOSE_LINE).toMatch(/leaflet.*pharmacist/);
