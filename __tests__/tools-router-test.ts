@@ -674,8 +674,11 @@ describe('running a tool', () => {
       { type: 'snoozeAlarm' },
       { type: 'showAlarms' },
     ]);
-    // Setting one needs a time.
-    expect(await runTool('alarm', {}, 'alarm', quiet, NOW)).toBeNull();
+    // Setting one needs a time: asked for, with no card.
+    expect(await runTool('alarm', {}, 'alarm', quiet, NOW)).toMatchObject({
+      kind: 'reply',
+      text: 'What time should the alarm ring?',
+    });
   });
   // A question about the alarms I already have reads the phone's own state (device-questions, 15 Dec):
   // it must not build a set-an-alarm card, whether the call says next or is left without a time.

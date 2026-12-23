@@ -50,7 +50,7 @@ import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
 import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
-import { fitCall } from './tool-fit-logic';
+import { asksNextAlarm, fitCall } from './tool-fit-logic';
 import { fillCall, type FillContext, type ToolPick } from './fill-call';
 import {
   deceptiveCall,
@@ -565,7 +565,7 @@ export async function runTool(
   }
   // The call is checked against its tool's declared contract (an alarm set needs a clock time)
   // before any card is shown (tool-fit-logic.ts).
-  const fit = fitCall(name, a);
+  const fit = fitCall(name, a, undefined, question);
   if ('reply' in fit) return { kind: 'reply', text: fit.reply, asks: { tool: name, args: a } };
   // A call its own arguments say cannot help (a route to a place only described, or with no
   // signal): answered in words from the fit's rows, with no card (blind round 14 Dec, f-005).
@@ -607,6 +607,9 @@ export async function runTool(
     if (told.length)
       return { kind: 'answer', data: `What I was told to remember:\n${told.join('\n')}\n` };
   }
+  // An event with no day or time that reads: asked for before the card, which would have none.
+  if (name === 'event' && !parseWhen(str(a.when), now))
+    return { kind: 'reply', text: askEventTime(str(a.title)) };
   // An alarm's clock time and a reminder's day and time, worked out once: the card and the handler
   // below both have these.
   if (name === 'alarm') a = withAlarmHalf(a, now);
@@ -637,6 +640,8 @@ export async function runTool(
   noteToolResult(name, a, outcome, ctx, now.getTime());
   return outcome;
 }
+
+const askEventTime = (title: string) => `When should "${title}" be? Say a day and time.`;
 
 /**
  * The person a call or text list is for. The model sometimes writes the request's own words as
@@ -966,8 +971,7 @@ async function toolOutcome(
     }
     case 'event': {
       const w = parseWhen(str(a.when), now);
-      if (!w)
-        return { kind: 'reply', text: `When should "${str(a.title)}" be? Say a day and time.` };
+      if (!w) return { kind: 'reply', text: askEventTime(str(a.title)) };
       const who = str(a.invite) ? await resolveInvitees(str(a.invite), findContact) : null;
       if (who && !who.ok) return { kind: 'reply', text: who.ask };
       return intent({
@@ -991,9 +995,7 @@ async function toolOutcome(
       const m = /^(\d{1,2})[:.](\d{2})$/.exec(str(a.time));
       const bad = !m || +m[1] > 23 || +m[2] > 59;
       const asksNext =
-        !m &&
-        !['cancel', 'snooze', 'show'].includes(str(a.do)) &&
-        /\b(when|what time|next)\b.*\balarm/i.test(question);
+        !m && !['cancel', 'snooze', 'show'].includes(str(a.do)) && asksNextAlarm(question);
       if (a.do === 'show') return intent({ type: 'showAlarms' });
       // The next alarm is read from the phone (AlarmManager.getNextAlarmClock), not the calendar.
       if (a.do === 'next' || asksNext) {
