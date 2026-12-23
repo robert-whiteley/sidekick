@@ -20,6 +20,8 @@ import { parseWhen, readUntil, splitWhen } from '@/memory/followup-logic';
 import {
   dayOfMark,
   marksIn,
+  namesDays,
+  namesHour,
   namesWeeks,
   partWeekdays,
   plainText,
@@ -204,6 +206,10 @@ export const HABIT_SYSTEM =
     ['We wtorki o 10 przypomnij mi o raporcie', 'every'],
     ['We wtorek o 10 przypomnij mi o raporcie', 'once'],
     ['Zaterdag om 11 uur de markt niet vergeten', 'once'],
+    ['Avísame a las cinco menos cuarto', 'once'],
+    ['Um acht wecken, bitte', 'once'],
+    ['Avísame todos los días a las cinco', 'every'],
+    ['Codziennie o 8 budź mnie', 'every'],
     ['水曜日はいつも8時に知らせて', 'every'],
     ['水曜日の8時に知らせて', 'once'],
   ]
@@ -368,6 +374,8 @@ export function endWords(words: string, first: number, now: Date): string | null
     return on(y, m, d + span.minutes / 1440 - 1);
   }
   const until = readUntil(words, now);
+  // Only a part of a day ("ten in the evening") is no day to stop on: asked.
+  if (!marks.length && marksIn(words).length) return null;
   if (marks.length > 1) return null;
   if (marks.length === 1) {
     const at = new Date(dayOfMark(marks[0] as Parameters<typeof dayOfMark>[0], now));
@@ -391,6 +399,18 @@ export function endWords(words: string, first: number, now: Date): string | null
   const others = (t.match(/[\p{L}\p{M}]+/gu) ?? []).length;
   if (months.size !== 1 || others > 2) return null;
   return `${MONTHS[[...months][0]]}${year ? ` ${year}` : ''}`;
+}
+
+const HOURS = 'one two three four five six seven eight nine ten eleven twelve'.split(' ');
+
+/** English hours in words where a clock is said ("ten in the evening", "at seven") in digits. */
+export function hoursInDigits(text: string): string {
+  const n = (w: string) => String(HOURS.indexOf(w.toLowerCase()) + 1);
+  const h = HOURS.join('|');
+  return text
+    .replace(new RegExp(`\\b(${h})[ -](thirty|fifteen|forty[ -]five)\\b`, 'gi'), (_m, w, x) => `${n(w)}:${/^t/i.test(x) ? 30 : /^fi/i.test(x) ? 15 : 45}`) // prettier-ignore
+    .replace(new RegExp(`(?<!\\b(?:past|to|half) )\\b(${h})(?= (?:in the (?:morning|afternoon|evening)|at night|o.?clock|[ap]\\.?m)\\b)`, 'gi'), (_m, w) => n(w)) // prettier-ignore
+    .replace(new RegExp(`\\bat (${h})\\b(?! (?:past|to|minutes?|[a-z]+ (?:past|to))\\b)`, 'gi'), (_m, w) => `at ${n(w)}`); // prettier-ignore
 }
 
 /** What is left open, for askBeforeCall. */
@@ -476,7 +496,7 @@ export async function settledRepeat(
     until = parseRepeatEnd(reply, question) ?? '';
     if (until) return unsure('alarm_end');
   }
-  const start = without(question, until);
+  const start = hoursInDigits(without(question, until));
   const en = parseRepeat(start);
   const rest = en && en.repeat === 'weekdays' ? without(start, en.words) : start;
   const marks = marksIn(rest);
@@ -497,13 +517,24 @@ export async function settledRepeat(
       await get(REPEAT_PARTS_SYSTEM, repeatPartsPrompt(question), REPEAT_PARTS_TOKENS),
     );
     if (!parts) return unsure('repeat');
-    if (parts.often === 'other') return unsure('repeat');
-    const spacing = async () => {
-      const said = parseSpacing(await get(SPACING_SYSTEM, spacingPrompt(question), SPACING_TOKENS));
-      if (said !== 'habit') return said;
+    const habit = async () => {
       const one = /^\W*(every|once)\b/i.exec(await get(HABIT_SYSTEM, habitPrompt(question), 4));
       return one ? (one[1].toLowerCase() as 'every' | 'once') : null;
     };
+    const spacing = async () => {
+      const said = parseSpacing(await get(SPACING_SYSTEM, spacingPrompt(question), SPACING_TOKENS));
+      return said === 'habit' ? habit() : said;
+    };
+    // A repeat only the passes see: the argument step wrote none, and the request has no weekday
+    // and no word for days or weeks. "I must be up at half past six" was read as every day by both
+    // (Portuguese, held-out set, 23 Dec). Once when two looks say so; asked otherwise.
+    const unseen = !written && !enRule && !namesDays(rest) && !namesWeeks(rest) && !named.length && !partWeekdays(rest).joined.length; // prettier-ignore
+    if (unseen && parts.often !== 'once') {
+      const said = await spacing();
+      if (said === 'every' || (await habit()) !== 'once') return unsure('repeat');
+      parts = { ...parts, often: 'once' };
+    }
+    if (parts.often === 'other') return unsure('repeat');
     if (parts.often === 'once') {
       if (written || en) return unsure('repeat');
       // The argument step wrote a repeat that the check then took out: a third reading settles it.
@@ -524,6 +555,8 @@ export async function settledRepeat(
       // reading speaks of, both of which are the model's.
       if (parts.often === 'week' && !english && namesWeeks(rest)) return unsure('repeat');
       if ((await spacing()) !== 'every') return unsure('repeat');
+      // A weekday named and no repeat written: one Friday or each one is looked at once more.
+      if (!written && !enRule && (await habit()) !== 'every') return unsure('repeat');
       rule = { often: parts.often, days: [], date: null };
       if (parts.often === 'week') {
         const ref = days.length ? days : (written?.days ?? []);
@@ -581,12 +614,19 @@ export async function settledRepeat(
   const enWhen = english && enText ? parseWhen(enText, now) : null;
   const enSure = !!enWhen && !enWhen.allDay && /\b(?:noon|midday|midnight)\b|\b(?:past|to) \w+/i.test(enText); // prettier-ignore
   // A clock in digits that the argument step left out is the one to settle.
+  let reread = false;
   let at: number | null = filled ?? (digits.at.length === 1 ? digits.at[0] : null);
   if (digits.at.length === 1 && digits.plain) {
     // The digits said are the clock, whatever was written.
+    if (at === null || at % 720 !== digits.at[0] % 720) reread = true;
     if (at === null || at % 720 !== digits.at[0] % 720 || digits.half) at = digits.at[0];
-  } else if (enSure) at = minutesOf(enWhen!.at);
-  else if (tool !== 'alarm') {
+  } else if (enSure) {
+    at = minutesOf(enWhen!.at);
+    // "Quarter past six" with no half said: the reader takes the evening, an alarm the clock as
+    // said, like one in digits (clock-half-logic.ts).
+    const half = /\b(?:noon|midday|midnight|[ap]\.?m)\b/i.test(enText) || marks.some((m) => m.kind === 'period' || (m.kind === 'relative' && !!m.hours)); // prettier-ignore
+    if (tool === 'alarm' && !half) at %= 720;
+  } else if (tool !== 'alarm') {
     const said = digits.at.length === 1 || !!parts?.clock;
     // With no repeat, a clock written that the pass did not see is a part of the day's own hour
     // ("tomorrow morning"), or is read again.
@@ -608,7 +648,11 @@ export async function settledRepeat(
 
   // --- The half of the day ---
   const oneOff = !rule;
-  if (at !== null && !digits.half && !oneOff) {
+  // A one-off whose day was read and whose hour was not: an hour's word ("六時半"), or a part of the
+  // day, that no when holds. Asked, not kept for the whole day.
+  if (oneOff && at === null && tool !== 'alarm' && !english && (parts?.part || namesHour(rest)))
+    return unsure('time', open(tool, args, rule));
+  if (at !== null && !digits.half && (!oneOff || reread)) {
     const h = Math.floor(at / 60) % 12 || 12;
     const found = hoursByMarks(h, marks);
     const byPart = parts?.part ? hourInPart(h, parts.part) : null;

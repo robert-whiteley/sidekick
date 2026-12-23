@@ -777,6 +777,26 @@ export function momentOf(
   return { day: days[0] ?? null, clock, half };
 }
 
+/** Whether [text] has a language's word for days ("todos os dias", "jeden Tag", "毎日"). */
+export function namesDays(text: string): boolean {
+  const t = plainText(text);
+  return vocabulary().days.some((w) =>
+    // In writing without spaces the unit is also a date's ("3日") and part of a weekday's name.
+    UNSPACED.test(w)
+      ? new RegExp(`(?<![\\p{N}曜明今])${w}`, 'u').test(t)
+      : found(t, w, true).length > 0,
+  );
+}
+
+/** Whether [text] says an hour of the clock with a language's own mark for it ("Uhr", "時"). */
+export function namesHour(text: string): boolean {
+  const t = plainText(text);
+  const v = vocabulary();
+  return [...v.hourMarks, ...v.clockHours].some(
+    (w) => (w.length > 1 || UNSPACED.test(w)) && found(t, w, true).length > 0,
+  );
+}
+
 /** Whether [text] has a language's word for weeks, by the locale data's name of the unit. */
 export function namesWeeks(text: string): boolean {
   const t = plainText(text);

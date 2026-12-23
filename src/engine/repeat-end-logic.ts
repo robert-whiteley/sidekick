@@ -71,6 +71,8 @@ export function parseRepeatEnd(reply: string, question: string): string | null {
   if (!said || /^none$/i.test(said)) return null;
   // The start's own clock time is no end (the pass copied "toda segunda às 15h").
   if (marksIn(said).some((m) => m.kind === 'clock')) return null;
+  // Nor is it in words, in English ("ten in the evening"); an end there has its own word first.
+  if (/^(?:at )?(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half|quarter|noon|midday|midnight)\b(?! (?:days?|weeks?|months?|times?)\b)/i.test(said)) return null; // prettier-ignore
   const at = plainText(question).indexOf(plainText(said));
   return at >= 0 && said.length < question.trim().length ? said : null;
 }

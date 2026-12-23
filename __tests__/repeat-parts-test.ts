@@ -2,6 +2,7 @@
 import {
   endWords,
   HABIT_SYSTEM,
+  hoursInDigits,
   hourInPart,
   parseRepeatParts,
   parseSpacing,
@@ -9,6 +10,7 @@ import {
   settledRepeat,
   SPACING_SYSTEM,
 } from '@/engine/repeat-parts-logic';
+import { parseRepeatEnd } from '@/engine/repeat-end-logic';
 import { namesWeeks } from '@/memory/moment-words';
 
 // Tuesday 22 December 2026, 19:25.
@@ -104,6 +106,35 @@ describe('a wrong day or time is never set', () => {
     const r = await settle('reminder', q, args, 'Monday; 0; clock', 'every Monday');
     expect(r.unsure).toBe('repeat');
     expect(namesWeeks('毎週月曜の9時')).toBe(false);
+  });
+
+  test('a repeat only the passes see is never set', async () => {
+    const q = 'Tenho de estar de pé às cinco e meia';
+    const looks = (spacing: string, habit: string) =>
+      settledRepeat('alarm', q, { time: '05:30' }, NOW, async (_p, system) =>
+        system === REPEAT_PARTS_SYSTEM ? 'every day; morning; 0' : system === SPACING_SYSTEM ? spacing : system === HABIT_SYSTEM ? habit : 'none'); // prettier-ignore
+    expect((await looks('every day', 'every')).unsure).toBe('repeat');
+    expect((await looks('every day', 'once')).unsure).toBe('repeat');
+    expect(await looks('this morning', 'once')).toEqual({ time: '05:30' });
+  });
+
+  test('an hour in words that nobody read is asked for, not made a whole day', async () => {
+    const q = '明日の夕方七時半に犬を散歩させて';
+    const args = { what: '犬を散歩させる', when: '23 December 2026' };
+    const r = await settle('reminder', q, args, 'tomorrow; evening; 0', 'tomorrow evening');
+    expect(r.unsure).toBe('time');
+  });
+
+  test('English hours in words', async () => {
+    expect(hoursInDigits('daily at nine in the evening')).toBe('daily at 9 in the evening');
+    expect(hoursInDigits('at quarter to nine in the evening')).toBe('at quarter to nine in the evening'); // prettier-ignore
+    expect(hoursInDigits('at five past ten')).toBe('at five past ten');
+    const r = await settle('reminder', 'Every day at nine in the evening remind me to read', { what: 'read', when: 'every day at nine in the evening', repeat: 'daily' }, '', ''); // prettier-ignore
+    expect(r.when).toBe('at 9:00pm');
+    const a = await settle('alarm', 'Get me up at quarter past five on weekdays', { time: '05:15', days: 'weekdays' }, '', ''); // prettier-ignore
+    expect(a.time).toBe('05:15');
+    expect(parseRepeatEnd('nine in the evening', 'Every day at nine in the evening remind me to read')).toBeNull(); // prettier-ignore
+    expect(endWords('in the evening', +NOW, NOW)).toBeNull();
   });
 
   test('an alarm has no end: it is said, not dropped', async () => {
