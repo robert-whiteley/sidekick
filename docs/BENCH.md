@@ -6604,7 +6604,15 @@ are of requests seen while building. Both sets together, the questions alone wit
 An ordinary question that opens the pictures is the worse fault, so the last-but-one row is used, and more
 camera requests are answered in words: the bench's floors are 97% kept out and, lowered from 85%, 70% to the
 camera. An answer in words to one of those counts as a miss even when it sounds right: it was not taken
-from the pictures. A new held-back set (seen-held2.ts, `SEEN_SET=held2`: 17 and 70 ordinary) is for the final code.
+from the pictures.
+
+**New held-back set** (seen-held2.ts, `SEEN_SET=held2`), written before the last two readings were added and scored
+once, local, 24 Dec: **69 of 70 ordinary questions kept out**, 14 of 17 camera requests to the pictures. The one let
+through asks in Spanish how many legs a crab has. The first question alone would have let 33 of the 70 through. Of the
+three camera requests that missed, one was sorted to the phone's place, and two were answered in words with "I do not
+have any information about …": the check of the answer caught one of these and not the other. The same check still
+takes 3 of 16 other replies for a denial, so it is asked only when the first question said the request was about
+something seen.
 
 ## What a search wants while phone search is off (`wanted`)
 
