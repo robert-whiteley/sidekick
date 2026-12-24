@@ -195,3 +195,11 @@ it('dictated words behind a copied request, or put a little differently, stay wo
   const made = await run('Cuéntale a Cy mi nota', { to: 'Cy', text: 'Gate code is 4411' }, model('E')); // prettier-ignore
   expect(made.r).toEqual({ reply: NOT_HELD });
 });
+
+it('a sentence the request was read as is not doubted; its words with no photo are', async () => {
+  const q = 'Drop Cy a line that the camping list blew into the lake';
+  const args = { to: 'Cy', text: 'the camping list blew into the lake' };
+  expect((await run(q, args, model('A', '', '', '{"items":[1]}', 'E'))).r).toEqual({ text: args.text }); // prettier-ignore
+  const list = await run('Drop Cy my camping list', { to: 'Cy', text: 'Drop my camping list' }, model('D', '', 'my camping list', '{"items":[1]}', 'E')); // prettier-ignore
+  expect(list.r).toEqual({ text: 'rope\nstove' });
+});

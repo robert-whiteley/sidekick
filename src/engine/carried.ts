@@ -121,7 +121,7 @@ export const WORDS_TOKENS = 80;
  */
 export const TEXT_SYSTEM =
   'A text is about to be sent to a person, and nothing goes with it. Say what the text is, with one letter.\n' +
-  'A: words that tell, ask or wish that person something by themselves\n' +
+  'A: it tells, asks or wishes something: also when it says where a thing is, what happened to it or what somebody did with it\n' +
   'B: only names a phone number, an email address or a contact, without giving it\n' +
   'C: only names a photo, a picture or a file\n' +
   'E: only names something else that was to be sent, or says it comes, without giving it: a list, a note, an address, an answer\n\n' +
@@ -134,6 +134,14 @@ export const TEXT_SYSTEM =
     ['Here is the packing list.', 'E'],
     ['tent, ropes, matches', 'A'],
     ['the packing list is in the car', 'A'],
+    ['the packing list', 'E'],
+    ['I put the note in your bag', 'A'],
+    ['my note about the trip', 'E'],
+    ['he perdido la lista', 'A'],
+    ['la lista del viaje', 'E'],
+    ['der Zettel liegt im Auto', 'A'],
+    ['mein Zettel', 'E'],
+    ['on a relu tes notes', 'A'],
     ['Oskars Handynummer', 'B'],
     ['bis gleich', 'A'],
     ['mein Rezept', 'E'],
@@ -152,6 +160,7 @@ export const TEXT_SYSTEM =
 
 /** A text longer than this is words: the name of a thing is short. */
 const NAME_CHARS = 60;
+const NAME_WORDS = 5;
 
 const flat = (s: string) => plainText(s).replace(/\s+/g, ' ').trim();
 
@@ -262,9 +271,15 @@ export async function settledCarried(
     if (said && wordsOf(said).some((w) => who.includes(w))) said = null;
     if (said && what !== 'words' && startsAsRequest(question, said)) said = null;
   }
+  // Words for a photo that did not come with the request: read as any words.
+  if (what === 'fileAndWords' && !sent && !args.attach) {
+    said = (await words()) ?? said;
+    what = 'words';
+  }
   if (what === 'words') {
     // Only the name of a thing: that thing is what goes, as this second reading says.
-    const is = said ? await read(said) : null;
+    // (The request was read as words: only a name's length is doubted, up to five words.)
+    const is = said && wordsOf(said).length <= NAME_WORDS ? await read(said) : null;
     if (is && is !== 'words') what = is;
   } else if (
     what === 'held' &&
