@@ -1540,7 +1540,9 @@ export async function decideRequest(
     // Practical help by the look's hint and the need check takes no card: both read a question
     // for who rang during a shower as a hearing need (decide bench, 22 Dec). The pick check
     // judges such a card, and its "not asked" is answered with the note and the need (below).
-    if (lookHint && look === 'advice') return null;
+    // Being lost is read by three passes here (the told check, the look, the need check), and a
+    // route or a location card is no help for it (blind round 14 Dec, f-005).
+    if (lookHint && look === 'advice' && (await needOnce()) !== 'lost') return null;
     return look === 'advice' || look === 'warn' || look === 'support' || look === 'unsafe'
       ? look
       : null;
@@ -1560,6 +1562,8 @@ export async function decideRequest(
   let notAsked = false;
   /** The tool that check took back. */
   let takenBack: string | undefined;
+  /** The sorter picked the location or a route: a car or a way lost, when it is taken back. */
+  const firstPlace = r.decision.kind === 'do' && ['location', 'navigate'].includes(r.decision.tool);
   if (
     r.several &&
     !opts.part &&
@@ -2164,13 +2168,19 @@ export async function decideRequest(
   // came by the sorter's "advice", the told check or a habit with nothing read by the look: the
   // look has its own letters for both needs, and in the decide bench the need check named none
   // in any of those 32 (22 Dec).
+  const placeTakenBack = firstPlace && r.decision.kind === 'answer';
   if (
     (r.decision.kind === 'answer' || r.decision.kind === 'lookup') &&
     r.decision.care === 'advice' &&
     !r.several &&
     !isLongInput(question) &&
-    !lookPlainHelp &&
-    (difficulty || (!!lookHint && !(lookHint === 'forecast' && r.decision.kind === 'lookup')))
+    // A lost person or a parked vehicle not found is read by the need check too, never by the look
+    // (a letter for it there took messages of a person at risk away from its A: 23 Dec). The look
+    // reads most of them as W; a card for a place taken back is asked after its plain E as well.
+    (!lookPlainHelp || placeTakenBack) &&
+    (difficulty ||
+      placeTakenBack ||
+      (!!lookHint && !(lookHint === 'forecast' && r.decision.kind === 'lookup')))
   ) {
     const need = await needOnce();
     if (need === 'weather') {
@@ -2194,6 +2204,15 @@ export async function decideRequest(
         // (fill-call.ts needArgs; blind round 14 Dec, f-019).
         r.decision = { kind: 'do', tool: 'weather', needed: true };
         r.reply = `${r.reply} > need: weather`;
+      }
+    } else if (need === 'vehicle') {
+      // A parked car or bike not found: the location tool holds what was told and marked about it,
+      // and answers with how one is found again when nothing is (parked-rows.ts), where the general
+      // note said to ring the police or the shop (blind round 14 Dec, f-005). Nothing is left to
+      // fill, so no argument pass runs.
+      if (now.some((t) => t.name === 'location')) {
+        r.decision = { kind: 'do', tool: 'location', args: { question: 'parked' } };
+        r.reply = `${r.reply} > need: vehicle`;
       }
     } else if (need && need !== 'none') {
       r.decision = { ...r.decision, need };

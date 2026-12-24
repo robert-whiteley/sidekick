@@ -140,6 +140,8 @@ export function withoutCopiedDay(
 }
 
 export type FillContext = {
+  /** The whole request this is one part of, as the person wrote it (tools-logic.ts fillAsk). */
+  whole?: string;
   now?: Date;
   /** The model call (tools.ts: the phone's model; the blind round's runner: its replies). */
   ask: FillAsk;
@@ -275,7 +277,7 @@ export async function fillCall(
   // The tool's own argument prompt as the system prompt (kept read in per tool on the phone:
   // tools.ts diskSystem), the request's part as the message (fillAsk).
   const now = ctx.now ?? new Date();
-  const asked = fillAsk(question, now, spec, ctx.previous, ctx.recent);
+  const asked = fillAsk(question, now, spec, ctx.previous, ctx.recent, ctx.whole);
   type Try = {
     reply: string;
     none?: boolean;
