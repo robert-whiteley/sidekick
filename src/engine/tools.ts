@@ -52,7 +52,7 @@ import { activityData, noteToolResult } from './activity';
 import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
 import { asksNextAlarm, fitCall } from './tool-fit-logic';
-import { FREE_SYSTEM } from './free-ask-logic';
+import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
 import { fillCall, type FillContext, type ToolPick } from './fill-call';
 import {
   deceptiveCall,
@@ -314,6 +314,7 @@ const defaultAsk = async (
         system === CLOCK_PARTS_SYSTEM ||
         system === CLOCK_CHECK_SYSTEM ||
         system === FREE_SYSTEM ||
+        system === PART_SYSTEM ||
         system === SPOKEN_TIME_SYSTEM ||
         system === RECEIVED_SYSTEM,
     })

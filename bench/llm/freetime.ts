@@ -164,6 +164,8 @@ test('freetime', async () => {
     for (let round = 0; round < 2; round++) {
       const now = decision;
       if (now.kind !== 'do') break;
+      // Settled by the decision itself: the app asks for no arguments then (assistant.ts).
+      if (now.args) return { tool: now.tool, args: now.args, route: said.join(' | ') };
       const g = await fillCall(q, now.tool, {
         ask: (p, system, max) => rp.ask(current)(p, system, max),
         now: NOW,

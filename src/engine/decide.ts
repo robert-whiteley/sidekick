@@ -155,7 +155,7 @@ import { type DeviceState, offeredNow } from './device-tools-logic';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { TOOL_RISK } from './approval-logic';
 import { CLOSED_SYSTEM } from './closed-card';
-import { FREE_SYSTEM } from './free-ask-logic';
+import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
 import {
   parseTimeSetting,
   TIME_PULLED,
@@ -229,6 +229,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   CALENDAR_ENTRY_SYSTEM,
   // The calendar asked for events: free time or what is on (fill-call.ts, through tools.ts).
   FREE_SYSTEM,
+  PART_SYSTEM,
   TIME_SETTING_SYSTEM,
   // The message after a card that has just gone (assistant.ts).
   CLOSED_SYSTEM,

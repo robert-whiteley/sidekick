@@ -50,7 +50,17 @@ import {
   withoutClock,
 } from './clock-half-logic';
 import { type Notifying, type ScopeNote, settledNotifications } from './notification-scope-logic';
-import { asksEvents, FREE_SYSTEM, FREE_TOKENS, freePrompt, parseFree } from './free-ask-logic';
+import {
+  asksEvents,
+  FREE_SYSTEM,
+  FREE_TOKENS,
+  freePrompt,
+  noHours,
+  parseFree,
+  parsePart,
+  PART_SYSTEM,
+  partPrompt,
+} from './free-ask-logic';
 import { moveTime } from './move-time-logic';
 import { settledWhen } from './spoken-when';
 import { settledSetting } from './setting-fill-logic';
@@ -529,12 +539,17 @@ export async function fillCall(
     };
   // The calendar asked for events: whether free time was meant is read once more
   // (free-ask-logic.ts); a part of the day said comes with the answer.
-  if (tool === 'calendar' && r.args && !r.error && !r.none && !r.asksCan && asksEvents(r.args)) {
-    const said = parseFree(await ask(freePrompt(question), FREE_SYSTEM, FREE_TOKENS).catch(() => '')); // prettier-ignore
-    if (said?.free) {
+  if (tool === 'calendar' && r.args && !r.error && !r.none && !r.asksCan) {
+    const one = (prompt: string, system: string) =>
+      ask(prompt, system, FREE_TOKENS).catch(() => '');
+    if (asksEvents(r.args) && parseFree(await one(freePrompt(question), FREE_SYSTEM))) {
       // A name written for the free time itself ("free", "time") is no event to look for.
       const { about: _about, ...rest } = r.args;
-      r = { reply: r.reply, args: freeAsk({ ...rest, want: 'free', part: said.part }) };
+      r = { reply: r.reply, args: freeAsk({ ...rest, want: 'free' }) };
+    }
+    if (r.args?.free === true && noHours(r.args)) {
+      const part = parsePart(await one(partPrompt(question), PART_SYSTEM));
+      if (part) r = { reply: r.reply, args: freeAsk({ ...r.args, part }) };
     }
   }
   // A move's new time the time reader cannot read as written ("4", "um 16 Uhr"): read here, so
