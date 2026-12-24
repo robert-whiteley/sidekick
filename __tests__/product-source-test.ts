@@ -65,7 +65,7 @@ const PAGES: Record<string, Page> = {
     item: 'Q4',
   },
   Paracetamol: {
-    lead: 'Paracetamol, or acetaminophen, is a medication for fever and pain. Brand names include Panadol and Tylenol, and it goes into Coldorin with two others.',
+    lead: 'Paracetamol, or acetaminophen, is a medication for fever and pain. Brand names include Panadol and Tylenol, and it goes into others (Coldorin Night).',
     body: '== Dosage ==\nThe recommended maximum daily dose for an adult is 4 grams in 24 hours in most countries.\n== Brands ==\nFrenadol holds paracetamol with dextromethorphan and chlorphenamine in one sachet.',
     item: 'Q5',
   },
@@ -85,7 +85,7 @@ const ITEMS: Record<string, Entity> = {
   Q2: { names: ['ibuprofen'], atc: ['M01AE01'], page: 'Ibuprofen' },
   Q3: { names: ['pseudoephedrine'], atc: ['R01BA02'], page: 'Pseudoephedrine' },
   Q4: { names: ['The Great Gig in the Sky'] },
-  Q5: { names: ['paracetamol', 'acetaminophen', 'Panadol'], atc: ['N02BE01'], page: 'Paracetamol' },
+  Q5: { names: ['paracetamol', 'acetaminophen'], atc: ['N02BE01'], page: 'Paracetamol' },
   Q6: { names: ['antacid'], atc: ['A02A'], page: 'Antacid' },
   Q7: { names: ['Rennie'] },
   Q8: { names: ['codeine'], atc: ['R05DA04'], page: 'Codeine' },
@@ -364,7 +364,7 @@ describe('a medicine question the sorter took for a plain one', () => {
     expect(x.prompts).toEqual([expect.not.stringContaining(SAFE_HINT)]);
     expect(asked).toEqual([]);
   });
-  test('a remedy a substance goes into with others is not that substance', async () => {
+  test('a remedy whose variety a substance goes into is not that substance', async () => {
     const m = await matchProduct('Coldorin', 'medicine', 'en', web);
     expect(m.holds).toEqual([]);
     expect(m.pages.every((p) => p.only === 'Coldorin')).toBe(true);

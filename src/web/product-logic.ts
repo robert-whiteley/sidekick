@@ -434,19 +434,25 @@ export const itemPage = (i: Item, lang: string): ProductPage | null =>
       ? { lang: 'en', title: i.pages.en }
       : null;
 
-/** The first sentence of a page's opening. */
-const firstSentence = (lead: string) =>
-  /^.{30,}?[.。!?！？](?=\s|$|[^\s\d])/su.exec(lead)?.[0] ?? lead;
+/**
+ * Whether [text] writes the name by itself somewhere, not only as the start of a longer one: a
+ * capital word right after it makes it another product's name ("Coldorin Night").
+ */
+const writesAlone = (text: string, name: string) =>
+  text.split(/(?<=[.。!?！？,;:()（）])/u).some((part) => {
+    const i = fold(part).indexOf(fold(name));
+    return i >= 0 && writesName(part, name) && !/^\s+\p{Lu}/u.test(part.slice(i + name.length));
+  });
 
 /**
- * Whether a page a redirect led to is about the product and nothing else: its first sentence names
+ * Whether a page a redirect led to is about the product and nothing else: the page's opening names
  * it, or Wikidata lists it as another name of the same thing. A redirect alone says only where the
  * name is mentioned: a cold remedy of three substances leads to the page of one of them, and that
- * page's opening may name it too, as one it goes into (brands bench, 24 Dec: the ingredient that
- * mattered to the question was left out).
+ * page's opening may name a variety of it as one it goes into (brands bench, 24 Dec: the
+ * ingredient that mattered to the question was left out).
  */
 export const redirectIsProduct = (page: NamedPage, item: Item | undefined, name: string) =>
-  writesName(firstSentence(page.lead), name) || !!item?.names.some((n) => sameName(n, name));
+  writesAlone(page.lead, name) || !!item?.names.some((n) => sameName(n, name));
 
 // ---------------------------------------------------------------- the passages
 
