@@ -9,6 +9,7 @@
  *
  * In memory only, one card at a time. Tested in __tests__/closed-card-test.ts.
  */
+import { marksIn } from '@/memory/moment-words';
 import {
   parseSpokenTime,
   SPOKEN_TIME_SYSTEM,
@@ -62,7 +63,8 @@ const CASES: [string, string, string][] = [
   [DINNER, 'lieber am Sonntag', 'A'],
   [NOTE, 'Text Lena that I am home', 'B'],
   [NOTE, 'no, say they are with the neighbour', 'A'],
-  [DINNER, 'Pon una alarma a las nueve', 'B'],
+  [DINNER, 'Mets une alarme à neuf heures', 'B'],
+  [DINNER, 'at my place instead', 'A'],
   [BINS, 'plutôt mardi', 'A'],
   [BINS, 'How do I get wax out of a carpet?', 'B'],
   [DINNER, '6時に変えて', 'A'],
@@ -110,6 +112,15 @@ export const CLOSED_ADDED = 'That event is already in your calendar, so here is 
  */
 export async function closedArgs(question: string, args: Args | null, ask: Ask): Promise<Args> {
   const got: Args = args ?? {};
+  // One time in digits ("16h30") is read as it stands.
+  const digits = marksIn(question).flatMap((k) =>
+    k.kind === 'clock' && /\d/.test(question.slice(k.a, k.b)) ? [k.clock] : [],
+  );
+  if (digits.length === 1) {
+    const { h, m: min, half } = digits[0];
+    const time = `${h}:${String(min).padStart(2, '0')}`;
+    return { ...got, do: 'change', time, ...(half ? { ampm: half } : {}) };
+  }
   const said = parseSpokenTime(
     await ask(spokenTimePrompt(question), SPOKEN_TIME_SYSTEM, SPOKEN_TIME_TOKENS).catch(() => ''),
   );

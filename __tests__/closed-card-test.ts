@@ -141,3 +141,13 @@ it('the clock time the reply says is read on its own', async () => {
     day: 'Friday',
   });
 });
+
+it('a time in digits is read as it stands, with no pass', async () => {
+  const never = async () => {
+    throw new Error('asked');
+  };
+  expect(await closedArgs('à 16h30', { do: 'change', time: '6:30' }, never)).toMatchObject({
+    time: '16:30',
+  });
+  expect(await closedArgs('9:15', null, never)).toEqual({ do: 'change', time: '9:15' });
+});
