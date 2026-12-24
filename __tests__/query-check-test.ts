@@ -5,6 +5,7 @@
 import { inTitles, nameParts } from '@/engine/knowledge-packs-logic';
 import {
   QUERY_JOB_SYSTEM,
+  PLACE_KIND_SYSTEM,
   QUERY_KIND_SYSTEM,
   QUERY_MEANT_SYSTEM,
   QUERY_WHO_SYSTEM,
@@ -15,6 +16,7 @@ import { beginGate, endGate, mayGoOut, resetGate } from '@/engine/outward-gate';
 import {
   forgetReadQueries,
   mayAsk,
+  mayFind,
   mayOffer,
   stoppedReply,
   whereToGo,
@@ -31,6 +33,7 @@ const model = (says: Says, over: Partial<QueryDeps> = {}) => {
       const k = (
         {
           [QUERY_KIND_SYSTEM]: 'kind',
+          [PLACE_KIND_SYSTEM]: 'kind',
           [QUERY_JOB_SYSTEM]: 'job',
           [QUERY_WHO_SYSTEM]: 'who',
           [QUERY_MEANT_SYSTEM]: 'meant',
@@ -137,8 +140,21 @@ describe('mayAsk', () => {
     expect(await whereToGo('Signe Wallmark’s house', deps, saved)).toBe('Mill Row 3');
     expect(mayGoOut('Wallmark')).toBe(true);
     expect(await whereToGo('Signe Wallmark’s house', deps, async () => null)).toBeNull();
+    const nobody = model({ kind: 'A', who: 'H' }, { nameIn: async () => '' }).deps;
+    expect(await whereToGo('my mum’s house', nobody, async () => null)).toBe('my mum’s house');
     const shop = model({ kind: 'B' }).deps;
     expect(await whereToGo('Tilly’s Bakery', shop, saved)).toBe('Tilly’s Bakery');
+  });
+
+  it('a street the request does not have, made of a person’s name, is no place', async () => {
+    const { deps } = model({ kind: 'B', who: 'H' });
+    const scope = beginGate('Which street is Signe Wallmark in?');
+    expect(await mayFind('Signe Wallmark Street', deps)).toBe(false);
+    endGate(scope);
+    resetGate();
+    const own = beginGate('Take me to 4 Signe Wallmark Street');
+    expect(await mayFind('4 Signe Wallmark Street', deps)).toBe(true);
+    endGate(own);
   });
 
   it('its prompts are read in ahead', () => {

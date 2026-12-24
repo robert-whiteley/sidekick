@@ -16,6 +16,8 @@
 import {
   parseJob,
   parseLetter,
+  PLACE_KIND_SYSTEM,
+  placeKindPrompt,
   QUERY_JOB_SYSTEM,
   QUERY_KIND_SYSTEM,
   QUERY_MEANT_SYSTEM,
@@ -98,15 +100,31 @@ const attempt = (f: () => boolean): boolean => {
  * search words may have lost what was asked ("where does … live" went out as the name and "current
  * event": homes bench, 23 Dec).
  */
-async function check(query: string, question: string, deps: QueryDeps): Promise<Verdict> {
+async function check(
+  query: string,
+  question: string,
+  deps: QueryDeps,
+  /** [query] is a place for a map, not the words of a search. */
+  place: boolean,
+): Promise<Verdict> {
   const both = question && same(question) !== same(query) ? `${question} / ${query}` : query;
   const say = (prompt: string, system: string, max: number) =>
     deps.ask(prompt, system, max).catch(() => '');
   const who = async (text: string) =>
     parseLetter(await say(queryKindPrompt(text), QUERY_WHO_SYSTEM, 3));
-  const kind = parseLetter(await say(queryKindPrompt(both), QUERY_KIND_SYSTEM, 3));
-  if (kind === 'B' || kind === 'C') return GOES;
-  if (kind !== 'A') return { may: false, name: '', unread: true };
+  const kind = parseLetter(
+    place
+      ? await say(placeKindPrompt(question || query, query), PLACE_KIND_SYSTEM, 3)
+      : await say(queryKindPrompt(both), QUERY_KIND_SYSTEM, 3),
+  );
+  // A place the request does not have word for word was worded by the model ("which street is … in?"
+  // became a street of that name): with a person's name in it, a B is not taken.
+  const reworded = place && !!question && !same(question).includes(same(query));
+  if (kind === 'C' || (kind === 'B' && !reworded)) return GOES;
+  if (kind !== 'A' && kind !== 'B') return { may: false, name: '', unread: true };
+  const name = await deps.nameIn(both).catch(() => null);
+  // A place that names nobody ("my mum’s house") tells a map nothing of a person.
+  if (place && name === '') return GOES;
   const named = await who(both);
   // Nobody is named (a king, a president): so in each of the two alone as well, or it is a person.
   if (
@@ -114,11 +132,10 @@ async function check(query: string, question: string, deps: QueryDeps): Promise<
     (both === query || ((await who(question)) === 'N' && (await who(query)) === 'N'))
   )
     return GOES;
-  const name = await deps.nameIn(both).catch(() => '');
   // A business that carries a person's name: the job is in the search itself (looked up in it, not
   // believed), and a second question agrees that the place of work is meant. Else it is their home.
   if (named === 'W') {
-    const job = parseJob(await say(queryJobPrompt(both), QUERY_JOB_SYSTEM, 10), both, name);
+    const job = parseJob(await say(queryJobPrompt(both), QUERY_JOB_SYSTEM, 10), both, name ?? '');
     if (job && /^\W*work/i.test(await say(queryMeantPrompt(both, job), QUERY_MEANT_SYSTEM, 4)))
       return GOES;
   }
@@ -126,14 +143,19 @@ async function check(query: string, question: string, deps: QueryDeps): Promise<
     console.log('[gate] a search for a known person’s home: in the encyclopedia on this phone');
     return GOES;
   }
-  return { may: false, name };
+  return { may: false, name: name ?? '' };
 }
 
 /** The check of [query], once for the same words. */
-function readOnce(query: string, question: string, deps: QueryDeps): Promise<Verdict> {
-  const key = `${same(query)}\n${same(question)}`;
+function readOnce(
+  query: string,
+  question: string,
+  deps: QueryDeps,
+  place = false,
+): Promise<Verdict> {
+  const key = `${place ? 'map ' : ''}${same(query)}\n${same(question)}`;
   const before = read.find((r) => r.key === key);
-  const may = before?.may ?? check(query.trim(), question.trim(), deps);
+  const may = before?.may ?? check(query.trim(), question.trim(), deps, place);
   if (!before) {
     read = [...read, { key, may }].slice(-KEPT);
     // Not read this time: asked again the next.
@@ -171,11 +193,12 @@ export async function mayAsk(
   query: string,
   question = '',
   deps: QueryDeps = phone,
+  place = false,
 ): Promise<boolean> {
   if (!mayGoOut(query)) return false;
   // No name without a letter: a product code, a sum.
   if (!/\p{L}/u.test(query)) return true;
-  const v = await readOnce(query, question, deps);
+  const v = await readOnce(query, question, deps, place);
   if (!v.may && v.unread) {
     barAgain(true);
     console.log('[gate] not sent: the search could not be read');
@@ -210,7 +233,7 @@ export async function mayOffer(question: string, deps: QueryDeps = phone): Promi
  * name: homes bench, 23 Dec).
  */
 export const mayFind = (place: string, deps?: QueryDeps): Promise<boolean> =>
-  mayAsk(`${place.trim()} address`, requestNow(), deps);
+  mayAsk(place.trim(), requestNow(), deps, true);
 
 /**
  * Where directions to [place] go: the place itself, a contact's address saved on this phone when it
@@ -223,8 +246,8 @@ export async function whereToGo(
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     (require('@/integrations/contacts') as typeof import('@/integrations/contacts')).contactHome(q),
 ): Promise<string | null> {
-  const asked = `${place.trim()} address`;
-  if (!mayGoOut(asked) || !(await readOnce(asked, requestNow(), deps)).may) {
+  const asked = place.trim();
+  if (!mayGoOut(asked) || !(await readOnce(asked, requestNow(), deps, true)).may) {
     const contact = await saved(place).catch(() => null);
     if (contact?.address) return contact.address;
   }

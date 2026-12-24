@@ -1041,6 +1041,38 @@ export const QUERY_KIND_SYSTEM =
   'Search: "capital of Peru"\nLetter: C\n\n' +
   'Search: "casa del maestro Livio Sartori"\nLetter: A';
 
+/**
+ * The same for a place about to be looked up on a map, read beside the request it was taken from:
+ * many streets are called after someone, and "which street is … in?" became a street of that name.
+ */
+export const PLACE_KIND_SYSTEM =
+  'A phone is about to look up a place on a map. Say what it would find. One letter.\n' +
+  'A: where a named person is or lives: the destination is a person, their home, or a street made up from a person’s name because the request asks where that person is.\n' +
+  'B: a place: an address or a street the request itself gives (many streets are called after someone), a business, a practice, a shop, a school, a church, a station, a town, or the sender’s own home.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Take me to Gareth Pellow', 'Gareth Pellow', 'A'],
+      ['Navigate to 7 Rummenholt Street', '7 Rummenholt Street', 'B'],
+      ['Wo ist die Praxis von Dr. Imke Harders?', 'Praxis Dr. Imke Harders', 'B'],
+      ['In welcher Straße ist Falk Rummenholt?', 'Rummenholtstraße', 'A'],
+      ['Portami in via Livia Morandi', 'via Livia Morandi', 'B'],
+      ['Drive me home', 'home', 'B'],
+      ['Llévame a casa de Remedios Albarracín', 'casa de Remedios Albarracín', 'A'],
+      ['Chez Armand, le restaurant', 'Chez Armand', 'B'],
+      ['Drive me to the plumber Colm Rafferty’s house', 'Colm Rafferty', 'A'],
+      ['Rafferty Roofing please', 'Rafferty Roofing', 'B'],
+      ['村瀬典子さんのところへ行きたい', '村瀬典子', 'A'],
+      ['How do I get to Exeter?', 'Exeter', 'B'],
+      ['Take me there', 'Hanna Sobolewska', 'A'],
+    ] as const
+  )
+    .map(([r, d, x]) => `Request: "${r}"\nDestination: "${d}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const placeKindPrompt = (request: string, place: string) =>
+  `Request: "${request.slice(0, 300)}"\nDestination: "${place.slice(0, 200)}"\nLetter:`;
+
 /** After an A: the job or kind of business named beside the person, copied from the search. */
 export const QUERY_JOB_SYSTEM =
   'You copy one word from a search: the job, trade or kind of business in it. You do not answer the search.\nCopy it exactly as written (a doctor, a lawyer, a plumber, a salon, a restaurant, a shop, a company; "Dr." alone counts). Words like home, house, address, street, phone, number, live and any name are not a job: with only those, NONE.\n\n' +
@@ -1071,7 +1103,11 @@ export const QUERY_WHO_SYSTEM =
   'Search: "where does the plumber Colm Rafferty live"\nLetter: H\n\n' +
   'Search: "avvocato Livia Morandi Torino indirizzo"\nLetter: W\n\n' +
   'Search: "Selma Tannert hemadress"\nLetter: H\n\n' +
-  'Search: "Zahnärztin Ulla Tannert"\nLetter: W';
+  'Search: "Zahnärztin Ulla Tannert"\nLetter: W\n\n' +
+  // An office asked for by its name alone is nobody private (homes bench, 23 Dec: a prime minister).
+  'Search: "home of the Danish prime minister"\nLetter: N\n\n' +
+  'Search: "Where does the chancellor of Austria live? / chancellor Austria residence"\nLetter: N\n\n' +
+  'Search: "my old teacher home address"\nLetter: H';
 
 export const QUERY_MEANT_SYSTEM =
   'A search names a person or a business and a job. Say which is meant. One word.\nwork: the place of work or the business. An address, a phone number, opening hours or a town with the job mean work.\nhome: the search says house, home, where they live, or private.\n\n' +

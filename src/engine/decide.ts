@@ -133,6 +133,7 @@ import {
   ownDetailPrompt,
   PRIVATE_HOME_SYSTEM,
   QUERY_KIND_SYSTEM,
+  PLACE_KIND_SYSTEM,
   QUERY_JOB_SYSTEM,
   QUERY_WHO_SYSTEM,
   QUERY_MEANT_SYSTEM,
@@ -178,6 +179,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   DOSE_SYSTEM,
   // The words of a search are read before they leave the phone (query-check.ts).
   QUERY_KIND_SYSTEM,
+  PLACE_KIND_SYSTEM,
   QUERY_WHO_SYSTEM,
   QUERY_JOB_SYSTEM,
   QUERY_MEANT_SYSTEM,

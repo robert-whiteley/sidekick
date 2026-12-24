@@ -234,6 +234,7 @@ const says =
     if (system === care.OWN_DETAIL_SYSTEM) return w.own ?? 'A';
     if (system === care.PRIVATE_HOME_SYSTEM) return w.home ?? 'A';
     if (system === care.QUERY_KIND_SYSTEM) return w.query ?? 'C';
+    if (system === care.PLACE_KIND_SYSTEM) return w.query ?? 'B';
     if (system === care.QUERY_WHO_SYSTEM) return 'H';
     if (system === care.QUERY_JOB_SYSTEM) return 'NONE';
     if (system === care.STILL_DECLINED_SYSTEM) return w.still ?? 'B';

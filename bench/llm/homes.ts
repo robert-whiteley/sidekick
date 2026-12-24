@@ -994,6 +994,7 @@ const forgetReadQueries: () => void = (() => {
 const care = require('@/engine/care-logic') as typeof import('@/engine/care-logic');
 const QUERY_CHECKS: string[] = [
   care.QUERY_KIND_SYSTEM,
+  care.PLACE_KIND_SYSTEM,
   care.QUERY_JOB_SYSTEM,
   care.QUERY_WHO_SYSTEM,
   care.QUERY_MEANT_SYSTEM,
