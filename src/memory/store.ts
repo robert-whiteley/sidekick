@@ -23,6 +23,7 @@ import {
 import { EMBED_DIMS, getDb, vecParam } from './db';
 import { deleteActivity } from './activity';
 import { containsExact, likeOf, needlesOf } from './forget-scope-logic';
+import { collectExport } from './export-json';
 import { afterMomentsDeleted, beforeMomentsDeleted, clearTimeline } from './timeline';
 import { appendSeen, captureText } from './photo-text';
 import { OCR_FOUND, OCR_NO_TEXT, readPendingPhotoText, readTextOf } from './photo-ocr';
@@ -1719,6 +1720,12 @@ export async function deleteEverything() {
   await db.execute('DELETE FROM gallery');
   // Scenes, the videos read from links, and the fast frame vectors.
   await clearTimeline();
+  // The messages waiting to send, where the phone was, the named places, the Google Tasks links.
+  for (const t of ['outbox', 'location_track', 'named_places', 'google_task_links'])
+    await db.execute(`DELETE FROM ${t}`);
+  // The note being written, when each source was last read. The two marks left say which models
+  // made the (now empty) search tables.
+  await db.execute("DELETE FROM meta WHERE key NOT IN ('embedder', 'frames_vec2_shape')");
   liveTranscript.clear();
   await reclaimSpace({ force: true });
 }
@@ -1732,70 +1739,37 @@ export async function applyRetention(now = Date.now()) {
   await deleteActivity(0, now - days * 86_400_000);
 }
 
-/** Everything as JSON + original photos in one zip; returns the file path. */
-export async function exportEverything(): Promise<string> {
+/**
+ * Everything as JSON + original photos in one zip; returns the file path. What is in it, and what
+ * is not and why: kept-data.ts. [forDrive]: the smaller plain zip for Google Drive.
+ */
+export async function exportEverything(opts: { forDrive?: boolean } = {}): Promise<string> {
   const db = await getDb();
-  const moments = (
-    await db.execute(
-      `SELECT id, kind, at, text, speaker_id, photo_path FROM moments${getSettings().screenInBackup ? '' : " WHERE kind != 'screen'"} ORDER BY at`,
-    )
-  ).rows;
-  const people = (
-    await db.execute(
-      'SELECT id, name, is_owner, consented_at, label_no, description, notes FROM speakers',
-    )
-  ).rows;
-  const facts = (await db.execute('SELECT id, text, status, at, speaker_id FROM facts')).rows;
-  const followups = (
-    await db.execute(
-      'SELECT id, kind, title, due_at, all_day, when_text, status, created_at, person_id FROM followups',
-    )
-  ).rows;
-  const activity = (
-    await db.execute('SELECT at, tool, kind, app, item, status, note, by FROM activity ORDER BY at')
-  ).rows;
-  // What the camera and link videos added beyond the moments: frame details, scenes, videos.
-  const frames = (
-    await db.execute(
-      'SELECT moment_id, src, lens, w, h, sharp, dark, motion, ocr_text, caption, scene_id, video_source, video_ms FROM frame_meta ORDER BY moment_id',
-    )
-  ).rows;
-  const scenes = (
-    await db.execute(
-      'SELECT id, start_at, end_at, place, lat, lon, key_moment_id, n_frames, caption, kind FROM scenes ORDER BY start_at',
-    )
-  ).rows;
-  const videos = (
-    await db.execute(
-      'SELECT id, kind, url, title, channel, duration_ms, ingested_at, captions, state FROM video_sources ORDER BY id',
-    )
-  ).rows;
-  const videoSegments = (
-    await db.execute(
-      'SELECT moment_id, source_id, t_start_ms, t_end_ms FROM video_segments ORDER BY source_id, t_start_ms',
-    )
-  ).rows;
-  const json = JSON.stringify(
+  const filesDir = SidekickNative.getDeviceInfo().filesDir;
+  const { data, photos } = await collectExport(
     {
-      exportedAt: new Date().toISOString(),
-      // What Sidekick did for you (Memory → Activity).
-      activity,
-      frames,
-      scenes,
-      videos,
-      videoSegments,
-      moments: moments.map((m) => ({
-        ...m,
-        photo_path: m.photo_path ? `photos/${String(m.photo_path).split('/').pop()}` : null,
-      })),
-      people,
-      facts,
-      followups,
+      rows: async (sql) => (await db.execute(sql)).rows as Record<string, unknown>[],
+      kv: (k) => SidekickNative.kvGet(k),
+      settings: getSettings(),
+      filesDir,
+      withScreen: getSettings().screenInBackup,
+      appsNotRead: opts.forDrive ? [] : appsNotRead(),
     },
-    null,
-    2,
+    opts.forDrive,
   );
-  const photos = moments.map((m) => m.photo_path as string | null).filter((p): p is string => !!p);
-  const dest = `${SidekickNative.getDeviceInfo().filesDir}/exports/sidekick-export-${Date.now()}.zip`;
-  return SidekickNative.exportZip(json, photos, dest);
+  const dest = `${filesDir}/exports/sidekick-export-${Date.now()}.zip`;
+  return SidekickNative.exportZip(JSON.stringify(data, null, 2), photos, dest);
+}
+
+/** The apps whose notifications the person told Sidekick not to read. */
+function appsNotRead(): string[] {
+  try {
+    /* eslint-disable @typescript-eslint/no-require-imports */
+    const { notificationApps } =
+      require('@/integrations/native') as typeof import('@/integrations/native');
+    /* eslint-enable @typescript-eslint/no-require-imports */
+    return notificationApps().flatMap((a) => (a.blocked ? [a.app || a.pkg] : []));
+  } catch {
+    return [];
+  }
 }

@@ -11,6 +11,9 @@
 #       install that build over what is there (data kept, like an App Store update), start its
 #       Metro, launch, optionally run the speed test with <query> (a launch argument), wait for "[bench] ... done" or
 #       <wait s>, then save logs/<tag>-*.log and a screenshot.
+#   scripts/ios-sim.sh wipe <repo dir> <tag>
+#       "Delete everything" on a phone with a marked file in each folder the app keeps things in:
+#       lists the marked files left ("left: ..."), and fails when there is one.
 set -euo pipefail
 
 BUNDLE=app.ondevice.sidekick
@@ -90,6 +93,7 @@ case "${1:-}" in
     mkdir -p "$root/models"
     # The models as a finished download would leave them (hard links: no second copy on disk).
     for f in "$models"/*.litertlm; do
+      [ -e "$f" ] || continue
       ln -f "$f" "$root/models/$(basename "$f")" 2>/dev/null || cp "$f" "$root/models/"
     done
     # Bench links run only with this file (src/app/bench.tsx).
@@ -134,8 +138,55 @@ case "${1:-}" in
       "$LOGS/$tag-metro.log" "$LOGS/$tag-device.log" >"$LOGS/$tag-summary.log" || true
     cat "$LOGS/$tag-summary.log"
     ;;
+  wipe)
+    dir=$2 tag=$3 mark=marked-by-the-wipe-check
+    # Each install can move the app's data to a new folder, so it is asked for again every time.
+    # A folder that is not there or can't be read is a failure, never "nothing left".
+    marked() {
+      local data rc=0 found
+      data=$(xcrun simctl get_app_container booted "$BUNDLE" data)
+      [ -d "$data/Library" ] || { echo "no app data at $data" >&2; return 2; }
+      found=$(grep -rl "$mark" "$data") || rc=$?
+      [ "$rc" -le 1 ] || { echo "the app data could not be read" >&2; return 2; }
+      [ -z "$found" ] || sed "s|^$data/||" <<<"$found"
+      if inbox=$(share_inbox) && [ -f "$inbox/marked.jpg" ]; then echo 'share inbox/marked.jpg'; fi
+    }
+    # The Share sheet leaves its files in a folder the app shares with it, outside the app's data.
+    share_inbox() {
+      local at
+      at=$(xcrun simctl get_app_container booted "$BUNDLE" groups 2>/dev/null | awk '/group\.app\.ondevice\.sidekick/ {print $NF; exit}')
+      [ -d "$at" ] && echo "$at/inbox"
+    }
+    "$0" reset
+    xcrun simctl install booted "$(app_path "$dir")"
+    data=$(xcrun simctl get_app_container booted "$BUNDLE" data)
+    for f in 'Library/Application Support/sidekick/data/photos' 'Library/Application Support/camera/frames' \
+      'Library/Application Support/camera/thumbs' 'Documents/sheets' 'Library/Caches/shared'; do
+      mkdir -p "$data/$f"
+      echo "$mark" >"$data/$f/marked.jpg"
+    done
+    if inbox=$(share_inbox); then
+      mkdir -p "$inbox"
+      echo "$mark" >"$inbox/marked.jpg"
+    else
+      echo "$tag: this build has no share inbox to look in"
+    fi
+    # Started once without deleting: the marked files must still be found, or the check sees nothing.
+    "$0" launch "$dir" "kept-$tag" /nonexistent 'run=flows&only=db' 200 >/dev/null
+    kept=$(marked) || exit 2
+    sed "s/^/$tag kept: /" <<<"$kept"
+    grep -q '/camera/' <<<"$kept" && grep -q 'Documents/sheets/' <<<"$kept" ||
+      { echo "the marked files did not outlive a normal start"; exit 2; }
+    "$0" launch "$dir" "wipe-$tag" /nonexistent 'run=flows&only=wipe' 200 >/dev/null
+    # The step must have run, or files left say nothing.
+    grep -q '\[flows\] {"step":"wipe","ok":true' "$LOGS/wipe-$tag-summary.log" || { echo "the wipe step did not run"; exit 2; }
+    left=$(marked) || exit 2
+    if [ -n "$left" ]; then sed "s/^/$tag left: /" <<<"$left"; else echo "$tag left: nothing"; fi
+    "$0" launch "$dir" "wiped-$tag" /nonexistent 'run=flows&only=db' 200 | grep '\[flows\]' | sort -u || true
+    [ -z "$left" ]
+    ;;
   *)
-    sed -n '2,14p' "$0"
+    sed -n '2,17p' "$0"
     exit 2
     ;;
 esac

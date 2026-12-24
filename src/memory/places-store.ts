@@ -7,33 +7,13 @@ import type { Fix, NamedPlace } from '@/engine/location-logic';
 import { NAMED_RADIUS_M } from '@/engine/location-logic';
 import { haversineM } from '@/engine/place-logic';
 import { mentionedName } from './search-logic';
-
-const DDL = [
-  `CREATE TABLE IF NOT EXISTS location_track (
-     id INTEGER PRIMARY KEY,
-     at INTEGER NOT NULL,
-     lat REAL NOT NULL,
-     lon REAL NOT NULL,
-     acc_m REAL,
-     speed_ms REAL,
-     source TEXT NOT NULL DEFAULT 'fix'
-   )`,
-  'CREATE INDEX IF NOT EXISTS location_track_at ON location_track(at)',
-  `CREATE TABLE IF NOT EXISTS named_places (
-     id INTEGER PRIMARY KEY,
-     name TEXT NOT NULL,
-     lat REAL NOT NULL,
-     lon REAL NOT NULL,
-     radius_m REAL NOT NULL,
-     created_at INTEGER NOT NULL
-   )`,
-];
+import { PLACES_DDL } from './side-tables';
 
 let ready: Promise<void> | null = null;
 async function db() {
   const d = await getDb();
   ready ??= (async () => {
-    for (const sql of DDL) d.executeSync(sql);
+    for (const sql of PLACES_DDL) d.executeSync(sql);
   })();
   await ready;
   return d;

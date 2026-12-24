@@ -15,8 +15,12 @@ const table: Record<string, string> = {
     '3. Allí, guarda el archivo recibido en Archivos, usa «Restaurar desde un archivo» más abajo y escribe tu frase de contraseña. Funciona entre Android y iPhone.',
   '3. There, share the received file to Sidekick, or use “Restore from a file” below, and type your passphrase. It works between Android and iPhone.':
     '3. Allí, comparte el archivo recibido con Sidekick, o usa «Restaurar desde un archivo» más abajo, y escribe tu frase de contraseña. Funciona entre Android y iPhone.',
-  'A backup is one encrypted file with your chat, memories, people and their voices, facts, notes, reminders, routines, settings, photos and audio. It needs no account.':
-    'Una copia de seguridad es un solo archivo cifrado con tu chat, recuerdos, personas y sus voces, datos, notas, recordatorios, rutinas, ajustes, fotos y audio. No necesita cuenta.',
+  'A backup is one encrypted file with your chat, memories, people and their voices, facts, notes, reminders, routines, settings, photos and audio. Messages waiting to send are in it too: after a restore each one is a draft, sent only if you tap Send. It needs no account.':
+    'Una copia de seguridad es un solo archivo cifrado con tu chat, recuerdos, personas y sus voces, datos, notas, recordatorios, rutinas, ajustes, fotos y audio. También incluye los mensajes pendientes de enviar: tras restaurar, cada uno es un borrador que solo se envía si tocas Enviar. No necesita cuenta.',
+  'The export is not encrypted. Voiceprints, passwords, keys and sign-ins are not in it.':
+    'La exportación no está cifrada. No incluye huellas de voz, contraseñas, claves ni inicios de sesión.',
+  'This was waiting to send when your backup was made. It has not been sent.':
+    'Este mensaje estaba pendiente de enviar cuando se hizo la copia de seguridad. No se ha enviado.',
   'A passphrase is set. It is kept in this phone’s secure keystore so backups can be made without typing it; a restore always asks for it.':
     'Hay una frase de contraseña definida. Se guarda en el almacén seguro de este teléfono para hacer copias sin escribirla; al restaurar siempre se pide.',
   'AI model': 'Modelo de IA',
@@ -172,8 +176,8 @@ const table: Record<string, string> = {
   'Next version': 'Versión siguiente',
   'No encrypted backups in Google Drive yet. Backups made before a passphrase was set can’t be restored in the app.':
     'Aún no hay copias cifradas en Google Drive. Las copias hechas antes de definir la frase de contraseña no se pueden restaurar en la app.',
-  'Not in it: the AI models (they download again), video, sign-ins and the folders you picked for Phone search (pick them again after a restore).':
-    'No incluye: los modelos de IA (se descargan de nuevo), el vídeo, los inicios de sesión ni las carpetas elegidas para la búsqueda en el teléfono (elígelas de nuevo tras restaurar).',
+  'Not in it: the AI models (they download again), video, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
+    'No incluye: los modelos de IA (se descargan de nuevo), el vídeo, los inicios de sesión, el historial de ubicaciones ni los lugares a los que pusiste nombre (cada recuerdo sigue diciendo dónde se creó), ni las carpetas elegidas para la búsqueda en el teléfono (elígelas de nuevo tras restaurar).',
   'Not now': 'Ahora no',
   'Not on iPhone yet.': 'Aún no en iPhone.',
   Note: 'Nota',

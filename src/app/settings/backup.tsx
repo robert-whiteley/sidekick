@@ -202,12 +202,12 @@ export default function BackupSettings() {
       <Section title="Backup">
         <AppText>
           {t(
-            'A backup is one encrypted file with your chat, memories, people and their voices, facts, notes, reminders, routines, settings, photos and audio. It needs no account.',
+            'A backup is one encrypted file with your chat, memories, people and their voices, facts, notes, reminders, routines, settings, photos and audio. Messages waiting to send are in it too: after a restore each one is a draft, sent only if you tap Send. It needs no account.',
           )}
         </AppText>
         <AppText variant="bodySmall" tone="muted">
           {t(
-            'Not in it: the AI models (they download again), video, sign-ins and the folders you picked for Phone search (pick them again after a restore).',
+            'Not in it: the AI models (they download again), video, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).',
           )}
         </AppText>
         {!available ? (

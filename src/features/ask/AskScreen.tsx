@@ -164,7 +164,7 @@ import {
   saveShownPicture,
   syncOwnerVoice,
 } from '@/memory/store';
-import { loadChatHistory } from './chat-history';
+import { heldMessages, loadChatHistory } from './chat-history';
 import {
   dayHeadings,
   sessionDivider,
@@ -1178,6 +1178,12 @@ export function AskScreen({
           setFreshFrom(Date.now());
         }
         setMessages((now) => [...h, ...now]);
+        // Messages a restored backup brought back unsent, each with its card.
+        void heldMessages(h)
+          .then((held) => {
+            if (held.length) setMessages((now) => [...now, ...held]);
+          })
+          .catch((e) => console.log(`[chat] held messages not shown: ${errorLabel(e)}`));
         if (h.length >= FIRST_HISTORY_EXCHANGES * 2)
           whenIdle(() => setTimeout(() => loadOlderRef.current(), 600));
       })

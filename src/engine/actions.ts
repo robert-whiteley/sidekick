@@ -128,9 +128,9 @@ class Drafts {
   get(id: string): Draft | undefined {
     return this.items.find((d) => d.id === id);
   }
-  /** The newest draft still waiting for Send ("send it" acts on this one). */
+  /** The newest draft still waiting for Send ("send it" acts on this one); a held one needs its tap. */
   latestOpen(): Draft | undefined {
-    return [...this.items].reverse().find((d) => d.status === 'draft');
+    return [...this.items].reverse().find((d) => d.status === 'draft' && !d.held);
   }
   put(d: Draft) {
     this.items = [...this.items.filter((x) => x.id !== d.id), d];
@@ -145,7 +145,9 @@ class Drafts {
     if (!d || d.status !== 'draft') return d;
     const next = { ...d, fields: { ...d.fields, ...fields } } as Draft;
     this.put({ ...next, title: titleFor(next) } as Draft);
-    return this.get(id);
+    const now = this.get(id);
+    if (now?.held) void outbox.enqueue(id, JSON.stringify(now)).catch(() => {});
+    return now;
   }
   cancel(id: string) {
     stopAutoSend(id);
@@ -153,7 +155,7 @@ class Drafts {
     // A failed one too: its card still offers Cancel next to Send again (Pixel 5, 14 Dec: the tap did
     // nothing).
     if (d && (d.status === 'draft' || d.status === 'queued' || d.status === 'failed')) {
-      if (d.status === 'queued') void outbox.remove(id).catch(() => {});
+      if (d.status === 'queued' || d.held) void outbox.remove(id).catch(() => {});
       if (d.scheduledAt) void sendNotifier?.cancel(id).catch(() => {});
       const cancelled = { ...d, status: 'cancelled' } as Draft;
       this.put(cancelled);
@@ -1312,7 +1314,7 @@ export function autoSend(
     getSettings().askBeforeApps !== false,
     d.kind === 'event' && !!d.fields.invite?.length,
   );
-  if (d.status !== 'draft' || mode === 'ask') return;
+  if (d.status !== 'draft' || d.held || mode === 'ask') return;
   // A photo or file is never sent by a countdown or at once: only a tap on Send.
   if (hasFiles(d)) return;
   // Without a resolved recipient it can't go anywhere: leave it for the user to fix.
@@ -1345,11 +1347,17 @@ export function holdDraft(id: string) {
 
 export async function runAction(id: string): Promise<Draft> {
   stopAutoSend(id);
-  const d = drafts.get(id);
+  let d = drafts.get(id);
   if (!d) throw new Error('No such draft');
   if (d.status !== 'draft' && d.status !== 'failed') return d;
   if (awaiting?.id === id) awaiting = null;
   try {
+    // The tap a restored message was waiting for: from here on it is a draft like any other.
+    if (d.held) {
+      const { held: _, ...own } = d;
+      d = own as Draft;
+      await outbox.remove(id);
+    }
     // Scheduled: kept in the outbox; a local notification at that time opens Sidekick to send.
     if (
       d.scheduledAt &&
@@ -1466,6 +1474,18 @@ export function setScheduledSendNotifier(n: SendNotifier | null) {
   sendNotifier = n;
 }
 
+/** A message that came back with a backup, as its card shows it: a time that has passed is dropped. */
+export function heldDraft(d: Draft, now = Date.now()): Draft {
+  return {
+    ...d,
+    status: 'draft',
+    held: true,
+    note: undefined,
+    sendAt: undefined,
+    scheduledAt: d.scheduledAt && d.scheduledAt > now ? d.scheduledAt : undefined,
+  } as Draft;
+}
+
 const isDue = (d: Draft, now: number) => !d.scheduledAt || d.scheduledAt <= now;
 
 let flushing: Promise<unknown> = Promise.resolve();
@@ -1501,6 +1521,11 @@ async function flushOutboxOnce(opts: { scheduledOnly?: boolean; now?: number }) 
     const cur = drafts.get(d.id);
     if (cur?.status === 'cancelled') {
       await outbox.remove(row.id);
+      continue;
+    }
+    // Back with a backup: shown as a draft, and only a tap on its card sends it.
+    if (d.held) {
+      if (!cur) drafts.put(heldDraft(d, now));
       continue;
     }
     if (!cur) {
@@ -1580,6 +1605,10 @@ export function startIntegrations(): () => void {
         for (const row of await outbox.pending()) {
           try {
             const d = JSON.parse(row.draft) as Draft;
+            if (d.held) {
+              if (!drafts.get(d.id)) drafts.put(heldDraft(d));
+              continue;
+            }
             const note = d.scheduledAt
               ? sendsAtText(d.scheduledAt, new Date())
               : 'Waiting for internet';

@@ -15,8 +15,12 @@ const table: Record<string, string> = {
     '3. 新しいスマホで、受け取ったファイルを「ファイル」に保存し、下の「ファイルから復元」を使ってパスフレーズを入力します。Android と iPhone の間でも使えます。',
   '3. There, share the received file to Sidekick, or use “Restore from a file” below, and type your passphrase. It works between Android and iPhone.':
     '3. 新しいスマホで、受け取ったファイルを Sidekick に共有するか、下の「ファイルから復元」を使って、パスフレーズを入力します。Android と iPhone の間でも使えます。',
-  'A backup is one encrypted file with your chat, memories, people and their voices, facts, notes, reminders, routines, settings, photos and audio. It needs no account.':
-    'バックアップは、チャット、記憶、人とその声、事実、メモ、リマインダー、ルーティン、設定、写真、音声を入れた 1 つの暗号化ファイルです。アカウントは不要です。',
+  'A backup is one encrypted file with your chat, memories, people and their voices, facts, notes, reminders, routines, settings, photos and audio. Messages waiting to send are in it too: after a restore each one is a draft, sent only if you tap Send. It needs no account.':
+    'バックアップは、チャット、記憶、人とその声、事実、メモ、リマインダー、ルーティン、設定、写真、音声を入れた 1 つの暗号化ファイルです。送信待ちのメッセージも入ります。復元後はそれぞれ下書きになり、「送信」をタップしたときだけ送信されます。アカウントは不要です。',
+  'The export is not encrypted. Voiceprints, passwords, keys and sign-ins are not in it.':
+    '書き出したファイルは暗号化されません。声紋、パスワード、キー、ログイン情報は含まれません。',
+  'This was waiting to send when your backup was made. It has not been sent.':
+    'このメッセージは、バックアップの作成時に送信待ちでした。まだ送信されていません。',
   'A passphrase is set. It is kept in this phone’s secure keystore so backups can be made without typing it; a restore always asks for it.':
     'パスフレーズは設定済みです。入力なしでバックアップできるよう、このスマホの安全なキーストアに保管されます。復元のときは必ず入力が必要です。',
   'AI model': 'AI モデル',
@@ -170,8 +174,8 @@ const table: Record<string, string> = {
   'Next version': '次のバージョン',
   'No encrypted backups in Google Drive yet. Backups made before a passphrase was set can’t be restored in the app.':
     'Google ドライブに暗号化バックアップはまだありません。パスフレーズ設定前のバックアップはアプリ内で復元できません。',
-  'Not in it: the AI models (they download again), video, sign-ins and the folders you picked for Phone search (pick them again after a restore).':
-    '含まれないもの: AI モデル（再ダウンロードされます）、動画、ログイン情報、スマホ内検索用に選んだフォルダ（復元後に選び直してください）。',
+  'Not in it: the AI models (they download again), video, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
+    '含まれないもの: AI モデル（再ダウンロードされます）、動画、ログイン情報、位置情報の履歴と名前を付けた場所（記憶には作成した場所が残ります）、スマホ内検索用に選んだフォルダ（復元後に選び直してください）。',
   'Not now': '今はしない',
   'Not on iPhone yet.': 'iPhone ではまだ使えません。',
   Note: 'メモ',

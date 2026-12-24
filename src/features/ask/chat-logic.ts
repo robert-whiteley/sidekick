@@ -523,10 +523,11 @@ export function parseShown(raw: string | null | undefined): Shown | undefined {
 
 /**
  * A saved draft card as it shows after a restart. One that was still waiting for OK can never be
- * sent now (nothing holds it), so it reads as not sent; every other state stays as it ended.
+ * sent now (nothing holds it), so it reads as not sent; every other state stays as it ended. One
+ * that came back with a backup is held in the outbox until the person taps it, so it stays open.
  */
 export function restoredDraft(d: Draft): Draft {
-  if (d.status !== 'draft') return d;
+  if (d.status !== 'draft' || d.held) return d;
   return { ...d, status: 'cancelled', note: t('not sent'), sendAt: undefined };
 }
 

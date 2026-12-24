@@ -1,5 +1,6 @@
 /** Runs the Google Tasks sync plan (tasks-sync-logic.ts) when its switch is on. */
 import { getDb } from '@/memory/db';
+import { TASK_LINKS_DDL } from '@/memory/side-tables';
 import type { Fetch } from '@/web/net';
 import { addFollowupReturningId, listFollowups, updateFollowup } from './followups-bridge';
 import { googleConfigured, googleFetch } from './google';
@@ -21,12 +22,7 @@ let ready = false;
 async function db() {
   const d = await getDb();
   if (!ready) {
-    await d.execute(`CREATE TABLE IF NOT EXISTS google_task_links (
-       local_id INTEGER PRIMARY KEY,
-       remote_id TEXT NOT NULL,
-       local_hash TEXT NOT NULL,
-       remote_updated TEXT NOT NULL
-     )`);
+    await d.execute(TASK_LINKS_DDL);
     ready = true;
   }
   return d;

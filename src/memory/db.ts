@@ -6,6 +6,7 @@ import { Platform } from 'react-native';
 import { notices } from '@/engine/notices';
 import { errorLabel } from '@/engine/log';
 import { startTimes } from '@/engine/start-times';
+import { SIDE_TABLES } from './side-tables';
 
 /**
  * The encrypted memory database (SQLCipher). The key is random, made on first run, and kept in
@@ -230,6 +231,7 @@ export const SCHEMA = [
    )`,
   'CREATE INDEX IF NOT EXISTS activity_at ON activity(at)',
   ...TIMELINE_SCHEMA,
+  ...SIDE_TABLES,
 ];
 
 /**
