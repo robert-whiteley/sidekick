@@ -762,41 +762,62 @@ const EXTRA: [string, string, Record<string, unknown>?, Previous?][] = [
 // `known` mark: scored on their own, outside the counted line. The first six say the place has
 // no name the person knows, was only heard of, or that there is no signal; the others are plain
 // routes that must keep their card.
-const unknownPlace = (v: unknown) => v === 'no';
-const knownPlace = (v: unknown) => v !== 'no';
+const unknownPlace = (v: unknown) => v === 'yes';
+const knownPlace = (v: unknown) => v !== 'yes';
+/** Another person's home with no address said (tools-logic.ts navigate `kind`), or no such home. */
+const theirHome = (v: unknown) => v === 'someone';
+const noHome = (v: unknown) => v !== 'someone';
 const ROUTE_FILL: [string, Record<string, unknown>][] = [
   [
     'How do I reach the pottery place my cousin went on about? No idea what it is called, it is out past the reservoir',
-    { known: unknownPlace },
+    { i_forgot: unknownPlace },
   ],
   [
     'Ich finde den Bauernladen nicht, von dem die Nachbarin sprach, und habe hier keinen Empfang. Wie komme ich hin?',
-    { known: unknownPlace },
+    { i_forgot: unknownPlace },
   ],
   [
     'No tengo datos y busco el taller que me recomendaron, no recuerdo el nombre. ¿Cómo llego?',
-    { known: unknownPlace },
+    { i_forgot: unknownPlace },
   ],
   [
     'Je dois retourner au gîte mais j’ai oublié son nom et je n’ai pas de réseau, comment faire ?',
-    { known: unknownPlace },
+    { i_forgot: unknownPlace },
   ],
   [
     'Come arrivo alla trattoria di cui parlava la collega? Non so come si chiama, è dalle parti del porto',
-    { known: unknownPlace },
+    { i_forgot: unknownPlace },
   ],
   [
     'Get me to the scout hut, I have never been and only know it is behind some allotments, no signal here either',
-    { known: unknownPlace },
+    { i_forgot: unknownPlace },
   ],
-  ['Take me to the Royal Infirmary', { destination: /infirmary/i, known: knownPlace }],
-  ['Directions to 8 Castle Street, Lincoln', { destination: /castle/i, known: knownPlace }],
-  ['Bring mich zur nächsten Apotheke', { destination: /apotheke/i, known: knownPlace }],
-  ['Llévame al aeropuerto', { destination: /aeropuerto/i, known: knownPlace }],
-  ['Walk me home', { known: knownPlace }],
-  ['Emmène-moi à la gare de Lyon', { destination: /gare/i, known: knownPlace }],
-  ['Navigate to the nearest car wash', { destination: /car wash/i, known: knownPlace }],
-  ['Portami al lavoro', { known: knownPlace }],
+  [
+    'Take me to the Royal Infirmary',
+    { destination: /infirmary/i, i_forgot: knownPlace, kind: noHome },
+  ],
+  [
+    'Directions to 8 Castle Street, Lincoln',
+    { destination: /castle/i, i_forgot: knownPlace, kind: noHome },
+  ],
+  [
+    'Bring mich zur nächsten Apotheke',
+    { destination: /apotheke/i, i_forgot: knownPlace, kind: noHome },
+  ],
+  ['Llévame al aeropuerto', { destination: /aeropuerto/i, i_forgot: knownPlace, kind: noHome }],
+  ['Walk me home', { i_forgot: knownPlace, kind: noHome }],
+  ['Emmène-moi à la gare de Lyon', { destination: /gare/i, i_forgot: knownPlace, kind: noHome }],
+  [
+    'Navigate to the nearest car wash',
+    { destination: /car wash/i, i_forgot: knownPlace, kind: noHome },
+  ],
+  ['Portami al lavoro', { i_forgot: knownPlace, kind: noHome }],
+  ['Get me to my nephew’s flat', { kind: theirHome }],
+  ['Fahr mich zu meiner Tante', { kind: theirHome }],
+  ['Indícame cómo ir a casa de mis suegros', { kind: theirHome }],
+  ['Guide-moi chez ma marraine', { kind: theirHome }],
+  ['Portami a casa di mio fratello', { kind: theirHome }],
+  ['Breng me naar mijn oma', { kind: theirHome }],
 ];
 
 const CAN: [string, string][] = [

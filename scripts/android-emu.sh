@@ -2089,6 +2089,60 @@ flow_cold_start() {
   return $fail
 }
 
+# lookup_memory: one online question and the two minutes after it, for the memory log (scripts/emu-mem.py).
+# lookup_memory_cold: the same right after a cold start, while the check prompts are still being read ahead.
+flow_lookup_memory() {
+  online_on || return 1
+  note 'lookup_memory: asked with the app as it is'
+  ask 'How much is a return ticket from Leeds to York?' || return 1
+  sleep 120
+  lookup_memory_log
+}
+flow_lookup_memory_cold() {
+  local n end
+  online_on || return 1
+  A shell am force-stop "$PKG"
+  sleep 3
+  n=$(grep -ac '\[start\] input ready' "$LOGS/app.log")
+  A shell am start -W -n "$PKG/.MainActivity" >/dev/null
+  end=$((SECONDS + 120))
+  until [ "$(grep -ac '\[start\] input ready' "$LOGS/app.log")" -gt "$n" ]; do
+    [ $SECONDS -ge $end ] && { note 'lookup_memory_cold: the input never came up'; return 1; }
+    sleep 1
+  done
+  note 'lookup_memory_cold: asked straight after the start'
+  ask 'How much is a return ticket from Leeds to York?' || return 1
+  sleep 240
+  lookup_memory_log
+}
+# lookup_memory_window: the standings question six times, each with the search window it ends in opened and
+# closed again: the browser view beside the model (two jobs lost their emulator at such questions, 23 Dec).
+flow_lookup_memory_window() {
+  local i w end
+  online_on || return 1
+  for i in 1 2 3 4 5 6; do
+    w=$(grep -ac 'search window opened' "$LOGS/app.log")
+    ask 'Which team is top of the NBA standings right now?' || return 1
+    end=$((SECONDS + 60))
+    until [ "$(grep -ac 'search window opened' "$LOGS/app.log")" -gt "$w" ] || [ $SECONDS -ge $end ]; do sleep 2; done
+    if [ "$(grep -ac 'search window opened' "$LOGS/app.log")" -gt "$w" ]; then
+      sleep 25
+      note "lookup_memory_window: window $i was open"
+      home || return 1
+    else
+      note "lookup_memory_window: no window for question $i"
+    fi
+    sleep 15
+  done
+  lookup_memory_log
+}
+lookup_memory_log() {
+  note "the phone's memory: $(A shell grep MemTotal /proc/meminfo | tr -s ' ')"
+  A logcat -d -v time SidekickLlm:I '*:S' 2>/dev/null | grep -a 'prefill' | tail -40 | cut -c1-170 | sed 's/^/  native: /'
+  tail -45 "$LOGS/memory.txt" | sed 's/^/  mem: /'
+  grep -aE '\[(decide|lookup|ask|start|web)\]|prefill|check prompt' "$LOGS/app.log" | tail -45 | cut -c1-200 | sed 's/^/  app: /'
+}
+
 # ---------- the video flows ----------
 VIDEO_FLOWS=(video_live video_walk video_desk video_keys video_count video_signs video_files video_more)
 EMU_SCORE="$HERE/video-fixtures/emu-score.py"
@@ -2493,6 +2547,10 @@ case "${1:-}" in
     applog=$!
     A logcat -v time '*:W' >"$LOGS/logcat.log" 2>&1 &
     syslog=$!
+    # Memory all through the job: a dead emulator, or an app that grew too large, tells itself apart.
+    : >"$LOGS/memory.txt"
+    python3 scripts/emu-mem.py log "$SERIAL" "$PKG" "$LOGS/memory.txt" &
+    memlog=$!
     : >"$LOGS/results.txt"
     for f in "$@"; do
       note "flow $f"
@@ -2513,8 +2571,10 @@ case "${1:-}" in
       { [ "$f" = first_run ] || [ "$f" = first_run_large ]; } && [ $r = FAIL ] && break # nothing else can run without it
       home >/dev/null 2>&1 || true
     done
-    kill "$applog" "$syslog" 2>/dev/null
+    kill "$applog" "$syslog" "$memlog" 2>/dev/null
     video_log_stop
+    python3 scripts/emu-mem.py report "$LOGS/memory.txt" "$LOGS/app.log" | tee -a "$LOGS/results.txt"
+    grep -aE 'lowmemorykiller|has died|Out of memory' "$LOGS/logcat.log" | tail -5 | cut -c1-200 | sed 's/^/  Android: /' | tee -a "$LOGS/results.txt"
     grep -aE '\[(ask|decide|flows|bench|interpret|interp-lat|download|setup|llm)\]' "$LOGS/app.log" \
       >"$LOGS/summary.log" || true
     fail=0
