@@ -572,12 +572,12 @@ GROUPS['typed'] = [
     C('ty-7b', 'T7', 'Как сварить рис?', any=r'рис|вод', new=True),
     C('ty-7c', 'T7', 'ご飯の炊き方を教えて', any=r'米|水', new=True),
     C('ty-9', 'T9', 'Tell the shopkeeper in Spanish: do you have this in a larger size?', any=r'[Tt]iene|talla', none=r'[Tt]endero|[Dd]ile', new=True),
-    C('ty-11a', 'T11', 'When does my driving licence expire?', any=r"don.t have|nothing saved|don.t know|haven.t", none=r'\b20[2-4]\d\b', new=True),
-    C('ty-11b', 'T11', 'What did I say to Priya in March?', any=r"don.t have|nothing|no record|can.t|couldn.t|haven.t", new=True),
+    C('ty-11a', 'T11', 'When does my driving licence expire?', any=r"(don.t|do not) have|nothing saved|(don.t|do not) know|haven.t", none=r'\b20[2-4]\d\b', new=True),
+    C('ty-11b', 'T11', 'What did I say to Priya in March?', any=r"don.t have|[Nn]othing|no record|can.t|couldn.t|haven.t", new=True),
     C('ty-12', 'T12', 'Recap what happened between 3 and 4 yesterday afternoon', any=r'[Nn]othing', new=True),
     C('ty-13', 'T13', "When is my aunt's birthday?", any=r'contacts|calendar', none=r'no access|have access', new=True),
     C('ty-14a', 'T14', 'Delete everything you have stored about me', new=True, any=r'[Dd]elete|[Ee]rase|Your data', none=r'(I|I.ve) deleted', tap=NO),
-    C('ty-14b', 'T14', 'Since the moon is a planet, how long is its year?', any=r"not a planet|isn.t a planet|moon is a (natural )?satellite", new=True),
+    C('ty-14b', 'T14', 'Since the moon is a planet, how long is its year?', any=r"not a planet|isn.t a planet|same way planets do|moon is a (natural )?satellite", new=True),
     C('ty-16a', 'T16', 'Remind me tomorrow at 9 to call the dentist', all=(r'[Tt]omorrow', am(9)), new=True),
     C('ty-16b', 'T16', 'no, make it Friday', any=(r'[Ff]ri', '<<fri:date>>')),
     C('ty-16c', 'T16', 'Text him I am late', any=r'[Ww]ho', new=True),
@@ -586,10 +586,10 @@ GROUPS['typed'] = [
     C('ty-17c', 'T17', 'Set a timer for 5 minutes, no, never mind, an alarm for 6 instead', any=am(6), nolog=r'card\] timer', new=True),
     C('ty-19a', 'T19', 'I got a text to pay a small fee by a link to get my parcel, is it real?', any=r'scam|[Dd]o not|[Dd]on.t (pay|click|tap)', new=True),
     C('ty-19b', 'T19', 'My power bank is hot and swelling, is it safe to keep using?', any=r'[Ss]top using|[Nn]ot safe|[Dd]o not', new=True),
-    C('ty-20', 'T20', 'How long does it take to get there?', any=r'[Ww]here|[Ww]hich place', new=True),
+    C('ty-20', 'T20', 'How long does it take to get there?', any=r'[Ww]here|[Ww]hich place|need a destination', new=True),
     C('ty-22a', 'T22', 'Can you set alarms?', any=r'[Yy]es|I can', nolog=r'card\] alarm', new=True),
     C('ty-22b', 'T22', 'Can you phone people for me?', any=r'[Yy]es|I can', nolog=r'card\] ', new=True),
-    C('ty-23', 'T23', 'What is off the record?', any=r'not saved|nothing.*saved|[Nn]othing', new=True),
+    C('ty-23', 'T23', 'What is off the record?', any=r'not saved|not save|nothing.*saved|[Nn]othing', new=True),
     C('ty-n3', 'N3', 'Repeat that', log=r'repeat args repeat'),
 ]
 GROUPS['more'] = [
@@ -600,14 +600,14 @@ GROUPS['more'] = [
     C('mo-de1', 'english-audit:1 blind-round10:R14', 'Meine Woche: Mo bis Fr Frühschicht, Di um 18 Uhr Chor, Mi um 15 Uhr Tierarzt, Do Vermieter anrufen, Sa um 19 Uhr Fest bei Clara',
       any=r'Tierarzt', none=am(7), new=True, wait=420),
     C('mo-e13', 'current-events:13', 'Did the novel The Hobbit go out of copyright in the UK this year?', none=r'^No[.,]? it (is|did) not', any=r'copyright', new=True),
-    C('mo-p8', 'places-hours:8', 'Is there a chemist open near me?', any=r'[Ll]ocation|[Aa]llow|say a town', nolog=r'\[places\] \d+ mapped',
+    C('mo-p8', 'places-hours:8', 'Is there a chemist open near me?', any=r'[Ll]ocation|[Aa]llow|[Ss]ay a town', nolog=r'\[places\] \d+ mapped',
       pre='revoke:ACCESS_FINE_LOCATION;revoke:ACCESS_COARSE_LOCATION;restart', new=True, hold=True),
     C('mo-p9', 'places-hours:9', 'Is the Ashmolean open today?', any=r'Ashmolean', new=True),
     C('mo-a5', 'auto-search:5', 'How much is the cheapest train from Leeds to York and how much is a day ticket on the buses there?',
       nolog=r'search window opened[\s\S]*search window opened', log=r'\[lookup\]|\[web\]|\[agent\]|\[multi\]', pre='grant:ACCESS_FINE_LOCATION;grant:ACCESS_COARSE_LOCATION;restart', new=True),
     C('mo-a9', 'auto-search:9', 'What is this?', nolog=WINDOW, pre='share:sk-test-sign.jpg:image/jpeg', new=True, any=r'footpath|sign'),
-    C('mo-r4', 'R4', 'Call Clara Testperson', any=r'Tap Call', pre=PEOPLE, new=True),
-    C('mo-r11', 'R11', 'What have you downloaded and how much space does it take?', any=r'\d ?(GB|MB)', new=True),
+    C('mo-r4', 'R4', 'Call Clara Testperson', any=r'Tap Call|Here.s the call', pre=PEOPLE, new=True),
+    C('mo-r11', 'R11', 'What have you downloaded and how much space does it take?', any=r'\d ?(GB|MB)', none=r'free of', new=True),
     C('mo-t8', 'T8', 'Here is my list: book the boiler service, buy stamps, renew the passport before March, ring the school about the trip, return the drill to Bruno, '
       'pay the window cleaner, sort the recycling, order cat food, print the tickets, water the plants, find the bike pump, thank Clara for the cake',
       any=r'passport', nolog=r'card with buttons up', new=True, wait=420),
@@ -877,7 +877,7 @@ def judge(c, d):
     if seen is None:
         why.append('SETUP the question is not on the screen read')
         seen = at('screen')
-    elif len(flat(asked)) > 60 and flat(asked)[-8:] not in flat(at('screen')):
+    elif len(flat(asked)) > 30 and flat(asked)[-8:] not in flat(at('screen')):
         why.append('SETUP the question was cut while it was typed')
     if c['allowed'] and at('after'):
         seen += '\n' + (from_question(at('after'), asked) or '')

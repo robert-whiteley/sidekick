@@ -15,7 +15,7 @@ CLOCK_PKGS='com.google.android.deskclock com.android.deskclock'
 # The lines of the app's log that say what was decided and done.
 ROWS_LOG='\[(hw|latency|receipts|outbox|net|erase|export|decide|ask|card|care|gate|lookup|web|research|places|picture|calendar|task|agent|multi|routines|reminder|save-as|look|view|memory|long|recap|entry|call|source|packs)\]|SidekickCall|not said'
 
-TYPE_MAX=90
+TYPE_MAX=45
 rows_menu_fresh() { # a new chat by the app's own button: More > New chat
   tap '^More$' >/dev/null && wait_for '^New chat$' 20 && tap '^New chat$' >/dev/null || { note 'rows: no new chat from the menu'; return 1; }
   sleep 4
