@@ -178,6 +178,8 @@ const lookupLogic = require('@/web/lookup-logic') as typeof import('@/web/lookup
 const claims = require('@/engine/done-claim') as typeof import('@/engine/done-claim');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const premiseLogic = require('@/engine/premise-logic') as typeof import('@/engine/premise-logic');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const saidDay = require('@/engine/said-day') as typeof import('@/engine/said-day');
 const clockHalf =
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   require('@/engine/clock-half-logic') as typeof import('@/engine/clock-half-logic');
@@ -215,6 +217,7 @@ function label(c: Call): string {
   if (c.system === premiseLogic.PREMISE_SYSTEM) return 'premise';
   if (c.system === clockHalf.CLOCK_PARTS_SYSTEM) return 'clock read';
   if (c.system === clockHalf.CLOCK_CHECK_SYSTEM) return 'clock check';
+  if (c.system === saidDay.SAID_DAY_SYSTEM) return 'said day';
   if (c.system === claims.CLAIM_SYSTEM) return 'claim';
   if (c.system === claims.WORDS_SYSTEM) return 'words';
   if (!c.scratch) return 'answer';
@@ -449,6 +452,8 @@ describe('what stands between the request and its first visible output (Pixel 5 
       'fill',
       'clock read',
       'clock check',
+      // No day read in it: the model is asked, as an alarm for another day cannot be set.
+      'said day',
       'told',
       'care',
       'asked',

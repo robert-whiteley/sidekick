@@ -1,4 +1,4 @@
-import { Image, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Image, Share, StyleSheet, View } from 'react-native';
 
 import { currentLanguage, t } from '@/i18n';
 import { type Attachment } from '@/engine/shared-doc-logic';
@@ -13,6 +13,7 @@ import {
   ProgressBar,
   radius,
   RowActions,
+  SideScroll,
   space,
   useColors,
   useCopied,
@@ -110,8 +111,7 @@ export function ComposerAttachments(props: {
   const colors = useColors();
   if (!props.chips.length) return null;
   return (
-    <ScrollView
-      horizontal
+    <SideScroll
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.chips}
       keyboardShouldPersistTaps="handled"
@@ -187,7 +187,7 @@ export function ComposerAttachments(props: {
           </View>
         ),
       )}
-    </ScrollView>
+    </SideScroll>
   );
 }
 

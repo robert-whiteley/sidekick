@@ -53,7 +53,7 @@ describe('what the app asked back', () => {
     askedBack.set('alarm', {}, 'q', 'Alarm set.', T);
     expect(askedBack.take(T)).toBeNull();
     expect(askedField('message', ASK_WHO)).toBe('to');
-    expect(askedField('reminder', ASK_REMIND_WHEN)).toBe('when');
+    expect(askedField('reminder', ASK_REMIND_WHEN)).toBe('day');
   });
 
   const alarm = { tool: 'alarm', args: { do: 'set', days: 'weekdays', label: '' }, question: 'Svegliami nei giorni feriali', ask: ASK_ALARM_TIME, field: 'time' }; // prettier-ignore

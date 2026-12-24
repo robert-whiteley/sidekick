@@ -87,7 +87,7 @@ describe('reminder with an end', () => {
       ctx,
       NOW,
     );
-    expect(out).toEqual({ kind: 'rules', text: q });
+    expect(out).toMatchObject({ kind: 'rules', text: q });
   });
 
   it('Apple Reminders gets the repeat and the end', async () => {

@@ -26,7 +26,7 @@ export function offerListReminders(items: ListedReminder[], now = Date.now()): b
       key: `${GROUP}:${now}`,
       group: GROUP,
       kind: 'decision',
-      text: listRemindersCard(items, new Date(now)),
+      text: listRemindersCard(items),
       actions: [
         { label: LIST_REMINDERS_ADD, id: 'add' },
         { label: LIST_REMINDERS_NO, id: 'no' },

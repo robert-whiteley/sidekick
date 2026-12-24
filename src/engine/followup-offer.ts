@@ -21,7 +21,7 @@ export async function offerNewFollowup(since: number, now = Date.now()): Promise
       key: `${GROUP}:${f.id}`,
       group: GROUP,
       kind: 'decision',
-      text: offerText(f, new Date(now)),
+      text: offerText(f),
       actions: [
         { label: 'Add', id: 'add' },
         { label: 'No thanks', id: 'no' },

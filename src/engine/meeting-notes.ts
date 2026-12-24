@@ -29,7 +29,7 @@ import {
   withSomeone,
 } from '@/memory/conversation-note-logic';
 import { heardLinesSince, loadLive, noteStartedAt } from '@/memory/conversation-notes';
-import { isDuplicate } from '@/memory/followup-logic';
+import { isDuplicate, type ProposedFollowup } from '@/memory/followup-logic';
 import { addFollowup, listFollowups, updateFollowup } from '@/memory/followups';
 import { nameSpeaker } from '@/memory/store';
 import type { TimeRange } from '@/memory/time-range';
@@ -53,8 +53,11 @@ async function upToDate(c: Conversation): Promise<ConversationNote | null> {
   return note ? { ...note, people: peopleIn(c.lines) } : null;
 }
 
-/** Adds the action items as reminders in the list the user chose; returns how many went in. */
-async function addReminders(actions: string[], endedAt: number): Promise<number> {
+/**
+ * Adds the action items as reminders in the list the user chose, each with the day and time its
+ * card showed; returns how many went in.
+ */
+async function addReminders(items: ProposedFollowup[], endedAt: number): Promise<number> {
   // Loaded on use, as tools.ts does (it brings the phone's reminders and contacts code with it).
   const { addToAppleReminders, remindersInApple } =
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -63,16 +66,24 @@ async function addReminders(actions: string[], endedAt: number): Promise<number>
     ? []
     : (await listFollowups()).filter((f) => f.status === 'suggested');
   let n = 0;
-  for (const p of actionFollowups(actions, endedAt, 0)) {
+  for (const p of items) {
     if (remindersInApple()) {
-      const r = await addToAppleReminders(p.title, p.whenText, new Date(endedAt));
+      const r = await addToAppleReminders(p.title, '', new Date(endedAt), '', null, p);
       if (r?.kind === 'reply' && /^Added/.test(r.text)) n++;
       continue;
     }
     // One the live notes already suggested is approved rather than added twice.
     const same = waiting.find((f) => isDuplicate(f, p));
     const kind = p.dueAt != null ? ('reminder' as const) : ('todo' as const);
-    if (same) await updateFollowup(same.id, { status: 'approved', kind });
+    if (same)
+      await updateFollowup(same.id, {
+        status: 'approved',
+        kind,
+        title: p.title,
+        dueAt: p.dueAt,
+        allDay: p.allDay,
+        whenText: p.whenText,
+      });
     else
       await addFollowup({
         kind,
@@ -139,18 +150,18 @@ export async function answerMeetingNotes(
   console.log(
     `[meeting] notes ${written ? 'written' : 'from the note kept'}: ${note.actions.length} action(s), ${voices.length} unnamed voice(s)`,
   );
-  if (note.actions.length) {
-    const actions = note.actions;
+  const items = actionFollowups(note.actions, c.to, 0);
+  if (items.length) {
     continueAfter({
       key: 'meeting-reminders',
-      text: remindersCard(actions),
+      text: remindersCard(items),
       label: 'Add reminders',
       noRerun: true,
       byVoice: true,
       run: async () => {
         let text = 'Nothing was added to your reminders.';
         try {
-          const n = await addReminders(actions, c.to);
+          const n = await addReminders(items, c.to);
           if (n > 0) text = `Added ${n} ${n === 1 ? 'reminder' : 'reminders'} from the meeting.`;
         } catch (e) {
           console.log(`[meeting] reminders failed: ${errorLabel(e)}`);

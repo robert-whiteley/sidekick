@@ -160,7 +160,7 @@ function cleanTitle(s: string): string {
 
 const NUMBERS: Record<string, number> = {
   a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8,
-  nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, 'forty-five': 45,
+  nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, 'twenty-five': 25, 'twenty five': 25, thirty: 30, 'forty-five': 45,
 }; // prettier-ignore
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const PART_OF_DAY: Record<string, number> = {
@@ -243,8 +243,16 @@ function readWhen(
     const r = withTime(stated.day, others, ref, false);
     return r && { ...r, wholeMonth: false };
   }
+  const beside = day ? null : WEEKDAY_WEEK.exec(s);
   if (day) {
     // Today or tomorrow, said: the day.
+  } else if (beside) {
+    // "Wednesday week", "a week on Wednesday": a week after the next one. "Wednesday next week":
+    // the one in the week that starts on Monday.
+    const wd = WEEKDAYS.indexOf(beside[2] ?? beside[3] ?? beside[1] ?? beside[4]);
+    const next = (wd - ref.getDay() + 7) % 7 || 7;
+    const monday = (1 - ref.getDay() + 7) % 7 || 7;
+    day = atDay(ref, (beside[2] ?? beside[3]) ? next + 7 : monday + ((wd + 6) % 7));
   } else if (/\bnext week\b/.test(s))
     day = atDay(ref, (1 - ref.getDay() + 7) % 7 || 7); // Monday
   else if (/\b(this |at the )?weekend\b/.test(s))
@@ -320,6 +328,18 @@ function withTime(
   return { at, allDay: false };
 }
 
+const WD = 'sunday|monday|tuesday|wednesday|thursday|friday|saturday';
+/** A weekday with the week it is in: 1 and 4 of next week, 2 and 3 a week after the next one. */
+const WEEKDAY_WEEK = new RegExp(
+  `\\b(?:(${WD}) (?:of )?next week|(${WD}) week|a week (?:on|from) (${WD})|next week,? (?:on )?(${WD}))\\b`,
+);
+
+/** Minutes beside an hour, both as numbers ("ten past six", "5 minutes to 9"). */
+const HOUR_SAID = '\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve';
+const MINUTES_BESIDE = new RegExp(
+  `\\b(\\d{1,2}|five|ten|twenty|twenty[- ]five) (?:minutes? )?(past|to) (${HOUR_SAID})\\b`,
+);
+
 function timeOfDay(s: string): { h: number; m: number } | null {
   if (/\b(noon|midday)\b/.test(s)) return { h: 12, m: 0 };
   if (/\bmidnight\b/.test(s)) return { h: 23, m: 59 };
@@ -331,7 +351,14 @@ function timeOfDay(s: string): { h: number; m: number } | null {
   let m = 0;
   let mer: string | undefined;
   let r: RegExpExecArray | null;
-  if ((r = /\b(half|quarter) (past|to) (\d{1,2}|[a-z]+)\b/.exec(s))) {
+  if ((r = MINUTES_BESIDE.exec(s))) {
+    // "ten past six", "20 to 7": read as ten o'clock and 20:00 without this.
+    const n = num(r[1]);
+    h = num(r[3]) - (r[2] === 'to' ? 1 : 0);
+    m = r[2] === 'to' ? 60 - n : n;
+    if (h < 0) h = 23;
+    if (r[2] === 'to' && h === 0 && num(r[3]) === 1) h = 12;
+  } else if ((r = /\b(half|quarter) (past|to) (\d{1,2}|[a-z]+)\b/.exec(s))) {
     h = num(r[3]);
     m = r[1] === 'half' ? 30 : r[2] === 'past' ? 15 : -15;
     if (m < 0) [h, m] = [h - 1, 45];
@@ -706,6 +733,17 @@ export function formatDueShown(f: Pick<Followup, 'dueAt' | 'allDay'>, now: Date)
   return `${dayName} ${d.toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' })}`;
 }
 
+/**
+ * A day and time in full, in the person's language ("Mittwoch, 23. Dezember 2026, 17:30"): the
+ * last look at a time that was read wrong is the card's, so nothing in it is short or relative.
+ */
+export function fullTime(at: number, allDay: boolean): string {
+  const d = new Date(at);
+  const day = d.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); // prettier-ignore
+  if (allDay) return day;
+  return `${day}, ${d.toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' })}`;
+}
+
 const isOpen = (f: Followup) => f.status === 'approved';
 const onDay = (f: Followup, day: Date) =>
   f.dueAt != null && f.dueAt >= atDay(day, 0).getTime() && f.dueAt < atDay(day, 1).getTime();
@@ -768,6 +806,8 @@ export const TIME_WORDS = [
   /\bthis (morning|afternoon|evening|weekend)\b/g,
   // A weekday with its date in digits or an ordinal ("Friday the 14th", "Fri 14/05"), read as one.
   /\b(on )?((sun|mon|tues|wednes|thurs|fri|satur)day|sun|mon|tues?|wed|thur?s?|fri|sat),? ((the )?\d{1,2}(st|nd|rd|th)|\d{1,2}\/\d{1,2}(\/\d{4})?|\d{4}-\d{2}-\d{2})\b(?! (of )?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))/g,
+  /\b(on )?(sunday|monday|tuesday|wednesday|thursday|friday|saturday) (of |next )?week\b/g,
+  /\b(a week (on|from)|next week,? (on )?)(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/g,
   /\b(next|this|on) (week|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/g,
   /\b(on )?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?\b/g,
   /\b(on )?\d{4}-\d{2}-\d{2}\b/g,
@@ -778,6 +818,7 @@ export const TIME_WORDS = [
   /\b(on )?(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?) (the )?\d{1,2}(st|nd|rd|th)?(,? \d{4})?\b(?!:)/g,
   /\b(at|by|around) (noon|midday|midnight|lunchtime|lunch)\b/g,
   /\b(at|by|around) (half|quarter) (past|to) (\d{1,2}|[a-z]+)\b/g,
+  /\b(at|by|around) (\d{1,2}|five|ten|twenty|twenty[- ]five) (minutes? )?(past|to) (\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/g,
   /\b(at|by|around) \d{1,2}([:h]\d{2})? ?(am|pm|a m|p m|o'?clock)?\b/g,
   /\b(at|by|around) (one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)( (am|pm|o'?clock))?\b/g,
   /\b\d{1,2}([:h]\d{2})? ?(am|pm|a m|p m)\b/g,
@@ -806,6 +847,14 @@ export function parseReminderRequest(
   if (list) {
     const title = cleanTitle(list[1].trim());
     return title ? { kind: 'todo', title, dueAt: null, allDay: false, whenText: '' } : null;
+  }
+  // A time settled apart from the thing (reminders-logic.ts reminderRequest): the thing's own
+  // words are never read as its time.
+  const set = /^remind me \[([^\]]+)\] to (.+)$/i.exec(asked);
+  if (set) {
+    const title = cleanTitle(set[2].trim());
+    const f = title ? parseReminderRequest(`remind me to x ${set[1]}`, now) : null;
+    return f && { ...f, title };
   }
   const m = /^remind me (.+?)[.!?]*$/i.exec(
     asked.replace(/^(?:don'?t|do not) (?:let me|you let me) forget (to|about)\b/i, 'remind me $1'),
@@ -865,8 +914,8 @@ export const OFFERS_PER_DAY = 3;
  * The card that offers a follow-up the model found in what was said or typed: what, when, and
  * what the tap does. Code writes it from the row; the model chose what is worth offering.
  */
-export function offerText(f: Pick<Followup, 'kind' | 'title' | 'dueAt' | 'allDay'>, now: Date) {
-  const due = formatDue(f, now);
+export function offerText(f: Pick<Followup, 'kind' | 'title' | 'dueAt' | 'allDay'>) {
+  const due = f.dueAt == null ? '' : fullTime(f.dueAt, f.allDay);
   const what =
     f.kind === 'event'
       ? 'an event'

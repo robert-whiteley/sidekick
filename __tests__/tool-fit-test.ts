@@ -1,5 +1,6 @@
 import { cardLines, requestFor } from '@/engine/approval-logic';
 import { ASK_ALARM_TIME, fitCall } from '@/engine/tool-fit-logic';
+import { repairArgs } from '@/engine/tools-logic';
 
 describe('an alarm set needs a clock time', () => {
   it('reads one of the tool’s own operations written in the time field as that operation', () => {
@@ -13,8 +14,15 @@ describe('an alarm set needs a clock time', () => {
       expect(fitCall('alarm', { do: 'set', time })).toEqual({ reply: ASK_ALARM_TIME });
     }
     expect(fitCall('alarm', { do: 'set' })).toEqual({ reply: ASK_ALARM_TIME });
-    // No operation and no time: left to the handler's own path.
-    expect(fitCall('alarm', {})).toEqual({ args: {} });
+    // No operation and no time: the same, but for a question for the next alarm.
+    for (const q of ['Zet een wekker voor me', 'Set an alarm', 'Pon una alarma']) {
+      expect(fitCall('alarm', {}, undefined, q)).toEqual({ reply: ASK_ALARM_TIME });
+      expect(fitCall('alarm', { days: 'weekdays' }, undefined, q)).toEqual({
+        reply: ASK_ALARM_TIME,
+      });
+    }
+    const next = 'When is my next alarm?';
+    expect(fitCall('alarm', {}, undefined, next)).toEqual({ args: {} });
   });
   it('leaves complete calls and the other operations alone', () => {
     const set = { do: 'set', time: '07:30', days: 'weekdays' };
@@ -22,6 +30,18 @@ describe('an alarm set needs a clock time', () => {
     expect(fitCall('alarm', { do: 'cancel' })).toEqual({ args: { do: 'cancel' } });
     expect(fitCall('alarm', { do: 'next' })).toEqual({ args: { do: 'next' } });
     expect(fitCall('timer', { minutes: 5 })).toEqual({ args: { minutes: 5 } });
+  });
+});
+
+describe('an alarm’s label is what the person named', () => {
+  it.each([
+    ['Stell den Wecker auf halb zehn', 'Stell den Wecker auf halb zehn', undefined],
+    ['Set an alarm for 7:15', '7:15 alarm', undefined],
+    ['Set an alarm for 7:15 called Swimming', 'Swimming', 'Swimming'],
+    ['Zet om 9:30 een wekker voor de oven', 'de oven', 'de oven'],
+  ])('%s: %s', (question, label, kept) => {
+    expect(repairArgs('alarm', question, { hour: 9, minute: 30, label }).label).toBe(kept);
+    expect(repairArgs('timer', question, { minutes: 5, label }).label).toBe(kept);
   });
 });
 

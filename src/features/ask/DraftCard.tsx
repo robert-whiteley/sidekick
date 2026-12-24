@@ -4,10 +4,9 @@ import { Image, Platform, StyleSheet, View } from 'react-native';
 import { t, tx } from '@/i18n';
 import { type Draft, drafts, holdDraft, runAction } from '@/engine/actions';
 import { fileCardNote } from '@/integrations/share';
-import { requestForDraft } from '@/engine/approval-logic';
+import { draftTime, requestForDraft } from '@/engine/approval-logic';
 import { extraLines } from '@/integrations/calendar-logic';
 import { goneSnapshot, isGone, onGone, openItem } from '@/integrations/open-item';
-import { sendsAtText } from '@/integrations/schedule-logic';
 import { sizeLabel, type ShareItem } from '@/integrations/share-logic';
 import type { ChatTheme as Theme } from './theme';
 import { AppText, Button, radius, space, TextField } from '@/ui';
@@ -32,12 +31,9 @@ function detail(d: Draft): string {
     case 'email':
       return d.fields.subject ? t('Subject: {subject}', { subject: d.fields.subject }) : '';
     case 'event': {
-      const s = new Date(d.fields.start);
       const extra = extraLines(d.fields, Platform.OS === 'android');
-      const base = d.fields.allDay
-        ? s.toLocaleDateString()
-        : `${s.toLocaleDateString()} ${s.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${d.fields.location ? ` · ${d.fields.location}` : ''}`;
-      return [base, ...extra].join('\n');
+      const place = !d.fields.allDay && d.fields.location ? ` · ${d.fields.location}` : '';
+      return [`${draftTime(d)}${place}`, ...extra].join('\n');
     }
     default:
       return '';
@@ -117,7 +113,9 @@ export function DraftCard({ id, theme }: { id: string; theme: Theme }) {
   };
   const open = d.status === 'draft' || d.status === 'failed';
   const scheduled =
-    d.scheduledAt && d.status === 'draft' ? sendsAtText(d.scheduledAt, new Date(now)) : '';
+    d.kind !== 'event' && d.scheduledAt && d.status === 'draft'
+      ? t('Sends {when}', { when: draftTime(d) })
+      : '';
   const status =
     left > 0
       ? d.scheduledAt

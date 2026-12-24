@@ -20,7 +20,7 @@ import { parseRepeat } from '@/memory/repeat-logic';
 
 /** A word standing for what the request never said ("it", "that"), or nothing. */
 export const STAND_IN =
-  /^(?:about |to do |)?(?:|it|there|here|that|this|them|something|stuff|a thing|the thing)\W*$/i;
+  /^(?:about |to do |)?(?:|it|there|here|that|this|them|something|stuff|a thing|the thing)[^\p{L}\p{N}]*$/iu;
 
 // "Is there a pharmacy", "there are two": not a place being pointed at.
 const EXISTS =
@@ -436,6 +436,10 @@ export function mayListThings(args: Record<string, unknown>, question: string): 
   );
 }
 
+/** An event whose day or time could not be read, or was read two ways. */
+export const askEventTime = (title: string) => `When should "${title}" be? Say a day and time.`;
+export const ASK_EVENT_CLOCK = 'What time does it start?';
+export const ASK_REMIND_TIME = 'What time should I remind you?';
 export const ASK_REMIND_WHEN = 'When should I remind you? Say a day or a time.';
 
 /** How the error for a reminder's day left unchosen among several begins (dayNotChosen). */
@@ -633,8 +637,13 @@ export function askBeforeCall(
   if (where) return { ask: where };
   // A time to send that the call lost (send-when.ts): asked, never sent or opened now.
   if (args.unsure === 'send') return { ask: args.attach ? FILES_GO_NOW : ASK_SEND_WHEN };
+  // A date that does not exist, or not on the weekday said: the question is worked out already.
+  if ((tool === 'event' || tool === 'reminder' || tool === 'alarm') && String(args.unsure ?? '').includes(' ')) return { ask: String(args.unsure) }; // prettier-ignore
   if (tool === 'reminder') {
     const own = parseReminderRequest(question, o.now);
+    // Its time was said in words that were read two ways (spoken-when.ts).
+    if (args.unsure === 'time') return { ask: ASK_REMIND_TIME };
+    if (args.unsure === 'when') return { ask: ASK_REMIND_WHEN };
     const what = typeof args.what === 'string' ? args.what : '';
     const unsaid = askWhat(own?.title ?? null, what, o.chatEmpty);
     if (unsaid) return { ask: unsaid };
@@ -643,6 +652,9 @@ export function askBeforeCall(
     const when = typeof args.when === 'string' ? args.when.trim() : '';
     if (!when && !args.repeat && namesSeveralDays(question, o.now)) return { ask: ASK_REMIND_WHEN };
   }
+  // Its day was read two ways, or its clock time was lost (said-day.ts).
+  if (tool === 'event' && args.unsure === 'time') return { ask: ASK_EVENT_CLOCK };
+  if (tool === 'event' && args.unsure === 'when') return { ask: askEventTime(String(args.title ?? '')) }; // prettier-ignore
   const target = guessedTarget(tool, args, question, o.chatEmpty ? null : o.chat);
   if (target) return { ask: target };
   const move = unclearMove(tool, args, o.now);

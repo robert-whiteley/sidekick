@@ -102,7 +102,7 @@ describe('a weekly repeat (f-002)', () => {
         tue,
       ),
     ).join('\n');
-    expect(lines).toMatch(/when: Friday at 6pm \(every Friday, first .*Fri.*6/);
+    expect(lines).toMatch(/when: Friday at 6pm \(every week: Friday; first Friday, .*6:00/);
     // A weekday rule with a day named shows the first time it really has (today), not Friday.
     const wd = cardLines(
       requestFor(
@@ -113,7 +113,7 @@ describe('a weekly repeat (f-002)', () => {
         tue,
       ),
     ).join('\n');
-    expect(wd).toMatch(/every weekday, first today/);
+    expect(wd).toMatch(/Monday to Friday; first Tuesday, December 1/);
   });
 });
 

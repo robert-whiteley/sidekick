@@ -82,12 +82,12 @@ describe('the offer in the chat', () => {
   });
 
   it('the card says what, when and what a tap does', () => {
-    expect(offerText(row(1, 'Buy stamps', null), new Date(NOW))).toBe(
+    expect(offerText(row(1, 'Buy stamps', null))).toBe(
       'From what you said: “Buy stamps”. Keep it as a to-do?',
     );
-    const t = offerText(row(2, 'Call the vet', NOW + 3_600_000), new Date(NOW));
-    expect(t).toMatch(/“Call the vet” \(today .*\)\. Keep it as a reminder\?/);
-    expect(offerText(row(3, 'Dentist', NOW + 86_400_000, 'event'), new Date(NOW))).toMatch(
+    const t = offerText(row(2, 'Call the vet', NOW + 3_600_000));
+    expect(t).toMatch(/“Call the vet” \(\w+day, \w+ \d+, \d{4}, .*\)\. Keep it as a reminder\?/);
+    expect(offerText(row(3, 'Dentist', NOW + 86_400_000, 'event'))).toMatch(
       /Keep it as an event\?/,
     );
   });

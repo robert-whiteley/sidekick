@@ -5,7 +5,7 @@
  * answer is told to pick out the few things worth acting on rather than echo it. Pure; tested in
  * __tests__/long-input-test.ts.
  */
-import { formatDue } from '@/memory/followup-logic';
+import { fullTime } from '@/memory/followup-logic';
 import { type Half, hourIn, momentCount, momentOf, momentsIn } from '@/memory/moment-words';
 
 /** From this many characters a message is long: summarised, not repeated. */
@@ -568,9 +568,9 @@ export const LIST_REMINDERS_ADD = 'Set them';
 export const LIST_REMINDERS_NO = 'No thanks';
 
 /** The card that proposes the reminders of a list's answer: each with its time, one tap for all. */
-export function listRemindersCard(items: ListedReminder[], now: Date): string {
+export function listRemindersCard(items: ListedReminder[]): string {
   const head = items.length === 1 ? 'Set this reminder?' : `Set these ${items.length} reminders?`;
-  return `${head}\n${items.map((f) => `• ${f.title} (${formatDue(f, now)})`).join('\n')}`;
+  return `${head}\n${items.map((f) => `• ${f.title} (${fullTime(f.dueAt!, f.allDay)})`).join('\n')}`;
 }
 
 /** Said after a list's answer when its reminders are on a card. */

@@ -3,7 +3,13 @@
  * short note of who is there, topics, decisions and action items, created as soon as there is
  * anything useful and updated as more is said (actions added, changed or marked done). Pure; tested.
  */
-import { isDuplicate, parseWhen, type ProposedFollowup, splitWhen } from './followup-logic';
+import {
+  fullTime,
+  isDuplicate,
+  parseWhen,
+  type ProposedFollowup,
+  splitWhen,
+} from './followup-logic';
 import { tookTurnsWithOwner } from './voices';
 
 export { tookTurnsWithOwner, TURN_MS } from './voices';
@@ -477,10 +483,14 @@ export function meetingText(n: ConversationNote, c: { from: number; to: number }
 }
 
 /** The reminders card for a note's open action items: exactly what would be added. */
-export function remindersCard(actions: string[]): string {
+export function remindersCard(
+  items: Pick<ProposedFollowup, 'title' | 'dueAt' | 'allDay'>[],
+): string {
+  const line = (f: (typeof items)[number]) =>
+    `• ${f.title}${f.dueAt == null ? '' : ` (${fullTime(f.dueAt, f.allDay)})`}`;
   return (
-    `Add ${actions.length === 1 ? 'this action item' : `these ${actions.length} action items`} ` +
-    `to your reminders?\n${actions.map((a) => `• ${a}`).join('\n')}`
+    `Add ${items.length === 1 ? 'this action item' : `these ${items.length} action items`} ` +
+    `to your reminders?\n${items.map(line).join('\n')}`
   );
 }
 

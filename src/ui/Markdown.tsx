@@ -1,9 +1,10 @@
 import { memo, useMemo } from 'react';
-import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { useCopied } from './copy';
 import { Icon } from './Icon';
 import { type Align, parseMarkdown, type Span } from './markdown-logic';
+import { SideScroll } from './SideScroll';
 import { Tappable } from './Tappable';
 import { AppText } from './Text';
 import { makeStyles, useColors } from './theme';
@@ -77,7 +78,7 @@ function CodeBlock(props: {
           </AppText>
         </Tappable>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.codeBody}>
+      <SideScroll showsHorizontalScrollIndicator contentContainerStyle={styles.codeBody}>
         <AppText
           variant="bodySmall"
           selectable={props.selectable}
@@ -85,7 +86,7 @@ function CodeBlock(props: {
         >
           {props.text}
         </AppText>
-      </ScrollView>
+      </SideScroll>
     </View>
   );
 }
@@ -221,9 +222,9 @@ export const Markdown = memo(function Markdown({
               </View>
             );
             return wide ? (
-              <ScrollView key={i} horizontal showsHorizontalScrollIndicator>
+              <SideScroll key={i} showsHorizontalScrollIndicator>
                 {grid}
-              </ScrollView>
+              </SideScroll>
             ) : (
               <View key={i}>{grid}</View>
             );

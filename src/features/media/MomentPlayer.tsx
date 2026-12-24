@@ -42,6 +42,7 @@ import {
   useColors,
   useInsets,
   useOnScreen,
+  sideFit,
 } from '@/ui';
 import { t } from '@/i18n';
 
@@ -428,6 +429,7 @@ function PhotoMoment({ momentAt, path, topic, actions = true, full, onExpand }: 
       <FlatList
         ref={list}
         data={frames}
+        style={full ? undefined : sideFit.row}
         horizontal
         pagingEnabled
         initialScrollIndex={index}

@@ -111,7 +111,10 @@ test('sendlater', async () => {
   const rp = new Replay();
   const now = new Date(2026, 11, 21, 10, 0); // a Monday
   const rows: Row[] = [];
-  const all = [...CASES.map((c) => ({ c, held: false })), ...HELD.map((c) => ({ c, held: true }))];
+  const all = [
+    ...CASES.map((c) => ({ c, held: false })),
+    ...(process.env.BENCH_NO_HELD ? [] : HELD).map((c) => ({ c, held: true })),
+  ];
   for (const [n, { c, held }] of all.entries()) {
     const [lang, tool, q, want] = c;
     const id = `${held ? 'held-' : ''}${lang}-${n}`;

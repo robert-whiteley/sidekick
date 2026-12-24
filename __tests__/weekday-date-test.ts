@@ -142,13 +142,13 @@ describe('a reminder, an event and a move', () => {
     expect(dayDisagrees('Friday at 3pm', NOW)).toBe(false);
     expect(read('Thursday 14 May at 3pm')).toBe('2027-05-14 15:00');
     expect(card('reminder', { what: 'Call Sam', when: 'Thursday 14 May at 3pm' })).toContain(
-      'Friday 14 May 2027 at 15:00',
+      'Friday, May 14, 2027, 3:00',
     );
     expect(card('event', { title: 'Lunch', when: 'Friday 23 December at 1pm' })).toContain(
-      'Wednesday 23 December 2026 at 13:00',
+      'Wednesday, December 23, 2026, 1:00',
     );
     expect(card('move_event', { event: 'Lunch', to: 'Thursday 14 May at 3pm' })).toContain(
-      'Friday 14 May 2027 at 15:00',
+      'Friday, May 14, 2027, 3:00',
     );
   });
 
