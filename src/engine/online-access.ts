@@ -8,7 +8,7 @@
  * A request declined for someone's safety never may (outward-gate.ts).
  * Pure but for the setting read, which is loaded on use (logic tests have no settings store).
  */
-import { mayGoOut } from './outward-gate';
+import { shutNow } from './outward-gate';
 
 /** Said once after a request that went online on a one-off yes. */
 export const ONLINE_ONCE_LINE = 'Looked up online once; online stays off';
@@ -64,7 +64,7 @@ export function takeOnlineOnceForQueue(): boolean {
 
 /** Online lookup is on, or this request has the owner's one-off yes; never for a declined request. */
 export function onlineAllowed(): boolean {
-  if (!mayGoOut()) return false;
+  if (shutNow()) return false;
   if (settingOn()) return true;
   if (!grant?.active) return false;
   grant.used = true;

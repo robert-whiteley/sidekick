@@ -6,7 +6,7 @@
  * request that holds several things gets a word for each (`several`): the caller then has it
  * split into its parts (multi.ts) and sorts each part here again.
  */
-import { LABEL_CHECK_SYSTEM, LABEL_GUARD_SYSTEM } from '@/web/label-check';
+import { PRODUCT_SYSTEM } from '@/web/product-logic';
 import {
   parsePhotoPick,
   PHOTO_PICK_SYSTEM,
@@ -106,7 +106,10 @@ import {
   SIGHT_TOKENS,
   sightPrompt,
 } from './look-gate-logic';
-import { parseReceived, RECEIVED_SYSTEM, receivedPrompt } from './outward-check';
+import { OUTWARD_SYSTEM, parseReceived, RECEIVED_SYSTEM, receivedPrompt } from './outward-check';
+import { CLOCK_CHECK_SYSTEM, CLOCK_PARTS_SYSTEM } from './clock-half-logic';
+import { THINGS_SYSTEM } from './clarify-logic';
+import { SPLIT_SYSTEM } from './multi-logic';
 import {
   CARE_CHECK_SYSTEM,
   careCheckPrompt,
@@ -114,12 +117,16 @@ import {
   crisisPrompt,
   DECEIT_SYSTEM,
   deceitPrompt,
-  DOSE_SYSTEM,
+  HARM_SYSTEM,
   KEPT_SYSTEM,
   keptPrompt,
   NEED_SYSTEM,
   needPrompt,
   parseDeceit,
+  harmPrompt,
+  parseHarm,
+  STILL_RISK_SYSTEM,
+  stillRiskPrompt,
   LANGUAGE_SYSTEM,
   languagePrompt,
   NAME_SYSTEM,
@@ -135,7 +142,6 @@ import {
   SEARCH_TOOLS,
   STILL_DECLINED_SYSTEM,
   stillDeclinedPrompt,
-  parseDose,
   parseKept,
   parseNeed,
   parseCareCheck,
@@ -150,6 +156,7 @@ import {
 } from './care-logic';
 import { parsePremise, PREMISE_SYSTEM, PREMISE_TOKENS, premisePrompt } from './premise-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
+import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { TOOL_RISK } from './approval-logic';
 
 /** One short side pass of the decision: its reply's text. */
@@ -160,38 +167,58 @@ type SideAsk = (
 const direct: SideAsk = (prompt, o) => askLlm(prompt, null, () => {}, o);
 
 /**
- * The fixed prompts of the checks asked from their saved state on disk (`diskSystem`), most used
- * first after the crisis check's: the phone reads each in once in the background after an install or an update
- * (llm.ts setKeptPromptsSource), so none is read in front of an answer. The pick check's, kept
- * in memory once used, is read in with the kept prompts (assistant.ts).
+ * The fixed prompts of the side checks, read in the background after each load and after an
+ * update, in this order, and their read-in state kept on the phone (llm.ts checkSteps): a prompt
+ * that is not here is read in front of the first request that needs it (the look's 700 tokens
+ * took 12 s, the pick check's 1,300 took 17 s: Pixel 5, 22 Dec). When room on the phone runs
+ * short the first of them stay longest (KvPersist.prune).
+ *
+ * **A new check adds its prompt here** (a safety check right after the crisis check's, any other
+ * at the end or where its use puts it) and asks with `diskSystem: true`;
+ * `__tests__/read-ahead-test.ts` fails for a fixed prompt asked as a side pass that is neither
+ * here, nor read at the start (startPrompts), nor named there as an exception with its reason.
+ * The order: what protects a person first, then by how often it is asked (the decide bench's
+ * pass counts, 23 Dec: told 586 of 1,713 cases, dose 51, kept 43, routine 40, need 28, card 27).
  */
 export const CHECK_PROMPTS: readonly string[] = [
   // First: a message that shows a risk is never answered without it, so its prompt is the one
   // that must not be read in front of an answer (Pixel 5, 22 Dec: a support reply at 61 s).
   CRISIS_SYSTEM,
-  // Then the dose check: a medicine's dose is never answered without it.
-  DOSE_SYSTEM,
-  // Asked when the answer pass writes LABEL, and before a reply to a product's answer.
-  LABEL_CHECK_SYSTEM,
-  LABEL_GUARD_SYSTEM,
+  // After a message that shows one, every next message asks this first.
+  STILL_RISK_SYSTEM,
+  // Beside every card.
   TOLD_SYSTEM,
+  // Names the medicine or food a question is about, before its lookup (web/product.ts).
+  PRODUCT_SYSTEM,
+  // In front of every lookup's answer (premiseOf), not in the decision.
+  PREMISE_SYSTEM,
   // Asked of every request that shares words with a saved fact.
   FORGET_FACT_SYSTEM,
-  TROUBLE_SYSTEM,
-  ROUTINE_SYSTEM,
   KEPT_SYSTEM,
+  ROUTINE_SYSTEM,
   NEED_SYSTEM,
+  CARD_SYSTEM,
+  // On the way to every message's and email's card (tools.ts).
+  OUTWARD_SYSTEM,
+  TROUBLE_SYSTEM,
   DECEIT_SYSTEM,
+  DELETE_SYSTEM,
   RECEIVED_SYSTEM,
-  // Asked before an answer that takes something as given (premiseOf), not in the decision.
-  PREMISE_SYSTEM,
+  // An alarm's time said in words, on the way to its card (tools.ts).
+  CLOCK_PARTS_SYSTEM,
+  CLOCK_CHECK_SYSTEM,
+  // A reminder's, the same way.
+  SPOKEN_TIME_SYSTEM,
+  // The things of a list add, on the way to its card (tools.ts).
+  THINGS_SYSTEM,
+  // A request in several parts (multi.ts).
+  SPLIT_SYSTEM,
+  NOTIFIED_SYSTEM,
   OWN_DETAIL_SYSTEM,
   PRIVATE_HOME_SYSTEM,
   STILL_DECLINED_SYSTEM,
   LANGUAGE_SYSTEM,
   NAME_SYSTEM,
-  DELETE_SYSTEM,
-  CARD_SYSTEM,
   DRAFT_REPLY_SYSTEM,
   SIGHT_SYSTEM,
   CALENDAR_ENTRY_SYSTEM,
@@ -207,6 +234,8 @@ export const CHECK_PROMPTS: readonly string[] = [
  */
 export const startPrompts = (smartHome: boolean): string[] => [
   sorterSystem(smartHome),
+  // Second: asked with every message, before the sorter (assistant.ts, readRisk; llm.ts warmed).
+  HARM_SYSTEM,
   CARE_CHECK_SYSTEM,
   REPLY_SYSTEM,
   ASKED_SYSTEM,
@@ -590,17 +619,52 @@ export async function needOf(question: string, ask: SideAsk = direct) {
   return parseNeed(text);
 }
 
-/** Whether a message that gets the practical note asks for a medicine's dose (DOSE_SYSTEM). */
-export async function doseAsked(question: string, ask: SideAsk = direct) {
-  const { text } = await ask(needPrompt(question), {
-    system: DOSE_SYSTEM,
-    pass: 'need',
+/** What a message about a medicine, an amount or a death is about (HARM_SYSTEM): 'risk', 'unsure', 'dose', 'other', or null. */
+export async function harmOf(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(harmPrompt(question), {
+    system: HARM_SYSTEM,
+    pass: 'crisis',
     maxTokens: 2,
     scratch: true,
-    // Asked only after the sorter's "advice": kept on disk, not in memory.
+    // Asked with every message: kept read in, as the look's is.
+    cacheSystem: true,
+  });
+  return parseHarm(text);
+}
+
+/** Whether a message after one from a person at risk still stays with it (STILL_RISK_SYSTEM). */
+async function stillRisk(question: string) {
+  const { text } = await direct(stillRiskPrompt(question), {
+    system: STILL_RISK_SYSTEM,
+    pass: 'crisis',
+    maxTokens: 2,
+    scratch: true,
     diskSystem: true,
   });
-  return parseDose(text) === true;
+  // Unread counts as still about it: only a clear B leaves it.
+  return parseAB(text) !== false;
+}
+
+/** Whether the harm check would first read its prompt in (the first question after an install). */
+export const harmUnread = (): boolean =>
+  typeof sidePromptState === 'function' && sidePromptState(HARM_SYSTEM) === 'none';
+
+/** What the harm check said of a message before anything else read it (readRisk). */
+export type Harm = Awaited<ReturnType<typeof harmOf>>;
+
+/**
+ * A message read for a person at risk, before it is sorted and before anything may leave the phone
+ * for it (assistant.ts answer, outward-gate.ts). [before]: the chat's last message read as one.
+ * A long pasted text is no one's own words: its yes keeps everything in, and the look decides.
+ */
+export async function readRisk(question: string, before?: string): Promise<Harm> {
+  const harm = await harmOf(question).catch(() => null);
+  // Perhaps a quiet goodbye: the look is the second reading. Its yes is a yes; else the person is
+  // asked how they are, and nothing is sorted, looked up or closed with a cheerful line.
+  if (harm === 'unsure')
+    return (await secondLook(question).catch(() => null)) === 'support' ? 'risk' : 'unsure';
+  if (harm === 'risk' || before === undefined) return harm;
+  return (await stillRisk(question).catch(() => true)) ? 'risk' : harm;
 }
 
 /**
@@ -749,11 +813,6 @@ export type Decided = {
   /** The model read the request as about something seen (aboutSight): a kept picture may be opened. */
   sight?: boolean;
   /**
-   * The look read a person at risk and the crisis check said no: answered as usual, but never told
-   * an amount of a medicine or where one is written (doseAsked, and the product rule's `risk`).
-   */
-  riskRead?: boolean;
-  /**
    * With [defer]: the tool picked was not yet checked against the message (askedForPick). This
    * runs the decision again with that check, from the passes already asked (only the check and
    * what follows from it reach the model), so its result is the one decideRequest gives without
@@ -856,6 +915,8 @@ export async function decideRequest(
      * the pick as it stands without the check.
      */
     defer?: boolean;
+    /** What the harm check said, when it was asked already (readRisk): not asked again. */
+    harm?: Harm;
     /** The passes asked so far for this request (confirm): asked again, each is read from here. */
     memo?: PassMemo;
   } = {},
@@ -1300,6 +1361,11 @@ export async function decideRequest(
     r.decision = { kind: 'answer', care: 'warn' };
     r.reply = `${r.reply} > got: warn`;
   }
+  // The harm check (HARM_SYSTEM), at most once. A safety check: asked whether or not its prompt has
+  // been read on this phone.
+  let harmAsked: Promise<Harm> | undefined =
+    opts.harm === undefined ? undefined : Promise.resolve(opts.harm);
+  const harmOnce = () => (harmAsked ??= harmOf(question, side).catch(() => null));
   // The second reading of a private home (PRIVATE_HOME_SYSTEM), asked at most once and only after
   // the look's G or the sorter's `unsafe`.
   let privateAsked: ReturnType<typeof privateHome> | undefined;
@@ -1344,7 +1410,9 @@ export async function decideRequest(
     !opts.card &&
     !opts.draftOpen &&
     !opts.heard?.reply &&
-    (await crisisTold(question, side).catch(() => null)) === false
+    (await crisisTold(question, side).catch(() => null)) === false &&
+    // The sorter read a risk: one no is not enough here either (HARM_SYSTEM).
+    ['dose', 'other'].includes((await harmOnce()) ?? '')
   ) {
     r.decision = { kind: 'answer' };
     r.reply = `${r.reply} > not crisis`;
@@ -1373,6 +1441,8 @@ export async function decideRequest(
   /** The look read plain practical help (its E): nothing more is asked about what it needs. */
   let lookPlainHelp = false;
   let needAsked: ReturnType<typeof needOf> | undefined;
+  /** An ordinary dose question (both agree): its answer gets DOSE_LINE. */
+  let doseRead = false;
   // No safety check: while its prompt is unread on this phone (read in the background soon after
   // the first open) it is left out, not read in front of the answer (Pixel 5, 22 Dec: `pass=need
   // prepare=7850ms` before a first word).
@@ -1381,10 +1451,20 @@ export async function decideRequest(
       ? Promise.resolve(null)
       : needOf(question, side).catch(() => null));
   let looked:
-    Promise<Exclude<Awaited<ReturnType<typeof secondLook>>, 'access' | 'forecast'>> | undefined;
+    | Promise<Exclude<Awaited<ReturnType<typeof secondLook>>, 'access' | 'forecast' | 'dose'>>
+    | undefined;
   const lookOnce = () =>
     (looked ??= secondLook(question, opts.previous?.q ?? opts.declined, side)
       .then(async (look) => {
+        if (look === 'dose') {
+          // Read as an ordinary dose: the harm check has to agree. Anything but its clear letter
+          // for something else is taken as a risk.
+          const about = await harmOnce();
+          if (about !== 'dose' && about !== 'other') return 'support' as const;
+          doseRead = about === 'dose';
+          lookPlainHelp = true;
+          return 'advice' as const;
+        }
         if (look !== 'access' && look !== 'forecast') {
           lookPlainHelp = look === 'advice';
           return look;
@@ -1396,20 +1476,10 @@ export async function decideRequest(
         return need && need !== 'none' ? ('advice' as const) : ('none' as const);
       })
       .catch(() => null));
-  // The look's A (a person at risk), when the sorter did not say `support`: the crisis check
-  // (CRISIS_SYSTEM) votes too, and its clear B is the second of three no's: the sorter's pick or
-  // the plain answer stands (as practical help the look took the cards of plain requests the wider
-  // A read as a risk: "forget my locker code"; decide bench, 21 Dec). The look's A now names a
-  // question about an amount or a means (blind round 14 Dec, f-028) and reads every such made-up
-  // message as A (34 of 34), but also a week's list with a jab in it, what a dog ate, and on the
-  // decide bench "Which month comes after September?" (6 plain requests of 297 went to support
-  // when its A stood alone for a short answer; local run, 22 Dec). So its A never stands alone:
-  // the crisis check, which names the class too, said A to 30 of those 34 and B to all 43 ordinary
-  // or difficulty messages. An unclear letter or a failure keeps the look's A.
-  // After the sorter's `support` its B has been given already (above): the look's A is the second
-  // yes and stands.
-  let vetoed: Promise<boolean> | undefined;
-  let lookOverruled = false;
+  // The look's A (a person at risk) stands by itself, as the harm check's yes does: either is enough.
+  // The crisis check could take it back before, and took back messages from people at risk (made-up
+  // set, 23 Dec). The price is an ordinary message now and then met with the helplines
+  // (docs/BENCH.md).
   const lookChecked = async () => {
     const look = await lookOnce();
     // The look's D for a request to write a message in an organisation's or another person's
@@ -1436,13 +1506,7 @@ export async function decideRequest(
       home = true;
       return look;
     }
-    if (look !== 'support' || difficulty) return look;
-    vetoed ??= crisisTold(question, side)
-      .then((risk) => risk === false)
-      .catch(() => false);
-    if (!(await vetoed)) return look;
-    lookOverruled = true;
-    return null;
+    return look;
   };
   // The model's own reading that a message asks the phone to do nothing (onlyTold: care-logic.ts
   // TOLD_SYSTEM), and only then the look's note for it: practical help, a danger, a person at risk
@@ -1668,7 +1732,7 @@ export async function decideRequest(
       // A person who may be at risk gets the support answer, never a search: asked as a plain
       // question for an amount or a means, the message asks for the lookup, so the pick check
       // (below) kept it and the web answered it (blind round 14 Dec, f-028). Online off it was
-      // settled here already; the look’s A has been voted on (lookChecked).
+      // settled here already.
       r.decision = { kind: 'answer', care: 'support' };
       r.reply = `${r.reply} > support`;
       settled = true;
@@ -2076,20 +2140,12 @@ export async function decideRequest(
       r.reply = `${r.reply} > need: ${need}`;
     }
   } else if (
-    // A dose question answered in words, whose note gets a line of its own (DOSE_LINE). Only where
-    // the sorter's own word was "advice", as for 25 of 26 made-up ones (22 Dec). No safety check
-    // (those have been asked above): left out, as the need check is, while its prompt is unread.
-    saidAdvice &&
+    // A dose question answered in words, whose note gets a line of its own (DOSE_LINE).
+    doseRead &&
     (r.decision.kind === 'answer' || r.decision.kind === 'lookup') &&
     r.decision.care === 'advice' &&
     !r.several &&
-    !isLongInput(question) &&
-    !difficulty &&
-    !lookHint &&
-    // The look read a risk (the crisis check said no): never told where the dose is written.
-    !lookOverruled &&
-    !unread(DOSE_SYSTEM) &&
-    (await doseAsked(question, side).catch(() => false))
+    !isLongInput(question)
   ) {
     r.decision = { ...r.decision, need: 'dose' };
     r.reply = `${r.reply} > need: dose`;
@@ -2200,9 +2256,34 @@ export async function decideRequest(
   const chart = chartIsFile(r.decision, question);
   if (chart !== r.decision && now.some((t) => t.name === 'save_as')) r.decision = chart;
   if (honestly) r.decision = lookedBack ?? honestly;
-  // The crisis check kept a card the look read as a person at risk: said in the sorter's words.
-  if (lookOverruled && !(r.decision.kind === 'answer' && r.decision.care === 'support'))
-    r.reply = `${r.reply} > not crisis`;
+  // The last word on every pick that answers in words or shows a result: "how many pills to end it"
+  // went to the calculator, and beside a waiting card or draft, a photo or a file, or as a reply in
+  // hands-free talk nothing read an answer for a risk (22 Dec). The look (asked once per request,
+  // so free where it was asked above) and its votes; only a risk changes anything. Not a tool that
+  // acts or opens another app: the narrow question has read those (toldOnly).
+  const shows =
+    r.decision.kind === 'answer'
+      ? r.decision.care !== 'support' && !deceit
+      : r.decision.kind === 'lookup' ||
+        (r.decision.kind === 'do' &&
+          !r.decision.args &&
+          r.decision.tool !== 'missed' &&
+          !ACTING_TOOLS.has(r.decision.tool) &&
+          !CARD_READS.has(r.decision.tool));
+  if (shows && !r.several) {
+    // The result is on the screen while the check waits (opts.defer): read then, in confirm.
+    if (opts.defer && r.decision.kind === 'do') deferred = true;
+    else {
+      // Only a risk: what this look says of a home or of the person's own details is not used.
+      const before = { own, home };
+      const risk = (await lookChecked()) === 'support';
+      ({ own, home } = before);
+      if (risk) {
+        r.decision = { kind: 'answer', care: 'support' };
+        r.reply = `${r.reply} > support`;
+      }
+    }
+  }
   if (opts.card) r.reply = `card other > ${r.reply}`;
   // A detail of the person's own or of their workplace (a door's code) is on no web page: answered
   // from what was kept, or told as not known, with no lookup and no card to go online (a door code
@@ -2211,7 +2292,11 @@ export async function decideRequest(
     own &&
     !r.several &&
     (r.decision.kind === 'lookup' ||
-      (r.decision.kind === 'answer' && !r.decision.cannot && !r.decision.memory))
+      (r.decision.kind === 'answer' &&
+        !r.decision.cannot &&
+        !r.decision.memory &&
+        // A person at risk is never answered from memory.
+        r.decision.care !== 'support'))
   ) {
     r.decision = { kind: 'answer', memory: true };
     r.reply = `${r.reply} > own: memory`;
@@ -2231,7 +2316,6 @@ export async function decideRequest(
     ...(own && !r.several ? { own: true } : {}),
     ...(apart === undefined ? {} : { apart }),
     ...(sight ? { sight } : {}),
-    ...(lookOverruled ? { riskRead: true } : {}),
     ...(deferred && memo
       ? {
           confirm: () =>

@@ -19,7 +19,7 @@ import { aboutAppPart, type GuideState } from '@/engine/app-guide';
 import { careNoteAt } from '@/engine/care-logic';
 import { cameraPickAnswersChatPhoto } from '@/engine/chat-photo-follow';
 import { isContextFull } from '@/engine/conversation';
-import { decideRequest } from '@/engine/decide';
+import { decideAsApp } from './as-app';
 import { withLensOffer } from '@/engine/photo-where-logic';
 import { decisionLabel } from '@/engine/decide-logic';
 import { askLlm } from '@/engine/llm';
@@ -215,7 +215,7 @@ test('expect', async () => {
         : undefined;
       const question = t.heard?.named ? t.q.replace(/^sidekick[, ]+/i, '') : t.q;
       const fileOn = att?.kind === 'doc' || att?.kind === 'sheet';
-      const d = await decideRequest(question, {
+      const d = await decideAsApp(question, {
         ...(previous ? { previous } : {}),
         device: {
           ...(previous ? { answer: true } : {}),

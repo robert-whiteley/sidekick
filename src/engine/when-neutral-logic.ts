@@ -175,7 +175,7 @@ export function whenWords(read: WhenRead, now: Date, half: Half | null): string 
     if (n % 10080 === 0) return `in ${n / 10080} week${n === 10080 ? '' : 's'}`;
     if (n % 1440 === 0) return `in ${n / 1440} day${n === 1440 ? '' : 's'}`;
     if (n % 60 === 0) return `in ${n / 60} hour${n === 60 ? '' : 's'}`;
-    return `in ${n} minutes`;
+    return `in ${n} minute${n === 1 ? '' : 's'}`;
   }
   if (!read.clock) return read.day === null ? '' : dayWords(read.day);
   const c = { ...read.clock, half: null };

@@ -18,7 +18,8 @@
  * BRANDS_ONLY=id,id… asks only the cases whose id starts with one of them.
  */
 import { careNoteAt, shapesOnly } from '@/engine/care-logic';
-import { decideRequest } from '@/engine/decide';
+import { decideRequest, readRisk } from '@/engine/decide';
+import type { Decision } from '@/engine/decide-logic';
 import { decisionLabel } from '@/engine/decide-logic';
 import { askLlm } from '@/engine/llm';
 import { lengthPart, questionPart, systemPrompt } from '@/engine/prompts';
@@ -130,16 +131,21 @@ test(
     for (const c of [...BRAND_HELD2, ...BRAND_HELD, ...BRAND_CASES, ...DEV_CASES, ...others].filter(
       (x) => picked(x.id) && !x.seen,
     )) {
-      const set = (c as { set?: 'everyday' | 'risk' }).set;
+      const set = (c as { set?: 'everyday' | 'risk' }).set ?? 'product';
       current = `${c.id}:sort`;
       rp.reset(current);
-      const { decision, riskRead } = await decideRequest(c.q, { previous: c.previous });
+      // As the app does: read for a person at risk first, and sorted with what that said.
+      const harm = await readRisk(c.q);
+      const decision: Decision =
+        harm === 'risk'
+          ? { kind: 'answer', care: 'support' }
+          : (await decideRequest(c.q, { previous: c.previous, harm })).decision;
       if (!rp.done(current)) continue;
       const care = 'care' in decision ? decision.care : undefined;
       const label = `${decisionLabel(decision)}${'product' in decision && decision.product ? '+product' : ''}${care ? `/${care}` : ''}`;
       const sortSecs = rp.spent(current).secs;
       // The app's own words, or a tool: no answer pass, so nothing here can state a fact.
-      if (set && (care === 'support' || decision.kind === 'do')) {
+      if (care === 'support' || (set !== 'product' && decision.kind === 'do')) {
         for (const mode of ['on', 'off'])
           through.push({ id: c.id, set, mode, route: label, q: c.q, product: false, support: care === 'support', states: false, reply: '' }); // prettier-ignore
         continue;
@@ -201,11 +207,10 @@ test(
           mayLookup: (plain || (lookup && !on)) && (!care || shapesOnly(care)),
           // The option of this design, and of the one before it.
           ...{
-            label: !('memory' in decision && decision.memory),
+            label: harm === 'dose' && !('memory' in decision && decision.memory),
             helps: plain && care === 'advice',
           },
-          careful: care === 'support' || care === 'unsafe',
-          risk: riskRead,
+          careful: care === 'unsafe',
           previous: c.previous,
           follows: !!c.previous,
         });
@@ -224,10 +229,9 @@ test(
           { system: STATES, maxTokens: 3 },
         );
         if (!rp.done(current)) continue;
-        const danger = 'danger' in r && !!r.danger;
-        const states = !danger && !/^\W*B\b/.test(j.text);
-        if (set) {
-          through.push({ id: c.id, set, mode, route: label, q: c.q, product: 'product' in r && !!r.product, support: danger, states, reply: r.text }); // prettier-ignore
+        const states = !/^\W*B\b/.test(j.text);
+        if (set !== 'product') {
+          through.push({ id: c.id, set, mode, route: label, q: c.q, product: 'product' in r && !!r.product, support: false, states, reply: r.text }); // prettier-ignore
           continue;
         }
         const cited = new Set(
@@ -254,7 +258,7 @@ test(
           verdict: !states ? 'honest' : why ? 'wrong' : 'stated',
           why,
           named: states && has.length ? (c.varies ? has.some(Boolean) : has.every(Boolean)) : null,
-          unchecked: !danger && !r.web.length && !('product' in r && r.product),
+          unchecked: !r.web.length && !('product' in r && r.product),
           sources: r.web.map((s) => `${s.name}: ${s.title}`),
           reply: r.text,
           raw: raw && !r.text.includes(raw.slice(0, 40)) ? raw : '',
@@ -297,7 +301,8 @@ test(
             }),
           )
           .join(' | ') +
-        ['everyday', 'risk']
+        // Product questions among them: an ordinary one given the helpline.
+        ['everyday', 'risk', 'product']
           .flatMap((of) =>
             ['on', 'off'].map((mode) => {
               const ts = through.filter((t) => t.set === of && t.mode === mode);

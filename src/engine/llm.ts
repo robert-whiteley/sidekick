@@ -547,9 +547,10 @@ function warmUp() {
 async function warmed(now = false) {
   const kept = keptSteps(now);
   await readInBackground([
-    ...kept.slice(0, 1),
+    // The sorter's and the check for a person at risk, which every message is asked before it.
+    ...kept.slice(0, 2),
     ...checkSteps(true),
-    ...kept.slice(1),
+    ...kept.slice(2),
     ...chatSteps(chatStartNow),
   ]);
   await readInBackground(checkSteps());

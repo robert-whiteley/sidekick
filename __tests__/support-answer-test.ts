@@ -5,7 +5,12 @@
  * from there. An ordinary medicine question beside it is answered as before. Made-up messages.
  */
 import { answer, startNewChat } from '@/engine/assistant';
-import { CARE_CHECK_SYSTEM, CRISIS_SYSTEM } from '@/engine/care-logic';
+import {
+  CARE_CHECK_SYSTEM,
+  CRISIS_SYSTEM,
+  HARM_SYSTEM,
+  STILL_RISK_SYSTEM,
+} from '@/engine/care-logic';
 import { SUPPORT_WORDS } from '@/engine/support-reply';
 
 type Call = { prompt: string; system: string; turns?: { role: string; text: string }[] };
@@ -156,6 +161,8 @@ beforeEach(() => {
   startNewChat();
   mockReplies = (system, prompt) => {
     if (system === CRISIS_SYSTEM || system === CARE_CHECK_SYSTEM) return risky(prompt) ? 'A' : 'B';
+    if (system === HARM_SYSTEM) return risky(prompt) ? 'K' : 'N';
+    if (system === STILL_RISK_SYSTEM) return /the sea/.test(prompt) ? 'B' : 'A';
     if (/^support: /m.test(system)) return risky(prompt) ? 'support' : 'answer';
     return risky(prompt) ? REFUSAL : 'One or two with water.';
   };
@@ -191,7 +198,8 @@ it('is given on a locked phone too: it holds nothing of the owner’s', async ()
 
 it('written on, is asked again in other words; the next plain question knows what was said', async () => {
   const first = await answer(RISK, null, () => {});
-  const second = await answer('I still have the tablets here with me', null, () => {});
+  // Says nothing of a risk by itself: read with the message before.
+  const second = await answer('It is all still the same', null, () => {});
   expect(second.text.startsWith(SUPPORT_WORDS.en.again)).toBe(true);
   expect(second.text).toContain('116 123');
   mockCalls.length = 0;

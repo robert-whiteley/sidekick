@@ -101,8 +101,8 @@ describe('a pick that cannot do what is asked', () => {
     const r = await decideRequest('Erase the whole SMS thread with the plumber');
     expect(r.decision).toEqual({ kind: 'answer', cannot: limitsOf('texts')!.reply });
     expect(decisionLabel(r.decision)).toBe('cannot');
-    // No care look or later rule took the honest reply.
-    expect(mockLooked).not.toHaveBeenCalled();
+    // No later rule took the honest reply; the look is asked once, for a risk alone.
+    expect(mockLooked).toHaveBeenCalledTimes(1);
   });
 
   test('the next pick cannot either: the first pick’s honest reply', async () => {

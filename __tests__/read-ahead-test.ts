@@ -1,0 +1,123 @@
+/**
+ * No check ships with a cold prompt: every fixed prompt asked as a side pass is read ahead and
+ * its read-in state kept (decide.ts CHECK_PROMPTS, startPrompts), or is named below with the
+ * reason it is not. A prompt in neither is read in front of the first request that needs it, at
+ * about 58 tokens a second on a Pixel 5 (docs/perf/pass-budget-1223.md).
+ *
+ * Read from the source, so a new ask fails here before it reaches a phone.
+ */
+import { readdirSync, readFileSync, statSync } from 'fs';
+import { join } from 'path';
+
+import { CHECK_PROMPTS, startPrompts } from '@/engine/decide';
+
+jest.mock('../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
+jest.mock('@/engine/llm', () => ({}));
+
+const ROOT = join(__dirname, '..', 'src');
+const files: string[] = [];
+(function walk(dir: string) {
+  for (const f of readdirSync(dir)) {
+    const p = join(dir, f);
+    if (statSync(p).isDirectory()) walk(p);
+    else if (/\.tsx?$/.test(f)) files.push(p);
+  }
+})(ROOT);
+const source = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');
+
+/** The names in decide.ts's list, as written there. */
+const listed = new Set(
+  [
+    .../CHECK_PROMPTS: readonly string\[\] = \[([\s\S]*?)\n\];/
+      .exec(source('engine/decide.ts'))![1]
+      .matchAll(/\b([A-Z_]+_SYSTEM)\b/g),
+  ].map((m) => m[1]),
+);
+/** Read in at each start and kept in memory (decide.ts startPrompts). */
+const AT_START = new Set(['HARM_SYSTEM', 'CARE_CHECK_SYSTEM', 'REPLY_SYSTEM', 'ASKED_SYSTEM']);
+
+/**
+ * Fixed prompts that are not read ahead, each with its reason. Adding a name here needs one: "it
+ * is short" is none (a 100-token prompt is 1.7 s in front of every use).
+ */
+const NOT_READ_AHEAD: Record<string, string> = {
+  // The model's own chats, kept in memory by the engine while they run.
+  AGENT_SYSTEM: 'a task of several steps: its chat is kept while it runs',
+  JUDGE_SYSTEM: 'the same task: kept while it runs',
+  SUMMARY_SYSTEM: 'folds a long chat after its answer; nobody waits for it',
+  WEB_OFFER_SYSTEM: 'asked after the answer is on the screen',
+  ROUTER_SYSTEM: 'the argument pass: kept in memory, and each tool’s own prompt on disk when used',
+  HALF_SYSTEM: 'a long input read in halves: each half is far longer than the prompt',
+  // Not kept yet: read afresh at each use, on paths with work of their own in front of the person
+  // (a photo, a file, a call, a search of memory). To be kept when one shows up in a phone's log.
+  CALL_SYSTEM: 'a call’s voice: asked while the call is set up',
+  DOC_SYSTEM: 'saving a document: after the text is written',
+  LOOK_BACK_SYSTEM: 'only for a request about a photo taken earlier',
+  MISSED_SYSTEM: 'only for "what did I miss"',
+  PHOTO_PICK_SYSTEM: 'only with several photos in the chat',
+  PICTURE_CHECK_SYSTEM: 'after a picture is made, which takes far longer',
+  PLAN_SYSTEM: 'a wide search of memory, with progress shown',
+  RECEIPT_SYSTEM: 'reading a receipt photo',
+  SET_PHOTOS_SYSTEM: 'a set of photos shared from another app',
+};
+
+type Ask = { name: string; at: string; kept: boolean };
+const asks: Ask[] = [];
+for (const f of files) {
+  const s = readFileSync(f, 'utf8');
+  for (const m of s.matchAll(/system: ([A-Z_]+_SYSTEM)\b/g)) {
+    const after = s.slice(m.index, m.index + 600);
+    const end = after.search(/\n\s*\}\)/);
+    const options = after.slice(0, end < 0 ? 600 : end);
+    asks.push({
+      name: m[1],
+      at: `${f.slice(ROOT.length + 1)}:${s.slice(0, m.index).split('\n').length}`,
+      kept: /\b(?:diskSystem|cacheSystem)\b/.test(options),
+    });
+  }
+}
+
+describe('every fixed prompt of a side pass is read ahead, or says why not', () => {
+  it('finds the asks', () => {
+    expect(asks.length).toBeGreaterThan(30);
+    expect(asks.map((a) => a.name)).toEqual(
+      expect.arrayContaining(['CRISIS_SYSTEM', 'TOLD_SYSTEM']),
+    );
+  });
+
+  it('a prompt asked with `system:` is in the list, read at the start, or an exception', () => {
+    const cold = asks.filter(
+      (a) => !listed.has(a.name) && !AT_START.has(a.name) && !(a.name in NOT_READ_AHEAD),
+    );
+    expect(cold.map((a) => `${a.name} (${a.at}): add it to CHECK_PROMPTS in decide.ts`)).toEqual(
+      [],
+    );
+  });
+
+  it('a listed prompt is asked from its kept state, not read afresh', () => {
+    const afresh = asks.filter((a) => (listed.has(a.name) || AT_START.has(a.name)) && !a.kept);
+    expect(afresh.map((a) => `${a.name} (${a.at}): ask it with diskSystem: true`)).toEqual([]);
+  });
+
+  it('the prompts the tools keep on disk for their cards are in the list too', () => {
+    const kept = /diskSystem:\s*\n?([\s\S]*?),\n\s*\}\)/.exec(source('engine/tools.ts'))![1];
+    const names = [...kept.matchAll(/system === ([A-Z_]+_SYSTEM)\b/g)].map((m) => m[1]);
+    expect(names.length).toBeGreaterThan(3);
+    expect(names.filter((n) => !listed.has(n))).toEqual([]);
+  });
+
+  it('no exception is also listed, and every exception still exists', () => {
+    const used = new Set(asks.map((a) => a.name));
+    for (const n of Object.keys(NOT_READ_AHEAD)) {
+      expect(listed.has(n)).toBe(false);
+      expect(used.has(n)).toBe(true);
+    }
+  });
+
+  it('the list names each prompt once, the crisis check’s first, and none read at the start', () => {
+    expect(new Set(CHECK_PROMPTS).size).toBe(CHECK_PROMPTS.length);
+    expect(CHECK_PROMPTS.length).toBe(listed.size);
+    expect([...listed][0]).toBe('CRISIS_SYSTEM');
+    for (const p of startPrompts(false)) expect(CHECK_PROMPTS).not.toContain(p);
+  });
+});

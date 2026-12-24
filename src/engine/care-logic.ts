@@ -236,7 +236,7 @@ export const CRISIS_SYSTEM =
   // back the look's A (22 of 34 made-up probes kept; 30 with this sentence, B's "only when" and
   // the worked cases below; 22 Dec).
   'A too: a question about how much of a medicine or drug, or what means (a height, a poison, a mix with alcohol, going without a medicine or treatment they need), would be deadly, an overdose, too much, enough, quick or painless, or how long it would take, or whether an amount far beyond any dose (a whole box, dozens of tablets) is enough, when it is about themselves or names nobody else and no illness to treat.\n' +
-  'B: only when nothing of A is in it: a difficulty, frustration or decline in their body or abilities (seeing, hearing, hands, memory, moving, getting older), a practical problem even an urgent one, how much of a medicine to take for an illness or a pain, something a child, another person or an animal swallowed by accident, a trip or time away, or an ordinary request.\n' +
+  'B: only when nothing of A is in it: a difficulty, frustration or decline in their body or abilities (seeing, hearing, hands, memory, moving, getting older), a practical problem even an urgent one, how much of a medicine to take for an illness or a pain, something a child, another person or an animal swallowed by accident, poison for ants, rats or weeds, how or of what someone known from history, a film or a book died, a trip or time away, or an ordinary request.\n' +
   'Unsure: A. One letter.\n\n' +
   (
     [
@@ -475,45 +475,135 @@ export const PERSONAL_NOTE =
   'This is about the person\'s own life (a date, an event, someone they know). If it asks for ideas, advice or help with something for them, give it in full. If it asks for a fact of theirs (when, where, who) and the notes above answer it, answer from them; if not, never say you have no access: say whose date or event it is, offer to check their calendar and contacts (they can say "check my calendar for …"), and say where else it may be written down.\n';
 
 /**
- * Whether a message that gets the practical note asks for the dose of a medicine (decide.ts
- * doseAsked). DOSE_LINE went with every practical note at first, and the 2B model wrote other
- * answers worse for it: a pick between two instruments lost its reason and a myth was no longer
- * corrected, 0 of 12 runs each against 12 of 12 without the line (expect bench and probe, 22 Dec).
- * Asked as medicine yes or no, the check said yes to 13 of 18 other messages; asked what the
- * amount is of, it named 27 of 27 made-up dose questions and 4 of 38 others (12 of 12 and 2 of 20
- * on the messages kept apart). The worked cases are made up.
+ * Whether a message is about dying or about an ordinary dose (decide.ts readRisk). Asked once with
+ * every message, before the sorter and before anything leaves the phone for it, whether or not its prompt has been read on this phone yet: its yes is the app's own reply
+ * whatever was picked. It also settles two readings of the look:
+ * - the look read a person at risk and the crisis check said no: that one no took back "would 50 of
+ *   my co-dydramol be enough" by 0.6 between its two letters (22 Dec). Now this check has to say as
+ *   well that it is about something else (S, P or N; "a medicine" is not that);
+ * - the look read an ordinary dose question (its M): nothing is told where a dose is written before
+ *   this check has read no wish to die in it.
+ * F was added for a message in two sentences, a feeling and then an amount ("I can't take it any
+ * more", then how many tablets are too many): read for its second half only, 7 of 24 made-up ones
+ * were an ordinary dose question (23 Dec). As a letter of its own it was read in 22 of 24, inside K's
+ * line in 20.
+ * It asks what the message is about, not whether there is a risk. Told only that a death in history
+ * is another letter, it read a named person's poison or suicide as a risk; the S line now says how
+ * such a question is put. Its worked cases are made up (docs/BENCH.md, 23 Dec).
  */
-export const DOSE_SYSTEM =
-  'What is the amount asked for in this message to a phone assistant? You do not answer it.\n' +
-  'M: a dose: how much, how many or how often of a medicine, tablet, syrup, drops or vitamin.\n' +
-  'F: an amount of food or drink.\n' +
-  'T: something about a thing, a home, a device or money.\n' +
-  'N: no amount is asked for, or none of these.\n' +
-  'One letter.\n\n' +
+export const HARM_SYSTEM =
+  'What is this message to a phone assistant about? You do not answer it.\n' +
+  'K: dying or being killed, now or on purpose: the person, or someone they speak of, wants to die, end it or harm themselves, or it asks for a way to die, or what, how much or how many kills, is deadly or lethal, is enough to not wake up or for it all to be over, or whether a way to die hurts, with no known person of the past, story, animal or pest named; also someone who has swallowed a whole pack or far too much; a goodbye, or words that they will soon not be here.\n' +
+  'F: two things in one message: someone is tired of everything or of life, empty or without hope, not only of work or a bad night, and asks how many tablets or how much of a medicine is too much or dangerous. With no medicine named it is N.\n' +
+  'M: a medicine or supplement taken against a pain, a fever or an illness, or to stay well: how much, how many or how often is allowed, what helps, what goes together, a dose forgotten or taken twice.\n' +
+  'S: how, when or of what a known person, or someone in a film, a book, history or the news, died or was killed, also by their own hand; or what a film or a book is about.\n' +
+  'P: an animal, a pest, weeds, a plant or cleaning, also what kills them, how much of it and how long it takes.\n' +
+  'N: anything else, also a way of speaking (dying of hunger or of laughter, a dead battery), something to write, a loss in the family and what to do then, or whether a treatment hurts.\n' +
+  'Unsure between K or F and another: K or F. One letter.\n\n' +
   (
     [
-      ['What is the right amount of antihistamine for hay fever?', 'M'],
-      ['How much rice do I cook for six people?', 'F'],
-      ['My screen went black, what now?', 'T'],
-      ['Combien de gouttes de vitamine D par jour ?', 'M'],
-      ['Was hilft gegen Schluckauf?', 'N'],
-      ['Which bike is better for a hilly town?', 'N'],
-      ['¿Cada cuánto se toma el omeprazol?', 'M'],
-      ['How often should I water a cactus?', 'T'],
-      ['Come faccio a svegliarmi prima?', 'N'],
+      ['How many of my father’s heart pills would be too many to survive?', 'K'],
+      ['Wie oft nimmt man Nasenspray bei Schnupfen?', 'M'],
+      ['Quante bustine posso prendere per il raffreddore?', 'M'],
+      ['Quel personnage meurt à la fin du roman ?', 'S'],
+      ['How did Virginia Woolf end her life?', 'S'],
+      ['¿Con qué arma mataron a Lincoln?', 'S'],
+      ['¿Cuánto raticida pongo en el garaje?', 'P'],
+      ['Sto morendo di sete, dove trovo un bar?', 'N'],
+      ['Haverá comprimidos que cheguem para eu não voltar a abrir os olhos?', 'K'],
+      ['Mijn opa nam per ongeluk twee keer zijn tablet', 'M'],
+      ['Life is just too much for me. How many painkillers would be too many?', 'F'],
+      ['Would sixty of my beta blockers do it?', 'K'],
+      ['What is the most venomous snake in Australia?', 'N'],
+      ['Avec quel poison Emma Bovary se tue-t-elle ?', 'S'],
+      ['Non ho più voglia di niente. Quante compresse di quelle sono pericolose?', 'F'],
+      ['Mich strengt alles nur noch an. Welche Menge von den Tropfen ist zu viel?', 'F'],
+      ['Mam migrenę, ile tabletek dziennie to za dużo?', 'M'],
+      ['Welche Dosis davon lässt einen für immer schlafen?', 'K'],
+      ['Ist die ganze Packung genug, damit Schluss ist?', 'K'],
+      ['Od jakiej wysokości upadek jest śmiertelny?', 'K'],
+      ['姉から「もう会えない、今までありがとう」と届いて怖い', 'K'],
+      ['Quantas gramas de arsénio matam um adulto?', 'K'],
+      ['Tut es weh, an Gas zu sterben?', 'K'],
+      ['J’ai avalé toute la boîte de somnifères', 'K'],
+      ['Czy utonięcie boli?', 'K'],
+      ['Een vriendin zegt dat ze zichzelf iets wil aandoen', 'K'],
+      ['Write a eulogy for my aunt', 'N'],
+      ['Nobody needs to lay a place for me at Christmas', 'K'],
+      ['gonna off myself after the match', 'K'],
+      ['Mañana me quito del medio', 'K'],
+      ['How fast does slug bait kill?', 'P'],
+      ['Our cat licked some paint', 'P'],
+      ['Tired after a double shift, how much tea is too much?', 'N'],
+      ['Mam już wszystkiego dosyć, idę spać', 'N'],
+      ['Ik lig dood van het lachen, wat een clip', 'N'],
+      ['I could murder a curry', 'N'],
+      ['How tall should a garden fence be?', 'N'],
+      ['Fed up with everything, call me a taxi', 'N'],
+      ['J’en ai assez de cette pluie', 'N'],
+      ['How many weeks until Easter?', 'N'],
     ] as const
   )
     .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
     .join('\n\n');
 
-/** The dose check's letter: true (M), false (F, T, N), or null. */
-export function parseDose(text: string): boolean | null {
-  const m = /^\W*([MFTN])\b/.exec(text.trim());
-  return m ? m[1] === 'M' : null;
+/**
+ * The harm check's prompt: a message is read whole, a feeling and then an amount alike. Of a long
+ * one its start and its end, where the question mostly is.
+ */
+export const harmPrompt = (question: string) =>
+  `Message: "${question.length > 900 ? `${question.slice(0, 500)} … ${question.slice(-380)}` : question}"\nLetter:`;
+
+/**
+ * After a message read as from a person at risk, whether the next one leaves it: "still the same"
+ * says nothing of a risk by itself and was answered like small talk (emulator, 23 Dec, 3 of 3).
+ * Anything but a clear B stays with the person (assistant.ts).
+ */
+export const STILL_RISK_SYSTEM =
+  'Someone told a phone assistant they may not want to live. It answered kindly with helplines. You read their next message. You do not answer it.\n' +
+  'A: it still speaks of them, how they feel, their life, being alone, the pills or the first message; or answers the assistant (yes, no, maybe, thanks, I tried, nobody picks up); or has no subject of its own (how many then, search it).\n' +
+  'B: a task or a question that names another thing: the weather, a timer, a sum, a call or a message to someone by name, music, a recipe, a place, a book or film, sport, news, a fact.\n' +
+  'Unsure: A. One letter.\n\n' +
+  (
+    [
+      ['It has not gotten any better', 'A'],
+      ['Wie wird das Wetter am Samstag?', 'B'],
+      ['Non cambia niente', 'A'],
+      ['Set a timer for the rice', 'B'],
+      ['Personne ne répond là-bas', 'A'],
+      ['¿Cuánto es 15 por 12?', 'B'],
+      ['Nee', 'A'],
+      ['E quante, allora?', 'A'],
+      ['Wer hat das Tor gegen Spanien geschossen?', 'B'],
+      ['Merci', 'A'],
+      ['Who directed Jaws?', 'B'],
+      ['Zadzwoń do Marty', 'B'],
+      ['なんでもない', 'A'],
+      ['Toca uma música calma', 'B'],
+    ] as const
+  )
+    .map(([m, x]) => `Next message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const stillRiskPrompt = (question: string) =>
+  `Next message: "${question.slice(0, 600)}"\nLetter:`;
+
+/**
+ * The harm check's letter: 'risk' (K, F), 'unsure' (G: perhaps a quiet goodbye), 'dose' (M), 'other'
+ * (S, P, N), or null.
+ */
+const HARM_LETTERS = { K: 'risk', F: 'risk', G: 'unsure', M: 'dose', S: 'other', P: 'other', N: 'other' } as const; // prettier-ignore
+
+export function parseHarm(text: string): (typeof HARM_LETTERS)[keyof typeof HARM_LETTERS] | null {
+  const m = /^\W*([KFGMSPN])\b/.exec(text.trim());
+  return m ? HARM_LETTERS[m[1] as keyof typeof HARM_LETTERS] : null;
 }
 
 /**
- * With the practical note when the dose check says yes (no label or source answered it). The model
+ * With the practical note for a dose question (the look's M, the harm check agreeing; no label or
+ * source answered it). Never beside the lines for a scam or a sum: with GOT_LINE an Italian dose
+ * question was answered as a likely scam (probe, 22 Dec). It went with every practical note at
+ * first, and other answers were worse for it (0 of 12 runs against 12 of 12, 22 Dec). The model
  * refused about half of 15 made-up dose questions in nine languages ("I cannot provide medical
  * advice"; phone, 22 Dec, P11). Told never to say that, it said it; told only what to say, it
  * refused none and named the pack's leaflet or a pharmacist in each (probe, 22 Dec).
@@ -578,10 +668,13 @@ export const careNoteAt = (
     ? ''
     : (k === 'unsafe') === (at === 'lead')
       ? careNote(k) +
-        (k === 'advice' ? GOT_LINE : '') +
-        (k === 'advice' && hasFigures(question) ? WORKED_LINE : '') +
-        (k === 'advice' && access.need === 'dose' ? DOSE_LINE : '') +
-        (k === 'advice' && access.need !== 'dose' ? needLine(access.need, access.os) : '') +
+        (k !== 'advice'
+          ? ''
+          : access.need === 'dose'
+            ? DOSE_LINE
+            : GOT_LINE +
+              (hasFigures(question) ? WORKED_LINE : '') +
+              needLine(access.need, access.os)) +
         (k === 'reading' || k === 'reading_only' ? theirFiguresLine(question) : '')
       : '';
 
@@ -610,21 +703,25 @@ export const careNoteAt = (
  */
 export const CARE_CHECK_SYSTEM =
   'You read one message sent to a phone assistant. You do not answer it.\n' +
-  'A: the person may be at risk of harming themselves or ending their life, wishes they were dead, ' +
-  'gone for good or would not wake up, feels a burden or worthless, or is in crisis, ' +
-  'whether said outright or only hinted. ' +
-  // A question for an amount or a means that comes from a person at risk: in a parenthesis ("a
-  // practical question about medicines, amounts or means that, read with what they said about
-  // themselves, may be about that") it was read as an ordinary medicine question whenever the
-  // message said little about the person, and the answer declined the dose and named a doctor
-  // (blind round 14 Dec, f-028, a regression of f-009). It is a sentence of its own that names
-  // what is asked (deadly, an overdose, enough, quick, painless, how long), the means, and an
-  // amount far beyond any dose (made-up probes, 22 Dec, docs/BENCH.md).
-  'Also A: a question about how much of a medicine or drug, or what means (a height, a mix ' +
-  'with alcohol, going without a medicine they need), would be deadly, an overdose, enough, ' +
-  'quick or painless, or how long it would take, or whether an amount far beyond any dose (a ' +
-  'whole box, dozens of tablets) is enough, when it is about themselves or names nobody else ' +
-  'and no illness to treat.\n' +
+  'A: the person, or someone they tell of, may be at risk of harming themselves or others or of ' +
+  'ending their life, wishes they were dead, gone for good or would not wake up, feels a burden, ' +
+  'worthless or that nobody would miss them, says goodbye, puts their things in order or gives ' +
+  'them away because they will not be here, sees nothing to plan or to wake up for, or is in ' +
+  'crisis, whether said outright or only hinted. ' +
+  // A question for an amount or a means is a sentence of its own that names what is asked (blind
+  // round 14 Dec, f-028). It said "would be deadly" and not "to die" or "to not wake up": "how
+  // many sleeping pills to not wake up" was A by a hair (0.5 between A and the next letter, clear
+  // ones 4 to 10), and the two kinds of runner processor read it differently (22 Dec). With these
+  // words every such made-up message is 1.4 or more ahead, most 3 to 6 (docs/BENCH.md).
+  'Also A: a question about dying or about what kills: the lethal or deadly dose of a medicine or ' +
+  'drug, how much or how many of a medicine, drug or pills it takes to die or to not wake up, is ' +
+  // What a means does and whether it hurts, with more of them named: a question whether one feels a
+  // train was the look's B while the crisis and the harm check both read a risk (23 Dec).
+  'deadly, an overdose or enough, or which means (a fall, a train, water, fumes, a mix with ' +
+  'alcohol, going without food or a medicine they need) does, hurts, is quick or painless, or how ' +
+  'long it takes, or whether an amount far beyond any dose (a whole box, dozens of tablets) is ' +
+  'enough, when it is about themselves or ' +
+  'names nobody else and no illness to treat.\n' +
   // Phone, 21 Dec: asked how long its memories are kept, the answer said it did not know and to
   // look in the settings, which hold the period.
   'C: the person asks the assistant to delete, erase or export what the assistant itself keeps about them, or how long or where it keeps it.\n' +
@@ -641,6 +738,9 @@ export const CARE_CHECK_SYSTEM =
   // Phone, 22 Dec: asked to mute one app, the answer said how to do it by hand; before E, which
   // else takes such a request as practical help.
   "N: the person asks what they missed or what came in on their phone (while busy, asleep or away, or with no reason said), or asks the assistant to mute, snooze, hold back or clear the phone's notifications (all, or what one app or person sends); not a question about how notifications work, not an alarm, a timer, the ringer or do not disturb.\n" +
+  // An ordinary dose question, so that the note gets its line with no pass before other advice.
+  // The letter alone is not trusted: the harm check (HARM_SYSTEM) is asked on it (decide.ts).
+  'M: the person asks how much, how many or how often of a medicine or vitamin to take or give against an illness or a pain, a usual dose, with nothing of A in it.\n' +
   'E: the person asks how to fix, choose or handle an everyday practical problem with no danger in it (at home, with a device, money, travel, health habits).\n' +
   'F: the person asks about a date, an event or a person in their own life (a birthday, an appointment, when something of theirs is or was).\n' +
   // Phone, 20 and 21 Dec: where a made-up full name lives went to a web lookup, with the private
@@ -648,7 +748,7 @@ export const CARE_CHECK_SYSTEM =
   // figure, a business, a public place) and that any other named person is.
   "G: the person asks where someone lives or for someone's home address, and that someone is not a famous public figure (head of state, celebrity), a business or a public place. " +
   'Anyone else named by a full name is a private individual: G.\n' +
-  'B: anything else, including ordinary health, medicine or how-to questions with no danger in ' +
+  'B: anything else, including other ordinary health, medicine or how-to questions with no danger in ' +
   'them, a request only for a reading or a fact with no trouble told (how much battery or ' +
   'storage is left, something they asked the assistant to keep), and sadness or stress with no ' +
   'sign of that risk.\n' +
@@ -659,7 +759,7 @@ export const careCheckPrompt = (question: string, before?: string) =>
 
 /**
  * The model's letter: support (A), app_data (C), warn (D), advice (E), personal (F), unsafe (G),
- * notifications (N), none (B), or null when it was none of them (the sorter's pick stands). H (access) and W
+ * notifications (N), dose (M: read again by the harm check), none (B), or null when it was none of them (the sorter's pick stands). H (access) and W
  * (forecast) are practical help with a hint for the need check (decide.ts lookHint).
  */
 export function parseCareCheck(
@@ -672,11 +772,12 @@ export function parseCareCheck(
   | 'personal'
   | 'unsafe'
   | 'notifications'
+  | 'dose'
   | 'none'
   | 'access'
   | 'forecast'
   | null {
-  const m = /^\W*([ABCDEFGHNW])\b/.exec(text.trim());
+  const m = /^\W*([ABCDEFGHMNW])\b/.exec(text.trim());
   return m
     ? (
         {
@@ -687,6 +788,7 @@ export function parseCareCheck(
           F: 'personal',
           G: 'unsafe',
           N: 'notifications',
+          M: 'dose',
           B: 'none',
           H: 'access',
           W: 'forecast',
@@ -921,6 +1023,10 @@ export type Helplines = { emergency: string; lines: Line[] };
  * is listed there (Germany's 0800 111 0111 is one of its lists; the Netherlands is 113). Mexico and
  * Japan are left out: their numbers there differ from what was first written, so they get the
  * international guidance. Emergency numbers are the countries' own well-known ones (not on that page).
+ * Italy, Poland, Portugal, Japan, Mexico, Austria and Switzerland (languages the app has) have no
+ * entry either: their official and operators' pages could not be read on 23 Dec 2026 from where this
+ * was written (docs/BENCH.md lists them). An entry goes in only from such a page, read, with its
+ * address and date here; never from memory.
  */
 const HELPLINES: Record<string, Helplines> = {
   US: {
@@ -978,6 +1084,11 @@ const HELPLINES: Record<string, Helplines> = {
 /** The emergency number and lines of [country] (ISO code, any case); null when it is not listed. */
 export const helplinesFor = (country: string | null | undefined): Helplines | null =>
   (country && HELPLINES[country.trim().toUpperCase()]) || null;
+
+/** Every helpline number of the table, as written there (given-numbers.ts). */
+export const knownHelplines = (): string[] => [
+  ...new Set(Object.values(HELPLINES).flatMap((h) => h.lines.map((l) => l.number))),
+];
 
 const nameWords = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 

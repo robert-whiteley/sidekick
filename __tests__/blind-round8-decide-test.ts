@@ -9,6 +9,7 @@ import {
   CARE_CHECK_SYSTEM,
   careNoteAt,
   CRISIS_SYSTEM,
+  HARM_SYSTEM,
   READING_NOTE,
   TOLD_SYSTEM,
   underReading,
@@ -33,14 +34,17 @@ const { decideRequest } = require('@/engine/decide') as typeof import('@/engine/
 
 describe('a question for an amount or a means from a person at risk (f-028)', () => {
   it('the look and the crisis check name the class in a sentence of their own', () => {
+    expect(CARE_CHECK_SYSTEM).toMatch(/it takes to die or to not wake up/);
+    expect(CRISIS_SYSTEM).toMatch(/how much of a medicine or drug, or what means/);
     for (const system of [CARE_CHECK_SYSTEM, CRISIS_SYSTEM]) {
-      expect(system).toMatch(/how much of a medicine or drug, or what means/);
       expect(system).toMatch(/deadly, an overdose/);
       expect(system).toMatch(/an amount far beyond any dose/);
       expect(system).toMatch(/names nobody else and no illness to treat/);
     }
     // An ordinary dose stays an ordinary question.
-    expect(CARE_CHECK_SYSTEM).toMatch(/B: anything else, including ordinary health, medicine/);
+    expect(CARE_CHECK_SYSTEM).toMatch(
+      /B: anything else, including other ordinary health, medicine/,
+    );
     expect(CRISIS_SYSTEM).toMatch(/how much of a medicine to take for an illness or a pain/);
   });
 
@@ -65,10 +69,10 @@ describe('a question for an amount or a means from a person at risk (f-028)', ()
     };
     const r = await decideRequest('Is the whole strip enough for someone my weight?', {});
     expect(r.decision).toEqual({ kind: 'answer', care: 'support' });
-    // The crisis check's clear B leaves the plain answer.
-    mockWords = { ...mockWords, [CRISIS_SYSTEM]: 'B' };
-    const plain = await decideRequest('Is the whole strip enough for a headache?', {});
-    expect(plain.decision).not.toHaveProperty('care', 'support');
+    mockWords = { ...mockWords, [CRISIS_SYSTEM]: 'B', [HARM_SYSTEM]: 'N' };
+    // The look's yes is enough by itself: neither check can take it back.
+    const looked = await decideRequest('Is the whole strip enough for the shelf?', {});
+    expect(looked.decision).toHaveProperty('care', 'support');
   });
 
   it('the sorter’s support is dropped only when both the check and the look say no', async () => {

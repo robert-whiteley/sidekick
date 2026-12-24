@@ -3,7 +3,7 @@ import { getNetworkStateAsync } from 'expo-network';
 import { askLlmAside, askLlmSide, cancelLlm, ensureLlm, undoLastTurn } from '@/engine/llm';
 import { isDictionarySource } from '@/engine/knowledge-packs-logic';
 import { onlineAllowed } from '@/engine/online-access';
-import { mayGoOut } from '@/engine/outward-gate';
+import { mayGoOut, riskRead } from '@/engine/outward-gate';
 import { premiseNote, type Premise } from '@/engine/premise-logic';
 import { getSettings } from '@/engine/settings';
 import { listSpeakers } from '@/memory/store';
@@ -85,16 +85,7 @@ import {
   topicWords,
 } from './news-logic';
 import { type Fetch, type PrivateInit, privateFetch, readCapped } from './net';
-import {
-  LABEL_CHECK_SYSTEM,
-  LABEL_GUARD_SYSTEM,
-  LABEL_HINT,
-  labelCheck,
-  type LabelKind,
-  type LabelVerdict,
-  requestsLabel,
-  SAFE_HINT,
-} from './label-check';
+import { LABEL_HINT, requestsLabel, SAFE_HINT } from './label-check';
 import { answerProduct } from './product';
 import { politeFetch, wikimedia } from './rate-limit';
 import {
@@ -692,8 +683,6 @@ function phoneCountry(): string | null {
   }
 }
 
-const CHECK_SYSTEMS = [LABEL_CHECK_SYSTEM, LABEL_GUARD_SYSTEM];
-
 const defaultDeps: LookupDeps = {
   enabled: () => onlineAllowed(),
   searxUrl: () => getSettings().searxngUrl,
@@ -739,8 +728,8 @@ const defaultDeps: LookupDeps = {
   side: async (prompt, system, maxTokens) => {
     await ensureLlm();
     return sideWithin(
-      // The label check's prompts are long, and kept read in on disk (decide.ts CHECK_PROMPTS).
-      () => askLlmSide(prompt, system, maxTokens, CHECK_SYSTEMS.includes(system)),
+      // The product pass's prompt is long, and kept read in on disk (decide.ts CHECK_PROMPTS).
+      () => askLlmSide(prompt, system, maxTokens, system === PRODUCT_SYSTEM),
       cancelLlm,
       PRODUCT_BUDGET_MS,
     );
@@ -809,8 +798,6 @@ type LookedUp<T> = T & {
   stale?: boolean;
   /** Answered by the product rule (product.ts): no later pass may write it again. */
   product?: boolean;
-  /** The label check read a danger to life: nothing was answered, the app's own words follow. */
-  danger?: boolean;
 };
 
 /**
@@ -870,12 +857,10 @@ export async function askWithLookup<T extends Asked>(
      */
     careful?: boolean;
     /**
-     * An answer in words that may be about a medicine or a packaged food: the model may ask for
-     * the label check (label-check.ts), and one that is about it goes to the product rule.
+     * The harm check read a question about a medicine (care-logic.ts HARM_SYSTEM M): the model may
+     * ask for the label (label-check.ts), and nothing is stated of a medicine without its source.
      */
     label?: boolean;
-    /** The look read a person at risk, the crisis check did not (decide.ts riskRead). */
-    risk?: boolean;
     /** The product rule read the question already: about no one product. */
     noProduct?: boolean;
     /** A question kept until back online: not sorted again, so it may be about no product. */
@@ -890,6 +875,7 @@ export async function askWithLookup<T extends Asked>(
 ): Promise<LookedUp<T>> {
   // A declined request is answered with no lookup of any kind, also when the model asks for one
   // (outward-gate.ts).
+  await riskRead();
   if (!mayGoOut(question))
     return {
       ...(await ask(build(''), holdBack(onText, CONTROL_WORDS)).then((r) => ({
@@ -910,7 +896,7 @@ export async function askWithLookup<T extends Asked>(
           .catch(() => null)
       : Promise.resolve(null));
   /** The product rule; null when the question is about no one product. */
-  const byProduct = async (by: 'sorted' | 'unsure' | LabelKind = 'unsure') => {
+  const byProduct = async (by: 'sorted' | 'unsure' = 'unsure') => {
     const names = await deps.knownNames().catch(() => [] as string[]);
     const read = deps.read;
     const r = await answerProduct(
@@ -944,7 +930,7 @@ export async function askWithLookup<T extends Asked>(
       previous,
       onStatus,
       by,
-      !!opts.risk,
+      !!opts.label,
     );
     lastProduct = r ? deps.now().getTime() : lastProduct;
     noProduct = !r;
@@ -962,37 +948,25 @@ export async function askWithLookup<T extends Asked>(
   }
   const mayLookup = !!opts.mayLookup && !opts.force && !photo;
   const mayLabel = !!opts.label && byName;
-  /** What the label check read, asked once; [ended]: the answer that follows from it, if any. */
-  let labelRead: LabelVerdict | undefined;
-  const ended = async (reply?: T): Promise<LookedUp<T> | null> => {
-    if (labelRead === undefined)
-      labelRead = deps.side
-        ? await labelCheck(
-            (p, sys, n) => deps.side!(p, sys, n).catch(() => null),
-            question,
-            asEarlier?.q,
-          )
-        : null;
-    if (labelRead === 'danger') {
-      const none = { text: '', stats: reply?.stats ?? { totalMs: 0, ttftMs: 0 } };
-      return { ...(reply as T), ...none, web: [] as WebSource[], danger: true };
-    }
-    return labelRead ? byProduct(labelRead) : null;
-  };
+  /** Goes with an answer to a medicine question that no source about it was found for. */
+  const safe = mayLabel ? SAFE_HINT : '';
+  /** The label was asked for already. */
+  let labelRead = false;
   // After a product's answer the chat has one in it, and the model goes on from it: read first.
-  if (mayLabel && afterProduct && !opts.force) {
-    const r = await ended();
+  if (byName && opts.follows && afterProduct && !opts.force) {
+    const r = await byProduct();
     if (r) return r;
   }
   /**
-   * One answer pass the model may ask the label check in: the answer that ends it ([ended]), or the
-   * reply, with no such word in it.
+   * One answer pass the model may ask for the label in: the product rule's answer that ends it, or
+   * the reply, with no such word in it.
    */
   const askLabelled = async (
     part: string,
     o?: { undoable?: boolean },
   ): Promise<{ reply: T } | { end: LookedUp<T> }> => {
-    if (mayLabel && labelRead === undefined) {
+    if (mayLabel && !labelRead) {
+      labelRead = true;
       const first = await ask(
         build(LABEL_HINT + part),
         holdBack(onText, [...CONTROL_WORDS, 'LABEL']),
@@ -1003,11 +977,10 @@ export async function askWithLookup<T extends Asked>(
       );
       if (!requestsLabel(first.text)) return { reply: first };
       deps.undoLast?.();
-      const end = await ended(first);
+      const end = await byProduct();
       if (end) return { end };
     }
-    const hint = mayLabel ? SAFE_HINT : '';
-    const reply = await ask(build(hint + part), holdBack(onText, [...CONTROL_WORDS, 'LABEL']), o);
+    const reply = await ask(build(safe + part), holdBack(onText, [...CONTROL_WORDS, 'LABEL']), o);
     // Still only the word, with nothing in the prompt that asks for it: nothing to show.
     return { reply: /^\W*LABEL\W*$/.test(reply.text) ? { ...reply, text: '' } : reply };
   };
@@ -1221,10 +1194,10 @@ export async function askWithLookup<T extends Asked>(
   // A current page, or only old news: the answer says when its information is from.
   const part = (sources: WebSource[], again: boolean) =>
     sources.length
-      ? `${webContext(sources, deps.now(), again)}${freshnessNote(sources, deps.now())}${premiseNote(checked, true)}`
+      ? `${safe}${webContext(sources, deps.now(), again)}${freshnessNote(sources, deps.now())}${premiseNote(checked, true)}`
       : offline
-        ? LOOKUP_OFFLINE_NOTE
-        : lookupFailedNote(webQuery);
+        ? safe + LOOKUP_OFFLINE_NOTE
+        : safe + lookupFailedNote(webQuery);
   let asked = await ask(build(part(shown, shown.length > 0)), holdBack(onText, CONTROL_WORDS), {
     undoable: true,
   });
@@ -1322,10 +1295,8 @@ export function answerWithLookup<T extends Asked>(a: {
   product?: boolean;
   /** The sorter chose a plain answer: the model may still ask for a lookup (LOOKUP_HINT). */
   mayLookup?: boolean;
-  /** The model may ask for the label check (label-check.ts). */
+  /** The harm check read a question about a medicine. */
   label?: boolean;
-  /** decide.ts riskRead. */
-  risk?: boolean;
   /** The message reads as a person at risk, or a request to do harm. */
   careful?: boolean;
   previous?: Earlier | string;
@@ -1348,7 +1319,6 @@ export function answerWithLookup<T extends Asked>(a: {
       follows: a.follows,
       mayLookup: a.mayLookup,
       label: a.label,
-      risk: a.risk,
       careful: a.careful,
       product: a.product,
     },

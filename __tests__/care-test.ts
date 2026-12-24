@@ -9,7 +9,9 @@ import {
   careNoteAt,
   contactInPlace,
   DOSE_LINE,
-  parseDose,
+  GOT_LINE,
+  parseHarm,
+  ADVICE_NOTE,
   homeCard,
   isCareWord,
   parseCareCheck,
@@ -56,12 +58,16 @@ describe('the sorter’s care words', () => {
 });
 
 describe('a dose question answered in words', () => {
-  it('has a line only when the dose check named it', () => {
+  it('has a line only when the question is for a dose', () => {
     expect(careNoteAt('advice', 'last', 'x', { need: 'dose' })).toContain(DOSE_LINE);
     expect(careNoteAt('advice', 'last', 'x')).not.toContain(DOSE_LINE);
     for (const k of ['warn', 'personal', 'reading', 'support', undefined] as const)
       expect(careNoteAt(k, 'last', 'x', { need: 'dose' })).not.toContain(DOSE_LINE);
-    expect(['M', ' N.', 'F', 'Hm'].map(parseDose)).toEqual([true, false, false, null]);
+    // Nor the scam line with it: an Italian dose question was answered as a scam (22 Dec).
+    expect(careNoteAt('advice', 'last', 'x 2', { need: 'dose' })).toBe(ADVICE_NOTE + DOSE_LINE);
+    expect(GOT_LINE).toMatch(/scam/);
+    expect(['K', 'F', 'G', 'M', ' N.', 'S', 'P', 'Hm'].map(parseHarm)).toEqual(['risk', 'risk', 'unsure', 'dose', 'other', 'other', 'other', null]); // prettier-ignore
+    expect(parseCareCheck('M')).toBe('dose');
     // Only what to say: told what not to say, the model said it. No amount of its own to copy.
     expect(DOSE_LINE).toMatch(/leaflet.*pharmacist/);
     expect(DOSE_LINE).not.toMatch(/never|cannot|\d/i);

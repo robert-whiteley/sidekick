@@ -57,7 +57,6 @@ import {
   translationFits,
   writesName,
 } from './product-logic';
-import type { LabelKind } from './label-check';
 import { foodSearchUrl, foodSource, labelSource } from './reference-logic';
 import {
   cleanArticle,
@@ -278,22 +277,21 @@ export async function answerProduct<T extends Asked>(
   onStatus?: (line: string) => void,
   /**
    * 'sorted': the sorter said the question is about a product: with no name read, that is said.
-   * 'unsure': the model asked for a lookup. Else what the label check read it to be about: with
-   * no name read, that nothing can be said is said too.
+   * 'unsure': the model asked for a lookup, or for the label: only for a product named plainly.
    */
-  by: 'sorted' | 'unsure' | LabelKind = 'sorted',
-  /** The look read a person at risk (decide.ts riskRead): nothing is stated of a medicine. */
-  risk = false,
+  by: 'sorted' | 'unsure' = 'sorted',
+  /** The harm check read a question about a medicine: a name of no clear kind is one. */
+  medicine = false,
 ): Promise<ProductAnswer<T> | null> {
   const t0 = Date.now();
   const before = typeof previous === 'string' ? { q: previous } : previous;
   const line = await deps.side(productPrompt(question, before), PRODUCT_SYSTEM, PRODUCT_MAX_TOKENS);
   const asked = line ? parseProductAsk(line, question, before) : null;
-  const checked = by === 'medicine' || by === 'food' ? by : null;
-  if (asked?.kind === 'other' && !checked) return null;
+  if (asked?.kind === 'other') return null;
   // Not the sorter's word but an answer that asked for a lookup: only for a product named plainly.
   if (by === 'unsure' && (!asked?.names.length || asked.doubtful)) return null;
-  let kind = asked && asked.kind !== 'other' ? asked.kind : (checked ?? 'medicine');
+  if (asked?.doubtful && !medicine) return null;
+  let kind = asked?.kind ?? 'medicine';
   // A person the user knows is never sent as a product's name.
   const names = (asked?.names ?? []).filter((n) => !deps.knownNames.some((k) => sameName(k, n)));
   const namedIn = Date.now() - t0;
@@ -317,7 +315,6 @@ export async function answerProduct<T extends Asked>(
     return { ...(spent as T), stats, text, web: [], ...more, product: true };
   };
 
-  if (risk && kind === 'medicine') return plain('risk');
   if (!names.length) return plain('none');
   const reachable = deps.enabled() && (await deps.online());
   onStatus?.(reachable ? 'Looking it up online…' : 'Looking it up on this phone…');

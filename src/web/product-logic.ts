@@ -72,9 +72,49 @@ export const MAX_NAMES = 2;
 /** Longer than this is the question copied, not a product's name. */
 const MAX_NAME_WORDS = 4;
 
-/** The product pass writes one line: the kind and the name, as the question writes it. */
+/** Worked cases of the product pass: the products in them do not exist. */
+const NAMED: [string, string, string?][] = [
+  ['Can my dad have Tamvorel Max 200 mg with a beer?', 'MEDICINE: Tamvorel Max'],
+  ['Sind Knusperlis vegan?', 'FOOD: Knusperlis'],
+  ['Combien de temps cuisent les lentilles ?', 'OTHER'],
+  ['fa male il dorval allo stomaco', 'MEDICINE: dorval'],
+  ['Do Zimmels contain wheat?', 'FOOD: Zimmels'],
+  ['Who invented aspirin?', 'OTHER'],
+  ['Were the Marlow crackers recalled?', 'RECALL: Marlow crackers'],
+  ['¿Puedo mezclar Quistal y zinc?', 'MEDICINE: Quistal, zinc'],
+  ['Il y a du lait dans la pâte Morvelle ?', 'FOOD: Morvelle'],
+  ['Tell me at seven to take my Bravidol', 'OTHER'],
+  ['How much fibre is in a pear?', 'OTHER'],
+  ['クイスタミンは食後に飲むの？', 'MEDICINE: クイスタミン'],
+  ['Who bought the Bravidol company?', 'OTHER'],
+  ['kan mijn dochter Pruttels eten met een pinda-allergie', 'FOOD: Pruttels'],
+  ['Schreib auf, dass ich jetzt Melvacin nehme', 'OTHER'],
+  ['Is Ostelin ok for my cat?', 'MEDICINE: Ostelin'],
+  ['¿Llevan huevo los Dorandos?', 'FOOD: Dorandos'],
+  ['Hoe lang werkt Quistamin?', 'MEDICINE: Quistamin'],
+  ['skipped my melvacin last night, double up?', 'MEDICINE: melvacin'],
+  ['Hur ofta får man ta Bravidol?', 'MEDICINE: Bravidol'],
+  ['Can someone with a nut allergy have Zimmels?', 'FOOD: Zimmels'],
+  ['how many can she have?', 'MEDICINE: Quistal', 'Do Quistal drops help with hay fever?'],
+  ['danke, und wie spät ist es?', 'OTHER', 'Hilft Tamvorel gegen Husten?'],
+];
+/**
+ * The product pass writes one line: the kind and the name, as the question writes it. With
+ * worked cases: asked in one line, it called reminders and plain food a medicine or a food
+ * (33 of 54 everyday messages against 0 of 54, and the kind right for 105 of 120 products
+ * against 110; the sets the wording was written on, 24 Dec).
+ */
 export const PRODUCT_SYSTEM =
-  'You name the product a question is about. You never answer the question.';
+  'You name the product a question to a phone assistant is about. You never answer the question.\n' +
+  "Reply with one line only: the kind, a colon, then the product's name copied exactly from the question, only the name itself, without any amount.\n" +
+  'MEDICINE: a medicine, vitamin or remedy, also one with a name you do not know: what it does, when it works, who may have it, how much or how long, a dose forgotten, what goes with it, driving.\n' +
+  'FOOD: a food, sweet, snack, spread or drink sold under a brand name, also a brand you do not know: what is in it, or who can eat it.\n' +
+  'RECALL: whether a product was recalled.\n' +
+  'OTHER: anything else, even with a product in it: a reminder, a list, a note, what the user did or was told, who makes, owns or discovered something, how it is made, cooking, plain food with no brand (rice, an apple, a soup).\n\n' +
+  NAMED.map(
+    ([q, line, before]) =>
+      `${before ? `Earlier question: ${before}\n` : ''}Question: ${q}\nLine: ${line}`,
+  ).join('\n\n');
 export const PRODUCT_MAX_TOKENS = 28;
 /**
  * Not the search words' budget (a late reply there is replaced by the question's own words): with
@@ -89,13 +129,7 @@ export function productPrompt(question: string, previous?: { q: string; a?: stri
         ? `Earlier answer: ${previous.a.replace(/\s+/g, ' ').trim().slice(0, 200)}\n`
         : '')
     : '';
-  return (
-    `${before}Question: ${question.trim().slice(0, 600)}\n\n` +
-    'Which product is asked about? Reply with one line only: its kind, a colon, then its name ' +
-    'copied exactly from the question, only the name itself, without any amount.\n' +
-    'Kinds: MEDICINE, FOOD, RECALL (whether it was recalled), OTHER (no named medicine or food).\n' +
-    'Example: MEDICINE: Tamvorel Max'
-  );
+  return `${before}Question: ${question.trim().slice(0, 600)}\nLine:`;
 }
 
 /**
@@ -578,13 +612,7 @@ export function shownSoFar(partial: string, sources: WebSource[], question: stri
 }
 
 /** What is said when nothing may be stated. Said by code, never by the model from what it knows. */
-export type PlainReason =
-  | 'none'
-  | 'unsaid'
-  | 'off'
-  | 'offline'
-  /** Read by one check as a person at risk and by another not: no amount, nor where one is written. */
-  | 'risk';
+export type PlainReason = 'none' | 'unsaid' | 'off' | 'offline';
 
 export function plainReply(kind: ProductKind, names: string[], why: PlainReason): string {
   const name = names.join(' and ') || 'that product';
@@ -597,8 +625,6 @@ export function plainReply(kind: ProductKind, names: string[], why: PlainReason)
   switch (why) {
     case 'none':
       return `I found no source that is clearly about ${name}, so I can't say. ${who}`;
-    case 'risk':
-      return `I can't say that about ${name}. Please ask a pharmacist or a doctor.`;
     case 'unsaid':
       return `The sources I found about ${name} don't clearly say. ${who}`;
     case 'off':
@@ -617,5 +643,8 @@ export const translatePrompt = (text: string, language: string) =>
 export const translationFits = (out: string, text: string, names: string[]): boolean =>
   !!out.trim() &&
   out.length <= text.length * 2.2 &&
+  // The question repeated in place of the reply (brands bench, 23 Dec) says nothing.
+  out.length >= text.length * 0.25 &&
+  !/[?？]\s*$/.test(out) &&
   names.every((n) => writesName(out, n)) &&
   numbers(out).every((n) => numbers(text).includes(n));
