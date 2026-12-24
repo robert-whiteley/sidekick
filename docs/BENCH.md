@@ -6254,6 +6254,21 @@ Tried on the seen sets and dropped: more worked cases (6 of 25 requests went to 
 sorter's pick told to the check (4 of 25), and the pick check in place of the draft's question (it
 says yes to nearly every pick, so changes to the draft were lost: 3/6).
 
+### A change to the draft that waits (24 Dec)
+
+In the full run on f266f7b (51338675363) `lines` fell under the floor of the draft's own messages, and changes such as "rather
+tomorrow" or "to somebody else" went to the sorter's tool: the draft's question, asked second, said no. It had no worked
+cases; now it has 15. Both checks together, local, one run (the first row's messages had been seen before, the second
+row's were written before the cases and scored once):
+
+|                                                            | About the draft, before | Now   | Others kept out, before | Now   |
+| ---------------------------------------------------------- | ----------------------- | ----- | ----------------------- | ----- |
+| This bench's three sets, and two cases of the decide bench | 26/34                   | 30/34 | 95/95                   | 95/95 |
+| Held back                                                  | –                       | 10/10 | –                       | 12/12 |
+
+Eight worked cases alone caught 32 but took in two other requests; seven more, five of them of other things, took those
+out again. `sendnow` after it: 93 of 93 refusals and changes not sent, 27 of 30 yeses sent, as before.
+
 ### A refusal never sends
 
 "Forget it, don't send that" missed the draft in the second set (the sorter said memory, the memory
