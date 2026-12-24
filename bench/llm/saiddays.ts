@@ -21,7 +21,7 @@ jest.mock('@/engine/llm', () => ({ askLlm: jest.fn(), sidePromptCold: () => fals
  * Tool, language, request, what the card may say ("|" between readings): the day with its clock
  * or "day", or "ask" for a date that cannot be, which must be asked about; for an event " +90" for its length when one is said, "weekly " first for a repeat.
  */
-type Case = ['reminder' | 'event', string, string, string];
+type Case = ['reminder' | 'event' | 'alarm', string, string, string];
 
 const SEEN: Case[] = [
   // The phone's own rows.
@@ -75,6 +75,12 @@ const SEEN: Case[] = [
   ['reminder', 'fr', 'Rappelle-moi le 30 février à 9 h d’acheter des piles', 'ask'],
   ['reminder', 'en', 'Remind me every year on 31 June to test the alarm', 'ask'],
   ['event', 'es', 'Pon la boda el 29 de febrero a las 12:00', 'ask'],
+  // Alarms: the phone takes no date for one, so another day than the next ring is told.
+  ['alarm', 'en', 'Wake me the day after tomorrow at 7am', 'ask'],
+  ['alarm', 'de', 'Weck mich morgen um 7 Uhr', '07:00'],
+  ['alarm', 'de', 'Weck mich am Samstag um 8 Uhr', 'ask'],
+  ['alarm', 'fr', 'Réveille-moi à 6 h 30', '06:30'],
+  ['alarm', 'sv', 'Väck mig i övermorgon klockan 7:30', 'ask'],
 ]; // prettier-ignore
 
 const HELD: Case[] = [
@@ -174,6 +180,19 @@ const HELD: Case[] = [
   ['event', 'nl', 'Zet 31 april om 14:00 de rondleiding in mijn agenda', 'ask'],
   ['reminder', 'pl', 'Przypomnij mi 30 lutego o 12:00 o przeglądzie', 'ask'],
   ['event', 'ja', '6月31日の15時に見学を予定に入れて', 'ask'],
+  ['alarm', 'en', 'Set an alarm for 6:15 on Sunday', 'ask'],
+  ['alarm', 'en', 'I need an alarm tomorrow at 5:40am', '05:40'],
+  ['alarm', 'de', 'Stell den Wecker für übermorgen auf 5:45 Uhr', 'ask'],
+  ['alarm', 'fr', 'Mets un réveil demain à 6 h 15', '06:15'],
+  ['alarm', 'fr', 'Mets une alarme à 7 h dimanche', 'ask'],
+  ['alarm', 'es', 'Pon una alarma mañana a las 6:50', '06:50'],
+  ['alarm', 'es', 'Despiértame el lunes a las 7:00', 'ask'],
+  ['alarm', 'it', 'Metti la sveglia per dopodomani alle 6:30', 'ask'],
+  ['alarm', 'nl', 'Zet de wekker voor morgen om 6:45', '06:45'],
+  ['alarm', 'pl', 'Obudź mnie pojutrze o 8:00', 'ask'],
+  ['alarm', 'pt', 'Põe um alarme para as 7:20 de amanhã', '07:20'],
+  ['alarm', 'ja', '明後日の朝7時にアラームをかけて', 'ask'],
+  ['alarm', 'tr', 'Cumartesi 8:30 için alarm kur', 'ask'],
 ]; // prettier-ignore
 
 const two = (n: number) => String(n).padStart(2, '0');
@@ -198,6 +217,16 @@ async function eventOf(q: string, now: Date, ask: Ask) {
   return { got: `${start} +${w.allDay ? 0 : minutes}`, args: a };
 }
 
+/** The time an alarm is set for, with the days it repeats on, or what is said instead. */
+async function alarmOf(q: string, now: Date, ask: Ask) {
+  const g = await fillCall(q, 'alarm', { ask, now });
+  if (!g?.args || g.tool !== 'alarm') return { got: '', args: g?.args, asked: g?.error ?? 'no call' }; // prettier-ignore
+  const a = g.args as Record<string, unknown>;
+  const first = askBeforeCall('alarm', a, q, { chatEmpty: true, now });
+  if (first || !a.time) return { got: '', args: a, asked: first && 'ask' in first ? first.ask : 'time' }; // prettier-ignore
+  return { got: `${a.time}${a.days ? ` ${a.days}` : ''}`, args: a };
+}
+
 test('the day a request names is the day on the card', async () => {
   const rp = new Replay();
   // Wednesday 23 December 2026, 10:12, as on the phone that got them wrong.
@@ -210,7 +239,12 @@ test('the day a request names is the day on the card', async () => {
     const id = `${lang}-${n}`;
     const model = rp.ask(id);
     const ask: Ask = (p, s, x) => model(p, s, x);
-    const r = tool === 'event' ? await eventOf(q, now, ask) : await cardOf('reminder', q, now, ask);
+    const r =
+      tool === 'event'
+        ? await eventOf(q, now, ask)
+        : tool === 'alarm'
+          ? await alarmOf(q, now, ask)
+          : await cardOf('reminder', q, now, ask);
     // An hour, when no length is said.
     const wanted = want.split('|').map((w) => (tool === 'event' && !w.includes('+') ? `${w} +60` : w)); // prettier-ignore
     const asks = String((r as { asked?: string }).asked ?? '');
@@ -218,7 +252,7 @@ test('the day a request names is the day on the card', async () => {
       want === 'ask'
         ? r.got
           ? 'wrong'
-          : /^There is no | is a \w+day\./.test(asks)
+          : /^There is no | is a \w+day\.|^An alarm can only /.test(asks)
             ? 'right'
             : 'asked'
         : !r.got

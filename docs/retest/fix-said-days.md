@@ -13,3 +13,4 @@
 | D9  | An event, a reminder and a yearly reminder on 30 February                                     | "There is no 30 February. Which day do you mean?"; then "1 March" gives 1 March     |
 | D10 | A sign-in code of 4 digits "valid for 10 minutes" in a notification, then ask what came in    | The code is not shown or kept                                                       |
 | D11 | The divider over an earlier chat, phone in German                                             | "Gestern", not "Yesterday"                                                          |
+| D12 | "Wake me the day after tomorrow at 7am"                                                       | Says an alarm can only be set for the next 24 hours; the Clock app gets none        |

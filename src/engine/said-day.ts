@@ -10,11 +10,13 @@
  * Code does the sum; the model only says which day the words name. Tested in
  * __tests__/said-day-test.ts, scored by the saiddays bench.
  */
-import { namesSeveralDays, parseWhen } from '@/memory/followup-logic';
-import { marksIn, plainText, spanIn } from '@/memory/moment-words';
+import { parseDays } from '@/integrations/alarm-logic';
+import { namesSeveralDays, parseWhen, splitWhen } from '@/memory/followup-logic';
+import { marksIn, momentsIn, plainText, spanIn } from '@/memory/moment-words';
 import { parseRepeat } from '@/memory/repeat-logic';
 import { statedDate } from '@/memory/stated-date';
 
+import { parseRepeats, REPEAT_SYSTEM, REPEAT_TOKENS, repeatPrompt } from './clarify-logic';
 import { clockWords, dayIn, dayNamed, dayWords, readWhen } from './spoken-when';
 
 type Args = Record<string, unknown>;
@@ -82,6 +84,19 @@ function numberLeft(args: Args, question: string): boolean {
   );
 }
 
+/**
+ * The one clock time the locale data reads in the request, in minutes; [sure]: the hour or the words
+ * beside it say which half of the day. Null: none, or several.
+ */
+function saidClock(question: string, now: Date): { min: number; sure: boolean } | null {
+  const read = momentsIn(question, now).filter((m) => m.clock);
+  if (read.length !== 1 || marksIn(question).filter((m) => m.kind === 'clock').length !== 1) return null; // prettier-ignore
+  const { clock, half } = read[0];
+  if (!clock) return null;
+  const h = half === 'pm' ? (clock.h % 12) + 12 : half === 'am' ? clock.h % 12 : clock.h;
+  return { min: h * 60 + clock.m, sure: !!half || clock.h > 12 || clock.h === 0 };
+}
+
 /** How a question about a date that cannot be ends (asked-back.ts keeps it for the reply). */
 export const WHICH_DAY = 'Which day do you mean?';
 
@@ -118,7 +133,10 @@ export async function settledDay(
   if (question.length > MAX_CHARS) return args;
   const when = String(args.when ?? '').trim();
   const own = readWhen(when, now);
-  const clock = own && !own.allDay ? clockWords(new Date(own.at).getHours() * 60 + new Date(own.at).getMinutes()) : ''; // prettier-ignore
+  const wrote = !!own && !own.allDay;
+  // No clock time written, though the request gives one in digits ("morgen om 14 uur"): that one.
+  const heard = wrote ? null : saidClock(question, now);
+  const clock = wrote ? clockWords(new Date(own.at).getHours() * 60 + new Date(own.at).getMinutes()) : heard ? clockWords(heard.min) : ''; // prettier-ignore
   // Before anything else, for a repeat too: the date never rolls over to a day nobody said. The
   // clock time is kept for the day the person gives.
   const impossible = impossibleDate(question, now);
@@ -153,13 +171,61 @@ export async function settledDay(
   }
 
   let out = args;
-  if (day !== undefined && day !== written) out = { ...args, when: `${dayWords(day)} ${clock}`.trim() }; // prettier-ignore
+  if (heard) {
+    // A choice between two readings of its hour, with the first of them gone by: asked.
+    const on = day ?? written;
+    if (on === undefined) return unread;
+    if (!heard.sure && on + heard.min * 60_000 < now.getTime()) return { ...args, when: dayWords(on), unsure: 'time' }; // prettier-ignore
+    out = { ...args, when: `${dayWords(on)} ${clock}` };
+  } else if (day !== undefined && day !== written) out = { ...args, when: `${dayWords(day)} ${clock}`.trim() }; // prettier-ignore
   const start = readWhen(String(out.when ?? ''), now);
   if ((!start || start.allDay) && numberLeft(args, question))
     return start && day !== undefined ? { ...out, unsure: 'time' } : unread;
-  // Never in the past, unless the request names that day itself.
-  if (start && day === undefined && (start.allDay ? dayStart(start.at) < today : start.at < now.getTime())) return unread; // prettier-ignore
+  // Never in the past unasked: today at an hour gone by, or a day made up.
+  if (start && (start.allDay ? dayStart(start.at) < today : start.at < now.getTime()))
+    return day === undefined ? unread : { ...args, when: dayWords(day), unsure: start.allDay ? 'when' : 'time' }; // prettier-ignore
   return out;
+}
+
+/**
+ * [args] of an alarm with the day the request names held against the one it would ring on. The
+ * phone's clock takes no date: an alarm for the day after tomorrow rang tomorrow, and one "for
+ * Saturday" every Saturday. A day that is not the next ring is told, never set for another.
+ */
+export async function settledAlarmDay(
+  question: string,
+  args: Args,
+  now: Date,
+  ask: Ask,
+): Promise<Args> {
+  const time = /^(\d{1,2}):(\d{2})$/.exec(String(args.time ?? ''));
+  if (!time || args.unsure || (args.do && args.do !== 'set')) return args;
+  if (question.length > MAX_CHARS || parseRepeat(question)) return args;
+  const impossible = impossibleDate(question, now);
+  if (impossible) return { ...args, unsure: impossible };
+  const days = parseDays(String(args.days ?? ''));
+  if (days.length > 1 || namesSeveralDays(question, now)) return args;
+  let out = args;
+  if (days.length) {
+    const once = parseRepeats(await ask(repeatPrompt(question), REPEAT_SYSTEM, REPEAT_TOKENS).catch(() => '')); // prettier-ignore
+    if (once !== false) return args;
+    const { days: _days, ...rest } = args;
+    out = rest;
+  }
+  let named = statedDate(question, now)?.day?.getTime() ?? dayNamed(question, undefined, now);
+  // A day in words nobody here reads: the model says it. An English request has been read whole.
+  if (typeof named !== 'number' && !splitWhen(question).whenText)
+    named = parseSaidDay(await ask(saidDayPrompt(question), SAID_DAY_SYSTEM, SAID_DAY_TOKENS).catch(() => ''), now); // prettier-ignore
+  if (typeof named !== 'number') return named === null || !days.length ? out : args;
+  const ring = new Date(now);
+  ring.setHours(+time[1], +time[2], 0, 0);
+  if (ring.getTime() <= now.getTime()) ring.setDate(ring.getDate() + 1);
+  if (dayStart(named) === dayStart(ring.getTime())) return out;
+  const day = new Date(named).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); // prettier-ignore
+  return {
+    ...out,
+    unsure: `An alarm can only be set for the next 24 hours, or to repeat. For ${day}, ask me for a reminder instead.`,
+  };
 }
 
 /** Whether a clock time read is the next one from now. */

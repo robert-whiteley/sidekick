@@ -634,7 +634,7 @@ export function askBeforeCall(
   const where = askWhere(tool, args, question, o.chatEmpty);
   if (where) return { ask: where };
   // A date that does not exist, or not on the weekday said: the question is worked out already.
-  if ((tool === 'event' || tool === 'reminder') && String(args.unsure ?? '').includes(' ')) return { ask: String(args.unsure) }; // prettier-ignore
+  if ((tool === 'event' || tool === 'reminder' || tool === 'alarm') && String(args.unsure ?? '').includes(' ')) return { ask: String(args.unsure) }; // prettier-ignore
   if (tool === 'reminder') {
     const own = parseReminderRequest(question, o.now);
     // Its time was said in words that were read two ways (spoken-when.ts).

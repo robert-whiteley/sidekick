@@ -50,7 +50,7 @@ import {
   withoutClock,
 } from './clock-half-logic';
 import { type Notifying, type ScopeNote, settledNotifications } from './notification-scope-logic';
-import { settledDay } from './said-day';
+import { settledAlarmDay, settledDay } from './said-day';
 import { settledWhen } from './spoken-when';
 import { settledSetting } from './setting-fill-logic';
 import { settingNamedIn } from './settings-registry';
@@ -560,9 +560,12 @@ export async function fillCall(
     const args = await settledWhen(tool, question, r.args, now, ask, wroteWhen);
     if (args !== r.args) r = { reply: r.reply, args };
   }
-  // The day of a reminder or an event is read twice, or asked about (said-day.ts).
+  // The day of a reminder, an event or an alarm is read twice, or asked about (said-day.ts).
   if (r.args && !r.none && !r.asksCan && (!r.error || r.error === WHEN_ERROR)) {
-    const args = await settledDay(tool, question, r.args, now, ask);
+    const args =
+      tool === 'alarm'
+        ? await settledAlarmDay(question, r.args, now, ask)
+        : await settledDay(tool, question, r.args, now, ask);
     if (args !== r.args) r = { reply: r.reply, args };
   }
   if (

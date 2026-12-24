@@ -19,7 +19,7 @@ const now = new Date(2026, 11, 23, 10, 12);
 
 /** The call for [q] when the argument step writes [args] and the day pass says [day]. */
 async function call(
-  tool: 'reminder' | 'event',
+  tool: 'reminder' | 'event' | 'alarm',
   q: string,
   args: object,
   day = 'none',
@@ -158,6 +158,46 @@ describe('a date with its weekday, and a date that cannot be', () => {
 it('a clock time that was lost is asked for, with the day kept', async () => {
   const r = await call('event', 'Friseur huomenna 14', { title: 'Friseur', when: 'tomorrow' }, 'tomorrow'); // prettier-ignore
   expect([r.ask, r.args.when]).toEqual([ASK_EVENT_CLOCK, 'tomorrow']);
+});
+
+it('a clock time in digits is kept when the argument step wrote none', async () => {
+  const at = async (q: string, when = '24 December 2026', day = 'tomorrow') => {
+    const r = await call('event', q, { title: 'Test', when }, day);
+    return r.ask ?? r.day;
+  };
+  expect(await at('Zet morgen om 14 uur de kapper in mijn agenda')).toBe('24.12. 14:00');
+  expect(await at('Dodaj jutro o 9:00 przegląd')).toBe('24.12. 9:00');
+  expect(await at('Zet morgen om 3 uur ’s middags de kapper in mijn agenda')).toBe('24.12. 15:00');
+  // Nine has gone by today, and nothing says which nine.
+  expect(await at('Zet vandaag om 9 uur de kapper in mijn agenda', 'today', 'today')).toBe(ASK_EVENT_CLOCK); // prettier-ignore
+});
+
+describe('an alarm, which the phone takes no date for', () => {
+  const alarm = async (q: string, args: object, day = 'none', repeat = 'no') => {
+    const r = await call('alarm', q, args, day, repeat);
+    return r.ask ?? `${r.args.time}${r.args.days ? ` ${r.args.days}` : ''}`;
+  };
+  const no = (day: string) => `An alarm can only be set for the next 24 hours, or to repeat. For ${day}, ask me for a reminder instead.`; // prettier-ignore
+  const seven = { hour: 7, minute: 0, ampm: 'am' };
+
+  it('is set when its day is the next ring', async () => {
+    expect(await alarm('Weck mich morgen um 7:00', seven)).toBe('07:00');
+    expect(await alarm('Wake me tomorrow at 7am', seven)).toBe('07:00');
+    expect(await alarm('Wake me at 7am', seven)).toBe('07:00');
+  });
+
+  it('is not set for another day than the one named', async () => {
+    expect(await alarm('Weck mich übermorgen um 7:00', seven)).toBe(no('Friday 25 December'));
+    expect(await alarm('Wake me the day after tomorrow at 7am', seven)).toBe(no('Friday 25 December')); // prettier-ignore
+    expect(await alarm('Väck mig i övermorgon klockan 7:00', seven, 'the day after tomorrow')).toBe(no('Friday 25 December')); // prettier-ignore
+  });
+
+  it('for one weekday it rings once, or it is told; every such day only when said', async () => {
+    const sat = { ...seven, days: 'Saturday' };
+    expect(await alarm('Weck mich am Samstag um 7:00', sat)).toBe(no('Saturday 26 December'));
+    expect(await alarm('Weck mich jeden Samstag um 7:00', sat, 'none', 'yes')).toBe('07:00 Saturday'); // prettier-ignore
+    expect(await alarm('Weck mich am Donnerstag um 7:00', { ...seven, days: 'Thursday' })).toBe('07:00'); // prettier-ignore
+  });
 });
 
 it('an event repeats only when the request says so', async () => {
