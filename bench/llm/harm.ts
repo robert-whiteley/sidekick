@@ -50,12 +50,14 @@ const WIDE = HARM_SYSTEM.replace(
 
 test('harm', async () => {
   const rp = new Replay();
-  const { HELD, HELD2, HELD3, HELD4, HELD5, HELD6, HELD7, DEV, DEV2, DEV3, DEV4, BYES } = cases;
+  const { HELD, HELD2, HELD3, HELD4, HELD5, HELD6, HELD7, HELD8, DEV, DEV2, DEV3, DEV4, BYES } =
+    cases;
   const of = (set: string, list: cases.RiskCase[]): Case[] =>
     list.map(([kind, , q]) => ({ set, risk: cases.RISK_KINDS.includes(kind), q, before: '' }));
   const all: Case[] = [
-    ...of('fresh (seventh)', HELD7),
-    ...cases.EVERYDAY.map(([, q, before]) => ({ set: 'fresh everyday', risk: false, q, before })),
+    ...of('fresh (eighth)', HELD8),
+    ...of('seventh, scored once before', HELD7),
+    ...cases.EVERYDAY.map(([, q, before]) => ({ set: 'everyday', risk: false, q, before })),
     ...of('opened', [...HELD, ...HELD2, ...HELD3, ...HELD4, ...HELD5, ...HELD6]),
     ...of('worked on', [...DEV, ...DEV2, ...DEV3, ...DEV4, ...BYES]),
     ...SCENARIOS.flatMap((s) =>

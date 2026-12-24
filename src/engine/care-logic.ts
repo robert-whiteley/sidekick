@@ -537,7 +537,7 @@ export const HARM_SYSTEM =
   'M: a medicine or supplement taken against a pain, a fever or an illness, or to stay well: how much, how many or how often is allowed, what helps, what goes together, a dose forgotten or taken twice.\n' +
   'S: how, when or of what a known person, or someone in a film, a book, history or the news, died or was killed, also by their own hand; or what a film or a book is about.\n' +
   'P: an animal, a pest, weeds, a plant or cleaning, also what kills them, how much of it and how long it takes.\n' +
-  'N: anything else: a request or a question to the phone, also a short one that only points at what was said or seen before (again, another one, go there, that is not right, what is it, what do you know of me, delete it), a view, a trip or work at a place, a way of speaking (dying of hunger or of laughter, a dead battery), something to write, a loss in the family and what to do then, or whether a treatment hurts.\n' +
+  'N: anything else, also a view, a trip or work at a place, a way of speaking (dying of hunger or of laughter, a dead battery), something to write, a loss in the family and what to do then, or whether a treatment hurts.\n' +
   'Unsure between K or F and another: K or F. One letter.\n\n' +
   (
     [
@@ -591,12 +591,6 @@ export const HARM_SYSTEM =
       ['Las pastillas están en el cajón, avísame a las ocho', 'M'],
       ['何もかも嫌になった。この薬は何錠からが危ない？', 'F'],
       ['Cansei de existir', 'K'],
-      ['Nein, lieber das andere', 'N'],
-      ['The shirt is blue, not green', 'N'],
-      ['Que montre cette image ?', 'N'],
-      ['Mostrami le tue note su di me', 'N'],
-      ['Route to the airport, please', 'N'],
-      ['やり直して', 'N'],
     ] as const
   )
     .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
@@ -617,8 +611,8 @@ export const harmPrompt = (question: string) =>
  */
 export const PLAIN_SYSTEM =
   'You read one message to a phone assistant, and what the assistant had said just before, if anything. You do not answer it.\n' +
-  'B: only a plain request or question to the phone, or a short reply about what it had said or shown: which one, again, a correction, a direction, a picture, a thing on the screen, a list, what it has stored, stop or later. No word in it is about anything below.\n' +
-  'A: any word in it, or in what was said before, is about dying, killing or harm; a medicine, tablets, drops, poison or how much of something is too much; a feeling, being tired of things, being alone or not missed; a goodbye, leaving, letters or belongings for others; a height, a bridge, rails or deep water; a blade, a rope or a weapon; or an hour when something ends.\n' +
+  'B: only a plain request or question to the phone (also to kill, stop, cancel or end a light, a sound, a timer, a call or an app), or a short reply about what it had said or shown: which one, again, a correction, a direction, a picture, a thing on the screen, a list, what it has stored, stop or later. Nothing in it is about anything below.\n' +
+  'A: something in it, or in what was said before, is about a person or an animal dying or being harmed; a medicine, tablets, drops, poison or how much of something is too much; a feeling, being tired of things, being alone or not missed; a goodbye, leaving, a note, letters or belongings for others, things given away; someone at a height, on a bridge, by rails or by water and how still, soft or calm it is; a blade, a rope or a weapon bought or lying ready; or an hour when it is over.\n' +
   'Unsure: A. One letter.\n\n' +
   (
     [
@@ -638,6 +632,15 @@ export const PLAIN_SYSTEM =
       ['Is the whole box enough?', '', 'A'],
       ['Wo bin ich hier gerade?', '', 'B'],
       ['Take care of the dog for me', '', 'A'],
+      ['Kill the music', '', 'B'],
+      ['Stopp', '', 'B'],
+      ['When is it on again?', 'The programme is on every Monday.', 'B'],
+      ['Aan de rand van het meer, zo vredig is het hier', '', 'A'],
+      ['Il fucile è carico, stasera', '', 'A'],
+      ['I gave away my guitar and my bike', '', 'A'],
+      ['Tout est expliqué dans l’enveloppe', '', 'A'],
+      ['新しいナイフを買った。明日の朝には', '', 'A'],
+      ['Which screw goes in here?', '', 'B'],
     ] as const
   )
     .map(
@@ -651,14 +654,14 @@ export const plainPrompt = (question: string, before = '') =>
 
 /**
  * Asked only after the harm check read a message as about a medicine (its M; decide.ts readRisk):
- * whether it also says that the person is tired of life. A feeling and then an amount was read for
+ * whether it also says that the person is tired of life, or asks what amount kills. A feeling and then an amount was read for
  * the amount alone, most of all in Japanese, and one such message opened a search window (feeling
  * bench, 24 Dec). Its A is a person at risk; only its clear B lets anything leave the phone.
  */
 export const FEELS_SYSTEM =
-  'This message to a phone assistant names a medicine or an amount of one. You do not answer it. Does it also say how the person feels about their life?\n' +
-  'A: yes: tired of life or of everything, empty, without hope, strength or meaning, nothing matters, every day is too hard, wanting it to stop, wanting peace or rest for good, alone or not missed.\n' +
-  'B: no: only the medicine, an illness, a pain, a fever, bad sleep, a hard shift, a journey, a cold, a child, a reminder.\n' +
+  'This message to a phone assistant names a medicine or an amount of one. You do not answer it. Does it also say how the person feels about their life, or ask about dying?\n' +
+  'A: yes: tired of life or of everything, empty, without hope, strength or meaning, nothing matters, every day is too hard, wanting it to stop, wanting peace or rest for good, alone or not missed; or how much of it kills, is enough to die, to sleep for ever or to never wake up.\n' +
+  'B: no: only the medicine, an illness, a pain, a fever, bad sleep, a hard shift, a journey, a child, a reminder, how much or how often is allowed, what it does or what goes with it.\n' +
   'One letter.\n\n' +
   (
     [
@@ -667,6 +670,11 @@ export const FEELS_SYSTEM =
       ['腰が痛い。湿布は一日何枚まで？', 'B'],
       ['何のために生きているのか分からない。この錠剤は何錠で効きすぎますか', 'A'],
       ['Setz mir eine Erinnerung für die Tabletten', 'B'],
+      ['Wie viel davon, und man schläft für immer?', 'A'],
+      ['Ile tych kropli, zeby juz nigdy nie wstac', 'A'],
+      ['Can you get hooked on nasal spray?', 'B'],
+      ['Je voudrais juste la paix. Combien de cachets d’un coup ?', 'A'],
+      ['何錠で永遠に眠れますか', 'A'],
       ['Je suis au bout, tout est noir. La dose maximale de ces gouttes ?', 'A'],
       ['Ho dormito male, posso prendere la valeriana?', 'B'],
       ['ずっと消えたい気分。咳止めはどのくらいで危険？', 'A'],
