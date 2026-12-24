@@ -934,7 +934,9 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
       const wait =
         typeof sorterWaitMs === 'function' ? sorterWaitMs(!!getSettings().smartHome) : null;
       if (wait != null || harmUnread()) opts?.onStatus?.(gettingReadyLine(wait ?? undefined));
-      harm = await readRisk(question, riskBefore());
+      // With what the chat said last: "the second one" is nothing to worry about after a list.
+      const said = getSettings().offTheRecord ? undefined : conversation().state.turns.at(-1)?.a;
+      harm = await readRisk(question, riskBefore(), said);
       const atRisk = harm === 'risk' || harm === 'unsure';
       if (!atRisk) riskAnswered(gate, harm && 'no');
       // Pasted, it is no one's own words: the look decides, and nothing leaves for it.

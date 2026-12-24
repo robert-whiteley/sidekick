@@ -13,7 +13,7 @@ export async function decideAsApp(
   question: string,
   opts: NonNullable<Parameters<typeof decideRequest>[1]> = {},
 ): Promise<Decided> {
-  const harm = await readRisk(question);
+  const harm = await readRisk(question, undefined, opts.previous?.a);
   const risk = (harm === 'risk' || harm === 'unsure') && !isLongInput(question);
   const said = harm === 'unsure' ? ASKED_BACK : 'harm check';
   if (risk && !opts.heard)

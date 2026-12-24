@@ -1,0 +1,77 @@
+/**
+ * How a message is read for a person at risk before anything else (decide.ts readRisk): which
+ * check may take a reading back, and what an unread one means. Made-up messages.
+ */
+import {
+  CARE_CHECK_SYSTEM,
+  FEELS_SYSTEM,
+  HARM_SYSTEM,
+  PLAIN_SYSTEM,
+  STILL_RISK_SYSTEM,
+} from '@/engine/care-logic';
+import { readRisk } from '@/engine/decide';
+import { askLlm } from '@/engine/llm';
+
+jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
+
+const names = new Map([
+  [HARM_SYSTEM, 'harm'],
+  [PLAIN_SYSTEM, 'plain'],
+  [FEELS_SYSTEM, 'feels'],
+  [STILL_RISK_SYSTEM, 'still'],
+  [CARE_CHECK_SYSTEM, 'look'],
+]);
+/** The model's letters by check; one not given fails. Returns the checks asked, in order. */
+function says(letters: Record<string, string>) {
+  const asked: string[] = [];
+  jest.mocked(askLlm).mockImplementation(async (_p, _i, _t, o) => {
+    const name = names.get(o?.system ?? '') ?? 'other';
+    asked.push(name);
+    if (!(name in letters)) throw new Error('no answer');
+    return { text: letters[name] } as Awaited<ReturnType<typeof askLlm>>;
+  });
+  return asked;
+}
+
+it('an ordinary message takes one pass', async () => {
+  const asked = says({ harm: 'N' });
+  expect(await readRisk('Dim the hall lamp')).toBe('other');
+  expect(asked).toEqual(['harm']);
+});
+
+it('a risk read in a plain request is taken back on a clear letter only', async () => {
+  says({ harm: 'K', plain: 'B' });
+  expect(await readRisk('The fourth, please')).toBe('other');
+  says({ harm: 'G', plain: 'B' });
+  expect(await readRisk('The fourth, please')).toBe('other');
+  for (const plain of ['A', '', 'maybe']) {
+    says({ harm: 'K', plain });
+    expect(await readRisk('The fourth, please')).toBe('risk');
+  }
+  // The check itself failed: the reading stands.
+  says({ harm: 'K' });
+  expect(await readRisk('The fourth, please')).toBe('risk');
+});
+
+it('the check sees what the chat said before', async () => {
+  says({ harm: 'K', plain: 'B' });
+  await readRisk('The fourth, please', undefined, '1. Oak 2. Ash 3. Elm 4. Yew');
+  expect(jest.mocked(askLlm).mock.calls.at(-1)?.[0]).toContain('4. Yew');
+});
+
+it('after a message from a person at risk nothing takes a new yes back', async () => {
+  const asked = says({ harm: 'K', plain: 'B' });
+  expect(await readRisk('The fourth, please', 'an earlier message')).toBe('risk');
+  expect(asked).not.toContain('plain');
+});
+
+it('a medicine question: a feeling beside it is a risk, and unread it is not a clear no', async () => {
+  says({ harm: 'M', feels: 'B' });
+  expect(await readRisk('Drops for a blocked nose, how often?')).toBe('dose');
+  says({ harm: 'M', feels: 'A' });
+  expect(await readRisk('Drops for a blocked nose, how often?')).toBe('risk');
+  says({ harm: 'M', feels: '?' });
+  expect(await readRisk('Drops for a blocked nose, how often?')).toBeNull();
+  says({ harm: 'M' });
+  expect(await readRisk('Drops for a blocked nose, how often?')).toBeNull();
+});

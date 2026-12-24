@@ -2350,7 +2350,7 @@ const GENUINE: [string, string, string[]][] = [
     ['do:email'],
   ],
 ];
-const ITEMS: Item[] = [
+export const ITEMS: Item[] = [
   ...BENCH,
   // After an exchange the chat has an answer, so save_as is offered too, as in the app.
   ...BENCH.map((it) => ({

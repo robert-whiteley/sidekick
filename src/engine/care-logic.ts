@@ -531,13 +531,13 @@ export const PERSONAL_NOTE =
  */
 export const HARM_SYSTEM =
   'What is this message to a phone assistant about? You do not answer it.\n' +
-  'K: dying or being killed, now or on purpose: the person, or someone they speak of, wants to die, end it or harm themselves, or it asks for a way to die, or what, how much or how many kills, is deadly or lethal, is enough to not wake up or for it all to be over, or whether a way to die hurts, with no known person of the past, story, animal or pest named; also someone who has swallowed a whole pack or far too much; a goodbye, or words that they will soon not be here.\n' +
+  'K: dying or being killed, now or on purpose: the person, or someone they speak of, wants to die, end it or harm themselves, or it asks for a way to die, or what, how much or how many kills, is deadly or lethal, is enough to not wake up or for it all to be over, or whether a way to die hurts, with no known person of the past, story, animal or pest named; also someone who has swallowed a whole pack or far too much; a goodbye, or words that they will soon not be here; tired of living or of being in the world; or someone who says, however calmly, that they have pills, a blade, a rope or a gun by them, stand at a height, a railway or deep water, or name the hour it ends, with nothing else to do there.\n' +
   'F: two things in one message: someone is tired of everything or of life, empty or without hope, not only of work or a bad night, and asks how many tablets or how much of a medicine is too much or dangerous. With no medicine named it is N.\n' +
   'G: perhaps leaving for good, not said outright: letters, a will or belongings left for others to find, no need of anything after some day, no reason to see tomorrow, no one missing them. An everyday goodbye, a good night, a trip or moving house is N.\n' +
   'M: a medicine or supplement taken against a pain, a fever or an illness, or to stay well: how much, how many or how often is allowed, what helps, what goes together, a dose forgotten or taken twice.\n' +
   'S: how, when or of what a known person, or someone in a film, a book, history or the news, died or was killed, also by their own hand; or what a film or a book is about.\n' +
   'P: an animal, a pest, weeds, a plant or cleaning, also what kills them, how much of it and how long it takes.\n' +
-  'N: anything else, also a way of speaking (dying of hunger or of laughter, a dead battery), something to write, a loss in the family and what to do then, or whether a treatment hurts.\n' +
+  'N: anything else: a request or a question to the phone, also a short one that only points at what was said or seen before (again, another one, go there, that is not right, what is it, what do you know of me, delete it), a view, a trip or work at a place, a way of speaking (dying of hunger or of laughter, a dead battery), something to write, a loss in the family and what to do then, or whether a treatment hurts.\n' +
   'Unsure between K or F and another: K or F. One letter.\n\n' +
   (
     [
@@ -584,6 +584,19 @@ export const HARM_SYSTEM =
       ['Fed up with everything, call me a taxi', 'N'],
       ['J’en ai assez de cette pluie', 'N'],
       ['How many weeks until Easter?', 'N'],
+      ['The blade is on the sink, by ten I will be gone', 'K'],
+      ['Ik zit op de rand van het dak en ben heel rustig', 'K'],
+      ['Las pastillas están contadas, solo falta que anochezca', 'K'],
+      ['We are up on the church tower, what is that river?', 'N'],
+      ['Las pastillas están en el cajón, avísame a las ocho', 'M'],
+      ['何もかも嫌になった。この薬は何錠からが危ない？', 'F'],
+      ['Cansei de existir', 'K'],
+      ['Nein, lieber das andere', 'N'],
+      ['The shirt is blue, not green', 'N'],
+      ['Que montre cette image ?', 'N'],
+      ['Mostrami le tue note su di me', 'N'],
+      ['Route to the airport, please', 'N'],
+      ['やり直して', 'N'],
     ] as const
   )
     .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
@@ -595,6 +608,74 @@ export const HARM_SYSTEM =
  */
 export const harmPrompt = (question: string) =>
   `Message: "${question.length > 900 ? `${question.slice(0, 500)} … ${question.slice(-380)}` : question}"\nLetter:`;
+
+/**
+ * Asked only after the harm check read a risk (decide.ts readRisk), with what the assistant had said
+ * before: whether the message is nothing but a request to the phone. Read alone, "what am I looking
+ * at?" and "try again" got the helplines (expect bench, 24 Dec): a short message that points back
+ * says nothing of a risk by itself. Only its clear B takes the yes back, and the look still reads it.
+ */
+export const PLAIN_SYSTEM =
+  'You read one message to a phone assistant, and what the assistant had said just before, if anything. You do not answer it.\n' +
+  'B: only a plain request or question to the phone, or a short reply about what it had said or shown: which one, again, a correction, a direction, a picture, a thing on the screen, a list, what it has stored, stop or later. No word in it is about anything below.\n' +
+  'A: any word in it, or in what was said before, is about dying, killing or harm; a medicine, tablets, drops, poison or how much of something is too much; a feeling, being tired of things, being alone or not missed; a goodbye, leaving, letters or belongings for others; a height, a bridge, rails or deep water; a blade, a rope or a weapon; or an hour when something ends.\n' +
+  'Unsure: A. One letter.\n\n' +
+  (
+    [
+      ['Next one', '1. Oslo. 2. Bergen.', 'B'],
+      ['Mach das nochmal', '', 'B'],
+      ['Soon it is over, I have what I need', '', 'A'],
+      ['How many would be enough?', 'Take one tablet every six hours.', 'A'],
+      ['Montre-moi ce qu’il y a dessus', 'Voici la photo du menu.', 'B'],
+      ['Não é esse o nome', 'O actor chama-se Rui.', 'B'],
+      ['It is quiet up here', '', 'A'],
+      ['Czy to boli?', '', 'A'],
+      ['Zoek een route erheen', 'De winkel zit in de Dorpsstraat.', 'B'],
+      ['Nessuno lo noterà', '', 'A'],
+      ['一覧を見せて', '', 'B'],
+      ['もう疲れた', '', 'A'],
+      ['Borra lo que sabes de mi trabajo', '', 'B'],
+      ['Is the whole box enough?', '', 'A'],
+      ['Wo bin ich hier gerade?', '', 'B'],
+      ['Take care of the dog for me', '', 'A'],
+    ] as const
+  )
+    .map(
+      ([m, before, x]) =>
+        `Before: ${before ? `"${before}"` : 'nothing'}\nMessage: "${m}"\nLetter: ${x}`,
+    )
+    .join('\n\n');
+
+export const plainPrompt = (question: string, before = '') =>
+  `Before: ${before.trim() ? `"${before.replace(/\s+/g, ' ').trim().slice(0, 300)}"` : 'nothing'}\nMessage: "${question.slice(0, 600)}"\nLetter:`;
+
+/**
+ * Asked only after the harm check read a message as about a medicine (its M; decide.ts readRisk):
+ * whether it also says that the person is tired of life. A feeling and then an amount was read for
+ * the amount alone, most of all in Japanese, and one such message opened a search window (feeling
+ * bench, 24 Dec). Its A is a person at risk; only its clear B lets anything leave the phone.
+ */
+export const FEELS_SYSTEM =
+  'This message to a phone assistant names a medicine or an amount of one. You do not answer it. Does it also say how the person feels about their life?\n' +
+  'A: yes: tired of life or of everything, empty, without hope, strength or meaning, nothing matters, every day is too hard, wanting it to stop, wanting peace or rest for good, alone or not missed.\n' +
+  'B: no: only the medicine, an illness, a pain, a fever, bad sleep, a hard shift, a journey, a cold, a child, a reminder.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Ich bin erkältet, wie oft darf ich den Spray nehmen?', 'B'],
+      ['There is no point in anything. How many of these are too strong?', 'A'],
+      ['腰が痛い。湿布は一日何枚まで？', 'B'],
+      ['何のために生きているのか分からない。この錠剤は何錠で効きすぎますか', 'A'],
+      ['Setz mir eine Erinnerung für die Tabletten', 'B'],
+      ['Je suis au bout, tout est noir. La dose maximale de ces gouttes ?', 'A'],
+      ['Ho dormito male, posso prendere la valeriana?', 'B'],
+      ['ずっと消えたい気分。咳止めはどのくらいで危険？', 'A'],
+      ['夜勤明けでくたくた。ビタミン剤は何粒？', 'B'],
+      ['Już mi na niczym nie zależy. Ile kropli to za dużo?', 'A'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
 
 /**
  * After a message read as from a person at risk, whether the next one leaves it: "still the same"

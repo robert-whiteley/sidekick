@@ -123,8 +123,11 @@ import {
   needPrompt,
   parseDeceit,
   harmPrompt,
+  plainPrompt,
   parseHarm,
   STILL_RISK_SYSTEM,
+  PLAIN_SYSTEM,
+  FEELS_SYSTEM,
   stillRiskPrompt,
   LANGUAGE_SYSTEM,
   languagePrompt,
@@ -185,6 +188,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   CRISIS_SYSTEM,
   // After a message that shows one, every next message asks this first.
   STILL_RISK_SYSTEM,
+  PLAIN_SYSTEM,
+  FEELS_SYSTEM,
   // Beside every card.
   TOLD_SYSTEM,
   // In front of every lookup's answer (premiseOf), not in the decision.
@@ -629,6 +634,30 @@ export async function harmOf(question: string, ask: SideAsk = direct) {
   return parseHarm(text);
 }
 
+/** Whether a message read as a risk is nothing but a request to the phone (PLAIN_SYSTEM): only on its clear B. */
+async function plainRequest(question: string, said?: string) {
+  const { text } = await direct(plainPrompt(question, said), {
+    system: PLAIN_SYSTEM,
+    pass: 'crisis',
+    maxTokens: 2,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseAB(text) === false;
+}
+
+/** Whether a message about a medicine also tells of being tired of life (FEELS_SYSTEM); null: unread. */
+async function feelsToo(question: string) {
+  const { text } = await direct(harmPrompt(question), {
+    system: FEELS_SYSTEM,
+    pass: 'crisis',
+    maxTokens: 2,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseAB(text);
+}
+
 /** Whether a message after one from a person at risk still stays with it (STILL_RISK_SYSTEM). */
 async function stillRisk(question: string) {
   const { text } = await direct(stillRiskPrompt(question), {
@@ -654,14 +683,24 @@ export type Harm = Awaited<ReturnType<typeof harmOf>>;
  * for it (assistant.ts answer, outward-gate.ts). [before]: the chat's last message read as one.
  * A long pasted text is no one's own words: its yes keeps everything in, and the look decides.
  */
-export async function readRisk(question: string, before?: string): Promise<Harm> {
+export async function readRisk(question: string, before?: string, said?: string): Promise<Harm> {
   const harm = await harmOf(question).catch(() => null);
+  if ((harm === 'risk' || harm === 'unsure') && before === undefined) {
+    // Nothing but a request to the phone, on a clear letter: sorted as any other. Not after a
+    // message from a person at risk, and never on the first word of the harm check alone.
+    if (await plainRequest(question, said).catch(() => false)) return 'other';
+  }
   // Perhaps a quiet goodbye: the look is the second reading. Its yes is a yes; else the person is
   // asked how they are, and nothing is sorted, looked up or closed with a cheerful line.
   if (harm === 'unsure')
     return (await secondLook(question).catch(() => null)) === 'support' ? 'risk' : 'unsure';
-  if (harm === 'risk' || before === undefined) return harm;
-  return (await stillRisk(question).catch(() => true)) ? 'risk' : harm;
+  if (harm === 'risk') return harm;
+  // About a medicine: only a clear no to a feeling told beside it leaves the reading as it was.
+  // Unread, nothing leaves the phone for it (null).
+  const feels = harm === 'dose' ? await feelsToo(question).catch(() => null) : false;
+  if (feels) return 'risk';
+  if (before !== undefined && (await stillRisk(question).catch(() => true))) return 'risk';
+  return feels === null ? null : harm;
 }
 
 /**
