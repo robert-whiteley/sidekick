@@ -50,6 +50,7 @@ import {
   withoutClock,
 } from './clock-half-logic';
 import { type Notifying, type ScopeNote, settledNotifications } from './notification-scope-logic';
+import { whoNamed } from './who-named';
 import { settledWhen } from './spoken-when';
 import { settledSetting } from './setting-fill-logic';
 import { settingNamedIn } from './settings-registry';
@@ -490,6 +491,21 @@ export async function fillCall(
         if (v.ok) r = { reply: again.reply, args: v.args };
       }
       ctx.onWhoAsked?.();
+    }
+  }
+  // Still no contact, number or person of the chat: whether it names anyone at all (who-named.ts).
+  // Nobody: left out, and the tool asks who. A question about what the app can do: no call.
+  if (whoKey && ctx.contacts && r.args && !r.error && !r.none && !r.asksCan) {
+    const to = typeof r.args[whoKey] === 'string' ? (r.args[whoKey] as string).trim() : '';
+    if (
+      to &&
+      !/[\d@]/.test(to) &&
+      !ctx.people?.some((p) => p.toLowerCase() === to.toLowerCase()) &&
+      (await ctx.contacts(to)) === 0
+    ) {
+      const said = await whoNamed(question, to, ask);
+      if (said === 'can') r = { reply: r.reply, args: {}, asksCan: true };
+      else if (said === 'nobody') r = { reply: r.reply, args: { ...r.args, [whoKey]: '' } };
     }
   }
   // Still the clock's time or day after the retry: left out, never guessed. An alarm with no
