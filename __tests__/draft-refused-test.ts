@@ -5,7 +5,7 @@
  */
 import { decideRequest } from '@/engine/decide';
 import { draftWord, parseDraftWord } from '@/engine/draft-word';
-import { ASKED_SYSTEM, DRAFT_REPLY_SYSTEM } from '@/engine/decide-logic';
+import { ASKED_SYSTEM, DRAFT_ABOUT_SYSTEM, DRAFT_REPLY_SYSTEM } from '@/engine/decide-logic';
 import { TOLD_SYSTEM } from '@/engine/care-logic';
 import { SITUATION_SYSTEM } from '@/engine/situation-logic';
 import { SEND_NOW_SYSTEM } from '@/engine/readback-logic';
@@ -16,7 +16,9 @@ let mockSorter = 'message';
 let mockSituation = 'other';
 const mockAsk = jest.fn(async (_p: string, system: string) => {
   if (system === SEND_NOW_SYSTEM) return { text: mockWord };
-  if (system === DRAFT_REPLY_SYSTEM) return { text: mockAbout };
+  // A refusal is asked with the plain question; its worked cases are for changes.
+  if (system === DRAFT_ABOUT_SYSTEM) return { text: mockAbout };
+  if (system === DRAFT_REPLY_SYSTEM) return { text: mockWord === 'B' ? 'B' : mockAbout };
   if (system === SITUATION_SYSTEM) return { text: mockSituation };
   if (/^You sort/.test(system)) return { text: mockSorter };
   return { text: system === TOLD_SYSTEM || system === ASKED_SYSTEM ? 'A' : 'B' };

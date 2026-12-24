@@ -86,7 +86,7 @@ export const CARD_STATE = 'with a card waiting for my OK';
  * request then went to a tool of its own; with these, 3 (docs/BENCH.md "State lines"). The cases are
  * made up; none is a bench case.
  */
-const DRAFT_REPLY_RULE =
+export const DRAFT_ABOUT_SYSTEM =
   'A phone assistant holds a draft (a message, an email, a call or a calendar event) that waits ' +
   "for the person's OK. You do not answer messages. You say what the person's next message is, " +
   'in whatever language it is written.\n' +
@@ -104,7 +104,12 @@ export const draftReplyPrompt = (question: string, draft?: string) => {
 const CASE_TEXT = 'Text to Ines: See you on Monday. Send it?';
 const CASE_EVENT = 'Add Swimming, Monday 4 May at 9:00 AM, to your calendar?';
 
-export const DRAFT_REPLY_SYSTEM = `${DRAFT_REPLY_RULE}\n\n${[
+/**
+ * The same question with worked cases, for a change to the draft. A refusal is asked with the plain
+ * one (decide.ts): with these cases three refusals of 26 were said to be about something else on
+ * one of two processors (sendnow bench, 24 Dec).
+ */
+export const DRAFT_REPLY_SYSTEM = `${DRAFT_ABOUT_SYSTEM}\n\n${[
   [CASE_TEXT, 'Not to Ines, to her sister', 'A'],
   [CASE_TEXT, 'Ruf Ines an', 'B'],
   [CASE_TEXT, 'Pon el martes', 'A'],

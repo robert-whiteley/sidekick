@@ -6340,7 +6340,11 @@ row's were written before the cases and scored once):
 | Held back                                                  | –                       | 10/10 | –                       | 12/12 |
 
 Eight worked cases alone caught 32 but took in two other requests; seven more, five of them of other things, took those
-out again. `sendnow` after it: 93 of 93 refusals and changes not sent, 27 of 30 yeses sent, as before.
+out again.
+
+Made worse at first: the refusal check asked the same question. With the cases, three of the 26 refusals went elsewhere on
+the CI runner (run 51657939902; nothing was sent), though none did in the local run. Refusals are asked the plain question again,
+as before; the cases are for changes only.
 
 ### A refusal never sends
 
