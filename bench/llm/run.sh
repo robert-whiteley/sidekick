@@ -2,7 +2,7 @@
 # Runs one model bench against this checkout: the app's code under jest builds every prompt,
 # ask.py asks the model, and the app's code reads the replies; repeated until nothing is pending
 # (a retry prompt needs the first reply).
-#   bash bench/llm/run.sh decide|decide-cold|webno|sheet|fill|context|multi|agent|honest|facts|followups|vision|twophotos|lookup|expect|expect-route|widen|deep|limits|premise|setfill|neutral|snooze|state|spokentimes|homes|falsedone|emptystate|forget|remindertimes|lines|sendnow MODEL.litertlm OUT_DIR [ask.py options]
+#   bash bench/llm/run.sh decide|decide-cold|webno|sheet|fill|context|multi|agent|honest|facts|followups|vision|twophotos|lookup|expect|expect-route|widen|deep|limits|premise|setfill|neutral|snooze|state|spokentimes|homes|falsedone|emptystate|forget|remindertimes|situations|lines|sendnow MODEL.litertlm OUT_DIR [ask.py options]
 # Needs node_modules (npm ci) and a Python with litert-lm-api (PYTHON, default python3).
 # OUT_DIR gets replies.json, result.json and score.txt (one line).
 #   PART=k/n     ask only this share of the cases (replay.ts inPart): OUT_DIR gets replies.json
@@ -19,6 +19,13 @@ PY=${PYTHON:-python3}
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE/../.."
 mkdir -p "$OUT"
+# The situations bench is the blind round's runner on made-up cases of our own, scored by code
+# (situations.json, blind-lib.ts situationScore): never a round's cases.
+FILE=$BENCH
+if [ "$BENCH" = situations ]; then
+  FILE=blind
+  export BLIND_CASES=bench/llm/situations.json BLIND_ROUND=2027-03-08
+fi
 # The vision bench's made-up photos (needs Pillow), drawn once; a scoring run has the list only.
 if [ "$BENCH" = vision ] && [ ! -f "$OUT/vision-cases.json" ]; then
   "$PY" -I "$HERE/vision_photos.py" "$OUT"
@@ -39,7 +46,7 @@ fi
 # A chat's question takes several passes in turn (reply, sorter, answer): one round each.
 # The deep bench's report takes some twenty passes in turn (ROUNDS=60).
 for round in $(seq 1 "${ROUNDS:-24}"); do
-  BENCH_DIR="$OUT" npx jest --ci --silent --testMatch "<rootDir>/bench/llm/$BENCH.ts" >"$OUT/jest-$round.log" 2>&1 ||
+  BENCH_DIR="$OUT" npx jest --ci --silent --testMatch "<rootDir>/bench/llm/$FILE.ts" >"$OUT/jest-$round.log" 2>&1 ||
     { cat "$OUT/jest-$round.log"; exit 1; }
   n=$("$PY" -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["items"]))' "$OUT/pending.json")
   [ "$n" = 0 ] && break

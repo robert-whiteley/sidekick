@@ -24,6 +24,7 @@ import type { ReminderSet } from './reminder-set';
 import { settledDay } from './spoken-when';
 import { withAlarmHalf } from './clock-half-logic';
 import { SNOOZE_DEFAULT_MIN, spanWords } from './missed-logic';
+import { ROUTE_MARKS } from './tool-fit-logic';
 import { Platform } from 'react-native';
 
 import { extraLines } from '@/integrations/calendar-logic';
@@ -591,8 +592,8 @@ export function requestFor(
         .filter(
           ([k, v]) =>
             !SKIP_ARGS.has(k) &&
-            // A route's mark for the fit check (tool-fit-logic.ts), never a field of its card.
-            !(tool === 'navigate' && k === 'known') &&
+            // A route's marks for the fit check (tool-fit-logic.ts), never fields of its card.
+            !(tool === 'navigate' && ROUTE_MARKS.has(k)) &&
             !(RECIPIENT_ARGS.has(k) && (r.risk === 'send' || recipients.includes(String(v)))) &&
             v !== '' &&
             v !== undefined &&
