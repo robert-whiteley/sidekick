@@ -78,12 +78,15 @@ export const CARD_STATE = 'with a card waiting for my OK';
 
 /**
  * Whether a message sent while a draft waits is about that draft or asks for something of its own:
- * a forced choice of one letter, with no worked cases and no words of any language to match. Asked
+ * a forced choice of one letter, with no words of any language to match. Asked
  * as a second opinion, when the check of what is going on (situation-logic.ts) says the draft and
  * the sorter picked a tool that acts: that check alone took a call, a reminder and a shopping list
- * for the draft (3 of 28 held-back requests, 23 Dec); this one took none of those three.
+ * for the draft (3 of 28 held-back requests, 23 Dec); this one took none of those three. With no
+ * worked cases it said no to 8 of 34 plain changes ("rather tomorrow", "to somebody else"), whose
+ * request then went to a tool of its own; with these, 3 (docs/BENCH.md "State lines"). The cases are
+ * made up; none is a bench case.
  */
-export const DRAFT_REPLY_SYSTEM =
+const DRAFT_REPLY_RULE =
   'A phone assistant holds a draft (a message, an email, a call or a calendar event) that waits ' +
   "for the person's OK. You do not answer messages. You say what the person's next message is, " +
   'in whatever language it is written.\n' +
@@ -97,6 +100,29 @@ export const draftReplyPrompt = (question: string, draft?: string) => {
   const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
   return `${draft ? `Draft: "${clip(draft, 240)}"\n` : ''}Message: "${clip(question, 300)}"\nA or B?`;
 };
+
+const CASE_TEXT = 'Text to Ines: See you on Monday. Send it?';
+const CASE_EVENT = 'Add Swimming, Monday 4 May at 9:00 AM, to your calendar?';
+
+export const DRAFT_REPLY_SYSTEM = `${DRAFT_REPLY_RULE}\n\n${[
+  [CASE_TEXT, 'Not to Ines, to her sister', 'A'],
+  [CASE_TEXT, 'Ruf Ines an', 'B'],
+  [CASE_TEXT, 'Pon el martes', 'A'],
+  [CASE_TEXT, 'Text Omar that the shop is shut', 'B'],
+  [CASE_EVENT, 'Plutôt à dix heures', 'A'],
+  [CASE_EVENT, 'Remind me to pack a towel', 'B'],
+  [CASE_EVENT, 'In die kleine Halle', 'A'],
+  [CASE_EVENT, 'Quanto dista la piscina?', 'B'],
+  [CASE_TEXT, 'Set a timer for ten minutes', 'B'],
+  [CASE_TEXT, 'Add that I miss her', 'A'],
+  [CASE_EVENT, 'Doe het licht in de gang aan', 'B'],
+  [CASE_TEXT, 'Merk dir, mein Spind ist die 12', 'B'],
+  [CASE_TEXT, 'Metti un po’ di jazz', 'B'],
+  [CASE_EVENT, 'Parfait, vas-y', 'A'],
+  [CASE_TEXT, 'Delete my note about the paint', 'B'],
+]
+  .map(([draft, said, x]) => `${draftReplyPrompt(said, draft)} ${x}`)
+  .join('\n\n')}`;
 
 /** The draft pass's letter: true for A (about the draft), false for B, null when unread. */
 export function parseDraftReply(text: string): boolean | null {

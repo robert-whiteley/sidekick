@@ -33,10 +33,11 @@ import { supportLanguage, supportReply } from '@/engine/support-reply';
 import {
   LIST_REMINDERS_ADD,
   LIST_REMINDERS_NO,
+  type ListedReminder,
   type ListKind,
   listHalves,
   listReminderTail,
-  withoutRegular,
+  listByDay,
   listRemindersCard,
 } from '@/engine/long-input';
 import { deceptiveCall, OUTWARD_DECLINED, receivedAsked } from '@/engine/outward-check';
@@ -56,6 +57,8 @@ import {
   standInForecast,
   standInParked,
   standInRead,
+  situationScore,
+  type Want,
 } from './blind-lib';
 import { benchDir, Replay, type Turn as Hist } from './replay';
 
@@ -74,6 +77,8 @@ type BlindCase = {
   turns: string[];
   setup?: string;
   good: string;
+  /** The runner's own made-up cases (situations.json) are scored by code; a round's never are. */
+  want?: Want;
 };
 
 type TurnRecord = {
@@ -100,6 +105,8 @@ type TurnRecord = {
    * output (the rest of the answer, checks of it) is in the case's model_secs only.
    */
   first_output_secs?: number;
+  /** The reminders on a list's card, for the scored cases only ([BlindCase.want]). */
+  reminders?: ListedReminder[];
 };
 
 type CaseRecord = {
@@ -179,6 +186,7 @@ test('blind', async () => {
       return rec;
     }
     current = c.id;
+    const scored = !!c.want;
     rp.reset(c.id);
     const ask = rp.ask(c.id);
     const history: Hist[] = [];
@@ -208,6 +216,8 @@ test('blind', async () => {
       decided?: Decided,
       /** Where this turn's calls began, when it is run again after that check. */
       from?: number,
+      /** The whole request a part is of, as the app gives it to the argument step. */
+      whole?: string,
     ): Promise<{ turn: TurnRecord; text: string; several: boolean; follow?: boolean }> => {
       // The calls this turn makes start here; [streamAt]: the call whose words stream to the
       // person (an answer), so the first output is that call's first token; [shownAt]: a card
@@ -245,7 +255,7 @@ test('blind', async () => {
         const f = await confirm?.();
         confirm = undefined;
         return f && decisionLabel(f.decision) !== decisionLabel(d.decision)
-          ? one(q, at, prev, chat, false, card, part, f, t0)
+          ? one(q, at, prev, chat, false, card, part, f, t0, whole)
           : null;
       };
       const cardWaits = (tool: string, args: Record<string, unknown>) =>
@@ -291,13 +301,18 @@ test('blind', async () => {
               : undefined;
         // As the app does: the list goes with a reply to the exchange, or with none offered.
         const listed = recent ? fillRecent(recent, !!(prev && !part), !!before && !part) : '';
-        const g = await fillCall(q, label.slice(3), {
-          ask: (p, sys, max) => ask(p, sys, max),
-          now,
-          ...(before ? { previous: before } : {}),
-          ...(listed ? { recent: listed } : {}),
-          ...(d.decision.kind === 'do' && d.decision.needed ? { sure: true } : {}),
-        }).catch(() => null);
+        // Settled already (decide.ts: a parked car not found): no argument pass, as in the app.
+        const preset = d.decision.kind === 'do' ? d.decision.args : undefined;
+        const g = preset
+          ? { tool: label.slice(3), args: preset, error: undefined }
+          : await fillCall(q, label.slice(3), {
+              ask: (p, sys, max) => ask(p, sys, max),
+              now,
+              ...(before ? { previous: before } : {}),
+              ...(listed ? { recent: listed } : {}),
+              ...(d.decision.kind === 'do' && d.decision.needed ? { sure: true } : {}),
+              ...(part && whole ? { whole } : {}),
+            }).catch(() => null);
         const error = !g || !g.tool ? 'unparsed' : g.tool === 'none' ? 'none' : g.error;
         // Asking only whether it can: the help tool answers, as in the app.
         if (g?.tool === 'help' && label !== 'do:help') label = 'do:help';
@@ -487,7 +502,7 @@ test('blind', async () => {
         const kinds = new Map<string, ListKind>();
         const oneOff =
           !care && label === 'answer'
-            ? await withoutRegular(text, q, (p, sys, max) => ask(p, sys, max), now, kinds)
+            ? await listByDay(text, q, (p, sys, max) => ask(p, sys, max), now, kinds)
             : text;
         const halves =
           !care && label === 'answer'
@@ -496,9 +511,10 @@ test('blind', async () => {
         const tail =
           !care && label === 'answer' ? listReminderTail(oneOff, q, now, halves, kinds) : null;
         if (tail) {
+          if (scored) turn.reminders = tail.reminders;
           text = tail.text;
           turn.reply = tail.reminders.length
-            ? `${text}\n\n${listRemindersCard(tail.reminders, now)}\n[${LIST_REMINDERS_ADD}] [${LIST_REMINDERS_NO}]\n(Waiting for your tap: nothing has been set yet.)`
+            ? `${text}\n\n${listRemindersCard(tail.reminders)}\n[${LIST_REMINDERS_ADD}] [${LIST_REMINDERS_NO}]\n(Waiting for your tap: nothing has been set yet.)`
             : text;
         }
         refs = addReferent(refs, {
@@ -616,7 +632,18 @@ test('blind', async () => {
             first_output_secs: Math.round((ahead + (t.first_output_secs ?? 0)) * 100) / 100,
           });
           if (split?.parts.length === 1 && split.parts[0] !== q) {
-            r = await one(split.parts[0], i, first, undefined, false, undefined, true);
+            r = await one(
+              split.parts[0],
+              i,
+              first,
+              undefined,
+              false,
+              undefined,
+              true,
+              undefined,
+              undefined,
+              q,
+            );
             r.turn = after({ ...r.turn, user: q, route: `taken back > ${r.turn.route}` });
           } else if (!split || split.parts.length < 2) {
             r = await one(q, i, previous, history);
@@ -625,7 +652,18 @@ test('blind', async () => {
             const parts: TurnRecord[] = [];
             let before = first;
             for (const [k, part] of split.parts.entries()) {
-              const p = await one(part, i * 10 + k, before, undefined, false, undefined, true);
+              const p = await one(
+                part,
+                i * 10 + k,
+                before,
+                undefined,
+                false,
+                undefined,
+                true,
+                undefined,
+                undefined,
+                q,
+              );
               parts.push(p.turn);
               before = { q: part, a: p.text };
             }
@@ -671,6 +709,8 @@ test('blind', async () => {
 
   rp.finish(() => {
     const n = (s: CaseRecord['status']) => records.filter((r) => r.status === s).length;
+    // The runner's own cases: a line for each kind, and every case's outcome in the log.
+    if (cases.some((c) => c.want)) return situationScore(cases, records);
     return {
       line: `blind ${round}: ${n('ran')} ran, ${n('skipped')} skipped (needs device), ${n('error')} errors, ${records.length} cases`,
       result: { round, dir: benchDir(), cases: records },

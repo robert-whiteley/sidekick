@@ -233,6 +233,7 @@ describe('every setting is in the registry', () => {
     installedNoteApps: 'read',
     noteAppLabel: 'read',
     problemText: 'read',
+    exportedText: 'read',
     deleteFollowup: 'item',
     dismissFollowup: 'item',
     updateFollowup: 'item',

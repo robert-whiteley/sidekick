@@ -181,7 +181,7 @@ describe('every tool call passes the approval gate', () => {
     jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);
     jest.mocked(gateTool).mockResolvedValueOnce({ ok: false, text: 'Okay, I didn’t do that.' });
     const out = await runTool('alarm', { time: '07:00' }, 'wake me', {});
-    expect(gateTool).toHaveBeenLastCalledWith('alarm', { time: '07:00' }, {}, undefined);
+    expect(gateTool).toHaveBeenLastCalledWith('alarm', { time: '07:00' }, {}, undefined, []);
     expect(out).toEqual({ kind: 'reply', text: 'Okay, I didn’t do that.' });
     expect(planIntent).not.toHaveBeenCalled();
     await runTool('alarm', { time: '07:00' }, 'wake me', { routine: true });
@@ -190,6 +190,7 @@ describe('every tool call passes the approval gate', () => {
       { time: '07:00' },
       { routine: true },
       undefined,
+      [],
     );
   });
 });
@@ -537,7 +538,13 @@ describe('running a tool', () => {
     });
     it('a declined card stops it; no home_of means the usual gate', async () => {
       jest.mocked(confirmHome).mockResolvedValueOnce(false);
-      const out = await runTool('navigate', { destination: 'x', home_of: 'Sam' }, 'q', quiet, NOW);
+      const out = await runTool(
+        'navigate',
+        { destination: '12 Elm Road', home_of: 'Sam' },
+        'q',
+        quiet,
+        NOW,
+      );
       expect(out).toEqual({ kind: 'reply', text: 'Okay, I didn’t do that.' });
       expect(planIntent).not.toHaveBeenCalled();
       jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);
@@ -683,8 +690,11 @@ describe('running a tool', () => {
       { type: 'snoozeAlarm' },
       { type: 'showAlarms' },
     ]);
-    // Setting one needs a time.
-    expect(await runTool('alarm', {}, 'alarm', quiet, NOW)).toBeNull();
+    // Setting one needs a time: asked for, with no card.
+    expect(await runTool('alarm', {}, 'alarm', quiet, NOW)).toMatchObject({
+      kind: 'reply',
+      text: 'What time should the alarm ring?',
+    });
   });
   // A question about the alarms I already have reads the phone's own state (device-questions, 15 Dec):
   // it must not build a set-an-alarm card, whether the call says next or is left without a time.

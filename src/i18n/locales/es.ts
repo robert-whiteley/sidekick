@@ -269,6 +269,8 @@ const table: Record<string, string> = {
   'Restore this backup': 'Restaurar esta copia',
   'Restored {rows} items and {files} files. Restarting Sidekick…':
     'Se restauraron {rows} elementos y {files} archivos. Reiniciando Sidekick…',
+  'Restored {rows} items and 1 file. Restarting Sidekick…':
+    'Se restauraron {rows} elementos y 1 archivo. Reiniciando Sidekick…',
   'Restored. Close Sidekick and open it again to see your data.':
     'Restaurado. Cierra Sidekick y ábrelo de nuevo para ver tus datos.',
   'Restoring replaces the chat, memories, people, notes, reminders and settings Sidekick holds on this phone with the backup. This can’t be undone.':
@@ -655,6 +657,7 @@ const table: Record<string, string> = {
   'Export everything first': 'Exportar todo primero',
   'Export failed.': 'La exportación falló.',
   'Exported {n} files to “{folder}”.': 'Se exportaron {n} archivos a «{folder}».',
+  'Exported 1 file to “{folder}”.': 'Se exportó 1 archivo a «{folder}».',
   'Filling it in…': 'Rellenando…',
   'Find Sidekick under Downloaded apps or Installed apps and switch it on. If the switch is greyed out because Sidekick was installed from a file, open Sidekick’s App info, tap the three dots and choose Allow restricted settings, then try again.':
     'Busca Sidekick en Apps descargadas o Apps instaladas y actívalo. Si el interruptor aparece en gris porque Sidekick se instaló desde un archivo, abre la información de la app de Sidekick, toca los tres puntos, elige Permitir ajustes restringidos y vuelve a intentarlo.',
@@ -1028,10 +1031,15 @@ const table: Record<string, string> = {
     '{n} descargas ocupan unos {size} en este teléfono. Hay {free} libres.',
   '{n} kept screens will be deleted from this phone. This can’t be undone.':
     'Se eliminarán {n} pantallas guardadas de este teléfono. Esto no se puede deshacer.',
+  '1 kept screen will be deleted from this phone. This can’t be undone.':
+    'Se eliminará 1 pantalla guardada de este teléfono. Esto no se puede deshacer.',
   '{n} lines': '{n} líneas',
+  '1 line': '1 línea',
   '{n} memories': '{n} recuerdos',
   '{n} passages read.': '{n} pasajes leídos.',
+  '1 passage read.': '1 pasaje leído.',
   '{n} positions kept.': '{n} posiciones guardadas.',
+  '1 position kept.': '1 posición guardada.',
   '{n} screens kept.': '{n} pantallas guardadas.',
   '{phone} · {speed} for AI': '{phone} · {speed} para IA',
   '"{word}" can\'t be used as a wake word (unsupported letters). Keeping "{kept}".':
@@ -1801,6 +1809,15 @@ const table: Record<string, string> = {
     'No ayudo a averiguar dónde vive una persona particular ni otros datos privados de nadie. No he buscado nada.',
   '{name} is in your contacts, with no address saved.':
     '{name} está en tus contactos, pero sin dirección guardada.',
+  'every day': 'todos los días',
+  'Monday to Friday': 'de lunes a viernes',
+  'every month': 'todos los meses',
+  'every year': 'todos los años',
+  'every month on day {n}': 'todos los meses, el día {n}',
+  'every week: {day}': 'cada semana: {day}',
+  'first {when}': 'la primera vez {when}',
+  'Sends {when}': 'Se envía: {when}',
+  'no day or time, so I won’t remind you': 'sin día ni hora, así que no te avisaré',
 };
 
 export default table;
