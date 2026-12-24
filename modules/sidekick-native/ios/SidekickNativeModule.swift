@@ -58,6 +58,12 @@ public class SidekickNativeModule: Module {
       Locale.current.identifier.replacingOccurrences(of: "_", with: "-")
     }
 
+    // The phone's words for tomorrow, the parts of the day, the units and the currencies in a
+    // language (LocaleWords.swift), which the JavaScript engine does not have.
+    Function("localeWords") { (tag: String) -> String? in LocaleWords.json(tag) }
+    Function("measureWords") { (tag: String) -> String? in LocaleWords.measures(tag) }
+    Function("currencyCodes") { () -> String? in LocaleWords.currencies() }
+
     // The phone's 24-hour time setting: its hour pattern has no am/pm mark.
     Function("uses24HourClock") { () -> Bool in
       !(DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: Locale.current) ?? "").contains("a")

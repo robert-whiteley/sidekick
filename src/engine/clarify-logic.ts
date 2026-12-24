@@ -434,6 +434,9 @@ export function mayListThings(args: Record<string, unknown>, question: string): 
   );
 }
 
+/** An event whose day or time could not be read, or was read two ways. */
+export const askEventTime = (title: string) => `When should "${title}" be? Say a day and time.`;
+export const ASK_EVENT_CLOCK = 'What time does it start?';
 export const ASK_REMIND_TIME = 'What time should I remind you?';
 export const ASK_REMIND_WHEN = 'When should I remind you? Say a day or a time.';
 
@@ -630,6 +633,8 @@ export function askBeforeCall(
 ): { ask: string } | { who: string } | null {
   const where = askWhere(tool, args, question, o.chatEmpty);
   if (where) return { ask: where };
+  // A date that does not exist, or not on the weekday said: the question is worked out already.
+  if ((tool === 'event' || tool === 'reminder' || tool === 'alarm') && String(args.unsure ?? '').includes(' ')) return { ask: String(args.unsure) }; // prettier-ignore
   if (tool === 'reminder') {
     const own = parseReminderRequest(question, o.now);
     // Its time was said in words that were read two ways (spoken-when.ts).
@@ -643,6 +648,9 @@ export function askBeforeCall(
     const when = typeof args.when === 'string' ? args.when.trim() : '';
     if (!when && !args.repeat && namesSeveralDays(question, o.now)) return { ask: ASK_REMIND_WHEN };
   }
+  // Its day was read two ways, or its clock time was lost (said-day.ts).
+  if (tool === 'event' && args.unsure === 'time') return { ask: ASK_EVENT_CLOCK };
+  if (tool === 'event' && args.unsure === 'when') return { ask: askEventTime(String(args.title ?? '')) }; // prettier-ignore
   const target = guessedTarget(tool, args, question, o.chatEmpty ? null : o.chat);
   if (target) return { ask: target };
   const move = unclearMove(tool, args, o.now);

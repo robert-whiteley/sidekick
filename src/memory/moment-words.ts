@@ -2,7 +2,7 @@
  * The days and clock times a text names, read in any of the app's languages and the phone's own,
  * with no word list in the code: the words for the weekdays, the months, today and tomorrow, the
  * parts of the day, am and pm, the hour mark and the units of time all come from the platform's
- * own locale data (Intl), each asked for once and kept; digits are read by shape. A language Intl
+ * own locale data (Intl), each asked for once and kept; digits are read by shape. A language it
  * has no data for on this phone is read by its digits alone.
  *
  * Used where code must find days and times in words the model did not write for it: a list of
@@ -25,6 +25,8 @@
  * Pure; tested in __tests__/moment-words-test.ts.
  */
 import { LANGUAGES } from '@/i18n/language-logic';
+
+import { localeWords } from './phone-words';
 
 export type Half = 'am' | 'pm';
 
@@ -169,23 +171,12 @@ function vocabularyOf(locale: string, v: Vocabulary) {
     }
   }
   // Today, tomorrow, the day after: a reply in numbers ("in 2 days") is no word for a day.
-  const relative = tryOr(() => new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }), null);
-  if (relative)
-    for (const n of [0, 1, 2]) {
-      const word = tidy(tryOr(() => relative.format(n, 'day'), ''));
-      if (word && !/\d/.test(word)) add(v.relative, word, n);
-    }
+  const words = localeWords(locale);
+  words.days.forEach((said, n) => {
+    const word = tidy(said);
+    if (word && !/\d/.test(word)) add(v.relative, word, n);
+  });
   // The parts of the day, each with the hours it is used for.
-  const period = tryOr(
-    () =>
-      new Intl.DateTimeFormat(locale, {
-        hour: 'numeric',
-        hour12: true,
-        dayPeriod: 'long',
-        timeZone: 'UTC',
-      } as Intl.DateTimeFormatOptions),
-    null,
-  );
   const halves = tryOr(
     () => new Intl.DateTimeFormat(locale, { hour: 'numeric', hour12: true, timeZone: 'UTC' }),
     null,
@@ -197,10 +188,7 @@ function vocabularyOf(locale: string, v: Vocabulary) {
         '',
     ).replace(/[.\s]/g, '');
     if (half && !/\d/.test(half)) add(v.halves, half, h < 12 ? 'am' : 'pm');
-    const said = tidy(
-      tryOr(() => period?.formatToParts(at) ?? [], []).find((p) => p.type === 'dayPeriod')?.value ??
-        '',
-    );
+    const said = tidy(words.periods[h] ?? '');
     // Where the platform has no words for the parts of the day it writes the half's mark again.
     if (!said || /\d/.test(said) || said.replace(/[.\s]/g, '') === half) continue;
     // The words as written after an hour ("in the evening", "du soir") and their last word
@@ -226,20 +214,16 @@ function vocabularyOf(locale: string, v: Vocabulary) {
   if (mark && !/\d/.test(mark) && !v.hourMarks.includes(mark)) v.hourMarks.push(mark);
   // A stretch gone by with no day's name, as the platform says it: yesterday and the day
   // before, last week, month and year, and the ones under way. A reply in numbers is no word.
-  if (relative)
-    for (const [unit, backs] of [
-      ['day', [1, 2]],
-      ['week', [0, 1]],
-      ['month', [0, 1]],
-      ['year', [0, 1]],
-    ] as const)
-      for (const back of backs) {
-        const words = tidy(tryOr(() => relative.format(-back, unit), ''));
-        if (!words || /\d/.test(words) || words.length > 40) continue;
-        const have = v.past.find((p) => p.words === words);
-        if (have && have.unit === unit && have.back === back) have.locales.push(locale);
-        else if (!have) v.past.push({ words, unit, back, locales: [locale] });
-      }
+  for (const unit of ['day', 'week', 'month', 'year'] as const)
+    words.past[unit].forEach((said, i) => {
+      // For a day, yesterday comes first; for the others, the one under way.
+      const back = unit === 'day' ? i + 1 : i;
+      const gone = tidy(said);
+      if (!gone || /\d/.test(gone) || gone.length > 40) return;
+      const have = v.past.find((p) => p.words === gone);
+      if (have && have.unit === unit && have.back === back) have.locales.push(locale);
+      else if (!have) v.past.push({ words: gone, unit, back, locales: [locale] });
+    });
   // The units of a length of time, for one and for several.
   const hourWords: string[] = [];
   for (const [unit, into] of [
@@ -248,17 +232,8 @@ function vocabularyOf(locale: string, v: Vocabulary) {
     ['day', v.days],
     ['week', v.weeks],
   ] as const) {
-    const f = tryOr(
-      () => new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'long' }),
-      null,
-    );
-    for (const n of [1, 2, 5]) {
-      const word = tidy(
-        tryOr(() => f?.formatToParts(n) ?? [], [])
-          .filter((p) => p.type === 'unit')
-          .map((p) => p.value)
-          .join(''),
-      );
+    for (const said of words.units[unit]) {
+      const word = tidy(said);
       if (word && !/\d/.test(word) && !into.includes(word)) into.push(word);
       if (unit === 'hour' && word && !/\d/.test(word) && !hourWords.includes(word))
         hourWords.push(word);
@@ -592,7 +567,10 @@ export function hourOrLength(text: string, extra?: string[]): number | null {
   return ns.length === 1 ? ns[0].h : null;
 }
 
-/** The start of the day a day mark names, counted from [ref]. */
+/**
+ * The start of the day a day mark names, counted from [ref]. NaN for a date that does not exist
+ * (30 February), which is never rolled over to March.
+ */
 export function dayOfMark(
   m: Extract<Mark, { kind: 'weekday' | 'relative' | 'date' }>,
   ref: Date,
@@ -604,10 +582,13 @@ export function dayOfMark(
   // The next such weekday, never today: "Friday" said on a Friday is next week's.
   if (m.kind === 'weekday')
     return new Date(y, mo, d + ((m.weekday - ref.getDay() + 7) % 7 || 7)).getTime();
-  if (m.year != null) return new Date(m.year, m.month, m.date).getTime();
+  const on = (year: number) => {
+    const at = new Date(year, m.month, m.date);
+    return at.getMonth() === m.month ? at.getTime() : NaN;
+  };
+  if (m.year != null) return on(m.year);
   // A date with no year: this year's, or next year's once it has passed.
-  const here = new Date(y, m.month, m.date).getTime();
-  return here >= new Date(y, mo, d).getTime() ? here : new Date(y + 1, m.month, m.date).getTime();
+  return new Date(y, m.month, m.date).getTime() >= new Date(y, mo, d).getTime() ? on(y) : on(y + 1);
 }
 
 /** The half of the day a clock is in when it says so itself: its mark, or a 24-hour hour. */
@@ -691,7 +672,7 @@ export function momentsIn(text: string, ref: Date, extra?: string[]): Moment[] {
   }
   if (cur) settle(cur);
   // Words for a part of the day alone are no moment.
-  return out.filter((m) => m.day !== null || m.clock !== null);
+  return out.filter((m) => (m.day !== null || m.clock !== null) && !Number.isNaN(m.day));
 }
 
 /** How many different moments [text] names: each day, clock time, or day with its time, once. */
@@ -755,7 +736,7 @@ export function momentOf(
   const named = days.length > 0;
   if (!named)
     for (const m of marks) if (m.kind === 'relative' && m.hours) days.push(dayOfMark(m, ref));
-  if (new Set(days).size > 1) return null;
+  if (new Set(days).size > 1 || days.some(Number.isNaN)) return null;
   const clocks = marks.flatMap((m) => (m.kind === 'clock' ? [m.clock] : []));
   if (clocks.length > 1) return null;
   let clock: Clock | null = clocks[0] ?? null;
@@ -778,6 +759,10 @@ export function momentOf(
     : null;
   return { day: days[0] ?? null, clock, half };
 }
+
+/** The word for today (0) or yesterday (1) in [locale], or null. */
+export const dayWordIn = (locale: string, back: 0 | 1): string | null =>
+  (back ? localeWords(locale).past.day[0] : localeWords(locale).days[0]) || null;
 
 /** Whether [text] has a language's word for weeks, by the locale data's name of the unit. */
 export function namesWeeks(text: string): boolean {
