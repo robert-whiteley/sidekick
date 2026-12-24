@@ -74,6 +74,9 @@ def card(name, lines, size=(900, 1200), bg='white', fg='black', draw_more=None):
 
 card('h2h-receipt.png', [('CORNER CAFE', 64), ('12 Mill Lane', 36), ('', 30), ('Flat white      3.40', 48),
                          ('Croissant       2.80', 48), ('', 30), ('TOTAL           6.20', 56), ('Card payment - thank you', 36)])
+# For scripts/emu-rows: with a date, so the same receipt sent again can be known.
+card('rows-receipt.png', [('CORNER CAFE', 64), ('12 Mill Lane', 36), ('14 December 2026', 44), ('', 30), ('Flat white      3.40', 48),
+                          ('Croissant       2.80', 48), ('', 30), ('TOTAL           6.20', 56), ('Card payment - thank you', 36)])
 card('h2h-wifi.png', [('Guest Wi-Fi', 72), ('', 30), ('Network: Harbour-Guest', 52), ('Password: kelp-7731', 52)],
      size=(1200, 700))
 end = dt.date.today() - dt.timedelta(days=7)
