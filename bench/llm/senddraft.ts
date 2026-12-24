@@ -2,13 +2,14 @@
  * Drafts bench: a request that sends something, from the argument step to the draft's text and
  * attachment, as fill-call.ts and tools.ts run it (carried.ts). Goal: no draft whose text is the
  * instruction, or that misses what was asked for. The tool is given, so what the sorter picks is
- * not measured here. TUNE was looked at while building; the held-back set (sendheld-cases.ts)
+ * not measured here. TUNE was looked at while building; so was sendheld-cases.ts, once scored; the held-back set (sendheld2-cases.ts)
  * runs with BENCH_HELD=1 only. On a checkout without carried.ts it scores what main does.
  */
 import { fillCall } from '@/engine/fill-call';
 
 import { frac, Replay } from './replay';
 import { HELD, HOLDS, PEOPLE, type SendCase } from './sendheld-cases';
+import { HELD2 } from './sendheld2-cases';
 
 jest.mock('../../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
 
@@ -62,7 +63,7 @@ const contacts: Read = async (name) =>
 
 test('drafts', async () => {
   const rp = new Replay();
-  const cases = process.env.BENCH_HELD ? HELD : TUNE;
+  const cases = process.env.BENCH_HELD ? HELD2 : [...TUNE, ...HELD];
   const rows: {
     id: string;
     c: SendCase;

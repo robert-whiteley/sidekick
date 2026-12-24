@@ -105,7 +105,7 @@ import {
   SIGHT_TOKENS,
   sightPrompt,
 } from './look-gate-logic';
-import { CARRIED_SYSTEM, GETS_SYSTEM, WHOSE_SYSTEM, WORDS_SYSTEM } from './carried';
+import { CARRIED_SYSTEM, GETS_SYSTEM, TEXT_SYSTEM, WHOSE_SYSTEM, WORDS_SYSTEM } from './carried';
 import { OUTWARD_SYSTEM, parseReceived, RECEIVED_SYSTEM, receivedPrompt } from './outward-check';
 import { CLOCK_CHECK_SYSTEM, CLOCK_PARTS_SYSTEM } from './clock-half-logic';
 import { THINGS_SYSTEM } from './clarify-logic';
@@ -199,6 +199,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   WHOSE_SYSTEM,
   WORDS_SYSTEM,
   GETS_SYSTEM,
+  TEXT_SYSTEM,
   TROUBLE_SYSTEM,
   DECEIT_SYSTEM,
   DELETE_SYSTEM,

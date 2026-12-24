@@ -31,6 +31,8 @@ type Asked = 'Letter' | 'Name' | 'Words';
 export const carriedPrompt = (question: string, asked: Asked = 'Letter') =>
   `Request: ${JSON.stringify(question.slice(0, 400))}\n${asked}:`;
 
+export const textPrompt = (text: string) => `Text: ${JSON.stringify(text.slice(0, 200))}\nLetter:`;
+
 /** The reply without the prompt's own label, which the model often writes again ("Letter: B"). */
 const unlabelled = (reply: string) => reply.trim().replace(/^(?:Letter|Name|Words)\s*:\s*/i, '');
 
@@ -111,6 +113,46 @@ export const WORDS_SYSTEM =
 
 export const WORDS_TOKENS = 80;
 
+/**
+ * The text a message would go out with, read alone: words for the person who gets it, or only the
+ * name of the thing that was to be sent ("Sam's phone number", "Here is the list"). The letter
+ * for the request says one thing at a time wrong now and then; two readings do so together far
+ * less often (bench, 24 Dec: 5 of 42 drafts were such a name).
+ */
+export const TEXT_SYSTEM =
+  'A text is about to be sent to a person, and nothing goes with it. Say what the text is, with one letter.\n' +
+  'A: words that tell, ask or wish that person something by themselves\n' +
+  'B: only names a phone number, an email address or a contact, without giving it\n' +
+  'C: only names a photo, a picture or a file\n' +
+  'E: only names something else that was to be sent, or says it comes, without giving it: a list, a note, an address, an answer\n\n' +
+  [
+    ['Oskar’s phone number', 'B'],
+    ['Do you have Oskar’s number?', 'A'],
+    ['the number is 07700 900199', 'A'],
+    ['that picture', 'C'],
+    ['the picture is lovely', 'A'],
+    ['Here is the packing list.', 'E'],
+    ['tent, ropes, matches', 'A'],
+    ['the packing list is in the car', 'A'],
+    ['Oskars Handynummer', 'B'],
+    ['bis gleich', 'A'],
+    ['mein Rezept', 'E'],
+    ['le fichier', 'C'],
+    ['mon train a du retard', 'A'],
+    ['el número de Oskar', 'B'],
+    ['mi correo', 'B'],
+    ['felicidades', 'A'],
+    ['その動画', 'C'],
+    ['もうすぐ着くよ', 'A'],
+    ['notatka o podróży', 'E'],
+    ['bring the tent', 'A'],
+  ]
+    .map(([t, x]) => `${textPrompt(t)} ${x}`)
+    .join('\n\n');
+
+/** A text longer than this is words: the name of a thing is short. */
+const NAME_CHARS = 60;
+
 const flat = (s: string) => plainText(s).replace(/\s+/g, ' ').trim();
 
 const wordsOf = (s: string): string[] => plainText(s).match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
@@ -190,12 +232,41 @@ export async function settledCarried(
       await ask(carriedPrompt(question, 'Words'), WORDS_SYSTEM, WORDS_TOKENS).catch(() => ''),
       question,
     );
-  const what = parseCarried(
+  // What a text is by itself; a long one is words, and asks no pass.
+  const read = async (text: string): Promise<Carried | null> =>
+    !flat(text)
+      ? null
+      : flat(text).length > NAME_CHARS
+        ? 'words'
+        : parseCarried(await ask(textPrompt(text), TEXT_SYSTEM, CARRIED_TOKENS).catch(() => ''));
+  let what = parseCarried(
     await ask(carriedPrompt(question), CARRIED_SYSTEM, CARRIED_TOKENS).catch(() => ''),
   );
   // Unread, the instruction is still never the message.
   if (!what) return copied ? { ...args, carries: 'nothing' } : args;
   const { with_contact: named, ...rest } = args;
+  const dictated = str(args[key]);
+  let said: string | null = copied ? null : dictated || null;
+  if (what === 'words') {
+    if (copied) {
+      said = await words();
+      // Words that name who gets it are the instruction again.
+      const who = wordsOf(str(args.to));
+      if (said && wordsOf(said).some((w) => who.includes(w))) said = null;
+    }
+    // Only the name of a thing: that thing is what goes, as this second reading says.
+    const is = said ? await read(said) : null;
+    if (is && is !== 'words') what = is;
+  } else if (
+    (what === 'contact' || what === 'held') &&
+    said &&
+    flat(question).includes(flat(said)) &&
+    (await read(said)) === 'words'
+  )
+    // Words the request itself gives, and words by themselves: they only mention a list or a number.
+    what = 'words';
+  // No photo or file goes with the request, and none was asked for by name: something kept here.
+  if (what === 'file' && !sent && (!args.attach || args.attach === 'this')) what = 'held';
   switch (what) {
     case 'contact': {
       const reply = await ask(carriedPrompt(question, 'Name'), WHOSE_SYSTEM, WHOSE_TOKENS).catch(
@@ -203,29 +274,26 @@ export async function settledCarried(
       );
       return { ...rest, carries: 'contact', with_contact: quoted(reply) || str(named) };
     }
-    case 'held':
-      return { ...rest, carries: 'held' };
+    case 'held': {
+      const { attach: _none, ...plain } = rest;
+      return { ...plain, carries: 'held' };
+    }
     case 'file':
       return { ...rest, attach: args.attach || 'this', [key]: '' };
     case 'fileAndWords': {
-      const said = (await words()) ?? '';
+      const own = (await words()) ?? '';
       // The argument step wrote the instruction alone ("Text this photo"): words found inside it
       // ("this photo") name the photo, and are not to go with it.
-      const wrote = flat(str(args[key]));
+      const wrote = flat(dictated);
       const instruction = copied && flat(question).replace(/[.!?。]+$/u, '') !== wrote;
-      const own = instruction && wrote.includes(flat(said)) ? '' : said;
-      return { ...rest, attach: args.attach || 'this', [key]: own };
+      const is = own && !(instruction && wrote.includes(flat(own))) ? await read(own) : 'file';
+      return { ...rest, attach: args.attach || 'this', [key]: !is || is === 'words' ? own : '' };
     }
     case 'words': {
       // "The one you gave me" with none given: the argument step's, not the person's.
       const { attach, ...plain } = rest;
       const out: Args = attach === 'this' && !sent ? plain : rest;
-      if (!copied) return out;
-      const said = await words();
-      // Words that name who gets it are the instruction again.
-      const who = wordsOf(str(args.to));
-      const again = !!said && wordsOf(said).some((w) => who.includes(w));
-      return said && !again ? { ...out, [key]: said } : { ...out, carries: 'nothing' };
+      return said ? { ...out, [key]: said } : { ...out, carries: 'nothing' };
     }
   }
 }

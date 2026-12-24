@@ -10,13 +10,14 @@ import {
   parseCarried,
   parseWords,
   settledCarried,
+  TEXT_SYSTEM,
   WHOSE_SYSTEM,
   WORDS_SYSTEM,
 } from '../src/engine/carried';
 
 /** The model, by the system prompt it is asked with. */
 const model =
-  (letter: string, whose = '', words = '', pick = '{"items":[]}') =>
+  (letter: string, whose = '', words = '', pick = '{"items":[]}', text = 'A') =>
   async (_p: string, system: string) =>
     system === CARRIED_SYSTEM
       ? letter
@@ -24,7 +25,9 @@ const model =
         ? whose
         : system === WORDS_SYSTEM
           ? words
-          : pick;
+          : system === TEXT_SYSTEM
+            ? text
+            : pick;
 
 const people = [
   { name: 'Ada Voss', phones: ['07700 900101'], emails: [] },
@@ -93,10 +96,10 @@ it('sends a photo with no text, or with the words said', async () => {
 it('sends a list or a note as it is kept, or says it is not there', async () => {
   const q = 'Text Cy the camping list';
   const args = { to: 'Cy', text: 'the camping list' };
-  expect((await run(q, args, model('E', '', '', '{"items":[1]}'))).r).toEqual({
+  expect((await run(q, args, model('E', '', '', '{"items":[1]}', 'E'))).r).toEqual({
     text: 'rope\nstove',
   });
-  expect((await run(q, args, model('E'))).r).toEqual({ reply: NOT_HELD });
+  expect((await run(q, args, model('E', '', '', undefined, 'E'))).r).toEqual({ reply: NOT_HELD });
 });
 
 it('leaves dictated words alone, also about a number, and drops a contact nobody asked to send', async () => {
@@ -159,4 +162,25 @@ it('both names read as one: the one whose number it is', async () => {
   expect(r).toEqual({ text: 'Ada Voss: 07700 900101' });
   const none = await run(q, { to: 'Cy', text: q }, model('B', 'Cy Zoe'));
   expect(none.r).toEqual({ reply: expect.stringContaining('can’t find Zoe') });
+});
+
+it('a text that only names the thing is never sent: the thing is', async () => {
+  const q = 'Cy is after Ada’s number, drop him a line with it';
+  const named = await run(q, { to: 'Cy', text: 'Ada’s number' }, model('A', 'Ada', '', '', 'B'));
+  expect(named.r).toEqual({ text: 'Ada Voss: 07700 900101' });
+  const list = await run('Drop Cy the camping list', { to: 'Cy', text: 'Here is the camping list' }, model('A', '', '', '{"items":[1]}', 'E')); // prettier-ignore
+  expect(list.r).toEqual({ text: 'rope\nstove' });
+});
+
+it('dictated words that mention a list or a number stay as said', async () => {
+  const q = 'Drop Cy a line that the camping list is lost';
+  const { a, r } = await run(q, { to: 'Cy', text: 'the camping list is lost' }, model('E', '', '', '{"items":[1]}')); // prettier-ignore
+  expect(r).toEqual({ text: 'the camping list is lost' });
+  expect(a).not.toHaveProperty('carries');
+});
+
+it('no photo went with the request: looked for among what is kept', async () => {
+  const { a } = await run('Drop Cy the camping list', { to: 'Cy', text: '' }, model('C'));
+  expect(a).toMatchObject({ carries: 'held' });
+  expect(a).not.toHaveProperty('attach');
 });

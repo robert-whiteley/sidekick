@@ -141,6 +141,7 @@ import {
   GETS_SYSTEM,
   type Kept,
   numberNamed,
+  TEXT_SYSTEM,
   WHOSE_SYSTEM,
   WORDS_SYSTEM,
 } from './carried';
@@ -322,6 +323,7 @@ const defaultAsk = async (
         system === WHOSE_SYSTEM ||
         system === WORDS_SYSTEM ||
         system === GETS_SYSTEM ||
+        system === TEXT_SYSTEM ||
         system === THINGS_SYSTEM ||
         system === CLOCK_PARTS_SYSTEM ||
         system === CLOCK_CHECK_SYSTEM ||

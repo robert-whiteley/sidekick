@@ -1,6 +1,6 @@
 /**
  * Held-back requests for the drafts bench (senddraft.ts): written before the check of what a
- * message is to carry was built, and scored once at the end. Never tune on these.
+ * message is to carry was built, scored once (5 wrong of 42), and since then looked at: seen.
  * [want]: what the draft must be.
  *   number: the text holds that contact's number and name, never the instruction.
  *   ask:    no draft: the app says the person is not saved, or asks which number.
