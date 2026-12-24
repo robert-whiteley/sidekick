@@ -203,3 +203,13 @@ it('a sentence the request was read as is not doubted; its words with no photo a
   const list = await run('Drop Cy my camping list', { to: 'Cy', text: 'Drop my camping list' }, model('D', '', 'my camping list', '{"items":[1]}', 'E')); // prettier-ignore
   expect(list.r).toEqual({ text: 'rope\nstove' });
 });
+
+it('words about a photo that is not here are words', async () => {
+  const q = 'Drop Cy a line that the photo is blurry';
+  const { r } = await run(
+    q,
+    { to: 'Cy', text: 'the photo is blurry' },
+    model('A', '', '', '', 'C'),
+  );
+  expect(r).toEqual({ text: 'the photo is blurry' });
+});

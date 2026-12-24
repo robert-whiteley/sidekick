@@ -280,7 +280,9 @@ export async function settledCarried(
     // Only the name of a thing: that thing is what goes, as this second reading says.
     // (The request was read as words: only a name's length is doubted, up to five words.)
     const is = said && wordsOf(said).length <= NAME_WORDS ? await read(said) : null;
-    if (is && is !== 'words') what = is;
+    // With no photo here, four words or more about one are what the request was read as: words.
+    const about = is === 'file' && !sent && wordsOf(said!).length > 3;
+    if (is && is !== 'words' && !about) what = is;
   } else if (
     what === 'held' &&
     said &&
