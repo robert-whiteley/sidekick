@@ -85,6 +85,17 @@ function numberLeft(args: Args, question: string): boolean {
 }
 
 /**
+ * Whether the request's clock time is in the title or the words to remind of ("the train leaves at
+ * 14:25"): it is told, not the start. A title that copies the request from its first word holds
+ * everything and tells nothing.
+ */
+function clockIsTold(args: Args, question: string): boolean {
+  const kept = plainText(String(args.what ?? args.title ?? '')).trim();
+  const first = plainText(question).trim().split(/\s/)[0];
+  return !!kept && marksIn(kept).some((m) => m.kind === 'clock') && kept.split(/\s/)[0] !== first;
+}
+
+/**
  * The one clock time the locale data reads in the request, in minutes; [sure]: the hour or the words
  * beside it say which half of the day. Null: none, or several.
  */
@@ -135,7 +146,7 @@ export async function settledDay(
   const own = readWhen(when, now);
   const wrote = !!own && !own.allDay;
   // No clock time written, though the request gives one in digits ("morgen om 14 uur"): that one.
-  const heard = wrote ? null : saidClock(question, now);
+  const heard = wrote || clockIsTold(args, question) ? null : saidClock(question, now);
   const clock = wrote ? clockWords(new Date(own.at).getHours() * 60 + new Date(own.at).getMinutes()) : heard ? clockWords(heard.min) : ''; // prettier-ignore
   // Before anything else, for a repeat too: the date never rolls over to a day nobody said. The
   // clock time is kept for the day the person gives.
@@ -146,12 +157,14 @@ export async function settledDay(
   if (namesSeveralDays(question, now)) return args;
   // A length of time from now is no day to name.
   if (/^in\b(?! the\b)/i.test(when) && own) return args;
+  const today = dayStart(now.getTime());
   const at = dayIn(when, own);
-  const written = at === undefined ? undefined : dayStart(at);
+  // Today for want of a day in words nobody read ("Yarın saat 14:00") is no reading of the day.
+  const unreadDay = at !== undefined && dayStart(at) === today && !saysDay(when);
+  const written = at === undefined || unreadDay ? undefined : dayStart(at);
   // A date said with its month is the day, whatever weekday stands beside it (stated-date.ts).
   const read = statedDate(question, now)?.day?.getTime() ?? dayNamed(question, at, now);
   const local = typeof read === 'number' ? dayStart(read) : read;
-  const today = dayStart(now.getTime());
   const unread: Args = { ...args, when: clock, unsure: 'when' };
 
   let day: number | undefined;
@@ -171,13 +184,26 @@ export async function settledDay(
   }
 
   let out = args;
+  // An event on a weekday, in words the English reader does not read: once, or every such day
+  // ("jeden Montag" was put in once)?
+  if (
+    tool === 'event' &&
+    !args.repeat &&
+    day !== undefined &&
+    !parseRepeat(question) &&
+    !splitWhen(question).whenText &&
+    marksIn(question).some((m) => m.kind === 'weekday')
+  ) {
+    const every = parseRepeats(await ask(repeatPrompt(question), REPEAT_SYSTEM, REPEAT_TOKENS).catch(() => '')); // prettier-ignore
+    if (every) out = { ...args, repeat: 'weekly' };
+  }
   if (heard) {
     // A choice between two readings of its hour, with the first of them gone by: asked.
     const on = day ?? written;
-    if (on === undefined) return unread;
-    if (!heard.sure && on + heard.min * 60_000 < now.getTime()) return { ...args, when: dayWords(on), unsure: 'time' }; // prettier-ignore
-    out = { ...args, when: `${dayWords(on)} ${clock}` };
-  } else if (day !== undefined && day !== written) out = { ...args, when: `${dayWords(day)} ${clock}`.trim() }; // prettier-ignore
+    const said = on === undefined ? '' : dayWords(on);
+    if (!heard.sure && (on ?? today) + heard.min * 60_000 < now.getTime()) return { ...out, when: said, unsure: 'time' }; // prettier-ignore
+    out = { ...out, when: `${said} ${clock}`.trim() };
+  } else if (day !== undefined && day !== written) out = { ...out, when: `${dayWords(day)} ${clock}`.trim() }; // prettier-ignore
   const start = readWhen(String(out.when ?? ''), now);
   if ((!start || start.allDay) && numberLeft(args, question))
     return start && day !== undefined ? { ...out, unsure: 'time' } : unread;
@@ -206,6 +232,11 @@ export async function settledAlarmDay(
   const days = parseDays(String(args.days ?? ''));
   if (days.length > 1 || namesSeveralDays(question, now)) return args;
   let out = args;
+  if (args.days && !days.length) {
+    // "tomorrow" is no day it repeats on.
+    const { days: _none, ...rest } = args;
+    out = rest;
+  }
   if (days.length) {
     const once = parseRepeats(await ask(repeatPrompt(question), REPEAT_SYSTEM, REPEAT_TOKENS).catch(() => '')); // prettier-ignore
     if (once !== false) return args;
@@ -216,7 +247,7 @@ export async function settledAlarmDay(
   // A day in words nobody here reads: the model says it. An English request has been read whole.
   if (typeof named !== 'number' && !splitWhen(question).whenText)
     named = parseSaidDay(await ask(saidDayPrompt(question), SAID_DAY_SYSTEM, SAID_DAY_TOKENS).catch(() => ''), now); // prettier-ignore
-  if (typeof named !== 'number') return named === null || !days.length ? out : args;
+  if (typeof named !== 'number') return out;
   const ring = new Date(now);
   ring.setHours(+time[1], +time[2], 0, 0);
   if (ring.getTime() <= now.getTime()) ring.setDate(ring.getDate() + 1);
@@ -227,6 +258,11 @@ export async function settledAlarmDay(
     unsure: `An alarm can only be set for the next 24 hours, or to repeat. For ${day}, ask me for a reminder instead.`,
   };
 }
+
+/** Whether the start written says a day at all, in English (as it is asked for) or in words the locale data reads. */
+const saysDay = (when: string): boolean =>
+  /\b(?:today|tonight|this)\b/i.test(when) ||
+  marksIn(when).some((m) => m.kind === 'weekday' || m.kind === 'date' || m.kind === 'relative');
 
 /** Whether a clock time read is the next one from now. */
 const isNext = (own: { at: number; allDay: boolean }, now: Date): boolean =>

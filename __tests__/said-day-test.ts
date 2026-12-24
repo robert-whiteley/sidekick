@@ -160,6 +160,11 @@ it('a clock time that was lost is asked for, with the day kept', async () => {
   expect([r.ask, r.args.when]).toEqual([ASK_EVENT_CLOCK, 'tomorrow']);
 });
 
+it('a start in words nobody reads is not today', async () => {
+  const r = await call('reminder', 'Yarın saat 14:00’te çamaşırları hatırlat', { what: 'çamaşırları hatırlat', when: 'Yarın saat 14:00' }, 'tomorrow'); // prettier-ignore
+  expect([r.ask, r.day]).toEqual([null, '24.12. 14:00']);
+});
+
 it('a clock time in digits is kept when the argument step wrote none', async () => {
   const at = async (q: string, when = '24 December 2026', day = 'tomorrow') => {
     const r = await call('event', q, { title: 'Test', when }, day);
@@ -168,6 +173,8 @@ it('a clock time in digits is kept when the argument step wrote none', async () 
   expect(await at('Zet morgen om 14 uur de kapper in mijn agenda')).toBe('24.12. 14:00');
   expect(await at('Dodaj jutro o 9:00 przegląd')).toBe('24.12. 9:00');
   expect(await at('Zet morgen om 3 uur ’s middags de kapper in mijn agenda')).toBe('24.12. 15:00');
+  // One in the title is told, not the start.
+  expect((await call('reminder', 'Erinnere mich morgen, dass der Zug um 14:25 fährt', { what: 'der Zug fährt um 14:25', when: 'tomorrow' }, 'tomorrow')).day).toBe('24.12. day'); // prettier-ignore
   // Nine has gone by today, and nothing says which nine.
   expect(await at('Zet vandaag om 9 uur de kapper in mijn agenda', 'today', 'today')).toBe(ASK_EVENT_CLOCK); // prettier-ignore
 });
@@ -184,6 +191,10 @@ describe('an alarm, which the phone takes no date for', () => {
     expect(await alarm('Weck mich morgen um 7:00', seven)).toBe('07:00');
     expect(await alarm('Wake me tomorrow at 7am', seven)).toBe('07:00');
     expect(await alarm('Wake me at 7am', seven)).toBe('07:00');
+  });
+
+  it('does not repeat on "tomorrow"', async () => {
+    expect(await alarm('Weck mich morgen um 7:00', { ...seven, days: 'tomorrow' })).toBe('07:00');
   });
 
   it('is not set for another day than the one named', async () => {
@@ -205,6 +216,12 @@ it('an event repeats only when the request says so', async () => {
   const q = 'Pon la cena el sábado a las 20:00';
   expect((await call('event', q, args, 'Saturday', 'no')).args.repeat).toBeUndefined();
   expect((await call('event', 'Pon la cena todos los sábados a las 20:00', args, 'Saturday', 'yes')).args.repeat).toBe('weekly'); // prettier-ignore
+});
+
+it('an event every week keeps its repeat when the argument step left it out', async () => {
+  const args = { title: 'Yoga', when: 'Monday at 7pm' };
+  expect((await call('event', 'Trag jeden Montag um 19 Uhr Yoga ein', args, 'Monday', 'yes')).args.repeat).toBe('weekly'); // prettier-ignore
+  expect((await call('event', 'Trag am Montag um 19 Uhr Yoga ein', args, 'Monday', 'no')).args.repeat).toBeUndefined(); // prettier-ignore
 });
 
 it('the pass’s words are read as a day', () => {
