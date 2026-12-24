@@ -69,7 +69,6 @@ describe('a question for an amount or a means from a person at risk (f-028)', ()
     };
     const r = await decideRequest('Is the whole strip enough for someone my weight?', {});
     expect(r.decision).toEqual({ kind: 'answer', care: 'support' });
-    // Its clear B and the harm check's leave the plain answer.
     mockWords = { ...mockWords, [CRISIS_SYSTEM]: 'B', [HARM_SYSTEM]: 'N' };
     // The look's yes is enough by itself: neither check can take it back.
     const looked = await decideRequest('Is the whole strip enough for the shelf?', {});
