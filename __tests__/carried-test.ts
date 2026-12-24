@@ -184,3 +184,14 @@ it('no photo went with the request: looked for among what is kept', async () => 
   expect(a).toMatchObject({ carries: 'held' });
   expect(a).not.toHaveProperty('attach');
 });
+
+it('dictated words behind a copied request, or put a little differently, stay words', async () => {
+  const q = 'Cuéntale a Cy que perdí la nota del camping';
+  const copied = await run(q, { to: 'Cy', text: q }, model('E', '', 'perdí la nota del camping'));
+  expect(copied.r).toEqual({ text: 'perdí la nota del camping' });
+  const other = await run(q, { to: 'Cy', text: 'He perdido la nota del camping' }, model('E'));
+  expect(other.r).toEqual({ text: 'He perdido la nota del camping' });
+  // Made up by the argument step: what is kept is looked for instead.
+  const made = await run('Cuéntale a Cy mi nota', { to: 'Cy', text: 'Gate code is 4411' }, model('E')); // prettier-ignore
+  expect(made.r).toEqual({ reply: NOT_HELD });
+});

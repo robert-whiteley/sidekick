@@ -170,6 +170,14 @@ export function startsAsRequest(question: string, text: string): boolean {
   return !!said.length && said[0] === all[0] && said.every((w) => all.includes(w));
 }
 
+/** Whether [text] is the request's own words, put a little differently at most: never made up. */
+function mostlySaid(question: string, text: string): boolean {
+  if (flat(question).includes(flat(text))) return true;
+  const said = wordsOf(text);
+  const all = wordsOf(question);
+  return said.length > 2 && said.filter((w) => all.includes(w)).length * 3 >= said.length * 2;
+}
+
 /** The words a reply copied from the request; null: none, or words the request does not hold. */
 export function parseWords(reply: string, question: string): string | null {
   const said = quoted(reply);
@@ -247,20 +255,21 @@ export async function settledCarried(
   const { with_contact: named, ...rest } = args;
   const dictated = str(args[key]);
   let said: string | null = copied ? null : dictated || null;
+  if (copied && (what === 'words' || what === 'contact' || what === 'held')) {
+    said = await words();
+    // Words that name who gets it, or start as the request does, are the instruction again.
+    const who = wordsOf(str(args.to));
+    if (said && wordsOf(said).some((w) => who.includes(w))) said = null;
+    if (said && what !== 'words' && startsAsRequest(question, said)) said = null;
+  }
   if (what === 'words') {
-    if (copied) {
-      said = await words();
-      // Words that name who gets it are the instruction again.
-      const who = wordsOf(str(args.to));
-      if (said && wordsOf(said).some((w) => who.includes(w))) said = null;
-    }
     // Only the name of a thing: that thing is what goes, as this second reading says.
     const is = said ? await read(said) : null;
     if (is && is !== 'words') what = is;
   } else if (
     (what === 'contact' || what === 'held') &&
     said &&
-    flat(question).includes(flat(said)) &&
+    mostlySaid(question, said) &&
     (await read(said)) === 'words'
   )
     // Words the request itself gives, and words by themselves: they only mention a list or a number.
