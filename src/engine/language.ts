@@ -2,7 +2,7 @@ import { Directory } from 'expo-file-system';
 import { Platform } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
-import { downloadFile, isDownloaded, wifiOnlyDownloads } from './downloads';
+import { arrivedWrong, downloadFile, isDownloaded, wifiOnlyDownloads } from './downloads';
 import { setRequiredSpeechFiles } from './llm-candidates';
 import { interpretLanguage } from './interpreter-logic';
 import { type SpeechModelId, speechModelFor, speechModelNotice } from './language-logic';
@@ -74,7 +74,7 @@ export function applySpeechModel() {
 async function switchSpeechModel(model: SpeechModelId) {
   const file = speechToTextFile(model);
   if (!isDownloaded(file)) {
-    if (fetching) return;
+    if (fetching || arrivedWrong(file)) return;
     fetching = downloadFile(file, () => {}, wifiOnlyDownloads())
       .catch((e) => console.log(`[language] speech model download failed: ${errorLabel(e)}`))
       .finally(() => {

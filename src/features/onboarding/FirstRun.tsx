@@ -5,12 +5,14 @@ import { AppState, Linking, Platform, ScrollView, StyleSheet, View } from 'react
 import SidekickNative from '../../../modules/sidekick-native';
 import {
   allowMobileDataOnce,
+  arrivedWrong,
   connection,
   DownloadCancelled,
   downloadAll,
   formatTimeLeft,
   isDownloaded,
   type Progress,
+  WrongFileError,
 } from '@/engine/downloads';
 import { allRequiredFiles } from '@/engine/llm-candidates';
 import { getSettings } from '@/engine/settings';
@@ -104,22 +106,29 @@ export function FirstRun({ onReady }: { onReady: () => void }) {
     [],
   );
 
-  const decide = useCallback(async () => {
-    const { free } = diskSpace();
-    const net = await connection();
-    const s = firstRunStep({
-      // What is already downloaded (partly) doesn't need the space again.
-      neededBytes: spaceNeeded(files) - gotBytes.current,
-      freeBytes: free,
-      reserveBytes: reserveBytes(),
-      wifi: net.wifi,
-      mobilePref: waitChosen.current ? 'off' : (getSettings().mobileDataDownloads ?? 'ask'),
-      mobileAllowed: mobileAllowed.current,
-    });
-    setStep(s);
-    if (s.step !== 'short-space') start(s.wifiOnly);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [start]);
+  // [asked]: the person pressed Try again. By itself it never fetches a wrong file once more.
+  const decide = useCallback(
+    async (asked = false) => {
+      if (!asked && files.some(arrivedWrong)) {
+        if (!running.current) setError(friendlyMessage(new WrongFileError('')));
+        return;
+      }
+      const { free } = diskSpace();
+      const net = await connection();
+      const s = firstRunStep({
+        // What is already downloaded (partly) doesn't need the space again.
+        neededBytes: spaceNeeded(files) - gotBytes.current,
+        freeBytes: free,
+        reserveBytes: reserveBytes(),
+        wifi: net.wifi,
+        mobilePref: waitChosen.current ? 'off' : (getSettings().mobileDataDownloads ?? 'ask'),
+        mobileAllowed: mobileAllowed.current,
+      });
+      setStep(s);
+      if (s.step !== 'short-space') start(s.wifiOnly);
+    },
+    [start, files],
+  );
 
   useEffect(() => {
     void decide();
@@ -209,7 +218,7 @@ export function FirstRun({ onReady }: { onReady: () => void }) {
       {error ? (
         <Card tone="danger">
           <AppText tone="danger">{error}</AppText>
-          <Button title="Try again" variant="filled" block onPress={() => void decide()} />
+          <Button title="Try again" variant="filled" block onPress={() => void decide(true)} />
         </Card>
       ) : null}
 

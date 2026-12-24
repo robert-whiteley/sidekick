@@ -2,7 +2,13 @@ import { friendlyMessage } from './friendly-error';
 import { Directory } from 'expo-file-system';
 
 import SidekickNative, { type LlmLoadResult } from '../../modules/sidekick-native';
-import { connection, downloadFile, wifiOnlyDownloads } from './downloads';
+import {
+  arrivedWrong,
+  connection,
+  downloadFile,
+  wifiOnlyDownloads,
+  WrongFileError,
+} from './downloads';
 import { resetBackendChoice } from './llm';
 import { allRequiredFiles } from './llm-candidates';
 import {
@@ -128,6 +134,13 @@ async function check(userPicked: boolean) {
   const failed = readJson<string[]>(FAILED_KEY) ?? [];
   if (!userPicked && failed.includes(catalogModel(want).generic.sha256))
     return setState({ phase: 'current' });
+  // A model that arrived wrong is fetched again only when the person asks (downloads.ts).
+  if (!userPicked && modelFilesFor(want, d.soc).some(arrivedWrong))
+    return setState({
+      phase: 'failed',
+      target: want,
+      error: friendlyMessage(new WrongFileError('')),
+    });
   const net = await connection();
   const plan = planUpdate(updatePolicy(), net, userPicked);
   if (plan === 'none') return setState({ phase: 'off', target: want });
