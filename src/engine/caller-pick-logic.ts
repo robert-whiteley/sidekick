@@ -38,10 +38,17 @@ const CASES: [string, string][] = [
   ['Con quién hablé por teléfono ayer', 'C'],
   ['No more caller names, please', 'B'],
   ['Talk less', 'D'],
+  ['Who kept ringing this morning?', 'C'],
+  ['Chi ha appena telefonato?', 'C'],
+  ['Hör auf zu sagen, wer dran ist', 'B'],
   ['Tell Anna I will call her later', 'E'],
   ['電話に出る前に誰からか声に出して', 'A'],
   ['昨日の電話は誰からだった?', 'C'],
   ['Wyłącz dźwięk połączeń', 'E'],
+  ['Was there a call while I slept?', 'C'],
+  ['Quem ligou ontem à noite?', 'C'],
+  ['Who is it that rings every evening?', 'C'],
+  ['Niet meer zeggen wie me opbelt', 'B'],
 ];
 
 export const CALLER_SYSTEM =
@@ -49,7 +56,7 @@ export const CALLER_SYSTEM =
   'one letter. The request may be in any language.\n' +
   'A: from now on, each time the phone rings, the assistant is to say aloud who is calling\n' +
   'B: the assistant is to stop saying aloud who is calling\n' +
-  'C: a question about calls that already came: who called, when, which were missed\n' +
+  'C: a question, about calls that have already come: who called or has been calling, when, which were missed\n' +
   'D: the assistant’s other talking: reading its answers, messages or anything but callers aloud, on or off\n' +
   'E: anything else: the phone’s ringing, sound or volume made silent, louder or changed; ' +
   'phoning someone; a message\n\n' +
