@@ -65,7 +65,7 @@ const PAGES: Record<string, Page> = {
     item: 'Q4',
   },
   Paracetamol: {
-    lead: 'Paracetamol, or acetaminophen, is a medication for fever and pain. Brand names include Panadol and Tylenol, and it goes into others (Coldorin Night).',
+    lead: 'Paracetamol, or acetaminophen, is a medication for fever and pain. Brand names include Panadol and Tylenol, and it goes, à côté d’autres, déjà vendu également en Coldorin Night too.',
     body: '== Dosage ==\nThe recommended maximum daily dose for an adult is 4 grams in 24 hours in most countries.\n== Brands ==\nFrenadol holds paracetamol with dextromethorphan and chlorphenamine in one sachet.',
     item: 'Q5',
   },

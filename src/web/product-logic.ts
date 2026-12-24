@@ -440,8 +440,11 @@ export const itemPage = (i: Item, lang: string): ProductPage | null =>
  */
 const writesAlone = (text: string, name: string) =>
   text.split(/(?<=[.。!?！？,;:()（）])/u).some((part) => {
-    const i = fold(part).indexOf(fold(name));
-    return i >= 0 && writesName(part, name) && !/^\s+\p{Lu}/u.test(part.slice(i + name.length));
+    // The marks taken off first, so that the place found is the place read after.
+    const bare = part.normalize('NFKD').replace(/[\p{M}®™]/gu, '');
+    const at = bare.toLowerCase().indexOf(fold(name));
+    const after = bare.slice(at + fold(name).length);
+    return at >= 0 && writesName(part, name) && !/^\s+\p{Lu}/u.test(after);
   });
 
 /**
