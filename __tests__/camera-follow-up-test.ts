@@ -68,6 +68,8 @@ jest.mock('@/engine/codes', () => ({ postCodeCards: jest.fn(), scanCodes: async 
 /** The model's reading of the request (look-gate-logic.ts): about something seen, or not. */
 const mockSight = jest.fn(async (_q: string) => true);
 jest.mock('@/engine/decide', () => ({
+  readRisk: async () => 'other',
+  harmUnread: () => false,
   decideRequest: (...a: unknown[]) => mockDecide(...a),
   aboutSight: (q: string) => mockSight(q),
 }));

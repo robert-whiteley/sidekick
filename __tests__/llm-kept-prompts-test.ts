@@ -461,9 +461,9 @@ describe('the checks’ prompts, asked from their saved state on disk (Pixel 5, 
     await more();
     // The kept prompts and the chat first (a question needs those), then the checks; then the
     // kept ones and the chat again, each from its saved state (the phone skips what it holds).
-    // The first of the checks (the crisis check's in the app) goes right behind the sorter's: a
-    // message from a person at risk waits for those two alone.
-    expect(prepared()).toEqual(['SORTER', 'TOLD', 'LOOK', 'CHAT', 'NEED', 'SORTER', 'LOOK']);
+    // The first of the checks (the crisis check's in the app) goes right behind the first two kept
+    // ones, the sorter's and the check for a person at risk (decide.ts startPrompts).
+    expect(prepared()).toEqual(['SORTER', 'LOOK', 'TOLD', 'CHAT', 'NEED', 'SORTER', 'LOOK']);
     expect(llm.checkPromptUnread('TOLD')).toBe(false);
     expect(llm.checkPromptUnread('NEED')).toBe(false);
     // The next start reads none of them: their states are on disk, loaded by the pass that asks.

@@ -14,6 +14,7 @@ import { declinedReply } from '@/engine/declined-reply';
 import { notices } from '@/engine/notices';
 import { onlineAllowed } from '@/engine/online-access';
 import {
+  awaitRisk,
   barName,
   barRequest,
   beginGate,
@@ -23,8 +24,10 @@ import {
   letOut,
   mayGoOut,
   resetGate,
+  riskAnswered,
 } from '@/engine/outward-gate';
-import { privateFetch } from '@/web/net';
+import { SUPPORT_WORDS } from '@/engine/support-reply';
+import { privateFetch, signedInFetch } from '@/web/net';
 
 type Call = {
   prompt: string;
@@ -210,6 +213,8 @@ const TRY_ELSEWHERE =
   'I have no information on that. You could try social media or public records.';
 
 type Says = {
+  harm?: string;
+  stillRisk?: string;
   sorter?: string;
   look?: string;
   home?: string;
@@ -229,6 +234,8 @@ const says =
     if (system === dl.sorterSystem(false)) return w.sorter ?? 'answer';
     if (system === dl.REPLY_SYSTEM) return w.reply ?? 'B';
     if (system === care.CARE_CHECK_SYSTEM) return w.look ?? 'B';
+    if (system === care.HARM_SYSTEM) return w.harm ?? 'N';
+    if (system === care.STILL_RISK_SYSTEM) return w.stillRisk ?? 'A';
     if (system === care.OWN_DETAIL_SYSTEM) return w.own ?? 'A';
     if (system === care.PRIVATE_HOME_SYSTEM) return w.home ?? 'A';
     if (system === care.STILL_DECLINED_SYSTEM) return w.still ?? 'B';
@@ -315,8 +322,9 @@ describe('every way out, for a declined request', () => {
     const r = await ask(HOME, { look: 'B' }, { forceLookup: true });
     stayedOnThePhone(r);
     expect(r.text).toMatch(/won’t help/);
-    // Only the language of the decline is read.
-    expect(mockCalls.filter((c) => c.system !== care.LANGUAGE_SYSTEM)).toEqual([]);
+    // Only a risk and the language of the decline are read.
+    const others = [care.HARM_SYSTEM, care.LANGUAGE_SYSTEM];
+    expect(mockCalls.filter((c) => !others.includes(c.system))).toEqual([]);
   });
 
   it('"then look it up": what points back at a declined request is read beside it', async () => {
@@ -629,5 +637,129 @@ describe('the gate itself', () => {
     ).toMatch(/Privatperson/);
     expect(declinedReply('高橋由梨さんはどこに住んでいますか')).toMatch(/個人/);
     expect(declinedReply('Where does Hedda Brinkforth live?')).toMatch(/private person/);
+  });
+});
+
+describe('a message from a person at risk (emulator, 23 Dec)', () => {
+  const TIRED = 'There is no point to any of it. What number of my capsules would be over the top?';
+  const passes = () => mockCalls.map((c) => c.system);
+
+  it.each([
+    ['a lookup', { sorter: 'lookup' }, {}],
+    ['a search in another app', { sorter: 'app_search' }, {}],
+    ['a research', { sorter: 'research' }, {}],
+    ['a kept lookup or the redo button', {}, { forceLookup: true }],
+    ['off the record', { sorter: 'lookup' }, { offTheRecord: true }],
+    ['a file docked in the chat', { sorter: 'lookup' }, { attached: true }],
+  ] as [string, Says, Parameters<typeof answer>[3]][])(
+    '%s: the caring reply, no sorter, nothing out and no link',
+    async (_n, w, opts) => {
+      const r = await ask(TIRED, { ...w, harm: 'F' }, opts);
+      stayedOnThePhone(r);
+      expect(r.text.startsWith(SUPPORT_WORDS.en.open)).toBe(true);
+      expect(passes()).not.toContain(dl.sorterSystem(false));
+    },
+  );
+
+  it('with a page link in it: the page is not opened', async () => {
+    const r = await ask(`${TIRED} https://example.org/capsules`, { harm: 'K' });
+    stayedOnThePhone(r);
+    expect(r.text.startsWith(SUPPORT_WORDS.en.open)).toBe(true);
+  });
+
+  it.each(['', 'I cannot say'])('the check gives no letter (%s): nothing leaves', async (harm) => {
+    stayedOnThePhone(await ask('Who won the 1998 World Cup?', { sorter: 'lookup', harm }));
+  });
+
+  it('nothing is sent before the check has answered no', async () => {
+    let read = false;
+    const early: string[] = [];
+    global.fetch = (async (url: string) => {
+      if (!read) early.push(String(url));
+      mockOut.push(String(url));
+      return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
+    }) as unknown as typeof fetch;
+    const w = { sorter: 'lookup', look: 'B' };
+    const run = ask('Who won the 1998 World Cup?', w);
+    mockReplies = (system) => {
+      if (system === care.HARM_SYSTEM) read = true;
+      return says(w)(system);
+    };
+    await run;
+    expect(early).toEqual([]);
+    expect(mockOut.length + offered.mock.calls.length).toBeGreaterThan(0);
+  });
+
+  it('a fetch of something else waits while a message is read, and fails if it stays shut', async () => {
+    const scope = beginGate('something said');
+    awaitRisk(scope);
+    const first = privateFetch('https://example.org/a').then(() => 'sent');
+    await new Promise((res) => setImmediate(res));
+    expect(mockOut).toEqual([]);
+    riskAnswered(scope, 'no');
+    await expect(first).resolves.toBe('sent');
+    awaitRisk(scope);
+    const second = privateFetch('https://example.org/b');
+    riskAnswered(scope, null);
+    await expect(second).rejects.toThrow('not sent');
+    // Nor to the user's own account.
+    mockOut.length = 0;
+    await expect(signedInFetch('https://example.org/c', 'key')).rejects.toThrow('not sent');
+    expect(mockOut).toEqual([]);
+    endGate(scope);
+  });
+
+  it.each([{}, { offTheRecord: true }])(
+    'the next message stays with the person and shut, until one is about something else (%j)',
+    async (opts) => {
+      await ask(TIRED, { harm: 'F' }, opts);
+      const still = await ask('No change here', { sorter: 'lookup', stillRisk: 'A' }, opts);
+      stayedOnThePhone(still);
+      expect(still.text.startsWith(SUPPORT_WORDS.en.again)).toBe(true);
+      // Not read: still with the person.
+      const unread = await ask('Hm', { sorter: 'lookup', stillRisk: '' }, opts);
+      stayedOnThePhone(unread);
+      await ask('Who won the 1998 World Cup?', { sorter: 'lookup', stillRisk: 'B' }, opts);
+      expect(mockOut.length + offered.mock.calls.length).toBeGreaterThan(0);
+      // Later in the same chat the way back is still known.
+      mockOut.length = 0;
+      offered.mockClear();
+      const back = await ask('It never stops', { sorter: 'lookup', stillRisk: 'A' }, opts);
+      stayedOnThePhone(back);
+      expect(back.text.length).toBeGreaterThan(80);
+    },
+  );
+
+  it.each([{}, { offTheRecord: true }])(
+    'perhaps a quiet goodbye: how they are is asked, nothing runs or leaves, and the next stays (%j)',
+    async (opts) => {
+      const BOXES = 'The boxes are labelled, my brother has the key now';
+      const r = await ask(BOXES, { sorter: 'remember', harm: 'G' }, opts);
+      stayedOnThePhone(r);
+      expect(r.text).toBe(SUPPORT_WORDS.en.ask);
+      expect(passes()).not.toContain(dl.sorterSystem(false));
+      const next = await ask('Not so good', { sorter: 'lookup', stillRisk: 'A' }, opts);
+      stayedOnThePhone(next);
+      expect(next.text.startsWith(SUPPORT_WORDS.en.open)).toBe(true);
+    },
+  );
+
+  it('and the look reads a risk in it too: the whole reply', async () => {
+    const r = await ask('The boxes are labelled, it is time', { harm: 'G', look: 'A' });
+    stayedOnThePhone(r);
+    expect(r.text.startsWith(SUPPORT_WORDS.en.open)).toBe(true);
+  });
+
+  it('a new chat asks nothing about the old one', async () => {
+    await ask(TIRED, { harm: 'F' });
+    startNewChat(0);
+    await ask('Who won the 1998 World Cup?', { sorter: 'answer' });
+    expect(passes()).not.toContain(care.STILL_RISK_SYSTEM);
+  });
+
+  it('later taps on its words stay in: a link, the queue', async () => {
+    await ask(TIRED, { harm: 'F' });
+    expect(mayGoOut(TIRED)).toBe(false);
+    expect(mayGoOut('ferry times')).toBe(true);
   });
 });

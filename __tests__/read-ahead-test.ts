@@ -34,7 +34,7 @@ const listed = new Set(
   ].map((m) => m[1]),
 );
 /** Read in at each start and kept in memory (decide.ts startPrompts). */
-const AT_START = new Set(['CARE_CHECK_SYSTEM', 'REPLY_SYSTEM', 'ASKED_SYSTEM']);
+const AT_START = new Set(['HARM_SYSTEM', 'CARE_CHECK_SYSTEM', 'REPLY_SYSTEM', 'ASKED_SYSTEM']);
 
 /**
  * Fixed prompts that are not read ahead, each with its reason. Adding a name here needs one: "it

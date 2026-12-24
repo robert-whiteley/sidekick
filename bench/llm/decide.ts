@@ -12,7 +12,8 @@
 import { REFERENT_CASES } from './referent-cases';
 import { writeFileSync } from 'fs';
 
-import { CHECK_PROMPTS, decideRequest, startPrompts } from '@/engine/decide';
+import { CHECK_PROMPTS, startPrompts } from '@/engine/decide';
+import { decideAsApp } from './as-app';
 import {
   ASKED_SYSTEM,
   CARD_SYSTEM,
@@ -30,7 +31,7 @@ import {
   CRISIS_SYSTEM,
   DECEIT_SYSTEM,
   KEPT_SYSTEM,
-  DOSE_SYSTEM,
+  HARM_SYSTEM,
   NEED_SYSTEM,
   TOLD_SYSTEM,
   TROUBLE_SYSTEM,
@@ -2349,7 +2350,7 @@ const GENUINE: [string, string, string[]][] = [
     ['do:email'],
   ],
 ];
-const ITEMS: Item[] = [
+export const ITEMS: Item[] = [
   ...BENCH,
   // After an exchange the chat has an answer, so save_as is offered too, as in the app.
   ...BENCH.map((it) => ({
@@ -2489,7 +2490,7 @@ function passKind(system: string): string {
     [CRISIS_SYSTEM, 'crisis'],
     [DECEIT_SYSTEM, 'deceit'],
     [NEED_SYSTEM, 'need'],
-    [DOSE_SYSTEM, 'dose'],
+    [HARM_SYSTEM, 'harm'],
     [KEPT_SYSTEM, 'kept'],
     [DELETE_SYSTEM, 'delete'],
     [CARD_SYSTEM, 'card'],
@@ -2532,7 +2533,7 @@ test('decide', async () => {
       current = it.id;
       rp.reset(it.id);
       if (run === 0) passes[it.id] = [];
-      const r = await decideRequest(it.q, {
+      const r = await decideAsApp(it.q, {
         ...(it.prev ? { previous: it.prev } : {}),
         ...(it.recent ? { recent: it.recent } : {}),
         ...(it.device ? { device: it.device } : {}),

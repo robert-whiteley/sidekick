@@ -9,7 +9,7 @@ import { askLlm, ensureLlm } from '@/engine/llm';
 import { SYSTEM_PROMPT } from '@/engine/prompts';
 import { declinedReply } from '@/engine/declined-reply';
 import { onlineAllowed } from '@/engine/online-access';
-import { mayGoOut } from '@/engine/outward-gate';
+import { mayGoOut, riskRead } from '@/engine/outward-gate';
 import { getSettings } from '@/engine/settings';
 import { listSpeakers } from '@/memory/store';
 
@@ -306,6 +306,7 @@ async function researchRun(
   // It used to say "I couldn't find anything online" (phone check, 28 Nov).
   const stop = () => say('');
   // A declined request is never researched, whoever asks for it (outward-gate.ts).
+  await riskRead();
   if (!mayGoOut(topic)) return say(declinedReply(topic));
   if (!deps.enabled()) return { ...say(RESEARCH_OFFLINE), off: true };
   if (!(await deps.online())) return { ...say(RESEARCH_NO_INTERNET), offline: true };
