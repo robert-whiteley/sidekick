@@ -48,7 +48,7 @@ import {
 } from './llm';
 import { errorLabel } from './log';
 import { askMicPermission } from './listen';
-import { MODEL_FILES, type ModelFile } from './models';
+import { MODEL_FILES, modelFolder, type ModelFile } from './models';
 import { pendingQuestions } from './pending-question';
 import { getSettings, updateSettings } from './settings';
 import { TranslationSpeech } from './interpreter-speech';
@@ -136,15 +136,29 @@ export const DOLPHIN_FILES: ModelFile[] = [
 
 /**
  * Canary 180M flash (NVIDIA, CC BY 4.0), the int8 export by sherpa-onnx: German, Spanish and
- * French (and English), told the language. 154 MB to download, 207 MB unpacked.
+ * French (and English), told the language. 207 MB, pinned to a commit.
  */
-export const CANARY_FILE: ModelFile = {
-  name: 'sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8.tar.bz2',
-  url: 'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8.tar.bz2',
-  sha256: '7a38ed8b13f014ad632b09ff8d22e0c6f1359dd046af9235d281dfae841b9ab9',
-  bytes: 153692328,
-  unpackedCheck: `${STT_DIRS.canary}/tokens.txt`,
-};
+export const CANARY_FILE: ModelFile = modelFolder(
+  STT_DIRS.canary,
+  'https://huggingface.co/csukuangfj/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8/resolve/9077164e0d3dd1d5353743e89ceaa1d3a770838c',
+  [
+    {
+      file: 'encoder.int8.onnx',
+      sha256: '7a75b4e2a5857a6dcc0819503bbe3fad66943db4a3ccf21d3f27c633667d303f',
+      bytes: 132678643,
+    },
+    {
+      file: 'decoder.int8.onnx',
+      sha256: 'e41a2ab9c0c2fe81a1e8ade5a45fb02a74bc4db7d1f91b89a54a25e2cf79cba2',
+      bytes: 74437848,
+    },
+    {
+      file: 'tokens.txt',
+      sha256: '2dae6fc7815f9640645e0c765522b278ee0cef49b482d91f6913e334628d3e77',
+      bytes: 53555,
+    },
+  ],
+);
 
 /** Files the other person's language needs on this phone (none on iPhone). */
 export function sttFilesFor(l: InterpretLanguage): ModelFile[] {
