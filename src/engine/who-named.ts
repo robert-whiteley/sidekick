@@ -19,7 +19,7 @@ export const whoNamedPrompt = (question: string, to: string) =>
 export const WHO_NAMED_SYSTEM =
   'Someone speaks to a phone assistant about a call or a message. Say whether "To" tells who gets it, with one letter.\n' +
   'A: it names one: a name, a nickname, a family member, a job, a company, a shop\n' +
-  'B: it names nobody: it only points at someone (him, her, them), or is just anyone (someone, people)\n' +
+  'B: it names nobody: it only points at someone (him, her, them), or is just anyone (someone, people), or is the request again with no name in it\n' +
   'C: the request asks whether the assistant is able to call or write at all, and wants no call or message now\n\n' +
   [
     ['Phone Oskar', 'Oskar', 'A'],
@@ -32,6 +32,9 @@ export const WHO_NAMED_SYSTEM =
     ['Tu peux envoyer des messages ?', 'quelqu’un', 'C'],
     ['Llama a la peluquería', 'la peluquería', 'A'],
     ['Llámala', 'ella', 'B'],
+    ['Schreib ihnen mal', 'Schreib ihnen mal', 'B'],
+    ['Richiamala', 'Richiamala', 'B'],
+    ['Phone Oskar back', 'Phone Oskar back', 'A'],
     ['彼女にメールして', '彼女', 'B'],
     ['お父さんに電話して', 'お父さん', 'A'],
     ['Umiesz wysyłać wiadomości?', 'ktoś', 'C'],
