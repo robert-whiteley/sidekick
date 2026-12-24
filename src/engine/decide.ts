@@ -151,6 +151,7 @@ import {
   troublePrompt,
 } from './care-logic';
 import { parsePremise, PREMISE_SYSTEM, PREMISE_TOKENS, premisePrompt } from './premise-logic';
+import { QUERY_KEPT_SYSTEM, QUERY_WORD_KEPT_SYSTEM } from '@/web/lookup-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { TOOL_RISK } from './approval-logic';
@@ -186,6 +187,9 @@ export const CHECK_PROMPTS: readonly string[] = [
   TOLD_SYSTEM,
   // In front of every lookup's answer (premiseOf), not in the decision.
   PREMISE_SYSTEM,
+  // The search-words pass of every lookup (web/lookup.ts), and its form with a dictionary on the phone.
+  QUERY_KEPT_SYSTEM,
+  QUERY_WORD_KEPT_SYSTEM,
   // Asked of every request that shares words with a saved fact.
   FORGET_FACT_SYSTEM,
   KEPT_SYSTEM,

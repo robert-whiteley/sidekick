@@ -59,6 +59,8 @@ import {
   MODEL_QUERY_MAX_TOKENS,
   type ModelQuery,
   modelQueryPrompt,
+  modelQueryRequest,
+  modelQuerySystem,
   normaliseSearxUrl,
   parseDuckDuckGo,
   parseDuckDuckGoMore,
@@ -512,15 +514,25 @@ async function currentPage(
 export async function queryFromModel(
   question: string,
   knownNames: string[],
-  write: (prompt: string) => Promise<string>,
+  write: (prompt: string, system?: string) => Promise<string>,
   cancel: () => void,
   budgetMs = MODEL_QUERY_BUDGET_MS,
   previous?: Earlier | string,
   today?: Date,
   withWord = false,
+  /**
+   * The instructions are a fixed prompt the phone keeps read in ([write] gets it as its second
+   * argument) and only the request is read; false: one prompt with everything (a pass with no
+   * system prompt of its own: the browser link's).
+   */
+  kept = false,
 ): Promise<ModelQuery | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const gen = write(modelQueryPrompt(question, previous, today, withWord)).then(
+  const gen = (
+    kept
+      ? write(modelQueryRequest(question, previous, today), modelQuerySystem(withWord))
+      : write(modelQueryPrompt(question, previous, today, withWord))
+  ).then(
     (t) => ({ t }),
     () => null,
   );
@@ -543,7 +555,9 @@ const writeAside = (prompt: string) => askLlmAside(prompt, MODEL_QUERY_MAX_TOKEN
  * follow-up pass after the last answer made the idle-only writer fail, so a follow-up was
  * searched by the rules with its question alone), with a short system prompt to read.
  */
-const writeForAnswer = (prompt: string) => askLlmSide(prompt, QUERY_SYSTEM, MODEL_QUERY_MAX_TOKENS);
+// The fixed instructions are kept on disk (diskSystem): loaded, not read with every lookup.
+const writeForAnswer = (prompt: string, system?: string) =>
+  askLlmSide(prompt, system ?? QUERY_SYSTEM, MODEL_QUERY_MAX_TOKENS, !!system);
 export const QUERY_SYSTEM =
   'You write web searches for a phone assistant. Reply with one line only.';
 
@@ -625,8 +639,8 @@ export async function writeQueryWith(
   write: (prompt: string, system: string, maxTokens: number) => Promise<string>,
 ): Promise<ModelQuery | null> {
   const text = await write(
-    modelQueryPrompt(question, previous, today),
-    QUERY_SYSTEM,
+    modelQueryRequest(question, previous, today),
+    modelQuerySystem(),
     MODEL_QUERY_MAX_TOKENS,
   ).catch(() => '');
   return text ? parseModelQuery(text, names) : null;
@@ -681,6 +695,7 @@ const defaultDeps: LookupDeps = {
       previous,
       new Date(),
       withWord,
+      true,
     );
   },
   packs: {
@@ -963,6 +978,11 @@ export async function askWithLookup<T extends Asked>(
       MAX_SOURCES + web.filter((s) => s.current).length,
     );
     const searchMs = Date.now() - t0 - tWords;
+    // What is happening while the pages are fetched and read: how many were found. Their names
+    // are not shown here: a page may still be set aside before the answer (a rule about which
+    // source may answer for a product), and a name shown would then be one the answer never used.
+    if (found.length && deps.read)
+      onStatus?.(`Found ${found.length} ${found.length === 1 ? 'page' : 'pages'}…`);
     const read = found.length && deps.read ? await readPages(found, question, q, deps.read) : found;
     onStatus?.(
       read.length

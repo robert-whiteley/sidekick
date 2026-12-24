@@ -632,6 +632,44 @@ export function modelQueryPrompt(
 }
 
 /**
+ * The same instructions as a fixed prompt the phone keeps read in, one for each of the two
+ * forms: [modelQueryPrompt] has the model read them again with every lookup, about 100 tokens
+ * and 1.7 s on a Pixel 5 in front of the search (docs/perf/pass-budget-1223.md). With these the
+ * pass reads only [modelQueryRequest]. The words are [modelQueryPrompt]'s; what changes with
+ * the day or the chat (the date, the exchange before) is in the request.
+ */
+const querySystem = (withWord: boolean) =>
+  'You write web searches for a phone assistant. ' +
+  `Reply with one line only: NEWS or FACTS${withWord ? ' or WORD' : ''}, then ` +
+  (withWord
+    ? 'a short search query (at most 8 words; for WORD, the one word); no quotes, no explanation.\n'
+    : 'a short search query (at most 8 words); no quotes, no explanation.\n') +
+  'NEWS: the answer is something that happened lately or keeps changing, so news reports are ' +
+  'needed. FACTS: an encyclopedia article answers it.\n' +
+  (withWord
+    ? 'WORD: the question asks what one word means, how it is said or where it comes from.\n'
+    : '') +
+  'Name the exact thing asked about (with today’s date given: give the year for a current ' +
+  'event or season).\n' +
+  'An earlier question, when one is given, is used only if this one refers to it.';
+export const QUERY_KEPT_SYSTEM = querySystem(false);
+export const QUERY_WORD_KEPT_SYSTEM = querySystem(true);
+export const modelQuerySystem = (withWord = false) =>
+  withWord ? QUERY_WORD_KEPT_SYSTEM : QUERY_KEPT_SYSTEM;
+
+/** What the search-words pass reads with [modelQuerySystem]: the date, the exchange before, the question. */
+export function modelQueryRequest(question: string, previous?: Earlier | string, today?: Date) {
+  const e = typeof previous === 'string' ? { q: previous } : previous;
+  const q = e?.q.trim();
+  const a = e?.a?.replace(/\s+/g, ' ').trim().slice(0, EARLIER_ANSWER_CHARS);
+  return (
+    (today ? `Today: ${today.toISOString().slice(0, 10)}\n` : '') +
+    (q ? `Earlier question: ${q}\n` + (a ? `Earlier answer: ${a}\n` : '') : '') +
+    `Question: ${question.trim()}`
+  );
+}
+
+/**
  * Search words without the model (it was late or busy) for a request the sorter read as a reply
  * to the exchange before: the earlier question's words go first, so "and what is its
  * population?" after "Capital of Peru?" still searches about Peru. Plain text joining, no rules
