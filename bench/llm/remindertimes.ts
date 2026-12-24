@@ -8,7 +8,7 @@
  * beside it was cut short (5 wrong, 43 right, 15 asked of 63; two are repeats set once, which the
  * repeats bench counts); all are tuning since. HELD was written after those were fixed and is scored once. By name only (bench=remindertimes).
  */
-import { cardOf } from './reminder-card';
+import { cardOf } from './repeats-lib';
 import { frac, Replay } from './replay';
 
 jest.mock('@/engine/llm', () => ({ askLlm: jest.fn(), sidePromptCold: () => false, sidePromptState: () => 'kept' })); // prettier-ignore

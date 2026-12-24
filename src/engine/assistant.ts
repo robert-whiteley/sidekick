@@ -208,6 +208,7 @@ import {
   privateHome,
   seeksPrivateHome,
   stillDeclined,
+  agreesTo,
   repliesTo,
   startPrompts,
   type Decided,
@@ -897,7 +898,13 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   // task is run again from its Tasks list instead (tasks.ts).
   beginRequest(
     question,
-    !photoNow && !opts?.routine && !opts?.attached && !opts?.callerSaves && !taskContext(),
+    !photoNow &&
+      !opts?.routine &&
+      !opts?.attached &&
+      !opts?.callerSaves &&
+      !opts?.agentStep &&
+      !opts?.inTask &&
+      !taskContext(),
   );
   // A one-off "Just this once" given for this question opens for this request only.
   beginOnlineOnce(opts?.asked ?? question);
@@ -1691,7 +1698,15 @@ async function answerRequest(
       if (said) [text, readBackId] = [said, draftId];
     }
     // A task never sends on a timer: its drafts wait for the user's tap, whatever the setting.
-    if (draftId && !readBackId && !opts?.routine && !taskContext()) autoSend(draftId);
+    if (
+      draftId &&
+      !readBackId &&
+      !opts?.routine &&
+      !opts?.agentStep &&
+      !opts?.inTask &&
+      !taskContext()
+    )
+      autoSend(draftId);
     if (!opts?.routine && !opts?.agentStep && !opts?.inTask) noteAction(question, text);
     onText(text);
     return {
@@ -2412,6 +2427,7 @@ async function answerRequest(
     if (asked && !phoneLocked()) {
       const finished = await finishAsked(asked, question, {
         isReply: (previous) => repliesTo(question, previous),
+        agrees: (said) => agreesTo(said, question),
         fill: async (previous) => {
           const f = await fillTool(question, asked.tool, { previous, people: personNow() });
           return f?.args ?? null;
@@ -2419,11 +2435,17 @@ async function answerRequest(
       }).catch(() => null);
       console.log(`[decide] ${finished ? 'answers' : 'no answer to'} what a tool asked`);
       if (finished) {
-        if (opts?.dryActions) return done(`[dry] ${asked.tool} ${JSON.stringify(finished.args)}`);
-        const outcome = await runTool(asked.tool, finished.args, finished.question, {
-          offRecord,
-          chatText: `${finished.question}\n${(personNow() ?? []).join('\n')}`,
-        }).catch(() => null);
+        if (opts?.dryActions)
+          return done(`[dry] ${finished.tool ?? asked.tool} ${JSON.stringify(finished.args)}`);
+        const outcome = await runTool(
+          finished.tool ?? asked.tool,
+          finished.args,
+          finished.question,
+          {
+            offRecord,
+            chatText: `${finished.question}\n${(personNow() ?? []).join('\n')}`,
+          },
+        ).catch(() => null);
         if (outcome?.kind === 'reply' && outcome.asks)
           askedBack.set(outcome.asks.tool, outcome.asks.args, finished.question, outcome.text);
         const r = outcome ? await routed(outcome) : null;

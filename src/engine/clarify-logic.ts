@@ -435,6 +435,42 @@ export function mayListThings(args: Record<string, unknown>, question: string): 
 }
 
 export const ASK_REMIND_TIME = 'What time should I remind you?';
+export const ASK_ROUTINE_TIME = 'What time should I do it?';
+export const ASK_REPEAT =
+  'How often should it repeat? I can do just once, every day, every weekday, one day a week, every month or every year.';
+export const ASK_REPEAT_DAY =
+  'Which day should it repeat on? I can do one day a week, every weekday, or a day of the month.';
+export const ASK_ALARM_DAYS = 'Which days should the alarm ring on?';
+export const ALARM_HAS_NO_END =
+  'An alarm in the Clock app can’t stop by itself on a set day, so I haven’t set one. I can remind you until then instead, or set the alarm with no end.';
+export const ALARM_NOT_THAT_DAY =
+  'The Clock app can’t set an alarm for that day: a single alarm rings within the next 24 hours, and a repeating one on days of the week. I can remind you on that day instead.';
+
+/** What to ask for a part of a repeat that is not settled (repeat-parts-logic.ts `unsure`). */
+function askUnsure(tool: string, unsure: unknown): string | null {
+  switch (unsure) {
+    case 'time':
+      return tool === 'reminder' ? ASK_REMIND_TIME : tool === 'routine' ? ASK_ROUTINE_TIME : 'What time should the alarm ring?'; // prettier-ignore
+    case 'when':
+      return ASK_REMIND_WHEN;
+    case 'repeat':
+      return tool === 'alarm' ? ASK_ALARM_DAYS : ASK_REPEAT;
+    case 'day':
+      return tool === 'alarm' ? ASK_ALARM_DAYS : ASK_REPEAT_DAY;
+    case 'until':
+      return tool === 'routine' ? ASK_ROUTINE_STOP : ASK_REMINDER_STOP;
+    case 'alarm_end':
+      return ALARM_HAS_NO_END;
+    case 'alarm_day':
+      return ALARM_NOT_THAT_DAY;
+    default:
+      return null;
+  }
+}
+
+/** An event whose day or time could not be read, or was read two ways. */
+export const askEventTime = (title: string) => `When should "${title}" be? Say a day and time.`;
+export const ASK_EVENT_CLOCK = 'What time does it start?';
 export const ASK_REMIND_WHEN = 'When should I remind you? Say a day or a time.';
 
 /** How the error for a reminder's day left unchosen among several begins (dayNotChosen). */
@@ -630,6 +666,10 @@ export function askBeforeCall(
 ): { ask: string } | { who: string } | null {
   const where = askWhere(tool, args, question, o.chatEmpty);
   if (where) return { ask: where };
+  // A date that does not exist, or not on the weekday said: the question is worked out already.
+  if ((tool === 'event' || tool === 'reminder' || tool === 'alarm') && String(args.unsure ?? '').includes(' ')) return { ask: String(args.unsure) }; // prettier-ignore
+  const open = tool === 'event' ? null : askUnsure(tool, args.unsure);
+  if (open) return { ask: open };
   if (tool === 'reminder') {
     const own = parseReminderRequest(question, o.now);
     // Its time was said in words that were read two ways (spoken-when.ts).
@@ -643,6 +683,9 @@ export function askBeforeCall(
     const when = typeof args.when === 'string' ? args.when.trim() : '';
     if (!when && !args.repeat && namesSeveralDays(question, o.now)) return { ask: ASK_REMIND_WHEN };
   }
+  // Its day was read two ways, or its clock time was lost (said-day.ts).
+  if (tool === 'event' && args.unsure === 'time') return { ask: ASK_EVENT_CLOCK };
+  if (tool === 'event' && args.unsure === 'when') return { ask: askEventTime(String(args.title ?? '')) }; // prettier-ignore
   const target = guessedTarget(tool, args, question, o.chatEmpty ? null : o.chat);
   if (target) return { ask: target };
   const move = unclearMove(tool, args, o.now);

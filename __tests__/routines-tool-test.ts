@@ -62,7 +62,7 @@ describe('setting one up', () => {
     expect(out).toMatchObject({ kind: 'reply' });
     expect((out as { text: string }).text).toMatch(/^Weekdays at 08:00, I’ll tell you the weather/);
     expect(cards().map((n) => n.text)).toEqual([
-      'Set up this routine? Weekdays at 08:00: tell me the weather.',
+      'Set up this routine? Monday to Friday; first Tuesday, December 1, 2026, 8:00 AM: tell me the weather.',
     ]);
     expect(listRoutines()).toEqual([]);
     tap('Set up');
@@ -106,7 +106,7 @@ describe('setting one up', () => {
       NOW,
     );
     expect(cards()[0].text).toBe(
-      'Set up this routine? Every day at 18:00: give me a recap of my day.',
+      'Set up this routine? every day; first Monday, November 30, 2026, 6:00 PM: give me a recap of my day.',
     );
   });
 
@@ -189,7 +189,7 @@ describe('monthly routines and ends (plan audit 21 Dec, rm-monthly-recurrence)',
       /^Every month on the 1st at 09:00, I’ll tell you your budget/,
     );
     expect(cards().at(-1)!.text).toBe(
-      'Set up this routine? Every month on the 1st at 09:00: tell me my budget.',
+      'Set up this routine? every month on day 1; first Tuesday, December 1, 2026, 9:00 AM: tell me my budget.',
     );
     tap('Set up');
     await flush();

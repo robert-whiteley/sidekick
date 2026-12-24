@@ -6,6 +6,7 @@
  */
 import { dateLocale, t } from '@/i18n';
 import { dayHeading, startOfDay } from '@/features/memory/timeline-logic';
+import { dayWordIn } from '@/memory/moment-words';
 
 import type { ChatMessage } from './chat-logic';
 
@@ -80,12 +81,8 @@ export function dayHeadings(
 function dayWord(at: number, now: number): string {
   const days = Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000);
   if (days === 0 || days === 1) {
-    try {
-      const w = new Intl.RelativeTimeFormat(dateLocale(), { numeric: 'auto' }).format(-days, 'day');
-      return w.charAt(0).toLocaleUpperCase() + w.slice(1);
-    } catch {
-      // no Intl relative words: the English ones below
-    }
+    const w = dayWordIn(dateLocale() ?? Intl.DateTimeFormat().resolvedOptions().locale, days);
+    if (w) return w.charAt(0).toLocaleUpperCase() + w.slice(1);
   }
   return dayHeading(at, new Date(now));
 }

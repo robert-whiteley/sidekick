@@ -1795,6 +1795,9 @@ const table: Record<string, string> = {
   'every week: {day}': 'todas as semanas: {day}',
   'first {when}': 'a primeira vez {when}',
   'Sends {when}': 'Envio: {when}',
+  'Set up this routine?': 'Configurar esta rotina?',
+  'until {when}': 'até {when}',
+  '(or its last day)': '(ou no último dia)',
   'no day or time, so I won’t remind you': 'sem dia nem hora, por isso não vou lembrar',
 };
 

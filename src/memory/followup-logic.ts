@@ -169,6 +169,17 @@ const PART_OF_DAY: Record<string, number> = {
 
 const num = (s: string) => NUMBERS[s] ?? parseInt(s, 10);
 
+/**
+ * [text] with a clock time's dot as a colon ("at 8.54", "5.46 pm", "a.m."): a dot was read as the
+ * end of the hour, so the minutes were lost and 5.46 pm became 9:00 or 17:00. Only after "at",
+ * "by", "around", "from" or before am and pm: a price or a version keeps its dot.
+ */
+const withColons = (text: string): string =>
+  text
+    .replace(/(\d ?)([ap])\.? ?m\b\.?/gi, '$1$2m')
+    .replace(/\b((?:at|by|around|from) \d{1,2})\.([0-5]\d)(?![\d%]|[.,]\d)/gi, '$1:$2')
+    .replace(/(?<![\d.,])(\d{1,2})\.([0-5]\d)(?= ?[ap]m\b)/gi, '$1:$2');
+
 function atDay(ref: Date, addDays: number): Date {
   return new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() + addDays);
 }
@@ -197,7 +208,7 @@ function readWhen(
   phrase: string,
   ref: Date,
 ): { at: number; allDay: boolean; wholeMonth: boolean } | null {
-  const s = ` ${phrase.toLowerCase().replace(/[,.]/g, ' ').replace(/\s+/g, ' ')} `;
+  const s = ` ${withColons(phrase).toLowerCase().replace(/[,.]/g, ' ').replace(/\s+/g, ' ')} `;
 
   // "in 20 minutes", "in an hour", "in half an hour", "in 3 days", "in two weeks"
   const rel = /\bin (half an|a|an|\d+|[a-z-]+) (minute|min|hour|hr|day|week|month)s?\b/.exec(s);
@@ -430,7 +441,7 @@ export function relativeDay(phrase: string, ref: Date): { at: number; allDay: bo
 
 /** The time words in [text], taken out: "send the deck by Friday" → "send the deck", "Friday". */
 export function splitWhen(text: string): { rest: string; whenText: string } {
-  let rest = ` ${text} `;
+  let rest = ` ${withColons(text)} `;
   let whenText = '';
   for (const re of TIME_WORDS) {
     rest = rest.replace(new RegExp(re.source, 'gi'), (w) => {
@@ -857,7 +868,10 @@ export function parseReminderRequest(
     return f && { ...f, title };
   }
   const m = /^remind me (.+?)[.!?]*$/i.exec(
-    asked.replace(/^(?:don'?t|do not) (?:let me|you let me) forget (to|about)\b/i, 'remind me $1'),
+    withColons(asked).replace(
+      /^(?:don'?t|do not) (?:let me|you let me) forget (to|about)\b/i,
+      'remind me $1',
+    ),
   );
   if (!m) return null;
   let rest = m[1].replace(/\s+/g, ' ');
@@ -868,12 +882,17 @@ export function parseReminderRequest(
     const day = /(sunday|monday|tuesday|wednesday|thursday|friday|saturday)/i.exec(rep.words);
     repeatDay = day ? ` on ${day[1]}` : '';
     rest = rest.replace(rep.words, ' ').replace(/\s+/g, ' ').trim();
+    // Said twice ("take my pills every day", with the rule beside it): not part of the thing.
+    for (let r = parseRepeat(rest); r && rest.length > r.words.length; r = parseRepeat(rest))
+      rest = rest.replace(r.words, ' ').replace(/\s+/g, ' ').trim();
   }
   // "Remind me what Sam said" / "remind me where I parked" are questions about memory.
   if (/^(what|where|who|whom|whose|when|how|which|why|if|whether|again)\b/i.test(rest)) return null;
   // A request: "to …", "about …", "that …", or a time first ("in 20 minutes to …").
   if (!/^(to|about|that|of)\b/i.test(rest) && !/\b(to|about|that)\b/i.test(rest)) return null;
-  const when = parseWhen(`${rest}${repeatDay}`, now);
+  // "Every night at 8" is eight in the evening: the part of the day in the rule goes with the time.
+  const part = rep ? (/\b(morning|afternoon|evening|night)$/i.exec(rep.words)?.[1] ?? '') : '';
+  const when = parseWhen(`${rest}${repeatDay}${part ? ` ${part}` : ''}`, now);
   let title = ` ${rest} `;
   let whenText = '';
   for (const re of TIME_WORDS) {

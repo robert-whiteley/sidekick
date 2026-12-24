@@ -178,6 +178,11 @@ const lookupLogic = require('@/web/lookup-logic') as typeof import('@/web/lookup
 const claims = require('@/engine/done-claim') as typeof import('@/engine/done-claim');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const premiseLogic = require('@/engine/premise-logic') as typeof import('@/engine/premise-logic');
+const repeatParts =
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require('@/engine/repeat-parts-logic') as typeof import('@/engine/repeat-parts-logic');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const saidDay = require('@/engine/said-day') as typeof import('@/engine/said-day');
 const clockHalf =
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   require('@/engine/clock-half-logic') as typeof import('@/engine/clock-half-logic');
@@ -213,8 +218,10 @@ function label(c: Call): string {
   if (c.system === care.DOSE_SYSTEM) return 'dose';
   if (c.system.startsWith(tl.ROUTER_SYSTEM)) return 'fill';
   if (c.system === premiseLogic.PREMISE_SYSTEM) return 'premise';
+  if (c.system === repeatParts.REPEAT_PARTS_SYSTEM) return 'repeat read';
   if (c.system === clockHalf.CLOCK_PARTS_SYSTEM) return 'clock read';
   if (c.system === clockHalf.CLOCK_CHECK_SYSTEM) return 'clock check';
+  if (c.system === saidDay.SAID_DAY_SYSTEM) return 'said day';
   if (c.system === claims.CLAIM_SYSTEM) return 'claim';
   if (c.system === claims.WORDS_SYSTEM) return 'words';
   if (!c.scratch) return 'answer';
@@ -351,6 +358,8 @@ const model =
     // An alarm said with no digits is taken apart: the hour named and what stands beside it.
     if (system === clockHalf.CLOCK_PARTS_SYSTEM) return 'en; 7; 0';
     if (system === clockHalf.CLOCK_CHECK_SYSTEM) return 'English; whole hour';
+    // How often it repeats, in a request whose words no reader finds a rhythm or a time in.
+    if (system === repeatParts.REPEAT_PARTS_SYSTEM) return 'once; 0; 0';
     return ANSWER;
   };
 
@@ -449,6 +458,9 @@ describe('what stands between the request and its first visible output (Pixel 5 
       'fill',
       'clock read',
       'clock check',
+      'repeat read',
+      // No day read in it: the model is asked, as an alarm for another day cannot be set.
+      'said day',
       'told',
       'care',
       'asked',

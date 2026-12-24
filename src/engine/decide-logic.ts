@@ -373,6 +373,10 @@ export const ROUTINE_SYSTEM =
     ['When Dana texts me, read it out', 'A'],
     ['Tell me the name when a call comes in', 'C'],
     ['If a delivery notification comes, tell me straight away', 'A'],
+    ['Every evening at 19:20 look up the tides', 'A'],
+    ['Does the ferry sail at 10:15 every day?', 'D'],
+    ['Heute um 16:50 sag mir den Goldpreis', 'A'],
+    ['What have I got on at 4 today?', 'D'],
   ]
     .map(([q, x]) => `${routineCase(q)}\n${x}`)
     .join('\n\n');
@@ -450,6 +454,92 @@ export function parseNotified(text: string): boolean | null {
 export function parseRoutineKind(text: string): string | null {
   const m = /^\W*([A-D])\b/.exec(text.trim());
   return ROUTINE_KINDS.find(([letter]) => letter === m?.[1])?.[1] ?? null;
+}
+
+/**
+ * What a request sorted to `reminder` sets up, asked after that pick when something is asked to be
+ * done (REMINDER_KIND_SYSTEM), as the routine's pass above and in place of the pick check, so it
+ * takes no pass more. "On the 1st of every month at 9am tell me my budget" was kept as a reminder,
+ * which only rings (Pixel 5, 22 Dec); and the pick check, told that a reminder cannot switch a
+ * setting "until a time", read reminders with an end ("... every day at 3pm until June") as not
+ * asked for, and answered them in words. A: the reminder stands, with no check after it. D or an
+ * unclear letter: the usual check judges the pick.
+ */
+const REMINDER_KINDS: [string, string | null, string][] = [
+  [
+    'A',
+    'reminder',
+    'the person wants to be reminded of something they do themselves, once or again and again, also with a last day; or a to-do kept',
+  ],
+  [
+    'B',
+    'routine',
+    'the assistant itself is to tell, read out, look up or do something for them, later or again and again',
+  ],
+  ['C', 'phone_setting', 'a setting of the phone (sound, network, screen) switched until a time'],
+  ['D', null, 'something else, also asking what is already set or when'],
+];
+
+const reminderCase = (request: string) => `Request: "${request}"\n${ROUTINE_QUESTION}`;
+
+export const REMINDER_KIND_SYSTEM =
+  'You read one request to a phone assistant that names a time or a task.\n' +
+  REMINDER_KINDS.map(([letter, , words]) => `${letter}: ${words}`).join('\n') +
+  '\n\n' +
+  [
+    ['Remind me to feed the cat every evening at 6', 'A'],
+    ['Each Tuesday at 8 read me the headlines', 'B'],
+    ['Remind me to back up my laptop every week until the end of term', 'A'],
+    ['Jeden Morgen um 7 sag mir, wie das Wetter wird', 'B'],
+    ['Keep the phone on vibrate until four', 'C'],
+    ['When does my next reminder go off?', 'D'],
+    ['Recuérdame comprar leche mañana', 'A'],
+    ['On the 5th of each month at 10 tell me how much I walked', 'B'],
+  ]
+    .map(([q, x]) => `${reminderCase(q)}\n${x}`)
+    .join('\n\n');
+
+export const reminderKindPrompt = (request: string) =>
+  reminderCase(request.length > 300 ? `${request.slice(0, 300)}…` : request);
+
+const timeForCase = (request: string) => `Request: ${JSON.stringify(request)}\nTime:`;
+
+export const timeForPrompt = (request: string) => timeForCase(request.slice(0, 300));
+
+/**
+ * What the clock time in a request is for: when the assistant is to do the thing (a routine), or
+ * part of what is asked about ("is there a ferry at 6:10 every morning"). Asked of a request with a
+ * clock time that was sorted to a lookup, a search or an answer (decide.ts). The routine pass read
+ * questions of this kind as routines.
+ */
+export const TIME_FOR_SYSTEM =
+  'A request to a phone assistant names a time of the clock. Say what the time is for, with one word.\n' +
+  'later: the assistant is to do or tell the thing when that time comes.\n' +
+  'about: the time belongs to what is asked about (when something opens, runs, starts, happened or will be), and the answer is wanted now.\n\n' +
+  [
+    ['At 6:10 every morning tell me the tides', 'later'],
+    ['Is there a ferry at 6:10 every morning', 'about'],
+    ['Tell me if the 6:10 ferry runs daily', 'about'],
+    ['Um 19 Uhr sag mir den Lottogewinn', 'later'],
+    ['Was kommt um 19 Uhr im Radio', 'about'],
+    ['Le bus de 7h30 passe tous les jours', 'about'],
+    ['Chaque jour à 7h30 cherche des offres de vélo', 'later'],
+    ['Dime si la oficina abre a las 8 los sábados', 'about'],
+    ['Can you read me the scores every Friday at 10', 'later'],
+    ['毎晩8時に天気を調べて', 'later'],
+    ['8時のバスは毎日ありますか', 'about'],
+    ['Who won at 3 yesterday', 'about'],
+  ]
+    .map(([q, a]) => `${timeForCase(q)} ${a}`)
+    .join('\n\n');
+
+/** Whether the pass said the thing is to be done when the time comes. */
+export const parseTimeFor = (text: string): boolean => /^\W*later\b/i.test(text);
+
+/** The reminder pass's letter as the tool that does that; null for D or no clear letter. */
+export function parseReminderKind(text: string): string | null {
+  const m = /^\W*([A-D])\b/.exec(text.trim());
+  return REMINDER_KINDS.find(([letter]) => letter === m?.[1])?.[1] ?? null;
 }
 
 /**

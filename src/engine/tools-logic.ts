@@ -2238,7 +2238,7 @@ export function repairArgs(
     // the rule repeated on the first time's day, today (blind round 14 Dec, f-002: a weekly
     // reminder started on the wrong day).
     if (rule === 'weekly' && day !== undefined) out.when = withWeekday(str(out.when), +day);
-    return out;
+    return withRepeatTime(withoutOwnRepeat(out), question, said, now ?? new Date());
   }
   // A list add: the title as the things it adds, a comma between every two, as the handler reads
   // them (reminders-logic.ts thingsToAdd), so the card shows each one before the tap.
@@ -2331,6 +2331,43 @@ function withSaidWhen(
     own && !said.allDay && own.at !== said.at ? { ...args, when: whenText } : args,
     at,
   );
+}
+
+/** A repeating reminder's thing without the repeat said in it again ("stretch every day", daily). */
+function withoutOwnRepeat(args: Record<string, unknown>): Record<string, unknown> {
+  const what = str(args.what);
+  const own = parseRepeat(what);
+  if (!own) return args;
+  const out = what.replace(own.words, ' ').replace(/\s+/g, ' ').trim();
+  return out.length < 3 ? args : { ...args, what: out };
+}
+
+/**
+ * A repeating reminder's time words with the clock time and the day of the month the request
+ * says, where the model's have none: filled as "daily" for "every day at 8am" the card said 9:00,
+ * and with the day of the month lost the rule began tomorrow (Pixel 5, 22 Dec).
+ */
+function withRepeatTime(
+  args: Record<string, unknown>,
+  question: string,
+  said: string,
+  now: Date,
+): Record<string, unknown> {
+  const end = str(args.until).trim();
+  const i = end ? question.toLowerCase().indexOf(end.toLowerCase()) : -1;
+  if (end && i < 0) return args;
+  const start = i < 0 ? question : `${question.slice(0, i)} ${question.slice(i + end.length)}`;
+  const rule = parseRepeat(start);
+  const rest = rule ? start.replace(rule.words, ' ') : start;
+  let when = str(args.when);
+  const own = parseWhen(when.replace(parseRepeat(when)?.words ?? '', ' '), now);
+  const text = splitWhen(rest).whenText;
+  const clock = text && !namesSeveralDays(rest, now) ? parseWhen(text, now) : null;
+  if (clock && !clock.allDay && (!own || own.allDay) && !isLongInput(question))
+    when = said.startsWith('weekly:') ? withWeekday(text, +said.slice(7)) : text;
+  if (rule && said.startsWith('monthly:') && parseRepeat(when)?.repeat !== said)
+    when = `${rule.words} ${when.replace(parseRepeat(when)?.words ?? '', ' ')}`.trim();
+  return when === str(args.when) ? args : { ...args, when: when.replace(/\s+/g, ' ') };
 }
 
 /**
@@ -2703,6 +2740,9 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
     else if (c === 'previous') call = { tool, args: { ...call.args, command: 'back' } };
   }
   // alarm: a time written whole although the hour and minute are asked apart (clock-half-logic.ts).
+  // Its days as a list (["Tuesday", "Friday"]): as words, not dropped, or it would ring once.
+  if (call.tool === 'alarm' && Array.isArray(call.args.days))
+    call = { tool, args: { ...call.args, days: call.args.days.map(String).join(', ') } };
   if (call.tool === 'alarm')
     call = { tool, args: alarmTimeParts(call.args, spec.args.do?.values ?? []) };
   // calendar: the choice between events and free time is asked for as required, so the model

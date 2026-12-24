@@ -6,6 +6,8 @@
  * request that holds several things gets a word for each (`several`): the caller then has it
  * split into its parts (multi.ts) and sorts each part here again.
  */
+import { splitWhen } from '@/memory/followup-logic';
+import { marksIn, namesHour } from '@/memory/moment-words';
 import {
   parsePhotoPick,
   PHOTO_PICK_SYSTEM,
@@ -62,6 +64,12 @@ import {
   notifiedPrompt,
   parseNotified,
   parseRoutineKind,
+  REMINDER_KIND_SYSTEM,
+  TIME_FOR_SYSTEM,
+  timeForPrompt,
+  parseTimeFor,
+  reminderKindPrompt,
+  parseReminderKind,
   ROUTINE_SYSTEM,
   routinePrompt,
   keptTools,
@@ -152,6 +160,10 @@ import {
 } from './care-logic';
 import { parsePremise, PREMISE_SYSTEM, PREMISE_TOKENS, premisePrompt } from './premise-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
+import { REPEAT_END_SYSTEM } from './repeat-end-logic';
+import { HABIT_SYSTEM, REPEAT_PARTS_SYSTEM, SPACING_SYSTEM } from './repeat-parts-logic';
+import { consentAgreed } from '@/memory/consent';
+import { EVERY_DAY_SYSTEM, SAID_DAY_SYSTEM } from './said-day';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { TOOL_RISK } from './approval-logic';
 
@@ -190,6 +202,9 @@ export const CHECK_PROMPTS: readonly string[] = [
   FORGET_FACT_SYSTEM,
   KEPT_SYSTEM,
   ROUTINE_SYSTEM,
+  // Whose doing a reminder is, and what a clock time in a lookup is for.
+  REMINDER_KIND_SYSTEM,
+  TIME_FOR_SYSTEM,
   NEED_SYSTEM,
   CARD_SYSTEM,
   // On the way to every message's and email's card (tools.ts).
@@ -203,6 +218,13 @@ export const CHECK_PROMPTS: readonly string[] = [
   CLOCK_CHECK_SYSTEM,
   // A reminder's, the same way.
   SPOKEN_TIME_SYSTEM,
+  // How often a reminder, a routine or an alarm repeats, and when it ends (tools.ts).
+  REPEAT_PARTS_SYSTEM,
+  SPACING_SYSTEM,
+  HABIT_SYSTEM,
+  REPEAT_END_SYSTEM,
+  SAID_DAY_SYSTEM,
+  EVERY_DAY_SYSTEM,
   // The things of a list add, on the way to its card (tools.ts).
   THINGS_SYSTEM,
   // A request in several parts (multi.ts).
@@ -334,6 +356,18 @@ export async function routineKind(question: string, ask: SideAsk = direct): Prom
   return parseRoutineKind(text);
 }
 
+/** Whether the clock time [question] names is when the assistant is to do it (TIME_FOR_SYSTEM). */
+export async function isForLater(question: string, ask: SideAsk = direct): Promise<boolean> {
+  const { text } = await ask(timeForPrompt(question), {
+    system: TIME_FOR_SYSTEM,
+    pass: 'delete',
+    maxTokens: 3,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseTimeFor(text);
+}
+
 /** Whether [question] is about the phone's notifications (NOTIFIED_SYSTEM); null: no clear letter. */
 export async function aboutNotifications(question: string, ask: SideAsk = direct) {
   const { text } = await ask(notifiedPrompt(question), {
@@ -346,6 +380,24 @@ export async function aboutNotifications(question: string, ask: SideAsk = direct
     diskSystem: true,
   });
   return parseNotified(text);
+}
+
+/**
+ * What a request sorted to `reminder` asks for (REMINDER_KIND_SYSTEM): 'reminder', the tool that
+ * does it instead, or null (the pick check then judges it).
+ */
+export async function reminderKind(
+  question: string,
+  ask: SideAsk = direct,
+): Promise<string | null> {
+  const { text } = await ask(reminderKindPrompt(question), {
+    system: REMINDER_KIND_SYSTEM,
+    pass: 'delete',
+    maxTokens: 3,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseReminderKind(text);
 }
 
 /**
@@ -683,6 +735,15 @@ export async function onlyTold(question: string, ask: SideAsk = direct) {
  */
 export const STATE_READS: ReadonlySet<string> = new Set(['phone_info', 'health']);
 
+/** Tools that look something up or tell it now: at a stated time, the same is a routine. */
+const TELLS_NOW: ReadonlySet<string> = new Set([...SEARCH_TOOLS, 'links', 'weather', 'trending']);
+
+/** Whether [q] states a time of the clock, in any language of the app. */
+const saysClock = (q: string): boolean =>
+  marksIn(q).some((m) => m.kind === 'clock') ||
+  namesHour(q) ||
+  /\bat \d/i.test(splitWhen(q).whenText);
+
 /**
  * Tools that act (ToolSpec kind "action": a card that changes, sends, makes or opens something),
  * not those that read or answer: a read's rows can be what the answer needs.
@@ -795,6 +856,13 @@ export async function repliesTo(
 ): Promise<boolean> {
   return parseReply((await ask(replyPrompt(question, previous), REPLY_PASS)).text);
 }
+
+/** Whether [reply] is a yes to [asked], a yes-or-no question of the app's (asked-back.ts). */
+export const agreesTo = (asked: string, reply: string, ask: SideAsk = direct): Promise<boolean> =>
+  consentAgreed(asked, reply, async (prompt, system, maxTokens) => {
+    const r = await ask(prompt, { system, pass: 'reply', maxTokens, scratch: true });
+    return r.text;
+  });
 
 /**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"
@@ -1619,6 +1687,33 @@ export async function decideRequest(
       toldAsks = true;
     }
   }
+  // Something to be told or looked up at a stated time is a routine, not a search now ("every day
+  // at 09:01 tell me …" went to the web as a whole sentence: emulator, 23 Dec). Asked only of a
+  // request that names a clock time and was sorted to a lookup, a search or an answer, and only
+  // when both passes say so: the routine pass alone took 14 of 42 questions with a time in them
+  // ("is there a market at 11 every Sunday", with no question mark, as speech has none) for one,
+  // the time's pass 7, both together 3; of 27 requests for later, both took all (probe, 23 Dec).
+  // Never a message the look reads any care in ("every night at 3:00 I …").
+  if (
+    !follow &&
+    !r.several &&
+    !opts.card &&
+    !opts.draftOpen &&
+    !opts.photo &&
+    !opts.file &&
+    now.some((t) => t.name === 'routine') &&
+    (r.decision.kind === 'lookup' ||
+      (r.decision.kind === 'answer' && !r.decision.care) ||
+      (r.decision.kind === 'do' && !r.decision.args && TELLS_NOW.has(r.decision.tool))) &&
+    saysClock(question) &&
+    (await isForLater(question, side).catch(() => false)) &&
+    (await routineKind(question, side).catch(() => null)) === 'routine' &&
+    ['none', 'personal'].includes((await lookChecked()) ?? '')
+  ) {
+    r.decision = { kind: 'do', tool: 'routine' };
+    r.reply = `${r.reply} > routine`;
+    toldAsks = true;
+  }
   // A message the look can read for a note: not a part of several, a card, a draft, a photo, a
   // file, a heard reply or a long input (whose budgeted prompt has no room for a note).
   const lookable =
@@ -1751,6 +1846,19 @@ export async function decideRequest(
       r.decision = { kind: 'answer', care: told };
       r.reply = `${r.reply} > told: ${told}`;
       settled = true;
+    } else if ((await toldOnce()) === false) {
+      if (r.decision.kind === 'do' && r.decision.tool === 'reminder') {
+        // Something is asked to be done: whose doing it is, the person's or the assistant's.
+        const tool = await reminderKind(question, side).catch(() => null);
+        if (tool && now.some((t) => t.name === tool)) {
+          if (tool !== 'reminder') {
+            r.decision = { kind: 'do', tool };
+            r.reply = `${r.reply} > ${tool}`;
+          }
+          // A setting is still checked: "Push my haircut back to 5pm" was read as one.
+          toldAsks = tool !== 'phone_setting';
+        }
+      } else if (!cannotLine(r.decision)) toldAsks = true;
     } else if (
       // A request about the phone's notifications sent to another tool that acts (an alarm, a
       // timer, a reminder, a settings page: phone, 22 Dec): the narrow question's third letter is

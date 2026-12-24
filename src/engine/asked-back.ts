@@ -15,9 +15,14 @@
 import { readUntil } from '@/memory/followup-logic';
 import { marksIn, plainText } from '@/memory/moment-words';
 import {
+  ASK_EVENT_CLOCK,
   ASK_MOVE_TO,
+  ASK_ALARM_DAYS,
   ASK_REMIND_TIME,
   ASK_REMIND_WHEN,
+  ASK_REPEAT,
+  ASK_REPEAT_DAY,
+  ASK_ROUTINE_TIME,
   ASK_REMINDER_STOP,
   ASK_ROUTINE_STOP,
   ASK_WHAT,
@@ -25,13 +30,16 @@ import {
   ASK_WHERE_TO,
   ASK_WHICH,
   ASK_WHO,
+  askEventTime,
   PLACE_ARGS,
   STAND_IN,
   TARGET_ARGS,
   WHO_ARGS,
 } from './clarify-logic';
 import { QUESTION_WINDOW_MS } from './pending-question';
-import { timeAnswered } from './spoken-when';
+import { repeatAnswered } from './repeat-parts-logic';
+import { WHICH_DAY, INSTEAD } from './said-day';
+import { dayAnswered, timeAnswered } from './spoken-when';
 import { ASK_ALARM_TIME } from './tool-fit-logic';
 
 type Args = Record<string, unknown>;
@@ -47,8 +55,13 @@ export type AskedBack = {
   field: string;
 };
 
+/** How the question for an event's start begins, whatever its title. */
+const EVENT_WHEN = askEventTime('').split('"')[0];
+
 /** The argument a question of [tool]'s asks for, or null when it is none of these questions. */
 export function askedField(tool: string, ask: string): string | null {
+  if (tool === 'alarm' && ask.includes(INSTEAD)) return 'instead';
+  if ((tool === 'event' && ask.startsWith(EVENT_WHEN)) || ask.endsWith(WHICH_DAY)) return 'day';
   switch (ask) {
     case ASK_ALARM_TIME:
       return tool === 'alarm' ? 'time' : null;
@@ -60,9 +73,16 @@ export function askedField(tool: string, ask: string): string | null {
     case ASK_WHAT:
       return 'what';
     case ASK_REMIND_WHEN:
-      return 'when';
+      return 'day';
     case ASK_REMIND_TIME:
+    case ASK_ROUTINE_TIME:
+    case ASK_EVENT_CLOCK:
       return 'clock';
+    case ASK_REPEAT:
+    case ASK_REPEAT_DAY:
+      return 'repeat';
+    case ASK_ALARM_DAYS:
+      return tool === 'alarm' ? 'days' : null;
     case ASK_REMINDER_STOP:
     case ASK_ROUTINE_STOP:
       return 'until';
@@ -121,21 +141,37 @@ export async function finishAsked(
   o: {
     isReply: (previous: { q: string; a: string }) => Promise<boolean>;
     fill: (previous: { q: string; a: string }) => Promise<Args | null>;
+    /** Whether the reply is a yes to [asked]. */
+    agrees?: (asked: string) => Promise<boolean>;
   },
-): Promise<{ args: Args; question: string } | null> {
+): Promise<{ args: Args; question: string; tool?: string } | null> {
   const previous = { q: w.question, a: w.ask };
+  // A reminder for the day an alarm cannot be set for: its card, on a yes.
+  if (w.field === 'instead') {
+    if (!w.args.instead || !(await o.agrees?.(w.ask))) return null;
+    const args = { what: String(w.args.label || 'Alarm'), when: String(w.args.instead) };
+    return { tool: 'reminder', args, question: w.question };
+  }
   const clock = w.field === 'time' || w.field === 'clock';
   if (!(clock && onlyClock(reply)) && !(await o.isReply(previous))) return null;
   const got = await o.fill(previous);
-  if (w.field === 'clock') {
-    const args = got && timeAnswered(w.args, got);
+  if (w.field === 'clock' || w.field === 'repeat') {
+    const args =
+      got &&
+      (w.tool === 'event'
+        ? timeAnswered(w.args, got)
+        : repeatAnswered(w.tool, w.field, w.args, got));
+    return args ? { args, question: `${w.question}\n${reply}` } : null;
+  }
+  if (w.field === 'day') {
+    const args = got && dayAnswered(w.args, got);
     return args ? { args, question: `${w.question}\n${reply}` } : null;
   }
   // A last day alone ("31 March") may be filled as the start: the reply itself is the end then.
   const alone = w.field === 'until' && readUntil(reply, new Date()) !== null ? reply : undefined;
   const value = got?.[w.field] || alone;
   if (value === undefined || value === null || STAND_IN.test(String(value).trim())) return null;
-  const { [w.field]: _asked, ...kept } = w.args;
+  const { [w.field]: _asked, unsure: _open, ...kept } = w.args;
   const said = Object.fromEntries(
     Object.entries(kept).filter(([, v]) => v !== undefined && v !== null && v !== ''),
   );

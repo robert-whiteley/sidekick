@@ -50,6 +50,9 @@ import {
   withoutClock,
 } from './clock-half-logic';
 import { type Notifying, type ScopeNote, settledNotifications } from './notification-scope-logic';
+import { settledRepeat } from './repeat-parts-logic';
+import { settledEnd } from './repeat-end-logic';
+import { settledAlarmDay, settledDay } from './said-day';
 import { settledWhen } from './spoken-when';
 import { settledSetting } from './setting-fill-logic';
 import { settingNamedIn } from './settings-registry';
@@ -284,6 +287,14 @@ export async function fillCall(
   };
   // The things pass is asked at most once for a request (the retry reads its answer again).
   let thingsOnce: Promise<string[] | null> | undefined;
+  // Whether the check on a reminder's repeat took one out that the argument step wrote.
+  let repeatDropped = false;
+  const askedRepeat = async (a: Record<string, unknown>) => {
+    const before = withoutUnsaidRepeat(repeatOutOfWhen(a), question, now);
+    const after = await withAskedRepeat(before, question, ask);
+    repeatDropped = !!before.repeat && !after.repeat;
+    return after;
+  };
   // A reminder's start as first written, before it is read or asked for again.
   let wroteWhen: string | undefined;
   const tryOnce = async (p: string, system = ROUTER_SYSTEM): Promise<Try> => {
@@ -319,15 +330,12 @@ export async function fillCall(
     // (none the English reader reads) is asked about with one letter (clarify-logic.ts).
     const v =
       checked.ok && tool === 'reminder'
-        ? {
-            ...checked,
-            args: await withAskedRepeat(
-              withoutUnsaidRepeat(repeatOutOfWhen(checked.args), question, now),
-              question,
-              ask,
-            ),
-          }
-        : checked;
+        ? { ...checked, args: await askedRepeat(checked.args) }
+        : checked.ok && tool === 'event'
+          ? // A repeat of an event the request may not ask for (emulator, 23 Dec: "el sábado" was
+            // put in the calendar every week).
+            { ...checked, args: await withAskedRepeat(checked.args, question, ask) }
+          : checked;
     // A time or day copied from the prompt's clock, never said: asked again with the reason.
     // An alarm's hour and minute are read as the time they make (clock-half-logic.ts).
     const copied = v.ok
@@ -526,6 +534,19 @@ export async function fillCall(
       reply: r.reply,
       args: await settledNotifications(question, r.args, ask, ctx.notifying, ctx.onScope),
     };
+  // A repeat with words of the request left out: whether they say when it stops (repeat-end-logic).
+  if (r.args && !r.error && !r.none && !r.asksCan)
+    r = { reply: r.reply, args: await settledEnd(tool, question, r.args, ask) };
+  // Each part of a repeat, and a time in words, needs two readings that agree; what does not is
+  // marked, and asked about before any card (repeat-parts-logic.ts).
+  if (r.args && !r.error && !r.none && !r.asksCan)
+    r = {
+      reply: r.reply,
+      args: await settledRepeat(tool, question, r.args, now, ask, {
+        repeatDropped,
+        reply: !!ctx.previous,
+      }),
+    };
   const again = retry ? { retry } : {};
   const ms = Date.now() - t0;
   const reply = r.reply.trim().slice(0, 200);
@@ -555,6 +576,14 @@ export async function fillCall(
     (!r.error || r.error === WHEN_ERROR)
   ) {
     const args = await settledWhen(tool, question, r.args, now, ask, wroteWhen);
+    if (args !== r.args) r = { reply: r.reply, args };
+  }
+  // The day of a reminder, an event or an alarm is read twice, or asked about (said-day.ts).
+  if (r.args && !r.none && !r.asksCan && (!r.error || r.error === WHEN_ERROR)) {
+    const args =
+      tool === 'alarm'
+        ? await settledAlarmDay(question, r.args, now, ask)
+        : await settledDay(tool, question, r.args, now, ask);
     if (args !== r.args) r = { reply: r.reply, args };
   }
   if (
