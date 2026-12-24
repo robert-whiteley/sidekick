@@ -78,10 +78,15 @@ export function FirstRun({ onReady }: { onReady: () => void }) {
   // Setup can't finish without the right file. If the source changed, only a quick fix helps, and
   // the usual look for one starts after setup: so look now, under the same rules (quick-fixes.ts:
   // the switch on, Wi-Fi, at most every 6 h).
-  const [fixWaiting, setFixWaiting] = useState(false);
+  const [fix, setFix] = useState<'looking' | 'waiting' | null>(null);
   const lookForFix = useCallback(async () => {
-    await checkQuickFix();
-    setFixWaiting(quickFixState().waiting);
+    let looked = false;
+    await checkQuickFix(Date.now(), () => {
+      looked = true;
+      setFix('looking');
+    });
+    if (quickFixState().waiting) setFix('waiting');
+    else if (looked) setFix(null);
   }, []);
 
   const start = useCallback(
@@ -231,7 +236,8 @@ export function FirstRun({ onReady }: { onReady: () => void }) {
       {error ? (
         <Card tone="danger">
           <AppText tone="danger">{error}</AppText>
-          {fixWaiting ? (
+          {fix === 'looking' ? <AppText>{t('Looking for a fix…')}</AppText> : null}
+          {fix === 'waiting' ? (
             <AppText>
               {t('A fix for Sidekick was downloaded. Close Sidekick and open it again.')}
             </AppText>

@@ -1229,6 +1229,7 @@ const table: Record<string, string> = {
   'Something went wrong answering that. Try again.':
     '回答中に問題が発生しました。もう一度お試しください。',
   'Something went wrong. Try again.': '問題が発生しました。もう一度お試しください。',
+  'Looking for a fix…': '修正を探しています…',
   'A fix for Sidekick was downloaded. Close Sidekick and open it again.':
     'Sidekickの修正をダウンロードしました。Sidekickを閉じて、もう一度開いてください。',
   'A file Sidekick needs arrived damaged or changed, so it was deleted. Try again, on Wi-Fi if you can.':

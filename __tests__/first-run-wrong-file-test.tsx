@@ -6,7 +6,7 @@ import { FirstRun } from '@/features/onboarding/FirstRun';
 
 let mockNetworkChanged: () => void = () => {};
 const mockMarked = { wrong: false };
-const mockFix = { looks: 0, waiting: false };
+const mockFix = { looks: 0, waiting: false, answer: null as Promise<void> | null };
 
 jest.mock('../modules/sidekick-native', () => ({
   __esModule: true,
@@ -16,8 +16,10 @@ jest.mock('@/engine/llm-candidates', () => ({
   allRequiredFiles: () => [{ name: 'a.onnx', url: 'https://x/a', sha256: 'aa', bytes: 1 }],
 }));
 jest.mock('@/engine/quick-fixes', () => ({
-  checkQuickFix: async () => {
+  checkQuickFix: async (_now: number, onLook?: () => void) => {
     mockFix.looks += 1;
+    if (mockFix.answer) onLook?.();
+    await mockFix.answer;
   },
   quickFixState: () => ({ lastCheckAt: null, waiting: mockFix.waiting }),
 }));
@@ -83,4 +85,21 @@ test('setup without a wrong file never looks for one', async () => {
   await render(<FirstRun onReady={() => {}} />);
   for (let i = 0; i < 3; i++) await act(async () => mockNetworkChanged());
   expect(mockFix.looks).toBe(0);
+});
+
+test('while it asks for a fix the page says so, and not when it may not ask', async () => {
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+  let answered = () => {};
+  const answer = new Promise<void>((r) => (answered = r));
+  Object.assign(mockFix, { looks: 0, waiting: false, answer });
+  mockMarked.wrong = true;
+  const page = await render(<FirstRun onReady={() => {}} />);
+  await act(async () => {});
+  expect(page.getByText('Looking for a fix…')).toBeTruthy();
+  await act(async () => answered());
+  expect(page.queryByText('Looking for a fix…')).toBeNull();
+  // The switch off, no Wi-Fi, or asked within six hours: nothing is asked, nothing is said.
+  mockFix.answer = null;
+  await act(async () => mockNetworkChanged());
+  expect(page.queryByText('Looking for a fix…')).toBeNull();
 });
