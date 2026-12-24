@@ -381,6 +381,6 @@ describe('a card that opens a settings page says what is done there (f-021)', ()
 
   it('a change the card itself makes is shown as before', () => {
     const lines = cardLines(requestFor('phone_setting', { setting: 'volume', change: 'up' }));
-    expect(lines.join('\n')).toMatch(/setting: volume/);
+    expect(lines.join('\n')).toMatch(/Volume: up/);
   });
 });

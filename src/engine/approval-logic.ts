@@ -35,7 +35,13 @@ import {
   readUntil,
 } from '@/memory/followup-logic';
 import { reminderRequest, splitListItems } from '@/integrations/reminders-logic';
-import { PANEL_NAMES, type PanelKind, panelCardText } from '@/integrations/phone-controls-logic';
+import {
+  PANEL_NAMES,
+  type PanelKind,
+  panelCardText,
+  timeoutText,
+} from '@/integrations/phone-controls-logic';
+import { ownArgs } from './phone-state-logic';
 import type { Draft } from '@/integrations/types';
 
 export const RISKS = ['read', 'device', 'app', 'send', 'delete'] as const;
@@ -543,6 +549,41 @@ const SKIP_ARGS = new Set(['do', 'at', 'app']);
 /** Shown as the card's recipient line when the tool sends; on any other card they are content. */
 const RECIPIENT_ARGS = new Set(['to', 'name']);
 
+/** The settings of the phone that are no page of their own, as the card names them. */
+const PHONE_SETTING_NAMES: Record<string, string> = {
+  torch: 'Torch',
+  volume: 'Volume',
+  ringer: 'Ringer',
+  dnd: 'Do Not Disturb',
+  brightness: 'Screen brightness',
+  auto_rotate: 'Auto-rotate',
+  screen_timeout: 'Screen timeout',
+};
+
+/**
+ * What a change of a phone setting's card says: the setting and its new value in words, never
+ * the call's own names and numbers ("seconds: 1800" stood on one; emulator, 23 Dec). Only the
+ * values that setting has are read (phone-state-logic.ts ownArgs).
+ */
+export function phoneSettingShown(call: Record<string, unknown>): string | undefined {
+  const a = ownArgs(call);
+  const id = typeof a.setting === 'string' ? a.setting : '';
+  const page = PANEL_NAMES[id as PanelKind];
+  const name = PHONE_SETTING_NAMES[id] ?? (page && page[0].toUpperCase() + page.slice(1));
+  if (!name) return undefined;
+  const values = [
+    typeof a.on === 'boolean' ? (a.on ? 'on' : 'off') : '',
+    typeof a.change === 'string' ? a.change : '',
+    typeof a.level === 'number' ? `${Math.round(a.level)}%` : '',
+    typeof a.seconds === 'number' ? timeoutText(a.seconds) : '',
+    typeof a.stream === 'string' ? `(${a.stream})` : '',
+  ].filter(Boolean);
+  return values.length ? `${name}: ${values.join(' ')}` : name;
+}
+
+/** A number that is a length of time, in words; the card never shows a bare count of units. */
+const LENGTHS: Record<string, number> = { seconds: 1 / 60, minutes: 1, in_minutes: 1 };
+
 /**
  * The card for a tool call, from the call's own arguments only. [extra] carries what the tool's
  * handler resolved that the arguments do not name (a found file as an attachment, a contact's
@@ -579,10 +620,12 @@ export function requestFor(
     Object.keys(args).every((k) => k === 'setting' || args[k] === undefined || args[k] === '')
       ? panelCardText(str('setting') as PanelKind)
       : undefined;
+  const phone = tool === 'phone_setting' && !page ? phoneSettingShown(args) : undefined;
   if (extra.sets?.length) args = shownSet(tool, args, extra.sets);
   const text =
     extra.content ??
     page ??
+    phone ??
     (r.everything && tool === 'missed' ? everyNotification(args) : undefined) ??
     ([str('subject') && `Subject: ${str('subject')}`, str('text') || str('body')]
       .filter(Boolean)
@@ -606,7 +649,9 @@ export function requestFor(
                 .join('\n')}`
             : tool === 'alarm' && k === 'time' && doing !== 'cancel' && !str('days')
               ? `${k}: ${v} (${nextRing(String(v), now)})`
-              : `${k.replace(/_/g, ' ')}: ${extra.sets?.length ? String(v) : shownValue(k, v, now, repeatOn, tool === 'alarm' ? str('time') : '')}`,
+              : k in LENGTHS && typeof v === 'number' && v * LENGTHS[k] >= 1
+                ? `${k === 'in_minutes' ? 'in' : 'for'}: ${spanWords(Math.round(v * LENGTHS[k]))}`
+                : `${k.replace(/_/g, ' ')}: ${extra.sets?.length ? String(v) : shownValue(k, v, now, repeatOn, tool === 'alarm' ? str('time') : '')}`,
         )
         .join('\n'));
   return {
@@ -642,6 +687,7 @@ export function everyNotification(args: Record<string, unknown>, count?: number)
 const CALL_ACTION: Record<string, string> = {
   'missed:clear': 'Clear notifications',
   'missed:snooze': 'Snooze notifications',
+  'phone_setting:': 'Change a setting',
 };
 
 /** A single alarm's time with the day it rings on: the next such time from [now]. */

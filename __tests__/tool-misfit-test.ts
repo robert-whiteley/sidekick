@@ -35,6 +35,8 @@ jest.mock('@/engine/llm', () => ({
     // Whether it is about the notifications, asked once their tool is picked (NOTIFIED_SYSTEM): no,
     // so the pick check judges.
     if (system.includes('is about, with one letter')) return Promise.resolve({ text: 'B' });
+    // Whether the online search is to go off or on (OFFLINE_SYSTEM): unread, the check judges.
+    if (system.includes('of its online search')) return Promise.resolve({ text: '' });
     return mockSorter(...a);
   },
   sidePromptCold: () => false,

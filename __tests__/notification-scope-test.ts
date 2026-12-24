@@ -110,7 +110,7 @@ describe('all of them at once is a card of its own', () => {
     expect(one.propose).toBeUndefined();
     expect(cardLines(one)).toEqual([
       'Snooze notifications in Notifications',
-      'from: Chatter\nminutes: 30',
+      'from: Chatter\nfor: 30 minutes',
     ]);
   });
   it('a routine made with its own card still runs it', () => {

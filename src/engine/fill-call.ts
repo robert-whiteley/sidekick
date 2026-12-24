@@ -50,6 +50,8 @@ import {
   withoutClock,
 } from './clock-half-logic';
 import { type Notifying, type ScopeNote, settledNotifications } from './notification-scope-logic';
+import { readState, stated } from './phone-state-logic';
+import { parseRepeat } from '@/memory/repeat-logic';
 import { settledSetting, settledWhose, strayDelete } from './setting-fill-logic';
 import { settledWhen } from './spoken-when';
 import { settingNamedIn } from './settings-registry';
@@ -266,13 +268,44 @@ export async function fillCall(
   tool: string,
   ctx: FillContext,
 ): Promise<ToolPick | null> {
-  const g = await filledCall(question, tool, ctx);
-  if (!g?.tool || g.error) return g;
+  const filled = await filledCall(question, tool, ctx);
+  if (!filled?.tool || filled.error) return filled;
+  const g = await settledState(question, filled, ctx);
+  if (!g.tool || g.error) return g;
   // A delete of the phone's own data that ended at an unrelated act (setting-fill-logic.ts).
   const said = await strayDelete(question, g.tool, g.args ?? {}, ctx.ask, ctx.moved);
   return said
     ? { ...g, offered: [...g.offered, 'app_setting'], tool: 'app_setting', args: said }
     : g;
+}
+
+/**
+ * A phone setting asked for with an end, or a routine that may be one (phone-state-logic.ts): on
+ * or off from now is that change; only later is a routine. Asked nothing without a word for a
+ * time. A routine that would turn on at the end what was asked for until then never stands.
+ */
+async function settledState(question: string, g: ToolPick, ctx: FillContext): Promise<ToolPick> {
+  const as = (p: ToolPick, args: Record<string, unknown>): ToolPick => ({
+    ...p,
+    offered: [...new Set([...g.offered, ...p.offered])],
+    args,
+    ms: p === g ? g.ms : g.ms + p.ms,
+  });
+  if (g.tool === 'phone_setting') {
+    const state = await readState(question, ctx.ask);
+    if (state !== 'later') return as(g, stated(g.args, state));
+    const r = await filledCall(question, 'routine', ctx);
+    const adds = r?.tool === 'routine' && !r.error && r.args.do === 'add' && !!r.args.when;
+    return adds ? as(r, r.args) : as(g, stated(g.args, null));
+  }
+  const when = typeof g.args.when === 'string' ? g.args.when : '';
+  if (g.tool !== 'routine' || g.args.do !== 'add' || !when || parseRepeat(when)) return g;
+  const state = await readState(question, ctx.ask);
+  if (state !== 'on' && state !== 'off') return g;
+  const p = await filledCall(question, 'phone_setting', ctx);
+  return p?.tool === 'phone_setting' && !p.error && p.args.setting
+    ? as(p, stated(p.args, state))
+    : { ...g, tool: null, args: {}, error: 'a setting with an end, not a routine' };
 }
 
 async function filledCall(
