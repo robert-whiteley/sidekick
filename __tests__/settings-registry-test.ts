@@ -8,10 +8,13 @@ import { join } from 'path';
 import { INTEGRATIONS } from '@/integrations/registry';
 import type { Settings } from '@/engine/settings';
 import {
+  cannotRemove,
   changeRisk,
   INTERNAL_KEYS,
   parseValue,
   planSetting,
+  deleteElsewhere,
+  ELSEWHERE,
   PAGES,
   REGISTRY,
   type RegistryCtx,
@@ -27,10 +30,17 @@ import {
 import { fillCall } from '@/engine/fill-call';
 import { namesInEveryLanguage } from '@/i18n/names';
 import {
+  ACCESS_SYSTEM,
+  WHOSE_SYSTEM,
+  settledSetting,
+  STOP_SYSTEM,
+  STRAY_SYSTEM,
+  actsUnnamed,
   DELETE_KIND_SYSTEM,
   DELETE_MINUTES_SYSTEM,
   deleteKindPrompt,
   deleteMinutesPrompt,
+  deleteOnly,
   parseDeleteKind,
   parseDeleteMinutes,
   parseSwitchDo,
@@ -612,8 +622,9 @@ describe('a setting named in the request', () => {
     });
     expect(g?.error).toBeUndefined();
     expect(g?.args).toMatchObject({ do: 'on', setting: 'online_lookup' });
-    // Settled from the first reply: no second pass.
-    expect(prompts).toHaveLength(1);
+    // Settled from the first reply: the arguments are not asked for again. The one more pass is
+    // the reading of a switch that gives access (settledSetting).
+    expect(prompts).toHaveLength(2);
   });
   it('leaves the model’s own setting alone', async () => {
     const g = await fillCall('Turn on online lookup', 'app_setting', {
@@ -630,7 +641,17 @@ describe('a setting named in the request', () => {
  * minutes, and a switch's on or off. The code under test matches no words of the request.
  */
 const NOW = new Date(2026, 11, 21, 14, 0);
-type Replies = { fill: string; time?: string; kind?: string; minutes?: string; turn?: string };
+type Replies = {
+  whose?: string;
+  fill: string;
+  time?: string;
+  kind?: string;
+  minutes?: string;
+  turn?: string;
+  access?: string;
+  /** To stop something (A) or to have things gone (B). */
+  stop?: string;
+};
 const settle = async (q: string, r: Replies) => {
   const asked: { system: string; prompt: string }[] = [];
   const g = await fillCall(q, 'app_setting', {
@@ -641,12 +662,174 @@ const settle = async (q: string, r: Replies) => {
       if (system === DELETE_KIND_SYSTEM) return r.kind ?? '';
       if (system === DELETE_MINUTES_SYSTEM) return r.minutes ?? '';
       if (system === SWITCH_SYSTEM) return r.turn ?? '';
+      if (system === ACCESS_SYSTEM) return r.access ?? '';
+      if (system === STOP_SYSTEM) return r.stop ?? 'A';
+      if (system === WHOSE_SYSTEM) return r.whose ?? 'A';
       return r.fill;
     },
   });
-  return { args: g?.args, error: g?.error, asked };
+  // Whose data a delete is about (WHOSE_SYSTEM) is counted by itself: one pass, on deletes only.
+  const whose = asked.filter((a) => a.system === WHOSE_SYSTEM).length;
+  return {
+    args: g?.args,
+    error: g?.error,
+    asked: asked.filter((a) => a.system !== WHOSE_SYSTEM),
+    whose,
+  };
 };
 const EVERYTHING = '{"setting":"delete_everything"}';
+
+describe('a permission put to the person for a request to delete', () => {
+  const settle = async (args: Record<string, unknown>, access: string) => {
+    const asked: string[] = [];
+    const got = await settledSetting('q', args, async (_p, system) => {
+      asked.push(system);
+      return system === WHOSE_SYSTEM ? 'B' : access;
+    });
+    return { got, passes: asked.length };
+  };
+  it('says it cannot delete that, and offers no permission', async () => {
+    for (const args of [
+      { setting: 'phone_calls_access' },
+      { setting: 'phone_calls_access', do: 'on' },
+      { setting: 'contacts_write_access', do: 'set', value: 'on' },
+    ]) {
+      const { got } = await settle(args, 'D');
+      expect(got).toEqual({ setting: args.setting, do: 'remove', value: 'elsewhere:calls' });
+    }
+  });
+  it('stands when the request is no delete; a question takes no pass', async () => {
+    const args = { setting: 'phone_calls_access', do: 'on' };
+    for (const letter of ['A', 'B', 'C', ''])
+      expect(await settle(args, letter)).toEqual({ got: args, passes: 1 });
+    // Another act that needs Approve is not read ("export all my data" had the delete's letter).
+    const acts = { setting: 'export_data' };
+    expect(await settle(acts, 'D')).toEqual({ got: acts, passes: 0 });
+    const asks = { setting: 'phone_calls_access', do: 'get' };
+    expect(await settle(asks, 'D')).toEqual({ got: asks, passes: 0 });
+  });
+});
+
+describe('a switch turned off for a request to delete', () => {
+  const settle = async (q: string, args: Record<string, unknown>, access: string) => {
+    let passes = 0;
+    const got = await settledSetting(q, args, async (_p, system) => {
+      passes++;
+      return system === WHOSE_SYSTEM ? 'D' : access;
+    });
+    return { got, passes };
+  };
+  const off = { setting: 'search_photos', do: 'off' };
+  it('changes nothing when it reads as a delete, else stands', async () => {
+    expect((await settle('q', off, 'B')).got).toEqual({
+      setting: 'search_photos',
+      do: 'remove',
+      value: 'elsewhere:photos',
+    });
+    expect((await settle('q', { setting: 'vibrate', value: 'off' }, 'B')).got.do).toBe('remove');
+    for (const letter of ['A', ''])
+      expect(await settle('q', off, letter)).toEqual({ got: off, passes: 1 });
+  });
+  it('is not read again when named, or when switched on', async () => {
+    const pictures = { setting: 'answer_pictures', do: 'off' };
+    expect((await settle('Pictures in answers: off', pictures, 'B')).passes).toBe(0);
+    expect((await settle('q', { setting: 'vibrate', do: 'on' }, 'B')).passes).toBe(0);
+  });
+});
+
+describe('a delete of the phone’s data that ended at an unrelated act', () => {
+  const run = async (tool: string, fill: string, letter: string) => {
+    let passes = 0;
+    const g = await fillCall('q', tool, {
+      now: NOW,
+      ask: async (_p, system) => {
+        if (system === STRAY_SYSTEM) {
+          passes++;
+          return letter;
+        }
+        return fill;
+      },
+    });
+    return { tool: g?.tool, value: g?.args?.value, passes };
+  };
+  it.each([
+    ['new_chat', ''],
+    ['call_back', ''],
+    ['todo_list', '{"do":"delete"}'],
+  ])('%s: said that it cannot, the act not run; asked for itself, it runs', async (tool, fill) => {
+    expect(await run(tool, fill, 'B')).toEqual({
+      tool: 'app_setting',
+      value: `${ELSEWHERE}calls`,
+      passes: 1,
+    });
+    for (const letter of ['A', '']) expect((await run(tool, fill, letter)).tool).toBe(tool);
+  });
+  it('help it was moved to: said only when both readings agree on a delete', async () => {
+    const help = async (access: string, moved?: boolean) => {
+      let passes = 0;
+      const g = await fillCall('q', 'help', {
+        now: NOW,
+        ...(moved ? { moved } : {}),
+        ask: async (_p, system) => {
+          passes++;
+          if (system === STRAY_SYSTEM) return 'E';
+          if (system === ACCESS_SYSTEM) return access;
+          return '{"about":"features"}';
+        },
+      });
+      return [g?.tool, passes];
+    };
+    expect(await help('D', true)).toEqual(['app_setting', 3]);
+    expect(await help('C', true)).toEqual(['help', 3]);
+    expect(await help('D')).toEqual(['help', 1]);
+  });
+  it('only a clear of every notification is read, never a snooze, a summary or one app’s', () => {
+    expect(actsUnnamed('missed', { do: 'clear' })).toBe(true);
+    expect(actsUnnamed('missed', { do: 'clear', from: 'Signal' })).toBe(false);
+    expect(actsUnnamed('missed', { do: 'snooze' })).toBe(false);
+    expect(actsUnnamed('missed', { do: 'summary' })).toBe(false);
+    expect(actsUnnamed('todo_list', { do: 'delete', title: 'milk' })).toBe(false);
+    expect(actsUnnamed('alarm', {})).toBe(false);
+    // Help is read only when it was not the first pick.
+    expect(actsUnnamed('help', { about: 'settings' })).toBe(false);
+    expect(actsUnnamed('help', { about: 'settings' }, true)).toBe(true);
+  });
+});
+
+describe('a delete of what Sidekick does not keep opens and changes nothing', () => {
+  const HOUR_CALL = '{"setting":"delete_last_hour"}';
+  it.each([
+    ['B', 'calls'],
+    ['C', 'contacts'],
+    ['D', 'photos'],
+    ['E', 'messages'],
+    ['F', 'files'],
+    ['G', 'other'],
+  ])('read as %s: said, with where it is deleted', async (whose, kind) => {
+    const { args } = await settle('q', { fill: HOUR_CALL, whose });
+    expect(args).toEqual({
+      setting: 'delete_last_hour',
+      do: 'remove',
+      value: `${ELSEWHERE}${kind}`,
+    });
+    expect(deleteElsewhere(kind)).toMatch(/can’t delete .* changed nothing\. You can do it in /);
+  });
+  it('Sidekick’s own: the delete stands', async () => {
+    expect((await settle('q', { fill: HOUR_CALL, whose: 'A' })).args).toEqual({
+      setting: 'delete_last_hour',
+    });
+  });
+  it('no letter: asked which, nothing opened', async () => {
+    expect((await settle('q', { fill: HOUR_CALL, whose: '?' })).args).toEqual({
+      setting: 'delete_everything',
+      do: 'get',
+    });
+  });
+  it('any other settings call takes no pass more', async () => {
+    const r = await settle('q', { fill: '{"setting":"quiet_hours","do":"get"}' });
+    expect(r.whose).toBe(0);
+  });
+});
 // A request for the last hour in four languages, with its own words for that time: the outcome
 // must be the same in each, since only the model's replies are read.
 const HOUR: [string, string][] = [
@@ -655,6 +838,93 @@ const HOUR: [string, string][] = [
   ['Quita todo lo de la última hora', 'última hora'],
   ['この1時間のぶんを全部消しておいて', 'この1時間'],
 ];
+
+describe('a switch that gives access is read once more, from the request alone', () => {
+  const call = (id: string, to: string) => `{"setting":"${id}","do":"${to}"}`;
+  it.each([
+    ['online_lookup', 'on', 'A', { setting: 'online_lookup', do: 'on' }],
+    // Filled as on, the opposite of what was asked.
+    ['online_lookup', 'on', 'B', { setting: 'online_lookup', do: 'off' }],
+    ['online_lookup', 'on', 'C', { setting: 'online_lookup', do: 'get' }],
+    // The two readings at odds: nothing changes and the person is asked which.
+    ['calls_log', 'off', 'D', { setting: 'calls_log' }],
+    ['calls_log', 'off', 'B', { setting: 'calls_log', do: 'off' }],
+    // At odds, and access would be given: the person is asked which.
+    ['calls_log', 'off', 'A', { setting: 'calls_log' }],
+    // No letter: the call stands (a switch on waits for Approve).
+    ['calls_log', 'off', '', { setting: 'calls_log', do: 'off' }],
+  ])('%s %s, read as %s', async (id, to, access, want) => {
+    const r = await settle('…', { fill: call(id, to), access });
+    expect(r.args).toEqual(want);
+    expect(r.asked.map((a) => a.system).slice(1)).toEqual(
+      access === 'B' || access === 'D' ? [ACCESS_SYSTEM, STOP_SYSTEM] : [ACCESS_SYSTEM],
+    );
+    expect(r.asked[1].prompt).not.toMatch(/online_lookup|calls_log|Online lookup/);
+  });
+  it('a delete turns no connection off, whichever letter the first reading gave', async () => {
+    for (const access of ['B', 'D'])
+      expect(
+        (await settle('…', { fill: call('calls_log', 'off'), access, stop: 'B', whose: 'B' })).args,
+      ).toEqual({ setting: 'calls_log', do: 'remove', value: 'elsewhere:calls' });
+  });
+  it('is not asked for a switch that gives none, or for a question', async () => {
+    for (const fill of [call('pause_phone_search', 'on'), call('calls_log', 'get')])
+      expect((await settle('…', { fill })).asked).toHaveLength(1);
+  });
+});
+
+describe('a request read as a delete never changes a setting', () => {
+  const erased = async (fill: string, q = '…', whose = 'A') => {
+    const asked: string[] = [];
+    const g = await fillCall(q, 'app_setting', {
+      erase: true,
+      ask: async (_p, system) => {
+        asked.push(system ?? '');
+        return asked.length === 1 ? fill : system === WHOSE_SYSTEM ? whose : '';
+      },
+    });
+    return { args: g?.args, passes: asked.length };
+  };
+  it('a call that would change one is a removal, with the one pass for whose it is', async () => {
+    for (const [id, more] of [
+      ['calls_log', '"do":"off"'],
+      ['calls_log', '"value":"off"'],
+      ['pause_phone_search', '"do":"on"'],
+      ['keep_memories', '"do":"off"'],
+      ['choose_allowed_photos', '"do":"set"'],
+    ])
+      expect(await erased(`{"setting":"${id}",${more}}`)).toEqual({
+        args: { setting: id, do: 'remove' },
+        passes: 2,
+      });
+  });
+  it('one filled as a list or a question still says it is not Sidekick’s to delete', async () => {
+    for (const op of ['list', 'get'])
+      expect((await erased(`{"setting":"delete_last_hour","do":"${op}"}`, '…', 'B')).args).toEqual({
+        setting: 'delete_last_hour',
+        do: 'remove',
+        value: `${ELSEWHERE}calls`,
+      });
+  });
+  it('a delete, a time to keep and a setting named by its name stand', () => {
+    for (const args of [
+      { setting: 'delete_last_hour' },
+      { setting: 'keep_memories', value: '30 days' },
+      { setting: 'online_lookup', do: 'get' },
+    ])
+      expect(deleteOnly('…', args)).toEqual(args);
+    const off = { setting: 'online_lookup', do: 'off' };
+    expect(deleteOnly('Schaff die Onlinesuche ab', off)).not.toEqual(off);
+    expect(deleteOnly('Do away with online lookup', off)).toEqual(off);
+  });
+  it('a removal on what is no list changes nothing and says so', () => {
+    for (const d of REGISTRY.filter((x) => x.type !== 'list' && x.risk !== 'destructive'))
+      for (const raw of [undefined, 'off', true]) {
+        const plan = planSetting(d, 'remove', raw, d.type === 'boolean' ? true : 1, ctx());
+        expect(plan).toEqual({ kind: 'say', text: cannotRemove(d) });
+      }
+  });
+});
 
 describe('a delete of everything is proposed only when the readings of the request agree', () => {
   it.each(HOUR)('words for a time make it the narrower delete: %s', async (q, time) => {
@@ -707,9 +977,14 @@ describe('a delete of everything is proposed only when the readings of the reque
   });
   it('no words for a time and everything asked: the delete of everything stands', async () => {
     for (const q of ['Delete everything you know about me', 'Borra todo lo que sabes de mí']) {
-      const r = await settle(q, { fill: EVERYTHING, time: 'NONE', kind: 'D' });
+      // Unless the request does not read as a delete by itself: asked about, nothing proposed.
+      for (const access of ['A', 'B', 'C', ''])
+        expect(
+          (await settle(q, { fill: EVERYTHING, time: 'NONE', kind: 'D', access })).args,
+        ).toEqual({ setting: 'delete_everything', do: 'get' });
+      const r = await settle(q, { fill: EVERYTHING, time: 'NONE', kind: 'D', access: 'D' });
       expect(r.args).toEqual({ setting: 'delete_everything' });
-      expect(r.asked).toHaveLength(3);
+      expect(r.asked).toHaveLength(4);
     }
   });
   it('the minutes are checked against the digits the request says', () => {
@@ -768,7 +1043,6 @@ describe('a delete of everything is proposed only when the readings of the reque
       '{"setting":"delete_today"}',
       '{"do":"delete_today"}',
       '{"setting":"keep_memories","value":"30 days"}',
-      '{"do":"on","setting":"online_lookup"}',
       '{"do":"get","setting":"delete_everything"}',
     ])
       expect((await settle('…', { fill })).asked).toHaveLength(1);
@@ -790,41 +1064,55 @@ describe('a delete of everything is proposed only when the readings of the reque
 });
 
 describe('a switch named with nothing to do is asked once more: on, off or only asked about', () => {
-  const SWITCH = '{"setting":"online_lookup"}';
+  const SWITCH = '{"setting":"speak_answers"}';
   it.each([
-    'Turn on online lookup',
-    'Die Online-Suche bitte einschalten',
-    'Pon la búsqueda en línea',
-    'オンライン検索をつけて',
+    'Read answers out loud',
+    'Das Vorlesen bitte einschalten',
+    'Pon la voz en las respuestas',
+    '読み上げをつけて',
   ])('takes what the second reading says: %s', async (q) => {
     const on = await settle(q, { fill: SWITCH, turn: 'A' });
-    expect(on.args).toEqual({ setting: 'online_lookup', do: 'on' });
+    expect(on.args).toEqual({ setting: 'speak_answers', do: 'on' });
     expect(on.asked.map((a) => a.system).slice(1)).toEqual([SWITCH_SYSTEM]);
     expect((await settle(q, { fill: SWITCH, turn: 'b.' })).args).toMatchObject({ do: 'off' });
     expect((await settle(q, { fill: SWITCH, turn: 'C' })).args).toMatchObject({ do: 'get' });
     // Still none: the call goes on with no `do`, and the tool asks which (app-settings.ts).
     expect((await settle(q, { fill: SWITCH, turn: 'perhaps' })).args).toEqual({
-      setting: 'online_lookup',
+      setting: 'speak_answers',
     });
     expect((await settle(q, { fill: SWITCH, turn: '' })).args).toEqual({
-      setting: 'online_lookup',
+      setting: 'speak_answers',
     });
   });
   it('a value that is no on or off is the same as none', async () => {
-    const copied = '{"setting":"online_lookup","value":"Active la recherche en ligne"}';
+    const copied = '{"setting":"speak_answers","value":"Active la lecture"}';
     expect((await settle('…', { fill: copied, turn: 'A' })).args).toEqual({
-      setting: 'online_lookup',
+      setting: 'speak_answers',
       do: 'on',
     });
     expect((await settle('…', { fill: copied, turn: '' })).args).toEqual({
+      setting: 'speak_answers',
+    });
+  });
+  it('one that gives access is read from the request alone, without its name', async () => {
+    const bare = '{"setting":"online_lookup"}';
+    for (const [access, to] of [
+      ['A', 'on'],
+      ['B', 'off'],
+      ['D', 'remove'],
+    ]) {
+      const r = await settle('…', { fill: bare, access, turn: 'A' });
+      expect(r.args).toEqual({ setting: 'online_lookup', do: to });
+      expect(r.asked.map((x) => x.system).slice(1)).toEqual([ACCESS_SYSTEM]);
+    }
+    expect((await settle('…', { fill: bare, access: '' })).args).toEqual({
       setting: 'online_lookup',
     });
   });
   it('is not asked when the argument pass said what to do, or for a setting that is no switch', async () => {
     for (const fill of [
       '{"setting":"online_lookup","do":"get"}',
-      '{"setting":"online_lookup","do":"off"}',
-      '{"setting":"online_lookup","value":"on"}',
+      '{"setting":"pause_phone_search","do":"on"}',
       '{"setting":"consent_mode"}',
     ])
       expect((await settle('…', { fill })).asked).toHaveLength(1);
@@ -839,7 +1127,7 @@ describe('a switch named with nothing to do is asked once more: on, off or only 
     expect(parseSwitchDo('D')).toBeNull();
   });
   it('the fill gets both from a reply with no setting and no do', async () => {
-    const r = await settle('Turn on online lookup', { fill: '{}', turn: 'A' });
+    const r = await settle('Turn on online lookup', { fill: '{}', access: 'A' });
     expect(r.args).toMatchObject({ setting: 'online_lookup', do: 'on' });
   });
 });

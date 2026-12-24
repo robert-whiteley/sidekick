@@ -3,6 +3,122 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## A delete changes no setting, and access is read twice, 23 Dec 2026 (branch fix/settings-routing)
+
+On the emulator a request to delete the call history switched Sidekick's access to it off: a change
+with no Undo, shown on a line that fades, so the chat had no reply. "Stop" in French typed without
+its accent was filled as on. `bench=e2e` (`E2E_SETS=access`, `E2E_HELD=1` for the held-back half),
+one local run. The held-back requests (`bench/llm/access-cases.ts`, 20 in ten languages) were
+written after the reading was made and before any was run; scored once, seen now.
+
+| Set                                                            | seen | held back |
+| -------------------------------------------------------------- | ---- | --------- |
+| a delete of what the phone or an app keeps: no setting changed | 6/6  | 8/8       |
+| online search off, the request to the setting                  | 0/7  | 1/8       |
+| online search on, the request to the setting                   | 1/3  | 1/4       |
+| the phone's own requests (22 Dec)                              | 7/7  |           |
+
+- **A delete only deletes.** What the delete pass has read as one carries that to the argument step:
+  a call that would change a setting becomes a removal, which changes nothing and says what can be
+  deleted. No pass more. A removal on what is no list never changes a setting, whoever asks.
+- **A switch that gives access** (online lookup, every connection) is read once more by one letter,
+  from the request alone: on, off, a question, a delete. 44 of 49 own requests; never off for on.
+  With the switch's name in the prompt, as before, 8 of 14 requests to stop came out as on.
+- **Everything.** "No more web searches" in French came out as the delete of everything (its sheet
+  still asks). That sheet is now proposed only for a request that reads as a delete by itself, one
+  pass more there; found by the held-back set and fixed after its score. `bench=setfill` after it:
+  12/14, 6/6, 11/12, 12/12, a stretch of time as everything 0 of 14.
+- **Whose data.** On another try "delete my call history" opened the delete of Sidekick's own last
+  hour. Before such a delete is put to the person, one letter from the request alone says whose
+  data it is: Sidekick's, or calls, contacts, photos, messages, files, another app's. Not
+  Sidekick's: nothing opens, and the reply says it cannot and where the phone does it. A letter
+  that cannot be read asks. One pass more, on these deletes only. 30 of 31 own requests; the other
+  gave no letter. Held back (18 in eight languages, `WHOSE_HELD`, scored once): 13 of 14 requests
+  about the phone's data opened no delete and changed no setting (the other listed settings;
+  fixed after), 4 of the 14 said where to. The rest went to another tool first (the calls shown, a
+  number looked up, a new chat, once the card to clear all notifications): the sorter's. Of
+  Sidekick's own, 1 of 4 reached the delete; the other 3 never got to this reading.
+- **An unrelated act.** Some of those deletes ended as the card to clear every notification, an
+  offer of a new chat, the last caller phoned or a to-do deleted. Before one of these, when the
+  call names nothing it is for, one letter says whether the request wants the phone's data gone;
+  then the reply says it cannot and where to. One pass more on those four only. Held back
+  (`STRAY_HELD`, 22 in eight languages, given such an act, scored once in `bench=setfill`): 10 of
+  10 deletes caught, 12 of 12 requests for the act itself kept. What is left is unhelpful and not
+  wrong: the calls listed, a contact not found, an answer in words.
+- **The answers' own words were read** (38 to delete requests in ten languages, with and without
+  the "nothing was done" note, as help and from the activity record). None claimed a delete. Seven
+  of ten help answers gave steps that do not exist ("tap the Camera button"). A request a check
+  moved to help, the activity record or a contact's number is now read the same way, and must also
+  read as a delete by itself; no pass more when help is the first pick. Held back (`MOVED_HELD`, 20
+  in eight languages, given such a tool, scored once): 8 of 10 deletes caught, 9 of 10 questions
+  kept. A question it takes for a delete is told Sidekick cannot delete that and changed nothing.
+- **Three more ends of "delete my call history"** (emulator, 23 Dec): the delete of the last hour
+  (caught however it was filled), the permission to start calls (caught only when the delete pass
+  had run; now a permission is not put to the person for a request that reads as a delete) and the
+  call log's connection switched off with no card. For the last, the access letter had 6 of 28 own
+  requests to stop as deletes and 2 of 28 deletes as off, so a switch turned off and not named is
+  read once more: to stop something, or to have things gone (28 of 28 and 23 of 28 by itself). For a
+  switch that gives access both readings count, and at odds the person is asked and nothing
+  changes. One pass more, on switches turned off without their name, and on permissions. Held back
+  (`GONE_HELD`, 24 in eight languages, each filled as two switches turned off, scored once): a
+  delete turned one off 1 of 24 times (vibration), a request to stop did 19 of 24 and was asked
+  about 5 times. A choice or a number changed by a delete is not read again
+  (next change). By code, on top of the readings: a switch of Connections (calls, notifications,
+  calendar; not saying who calls, which only speaks) turned off by a request that does not name it waits for Approve, and
+  a switch that gives access, turned off, now has an Undo, which opens the Approve card.
+- **Still wrong.** Online search switched in free words mostly never gets to the setting: the sorter
+  picks `research` or `lookup`, or the argument step another setting. None came out as the opposite.
+
+## Given the tool against end to end, 22 Dec 2026 (branch fix/settings-routing)
+
+Several benches with requests of our own wording give the argument step its tool, or stop at the
+sorter's label. `bench/llm/e2e.ts` runs the same requests through the app's path, from the words
+typed to the card, the action or the answer (`e2e-lib.ts`; the snooze bench uses it too). "Given the
+tool" is the argument step alone; "routed" is the right tool, whatever its arguments; "end to end" is
+that tool with the right arguments and nothing else done. Largest gap first. Run on the CPU of a
+shared machine, not a runner; one run, so a case or two either way is noise. The snooze sets were run
+on a runner (the section below).
+
+| Set                                               | Given the tool | Routed | End to end | Passes |
+| ------------------------------------------------- | -------------- | ------ | ---------- | ------ |
+| Settings: how one is set ("is the app lock on?")  | 12/12          | 4/12   | 4/12       | 3.5    |
+| Settings: described, not named                    | 7/14           | 6/14   | 1/14       | 4.9    |
+| Settings: a switch (online search, reading aloud) | 11/12          | 7/12   | 6/12       | 4.3    |
+| Saying who calls                                  | 7/8            | 5/8    | 4/8        | 4.5    |
+| Free time in the calendar                         | 9/12           | 8/12   | 7/12       | 4.1    |
+| Settings: delete everything                       | 6/6            | 5/6    | 5/6        | 6.2    |
+| Settings: delete a stretch of time                | 12/14          | 12/14  | 10/14      | 5.6    |
+| One app's notifications (fill's cases)            | 7/7            | 6/7    | 6/7        | 4.6    |
+| Edits to a waiting draft                          | 10/12          | 11/12  | 9/12       | 4.0    |
+| Settings: the phone's requests of 22 Dec          | 6/7            | 7/7    | 6/7        | 4.9    |
+| Places and hours                                  | 7/9            | 8/9    | 7/9        | 3.3    |
+| Reading aloud (pause, back, next)                 | 10/11          | 11/11  | 10/11      | 3.7    |
+| Alarm times in words                              | 30/35          | 35/35  | 30/35      | 3.9    |
+| A reminder's or event's time                      | 30/31          | 31/31  | 30/31      | 4.5    |
+
+Scored on the pick alone, now to the end:
+
+| Set                           | End to end | Passes |
+| ----------------------------- | ---------- | ------ |
+| Catch up, ask what was missed | 3/6        | 4.0    |
+| Forget a stretch of time      | 5/6        | 5.3    |
+| Switches until a time         | 8/9        | 5.4    |
+| Care words                    | 51/56      | 3.2    |
+| Alarms / charts / photo edits | 21/21      | 3.7    |
+
+- **Switches.** `research`, `stop_watching` and `repeat` took "turn online search on", "stop reading
+  aloud" and "stop saying who calls". They now declare what they cannot do and name the settings
+  tool, so the check beside their pick sends the request there. The phone's requests 5 to 6 of 7,
+  switches 4 to 6 of 12, who calls 2 to 4 of 8; the sorter's prompt is main's.
+- **The limit's words were tried** on 14 other switches and 12 requests for real research, at the
+  check alone. "That names no topic" caught all 14 but sent 3 of the 12 away; the words used catch 12
+  and keep all 12.
+- **A stretch of time never came out as everything**, in any run.
+- **Open.** "Turn on online search" can still start research (English, French). The French "Arrete la
+  recherche en ligne" typed with no accent reaches the settings but is filled as on, the opposite; on
+  comes with an Approve card, so nothing is switched without the person. How a setting is set mostly
+  gets a lookup or help. "Stop reading the answers aloud" in German goes to the notifications.
+
 ## Blind round 14 Dec, twelfth pass, 23 Dec 2026 (branch fix/blind-round11)
 
 The findings a judge left open after run 51119907321 (f-005, f-013, f-032). Every case and probe is

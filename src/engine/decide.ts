@@ -154,6 +154,14 @@ import { parsePremise, PREMISE_SYSTEM, PREMISE_TOKENS, premisePrompt } from './p
 import { type DeviceState, offeredNow } from './device-tools-logic';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { TOOL_RISK } from './approval-logic';
+import { FROM_SYSTEM } from './notification-scope-logic';
+import {
+  ACCESS_SYSTEM,
+  STOP_SYSTEM,
+  STRAY_SYSTEM,
+  TELLS,
+  WHOSE_SYSTEM,
+} from './setting-fill-logic';
 
 /** One short side pass of the decision: its reply's text. */
 type SideAsk = (
@@ -216,6 +224,12 @@ export const CHECK_PROMPTS: readonly string[] = [
   DRAFT_REPLY_SYSTEM,
   SIGHT_SYSTEM,
   CALENDAR_ENTRY_SYSTEM,
+  // On the way to the card of a clear or snooze, and of some settings (tools.ts).
+  FROM_SYSTEM,
+  WHOSE_SYSTEM,
+  STRAY_SYSTEM,
+  ACCESS_SYSTEM,
+  STOP_SYSTEM,
 ];
 
 /**
@@ -1598,7 +1612,7 @@ export async function decideRequest(
     const tool = await deletedKind(question, side).catch(() => null);
     keptDeleted = tool === 'app_setting';
     if (tool && tool !== 'delete_event' && now.some((t) => t.name === tool)) {
-      r.decision = { kind: 'do', tool };
+      r.decision = { kind: 'do', tool, ...(keptDeleted ? { erase: true } : {}) };
       r.reply = `${r.reply} > ${tool}`;
     }
   }
@@ -1866,7 +1880,7 @@ export async function decideRequest(
               ).catch(() => null)
             : null;
       if (other && (fits === true || fits === null)) {
-        r.decision = next;
+        r.decision = next.kind === 'do' && TELLS.has(next.tool) ? { ...next, moved: true } : next;
         r.reply = `${r.reply} > cannot > ${again.reply}`;
       } else {
         // Handed over by its limit and not about that: the first tool's "I can't" is no answer
@@ -2018,7 +2032,7 @@ export async function decideRequest(
       !isLongInput(question) &&
       now.some((t) => t.name === 'help')
     ) {
-      r.decision = { kind: 'do', tool: 'help' };
+      r.decision = { kind: 'do', tool: 'help', moved: true };
       r.reply = `${r.reply} > help`;
     } else if (difficulty && !isLongInput(question)) {
       r.decision = { ...r.decision, care: 'advice' };

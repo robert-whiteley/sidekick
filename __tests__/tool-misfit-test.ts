@@ -172,3 +172,29 @@ test('a draft card goes once the arguments say the call asks nothing (the next a
   expect(shown()).toBe(before);
   draft.end();
 });
+
+describe('a setting of Sidekick picked as something it only sounds like (phone, 22 Dec)', () => {
+  test.each([
+    ['research', 'Laat het internet voortaan met rust'],
+    ['stop_watching', 'Hör auf, mir alles laut zu sagen'],
+    ['repeat', 'Quiero oír siempre tus respuestas'],
+  ])('%s: the check says it cannot, and the setting tool takes it', async (picked, q) => {
+    sorts(picked);
+    checks('C');
+    const r = await decideRequest(q, {});
+    expect(decisionLabel(r.decision)).toBe('do:app_setting');
+    // Its limits name the one tool: no second sort, no second check.
+    expect(mockSorter).toHaveBeenCalledTimes(1);
+    expect(mockChecked).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    ['research', 'Recherche les moulins à vent'],
+    ['stop_watching', 'Deja de vigilar la puerta'],
+    ['repeat', 'Sag das bitte noch einmal'],
+  ])('%s: what it does do stays with it', async (picked, q) => {
+    sorts(picked);
+    checks('A');
+    expect(decisionLabel((await decideRequest(q, {})).decision)).toBe(`do:${picked}`);
+  });
+});

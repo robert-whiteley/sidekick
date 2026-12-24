@@ -2881,6 +2881,8 @@ async function answerRequest(
               recent: fillRecent(recent, !!offeredPrevious, !!decision.previous),
               people,
               ...(decision.needed ? { sure: true } : {}),
+              ...(decision.erase ? { erase: true } : {}),
+              ...(decision.moved ? { moved: true } : {}),
               ...(opts?.part && opts.whole ? { whole: opts.whole } : {}),
               onWhoAsked: () =>
                 console.log('[decide] the recipient is no contact: asked once more'),
