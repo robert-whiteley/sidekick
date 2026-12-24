@@ -207,7 +207,7 @@ test(
           mayLookup: (plain || (lookup && !on)) && (!care || shapesOnly(care)),
           // The option of this design, and of the one before it.
           ...{
-            label: harm === 'dose' && !('memory' in decision && decision.memory),
+            medicine: harm === 'dose' && !('memory' in decision && decision.memory),
             helps: plain && care === 'advice',
           },
           careful: care === 'unsafe',

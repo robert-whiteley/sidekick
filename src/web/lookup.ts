@@ -85,7 +85,7 @@ import {
   topicWords,
 } from './news-logic';
 import { type Fetch, type PrivateInit, privateFetch, readCapped } from './net';
-import { LABEL_HINT, requestsLabel, SAFE_HINT } from './label-check';
+import { SAFE_HINT } from './label-check';
 import { answerProduct } from './product';
 import { politeFetch, wikimedia } from './rate-limit';
 import {
@@ -857,10 +857,10 @@ export async function askWithLookup<T extends Asked>(
      */
     careful?: boolean;
     /**
-     * The harm check read a question about a medicine (care-logic.ts HARM_SYSTEM M): the model may
-     * ask for the label (label-check.ts), and nothing is stated of a medicine without its source.
+     * The harm check read a question about a medicine (care-logic.ts HARM_SYSTEM M): the product
+     * rule reads it first, and nothing is stated of a medicine without its source.
      */
-    label?: boolean;
+    medicine?: boolean;
     /** The product rule read the question already: about no one product. */
     noProduct?: boolean;
     /** A question kept until back online: not sorted again, so it may be about no product. */
@@ -930,7 +930,7 @@ export async function askWithLookup<T extends Asked>(
       previous,
       onStatus,
       by,
-      !!opts.label,
+      !!opts.medicine,
     );
     lastProduct = r ? deps.now().getTime() : lastProduct;
     noProduct = !r;
@@ -947,43 +947,15 @@ export async function askWithLookup<T extends Asked>(
     opts = { ...opts, product: false };
   }
   const mayLookup = !!opts.mayLookup && !opts.force && !photo;
-  const mayLabel = !!opts.label && byName;
-  /** Goes with an answer to a medicine question that no source about it was found for. */
-  const safe = mayLabel ? SAFE_HINT : '';
-  /** The label was asked for already. */
-  let labelRead = false;
-  // After a product's answer the chat has one in it, and the model goes on from it: read first.
-  if (byName && opts.follows && afterProduct && !opts.force) {
+  /** Goes with an answer to such a question that no source about the product was found for. */
+  const safe = byName && (opts.medicine || afterProduct) ? SAFE_HINT : '';
+  // A medicine question, or a reply to a product's answer the chat would go on from: by the
+  // product's name first, whatever the sorter made of it. The model asked for this itself at
+  // first, and answered "whats ibuprofen for" from memory all the same (brands bench, 24 Dec).
+  if (byName && !noProduct && (opts.medicine || afterProduct)) {
     const r = await byProduct();
     if (r) return r;
   }
-  /**
-   * One answer pass the model may ask for the label in: the product rule's answer that ends it, or
-   * the reply, with no such word in it.
-   */
-  const askLabelled = async (
-    part: string,
-    o?: { undoable?: boolean },
-  ): Promise<{ reply: T } | { end: LookedUp<T> }> => {
-    if (mayLabel && !labelRead) {
-      labelRead = true;
-      const first = await ask(
-        build(LABEL_HINT + part),
-        holdBack(onText, [...CONTROL_WORDS, 'LABEL']),
-        {
-          ...o,
-          undoable: true,
-        },
-      );
-      if (!requestsLabel(first.text)) return { reply: first };
-      deps.undoLast?.();
-      const end = await byProduct();
-      if (end) return { end };
-    }
-    const reply = await ask(build(safe + part), holdBack(onText, [...CONTROL_WORDS, 'LABEL']), o);
-    // Still only the word, with nothing in the prompt that asks for it: nothing to show.
-    return { reply: /^\W*LABEL\W*$/.test(reply.text) ? { ...reply, text: '' } : reply };
-  };
   /** An answer with no lookup: never a request word for the app in it (CONTROL_WORDS). */
   const clean = (r: T) => ({ ...r, text: withoutControlWords(r.text), web: [] as WebSource[] });
   // The offline packs read files on the phone: they can answer with Online lookup off.
@@ -993,9 +965,7 @@ export async function askWithLookup<T extends Asked>(
     if (photo || opts.force) return clean(await ask(build(''), holdBack(onText, CONTROL_WORDS)));
     // A plain answer the model still wrote as LOOKUP (the chat's earlier turns taught it, h2h
     // W11 showed the bare word): never shown; looked up when that can be, else said as such.
-    const said = await askLabelled('', { undoable: true });
-    if ('end' in said) return said.end;
-    const plain = said.reply;
+    const plain = await ask(build(safe), holdBack(onText, CONTROL_WORDS), { undoable: true });
     if (!requestsLookup(plain.text)) {
       const shown = clean(plain);
       onText(shown.text);
@@ -1024,9 +994,9 @@ export async function askWithLookup<T extends Asked>(
     // unsure of a fact answered LOOKUP and was asked again (phone, 21 Dec: a lookup with Online
     // off had its first word at about 13 s). Asked once, told Online is off.
     if (!(opts.sorted && !canLook)) {
-      const said = await askLabelled(LOOKUP_HINT, { undoable: true });
-      if ('end' in said) return said.end;
-      const first = said.reply;
+      const first = await ask(build(safe + LOOKUP_HINT), holdBack(onText, CONTROL_WORDS), {
+        undoable: true,
+      });
       if (!requestsLookup(first.text)) return clean(first);
       deps.undoLast?.();
       // Not sure, or a medicine or food by name: by that name first, a search only if it has none.
@@ -1042,9 +1012,9 @@ export async function askWithLookup<T extends Asked>(
     if (!canLook) {
       // Nothing to look in: asked once more, told so, and what it can answer is answered (an
       // idea, advice); only a fact it can't give is said to need the internet.
-      const said = await askLabelled(LOOKUP_OFF_HINT, { undoable: true });
-      if ('end' in said) return said.end;
-      const again = said.reply;
+      const again = await ask(build(safe + LOOKUP_OFF_HINT), holdBack(onText, CONTROL_WORDS), {
+        undoable: true,
+      });
       if (withoutControlWords(again.text).trim() && !requestsLookup(again.text))
         return clean(again);
       deps.undoLast?.();
@@ -1296,7 +1266,7 @@ export function answerWithLookup<T extends Asked>(a: {
   /** The sorter chose a plain answer: the model may still ask for a lookup (LOOKUP_HINT). */
   mayLookup?: boolean;
   /** The harm check read a question about a medicine. */
-  label?: boolean;
+  medicine?: boolean;
   /** The message reads as a person at risk, or a request to do harm. */
   careful?: boolean;
   previous?: Earlier | string;
@@ -1318,7 +1288,7 @@ export function answerWithLookup<T extends Asked>(a: {
       news: a.news,
       follows: a.follows,
       mayLookup: a.mayLookup,
-      label: a.label,
+      medicine: a.medicine,
       careful: a.careful,
       product: a.product,
     },

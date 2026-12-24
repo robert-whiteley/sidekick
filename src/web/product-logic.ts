@@ -102,7 +102,7 @@ const NAMED: [string, string, string?][] = [
  * The product pass writes one line: the kind and the name, as the question writes it. With
  * worked cases: asked in one line, it called reminders and plain food a medicine or a food
  * (33 of 54 everyday messages against 0 of 54, and the kind right for 105 of 120 products
- * against 110; the sets the wording was written on, 24 Dec).
+ * against 115; the sets the wording was written on, 24 Dec).
  */
 export const PRODUCT_SYSTEM =
   'You name the product a question to a phone assistant is about. You never answer the question.\n' +
@@ -434,13 +434,19 @@ export const itemPage = (i: Item, lang: string): ProductPage | null =>
       ? { lang: 'en', title: i.pages.en }
       : null;
 
+/** The first sentence of a page's opening. */
+const firstSentence = (lead: string) =>
+  /^.{30,}?[.。!?！？](?=\s|$|[^\s\d])/su.exec(lead)?.[0] ?? lead;
+
 /**
- * Whether a page a redirect led to is about the product and nothing else: the page's opening names
+ * Whether a page a redirect led to is about the product and nothing else: its first sentence names
  * it, or Wikidata lists it as another name of the same thing. A redirect alone says only where the
- * name is mentioned: a cold remedy of three substances leads to the page of one of them.
+ * name is mentioned: a cold remedy of three substances leads to the page of one of them, and that
+ * page's opening may name it too, as one it goes into (brands bench, 24 Dec: the ingredient that
+ * mattered to the question was left out).
  */
 export const redirectIsProduct = (page: NamedPage, item: Item | undefined, name: string) =>
-  writesName(page.lead, name) || !!item?.names.some((n) => sameName(n, name));
+  writesName(firstSentence(page.lead), name) || !!item?.names.some((n) => sameName(n, name));
 
 // ---------------------------------------------------------------- the passages
 

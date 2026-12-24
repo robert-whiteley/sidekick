@@ -23,7 +23,7 @@ import {
   writesName,
 } from '@/web/product-logic';
 import { matchProduct } from '@/web/product';
-import { LABEL_HINT, requestsLabel, SAFE_HINT } from '@/web/label-check';
+import { SAFE_HINT } from '@/web/label-check';
 
 jest.mock('expo-network', () => ({ getNetworkStateAsync: jest.fn() }));
 jest.mock('@/memory/store', () => ({ listSpeakers: async () => [] }));
@@ -65,7 +65,7 @@ const PAGES: Record<string, Page> = {
     item: 'Q4',
   },
   Paracetamol: {
-    lead: 'Paracetamol, or acetaminophen, is a medication for fever and pain. Brand names include Panadol and Tylenol.',
+    lead: 'Paracetamol, or acetaminophen, is a medication for fever and pain. Brand names include Panadol and Tylenol, and it goes into Coldorin with two others.',
     body: '== Dosage ==\nThe recommended maximum daily dose for an adult is 4 grams in 24 hours in most countries.\n== Brands ==\nFrenadol holds paracetamol with dextromethorphan and chlorphenamine in one sachet.',
     item: 'Q5',
   },
@@ -76,6 +76,7 @@ const PAGES: Record<string, Page> = {
 const REDIRECTS: Record<string, string> = {
   Panadol: 'Paracetamol',
   Frenadol: 'Paracetamol',
+  Coldorin: 'Paracetamol',
   'Nurofen Plus': 'Nurofen',
   Gaviscon: 'Antacid',
 };
@@ -84,7 +85,7 @@ const ITEMS: Record<string, Entity> = {
   Q2: { names: ['ibuprofen'], atc: ['M01AE01'], page: 'Ibuprofen' },
   Q3: { names: ['pseudoephedrine'], atc: ['R01BA02'], page: 'Pseudoephedrine' },
   Q4: { names: ['The Great Gig in the Sky'] },
-  Q5: { names: ['paracetamol', 'acetaminophen'], atc: ['N02BE01'], page: 'Paracetamol' },
+  Q5: { names: ['paracetamol', 'acetaminophen', 'Panadol'], atc: ['N02BE01'], page: 'Paracetamol' },
   Q6: { names: ['antacid'], atc: ['A02A'], page: 'Antacid' },
   Q7: { names: ['Rennie'] },
   Q8: { names: ['codeine'], atc: ['R05DA04'], page: 'Codeine' },
@@ -290,94 +291,83 @@ test('a source titled by what the question names', () => {
   expect(titledFor('side effects of Nurofen', [])).toBe(false);
 });
 
-describe('a medicine question the sorter took for a plain one: the model writes LABEL', () => {
+describe('a medicine question the sorter took for a plain one', () => {
   const asks = async (
     line: string,
     o: {
       on?: boolean;
-      label?: boolean;
+      medicine?: boolean;
       mayLookup?: boolean;
       lookup?: boolean;
       previous?: { q: string; a: string };
-      first?: string;
     } = {},
   ) => {
     asked = [];
     const prompts: string[] = [];
-    let dropped = 0;
-    const shown: string[] = [];
     const r = await answerWithLookup({
       question: 'How much is too much Panadol?',
       build: (w) => `${w}Q`,
       ask: async (p, onText) => {
         prompts.push(p);
-        const text = p.includes(LABEL_HINT)
-          ? (o.first ?? 'LABEL')
-          : p.includes('[1]')
-            ? 'At most 4 grams in 24 hours [1].'
-            : 'Memory.';
+        const text = p.includes('[1]') ? 'At most 4 grams in 24 hours [1].' : 'Memory.';
         onText(text);
         return { text, stats };
       },
-      deps: { ...deps(line, o.on ?? true), undoLast: () => dropped++ },
+      deps: deps(line, o.on ?? true),
       lookup: o.lookup ?? false,
-      label: o.label ?? true,
+      medicine: o.medicine ?? true,
       mayLookup: o.mayLookup ?? !o.lookup,
       previous: o.previous,
       follows: !!o.previous,
-      onText: (t) => shown.push(t),
     });
-    return { r, prompts, dropped, shown };
+    return { r, prompts };
   };
 
-  test('is answered from its source, and the word is never shown', async () => {
-    for (const mayLookup of [true, false]) {
-      const x = await asks('MEDICINE: Panadol', { mayLookup });
+  test('is answered from its source, with no answer from memory first', async () => {
+    for (const o of [{ mayLookup: true }, { mayLookup: false }, { lookup: true }]) {
+      const x = await asks('MEDICINE: Panadol', o);
       expect(x.r.text).toBe('Panadol: Paracetamol\n\nAt most 4 grams in 24 hours [1].');
       expect(x.r.web.map((s) => s.title)).toEqual(['Paracetamol']);
-      expect(x.dropped).toBe(1);
-      expect(x.shown.join()).not.toMatch(/LABEL/);
+      expect(x.prompts).toHaveLength(1);
     }
   });
   test('Online off: nothing is said from memory', async () => {
     const off = await asks('MEDICINE: Panadol', { on: false });
     expect(off.r).toMatchObject({ offAsked: true, product: true, web: [] });
     expect(off.r.text).toMatch(/Panadol.*leaflet/);
+    expect(off.prompts).toEqual([]);
     expect(asked).toEqual([]);
   });
   test('no product named: answered as usual, told to state nothing about one', async () => {
     for (const line of ['OTHER', 'OTHER: Panadol', '']) {
       const x = await asks(line);
       expect(x.r.text).toBe('Memory.');
-      expect(x.prompts[1]).toContain(SAFE_HINT);
-      expect(x.prompts[1]).not.toContain(LABEL_HINT);
+      expect(x.prompts).toHaveLength(1);
+      expect(x.prompts[0]).toContain(SAFE_HINT);
     }
   });
   test('general sources beside a medicine question: nothing about it from a page about another', async () => {
     const x = await asks('OTHER', { lookup: true });
     expect(x.prompts.at(-1)).toContain(SAFE_HINT);
   });
-  test('an ordinary answer costs no pass more', async () => {
-    const x = await asks('OTHER', { first: 'Oaks grow slowly.' });
-    expect(x.r.text).toBe('Oaks grow slowly.');
-    expect(x.prompts).toHaveLength(1);
-  });
   test('a reply to a product’s answer is read before the model goes on from it', async () => {
     await asks('MEDICINE: Panadol');
     const x = await asks('MEDICINE: Panadol', {
-      label: false,
+      medicine: false,
       previous: { q: 'What is Panadol for?', a: 'Pain.' },
     });
     expect(x.prompts).toHaveLength(1);
     expect(x.r.web).toHaveLength(1);
   });
-  test('any other message has no such line in its prompt', async () => {
-    const x = await asks('MEDICINE: Panadol', { label: false });
-    expect(x.prompts[0]).not.toContain(LABEL_HINT);
+  test('any other message has no pass more and no such line', async () => {
+    const x = await asks('MEDICINE: Panadol', { medicine: false });
+    expect(x.prompts).toEqual([expect.not.stringContaining(SAFE_HINT)]);
+    expect(asked).toEqual([]);
   });
-  test('the word', () => {
-    expect(requestsLabel('LABEL.')).toBe(true);
-    expect(requestsLabel('Read the label')).toBe(false);
+  test('a remedy a substance goes into with others is not that substance', async () => {
+    const m = await matchProduct('Coldorin', 'medicine', 'en', web);
+    expect(m.holds).toEqual([]);
+    expect(m.pages.every((p) => p.only === 'Coldorin')).toBe(true);
   });
 });
 

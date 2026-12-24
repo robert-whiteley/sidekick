@@ -277,7 +277,8 @@ export async function answerProduct<T extends Asked>(
   onStatus?: (line: string) => void,
   /**
    * 'sorted': the sorter said the question is about a product: with no name read, that is said.
-   * 'unsure': the model asked for a lookup, or for the label: only for a product named plainly.
+   * 'unsure': the model asked for a lookup, or the harm check read a medicine question: only for a
+   * product named plainly.
    */
   by: 'sorted' | 'unsure' = 'sorted',
   /** The harm check read a question about a medicine: a name of no clear kind is one. */

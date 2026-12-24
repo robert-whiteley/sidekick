@@ -166,7 +166,6 @@ import { queueOnline } from '@/engine/online-queue';
 import { answerAboutLinks, answerPastedTable } from './shared-doc';
 import { type Attachment, pastedTable } from './shared-doc-logic';
 import { urlsIn } from '@/web/link-logic';
-import { LABEL_HINT, SAFE_HINT } from '@/web/label-check';
 import { askWithLookup, type WebSource } from '@/web/lookup';
 import { research } from '@/web/research';
 import { RESEARCH_OFF_CARD } from '@/web/research-logic';
@@ -3586,7 +3585,7 @@ async function answerRequest(
       requeued: !!opts?.forceLookup,
       careful: careKind === 'support' || careKind === 'unsafe',
       // Not an answer from the owner's notes: they may name a medicine.
-      label:
+      medicine:
         opts?.harm === 'dose' &&
         !aboutApp &&
         !toolData &&
@@ -3623,8 +3622,7 @@ async function answerRequest(
     /** More pictures for the same turn: the other parts of a closer look. */
     parts: string[] = [],
   ) {
-    // Repeated for the language only: nothing reads a LABEL there.
-    answerPrompt = prompt.replace(LABEL_HINT, () => SAFE_HINT);
+    answerPrompt = prompt;
     {
       // Would overflow the model's chat (compaction kept being interrupted): start fresh from
       // the summary and the last turns.
