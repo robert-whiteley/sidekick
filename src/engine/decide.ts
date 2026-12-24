@@ -57,6 +57,7 @@ import {
   DECIDE_TOOLS,
   DELETE_SYSTEM,
   deletePrompt,
+  DRAFT_ABOUT_SYSTEM,
   DRAFT_REPLY_SYSTEM,
   draftReplyPrompt,
   parseDraftReply,
@@ -225,6 +226,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   LANGUAGE_SYSTEM,
   NAME_SYSTEM,
   SITUATION_SYSTEM,
+  DRAFT_ABOUT_SYSTEM,
   DRAFT_REPLY_SYSTEM,
   SEND_NOW_SYSTEM,
   SIGHT_SYSTEM,
@@ -399,14 +401,18 @@ const WORDS_BACK_TOOLS: ReadonlySet<string> = new Set(['translate', 'repeat', 'r
 const draftAsk = (ask: SideAsk) => async (prompt: string, system: string, maxTokens: number) =>
   (await ask(prompt, { system, pass: 'card', maxTokens, scratch: true, diskSystem: true })).text;
 
-/** Whether [question] is about the draft that waits (DRAFT_REPLY_SYSTEM); null: no clear letter. */
+/**
+ * Whether [question] is about the draft that waits: DRAFT_REPLY_SYSTEM, or DRAFT_ABOUT_SYSTEM for one
+ * read as a refusal. null: no clear letter.
+ */
 export async function draftReply(
   question: string,
   draft: string | undefined,
   ask: SideAsk = direct,
+  refusal = false,
 ): Promise<boolean | null> {
   const { text } = await ask(draftReplyPrompt(question, draft), {
-    system: DRAFT_REPLY_SYSTEM,
+    system: refusal ? DRAFT_ABOUT_SYSTEM : DRAFT_REPLY_SYSTEM,
     // Logged with the card's pass: the same kind of short pass about a thing that waits.
     pass: 'card',
     maxTokens: 2,
@@ -1194,7 +1200,7 @@ export async function decideRequest(
   });
   if (opts.draftOpen && opts.draft && !opts.photo && !opts.file && !opts.part) {
     refused = (await draftWord(opts.draft, question, draftAsk(side))) === 'not';
-    if (refused && (await draftReply(question, opts.draft, side).catch(() => null)) !== false)
+    if (refused && (await draftReply(question, opts.draft, side, true).catch(() => null)) !== false)
       return toDraft('draft refused');
   }
   // A line heard with no name in the reply window: the model has just said whether it replies to
