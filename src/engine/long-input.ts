@@ -5,8 +5,18 @@
  * answer is told to pick out the few things worth acting on rather than echo it. Pure; tested in
  * __tests__/long-input-test.ts.
  */
-import { formatDue } from '@/memory/followup-logic';
-import { type Half, hourIn, momentCount, momentOf, momentsIn } from '@/memory/moment-words';
+import { fullTime } from '@/memory/followup-logic';
+import {
+  type Clock,
+  dayOfMark,
+  type Half,
+  hourIn,
+  marksIn,
+  momentCount,
+  momentOf,
+  momentsIn,
+  plainText,
+} from '@/memory/moment-words';
 
 /** From this many characters a message is long: summarised, not repeated. */
 export const LONG_INPUT_CHARS = 1500;
@@ -167,7 +177,7 @@ export function longInputLine(q: string): string {
     // as easy to forget (f-013, open after #598), and with "at most five, never the usual ones"
     // every item of a week of seven came back numbered, as it did when given a line of its own
     // for the usual ones (probes, 22 Dec). So the model lists the things, and which of them are
-    // regular is asked of it one thing at a time afterwards (withoutRegular), where it is right.
+    // regular is asked of it a day at a time afterwards (listByDay), where it is right.
     // "One thing a line": a day's shift and what came after it were written as one line, and the
     // reminder made of it had both in its title and neither's time (probe, 22 Dec; f-013).
     return `The message is long. Unless it asks for something else, do not repeat it: say in one sentence what it is, then a numbered list of the things in it, one thing a line (two things on one day are two lines), each line as "day and time: the thing" with the day and time in the message’s own words, the soonest first. Do not count the items or say how many there are. It is a list to read: set nothing. Do not offer reminders: a card after your answer does.\n`;
@@ -175,71 +185,17 @@ export function longInputLine(q: string): string {
 }
 
 /**
- * One question about one thing of a list's answer: what kind of thing it is. Asked a line at a
- * time after the answer (withoutRegular): in the answer's own prompt the 2B model listed the usual
- * things with the rest whatever it was told, and asked for the numbers of the regular lines in one
- * reply it named one-off ones (5 of 5 lines of one list; probes, 22 Dec); one thing and two
- * letters it got right for 44 of 45 lines of seven answers, the other a letter that is neither
- * (kept). Two letters could not say which one-off things need a reminder: the card proposed the
- * appointments and gatherings at the hour they start and left out what the person had to do,
- * tell or buy for them (blind round 14 Dec, f-013, open after #643). So the one-off things are
- * told apart: something to turn up for (B), something to do (C), and both on one line (D); the
- * card proposes C and D first (listedReminders). Four letters read 37 of 43 made-up lines in five
- * languages as written here, every regular one but one as A (probe, 22 Dec). The worked cases
- * are made up.
- */
-export const REGULAR_SYSTEM =
-  'You read a message that lists things a person has on, and one thing from it. You do not answer the message.\n' +
-  'A: the message says the person does this thing regularly: every week, every day, "as usual", "like always", or it is their standing work, class, training, weekly shop or weekly call.\n' +
-  'B: only something to turn up for at its time: an appointment, a visit or delivery, a meeting, a meal, a party.\n' +
-  'C: only a thing they must do themselves and could forget: ring or tell someone, post, pay, hand in, collect, return, buy or book something.\n' +
-  'D: both: something to turn up for, and with it a thing to bring, buy, tell, sign, book or get ready for it.\n' +
-  'One letter.\n\n' +
-  (() => {
-    const en =
-      "Busy one: choir on Tuesday like every week, the dentist Wednesday at 3, my usual Friday shift, I must post the visa form by Thursday, and Saturday at 6 dinner at Li's, I said I would bring dessert.";
-    const de =
-      'Diese Woche: montags wie immer Training, Dienstag um 10 der Schornsteinfeger, Freitag die Steuer abgeben, Samstag um 16 Uhr Taufe, die Karte muss ich noch besorgen.';
-    return [
-      [en, 'Tuesday: choir', 'A'],
-      [en, 'Wednesday at 3: dentist', 'B'],
-      [en, 'Thursday: post the visa form', 'C'],
-      [en, "Saturday at 6: dinner at Li's, bring dessert", 'D'],
-      [de, 'Freitag: Steuer abgeben', 'C'],
-      [de, 'Montag: Training', 'A'],
-      [de, 'Samstag 16 Uhr: Taufe, Karte besorgen', 'D'],
-      [de, 'Dienstag um 10: Schornsteinfeger', 'B'],
-    ] as const;
-  })()
-    .map(([m, t, x]) => `Message: ${JSON.stringify(m)}\nThing: ${JSON.stringify(t)}\nLetter: ${x}`)
-    .join('\n\n');
-
-/**
- * What a one-off thing of a list is (REGULAR_SYSTEM): something to turn up for ('event'),
- * something to do ('todo'), or something to do for a thing to turn up for on the same line
- * ('prep'). A regular thing is taken out and has no kind.
+ * What a one-off thing of a list is (DAY_SYSTEM): something to turn up for ('event'), something
+ * to do ('todo'), or something to do first for a thing to turn up for ('prep').
  */
 export type ListKind = 'event' | 'todo' | 'prep';
 
-/** The kinds the model gave a list's lines (withoutRegular), by the line's text. */
+/** The kinds of a list's lines (listByDay), by the line's text. */
 export type ListKinds = ReadonlyMap<string, ListKind>;
 
-/** The kind check's letter: 'regular' (A), a one-off's kind (B, C, D), or null (not clear). */
-export function parseListKind(reply: string): 'regular' | ListKind | null {
-  const m = /^\W*([ABCD])\b/.exec(reply.trim());
-  return m ? ({ A: 'regular', B: 'event', C: 'todo', D: 'prep' } as const)[m[1] as 'A'] : null;
-}
-
-export const regularPrompt = (question: string, thing: string) =>
-  `Message: ${JSON.stringify(question.slice(0, 2000))}\nThing: ${JSON.stringify(thing.slice(0, 200))}\nLetter:`;
-
-/** The most lines of a list's answer asked about: the first ones, which the answer put soonest. */
-export const REGULAR_ASKED = 14;
-
-const ITEM_LINE = /^(\s*)(\p{Nd}{1,2}[.)]|[-*•])\s+(.+)$/u;
 /** "Thursday at 9: the roofer comes": the when before a colon or a dash, then the thing. */
 const WHEN_THING = /^(.{2,48}?)\s*(?:[:：](?!\p{Nd})|\s[–—-])\s+(.{3,})$/u;
-
+const ITEM_LINE = /^(\s*)(\p{Nd}{1,2}[.)]|[-*•])\s+(.+)$/u;
 /** The words of a thing (three letters or more, any script), for telling it on several lines. */
 const thingWords = (line: string): Set<string> => {
   const plain = line.replace(/[*_`]+/g, '').trim();
@@ -264,17 +220,154 @@ export function repeatedThings(things: string[]): boolean[] {
 }
 
 /**
- * A list's answer without the things the person does regularly, and with at most
- * LIST_REMINDER_ITEMS things: a thing the answer holds on REPEATED_LINES lines or more goes out
- * unasked (repeatedThings), each other numbered or bulleted line is asked about once
- * (REGULAR_SYSTEM), a clear A takes it out, anything else keeps it, and the lines kept are
- * numbered again. Of more one-off things than LIST_REMINDER_ITEMS, the things to do stay before
- * the things to turn up for: cut by their order alone, the week's second half went, with what
- * was easiest to forget. An answer with fewer than two such lines, or with every line regular,
- * stays as it is. Only for a list that names days or times (listHasMoments). [kinds] gets the
- * kind the model gave each line kept, for the card (listedReminders).
+ * What a person has on one day of a list and what they must do for it, asked of their own message
+ * a day at a time. The answer's list was the only source of the card, and it lost what matters:
+ * the model wrote the wrong date beside a day (so the line was dated wrong or not at all), left
+ * out what had to be told, bought or brought for an appointment, and put that at the hour the
+ * appointment starts (23 of 55 errands of fourteen made-up weeks on the card in time; blind round
+ * 14 Dec, f-013, open after #653). Asked about one named day, it has little to mix up; the day is
+ * the message's, and a clock is taken only when the message says it. What is regular gets a word
+ * of its own and is left out, so no line of the answer is asked about any more (up to fourteen
+ * were). The worked cases are made up.
  */
-export async function withoutRegular(
+export const DAY_SYSTEM =
+  'You read what a person says they have on one day. Do not answer it. Write each thing it says on a line of its own, a few of the person’s own words, never translated, with one of these words in front:\n' +
+  'go: they go to it or are there for it: an appointment, a visit, someone who comes, a meal, a party.\n' +
+  'first: they must do it before that: tell or ask someone, buy, bring, cook, clear, get. What they say they do not have yet is something to get.\n' +
+  'do: something else to do that day: pay, post, return, collect, hand in.\n' +
+  'usual: what they do regularly or as always: work, a shift, school, a class, training.\n' +
+  'none: a free day.\n' +
+  'After go and do, the time it says in brackets, in digits, or - when it says none. Only what is said there: most days have no first.\n\n' +
+  [
+    [
+      'Wednesday the dentist at 3 and I have to ask Lou to mind the dog',
+      'go [3]: dentist\nfirst: ask Lou to mind the dog',
+    ],
+    ['Montag um 10 kommt der Schornsteinfeger', 'go [10]: Schornsteinfeger'],
+    ['choir on Tuesday like every week', 'usual: choir'],
+    ['Friday I must post the visa form', 'do [-]: post the visa form'],
+    ['sábado libre', 'none'],
+    [
+      'Samstag um 16 Uhr Taufe, eine Karte habe ich noch nicht',
+      'go [16]: Taufe\nfirst: Karte besorgen',
+    ],
+    ['jeudi rendre les skis avant 17 h 30', 'do [17:30]: rendre les skis'],
+    ["Sunday my cousin's play at half past 7pm", "go [7:30pm]: cousin's play"],
+  ]
+    .map(([t, x]) => `Said: ${JSON.stringify(t)}\n${x}`)
+    .join('\n\n');
+
+export const dayPrompt = (said: string) => `Said: ${JSON.stringify(said.slice(0, 600))}`;
+
+/** Room for one day's things: a few short lines. */
+export const DAY_TOKENS = 90;
+/** The most days of a list asked about. */
+export const DAYS_ASKED = 10;
+
+/** One thing of a day: [time] as the model wrote it, checked against the message by listByDay. */
+export type DayThing = { kind: ListKind; text: string; time: string };
+
+/** One day's things, by their word; a line with none, or a usual thing or free day, is left out. */
+export function parseDayThings(reply: string): DayThing[] {
+  return reply.split('\n').flatMap((l) => {
+    const m = /^\W*(go|first|do)\s*(?:\[([^\]]*)\])?\s*[:：]\s*(.*\p{L}.*)$/iu.exec(l.trim());
+    if (!m) return [];
+    const kind = ({ go: 'event', first: 'prep', do: 'todo' } as const)[m[1].toLowerCase() as 'go'];
+    return [{ kind, text: m[3].replace(/[*_`]+/g, '').trim(), time: (m[2] ?? '').trim() }];
+  });
+}
+
+/** Where a clause ends, in any language's punctuation. */
+const CLAUSE_END = /[.,;:!?…、。，；：！？\n]/;
+/** A question to the assistant around the list ("what am I likely to forget?") is no plan. */
+const QUESTION = /[^.!?。！？\n]*[?？]/g;
+
+/**
+ * The days [question] names from today on, soonest first, each with the message's own word for it
+ * and what the message says of it: from the start of the clause that names the day to the clause
+ * that names the next one. Asked about one day with the whole message before it, the small model
+ * gave most days another day's errand (36 of them in fourteen made-up weeks, probe, 22 Dec). Days
+ * named together ("Monday and Wednesday training") share what follows them.
+ */
+export function daysNamed(
+  question: string,
+  now: Date,
+): { day: number; word: string; said: string }[] {
+  const raw = question.normalize('NFC').replace(QUESTION, ' ');
+  // Positions of the marks are in the plain text, letter for letter where nothing else is folded.
+  const t = plainText(raw);
+  const same = raw.replace(/\s+/g, ' ');
+  const text = same.length === t.length ? same : t;
+  const today = dayOf(now.getTime());
+  const marks = marksIn(raw)
+    .flatMap((m) =>
+      m.kind === 'weekday' || m.kind === 'date' || (m.kind === 'relative' && !m.hours) ? [m] : [],
+    )
+    .sort((x, y) => x.a - y.a);
+  const starts = marks.map((m, i) => {
+    const from = marks[i - 1]?.b ?? 0;
+    for (let k = m.a - 1; k >= from; k--) if (CLAUSE_END.test(text[k])) return k + 1;
+    return i ? m.a : 0;
+  });
+  const out = new Map<number, { word: string; said: string }>();
+  // The end of a stretch of days ("... to Friday") stands in another day's clause: what it says is
+  // that day's, so it goes when the day has a clause of its own.
+  const own = new Set(
+    marks.filter((m, i) => !i || starts[i] !== m.a).map((m) => dayOfMark(m, now)),
+  );
+  let carried = '';
+  for (let i = marks.length - 1; i >= 0; i--) {
+    const m = marks[i];
+    const clause = text.slice(starts[i], starts[i + 1] ?? text.length).trim();
+    // Only a joining word up to the next day's name: what that one has is for both.
+    const between = text.slice(m.b, starts[i + 1] ?? text.length);
+    const joined =
+      i + 1 < marks.length &&
+      !CLAUSE_END.test(between) &&
+      (between.match(/\p{L}/gu)?.length ?? 0) <= JOIN_LETTERS;
+    const said = joined ? `${clause} ${carried}` : clause;
+    carried = said;
+    const day = dayOfMark(m, now);
+    if (day < today || (i > 0 && starts[i] === m.a && !joined && own.has(day))) continue;
+    const before = out.get(day);
+    out.set(day, {
+      // Written whole: a short name alone on a line of the list is no day (moment-words.ts).
+      word: (m.kind === 'weekday' && m.name) || text.slice(m.a, m.b).trim(),
+      said: before ? `${said} ${before.said}` : said,
+    });
+  }
+  return [...out]
+    .map(([day, d]) => ({ day, ...d }))
+    .sort((x, y) => x.day - y.day)
+    .slice(0, DAYS_ASKED);
+}
+
+/** At most this many letters between two days' names join them ("and", "bis"). */
+const JOIN_LETTERS = 4;
+
+/** Whether some word of [thing] stands in [said], by its first letters (a word changes its end). */
+function saidThere(thing: string, said: string): boolean {
+  const t = plainText(said);
+  return (plainText(thing).match(/\p{L}{2,}/gu) ?? []).some((w) =>
+    // A script with no spaces: any two characters of it; else four letters, or the short word whole.
+    /^[a-z\u0370-\u06ff]/.test(w)
+      ? w.length < 4
+        ? new RegExp(`(?<!\\p{L})${w}(?!\\p{L})`, 'u').test(t)
+        : t.includes(w.slice(0, 4))
+      : [...w].some((_, i) => i + 2 <= w.length && t.includes(w.slice(i, i + 2))),
+  );
+}
+
+const two = (n: number) => String(n).padStart(2, '0');
+
+/**
+ * The answer to a list of commitments with its own list written again from the message, a day at a
+ * time (DAY_SYSTEM): what the answer says before and after its list stays, each line is "day time:
+ * thing" with the message's word for the day, and only a clock the message holds. [kinds] gets
+ * what each line is, for the card (listedReminders). The answer as it is when it holds no list (it was
+ * asked for something else), or no day gave anything.
+ */
+export async function listByDay(
   answer: string,
   question: string,
   ask: (prompt: string, system: string, maxTokens: number) => Promise<string>,
@@ -284,43 +377,58 @@ export async function withoutRegular(
   if (!listHasMoments(question, now)) return answer;
   const lines = answer.split('\n');
   const at = lines.flatMap((l, i) => (ITEM_LINE.test(l) ? [i] : []));
-  if (at.length < 2) return answer;
-  const drop = new Set<number>();
-  const repeated = repeatedThings(at.map((i) => ITEM_LINE.exec(lines[i])![3]));
-  const keptAt: { i: number; kind: ListKind }[] = [];
-  for (const [n, i] of at.entries()) {
-    if (repeated[n] || n >= REGULAR_ASKED) {
-      drop.add(i);
-      continue;
-    }
-    const thing = ITEM_LINE.exec(lines[i])![3]
-      .replace(/[*_`]+/g, '')
-      .trim();
-    const reply = await ask(regularPrompt(question, thing), REGULAR_SYSTEM, 2).catch(() => '');
-    const kind = parseListKind(reply);
-    if (kind === 'regular') drop.add(i);
-    else {
-      keptAt.push({ i, kind: kind ?? 'event' });
-      kinds?.set(thing, kind ?? 'event');
+  const days = daysNamed(question, now);
+  if (at.length < 2 || days.length < 2) return answer;
+  const items: { line: string; kind: ListKind }[] = [];
+  for (const { word, said: text } of days) {
+    const things = parseDayThings(
+      await ask(dayPrompt(text), DAY_SYSTEM, DAY_TOKENS).catch(() => ''),
+      // A heading of the question's own ("meal", "get") is nothing the person said.
+    ).filter((t) => t.kind === 'todo' || saidThere(t.text, text));
+    // The time the model wrote beside a thing: taken when the day's own words hold it, with the
+    // half of the day those words give it.
+    const clocks = momentsIn(text, now).flatMap((m) => (m.clock ? [m] : []));
+    const digits = plainText(text).match(/\d+/g) ?? [];
+    const clockOf = (time: string): { clock: Clock; half: Half | null } | null => {
+      const got = momentOf(`${word} ${time}`, now);
+      const c = got?.clock;
+      if (!c) return null;
+      const there = clocks.find((m) => m.clock!.h % 12 === c.h % 12 && m.clock!.m === c.m);
+      if (there) return { clock: there.clock!, half: there.half };
+      const has = digits.some((d) => +d === c.h) && (!c.m || digits.some((d) => +d === c.m));
+      return has ? { clock: c, half: got.half } : null;
+    };
+    // What is for an event goes with the one before it, or the day's first when it came earlier.
+    const first = things.find((t) => t.kind === 'event');
+    let event = first?.text ?? '';
+    let start = first ? clockOf(first.time) : null;
+    for (const { kind: letter, text: thing, time } of things) {
+      const own = clockOf(time);
+      // To get ready for nothing named that day: a thing to do.
+      const kind = letter === 'prep' && !event ? 'todo' : letter;
+      if (kind === 'event') [start, event] = [own, thing];
+      // What is for an event is dated by it, whatever clock its own line repeats.
+      const when = kind === 'prep' ? start : own;
+      const hour = !when
+        ? ''
+        : when.half
+          ? ` ${two(hourIn(when.clock, when.half))}:${two(when.clock.m)}`
+          : ` ${when.clock.h}:${two(when.clock.m)}`;
+      const line = `${word.charAt(0).toUpperCase()}${word.slice(1)}${hour}: ${thing}${kind === 'prep' && event ? ` (${event})` : ''}`;
+      if (items.some((i) => i.line === line)) continue;
+      items.push({ line, kind });
     }
   }
-  // More than a week's worth: the things to do first, then the things to turn up for.
-  const room = [...keptAt]
-    .sort((a, b) => +(a.kind === 'event') - +(b.kind === 'event'))
-    .slice(LIST_REMINDER_ITEMS);
-  for (const { i } of room) drop.add(i);
-  const kept = keptAt.length - room.length;
-  if (!drop.size || !kept) return answer;
-  let n = 0;
-  return lines
-    .flatMap((l, i) => {
-      if (drop.has(i)) return [];
-      const m = ITEM_LINE.exec(l);
-      if (!m || !/\p{Nd}/u.test(m[2])) return [l];
-      n += 1;
-      return [`${m[1]}${n}${m[2].slice(-1)} ${m[3]}`];
-    })
-    .join('\n');
+  // The same thing on several days is a standing one, whether or not the message calls it usual.
+  const repeated = repeatedThings(items.map((i) => i.line));
+  const kept = items.filter((_, i) => !repeated[i]);
+  if (!kept.length) return answer;
+  for (const { line, kind } of kept) kinds?.set(line, kind);
+  return [
+    ...lines.slice(0, at[0]),
+    ...kept.map(({ line }, i) => `${i + 1}. ${line}`),
+    ...lines.slice(at.at(-1)! + 1),
+  ].join('\n');
 }
 
 /** One reminder the answer to a list names: a row ready to keep (followups.ts addFollowup). */
@@ -455,6 +563,8 @@ const dayHalf = (h: number): Half => (h % 12 >= 7 ? 'am' : 'pm');
 export const LIST_EVENT_ROOM = 5;
 /** The hour a reminder to get something ready is for on the evening before. */
 export const PREP_EVENING_HOUR = 18;
+/** How long before its own hour a thing to do is reminded of. */
+export const LEAD_MS = 60 * 60_000;
 
 /**
  * The reminders the answer to a list of commitments names: its dated lines (listedLines) whose
@@ -464,13 +574,14 @@ export const PREP_EVENING_HOUR = 18;
  * ([halves], listHalves); asked and not clear, the reminder is for the day with no time, never a
  * guessed half. Each thing once, at most LIST_REMINDER_ITEMS.
  *
- * With the kinds the model gave the lines ([kinds], withoutRegular): the things to do come
+ * With the kinds the model gave the lines ([kinds], listByDay): the things to do come
  * first, then the things only to turn up for, and those only while the card holds fewer than
  * LIST_EVENT_ROOM. A card of eight was mostly appointments and gatherings at the hour they
  * start, and left out what had to be told or bought for them (blind round 14 Dec, f-013). A
- * thing to get ready for something on the same line ('prep') is reminded of before it, never at
- * its start, when it is too late: the morning of that day, or the evening before when the thing
- * is before noon; its title keeps the hour of the thing itself.
+ * thing to get ready for something ('prep') is reminded of before it, never at its start, when it
+ * is too late: the evening before, while shops are open and someone can still be told; with that
+ * evening past, that morning, or an hour before. A thing to do by an hour of its own is reminded
+ * of an hour before it. Its title keeps the hour of the thing itself.
  */
 export function listedReminders(
   answer: string,
@@ -496,22 +607,39 @@ export function listedReminders(
     // The hour of the thing itself, as the phone writes a time, kept in a title moved before it;
     // with its weekday when the reminder is for the evening before.
     let starts = '';
-    if (kind === 'prep' && !allDay) {
+    if (kind !== 'event') {
       const itself = new Date(dueAt);
-      const hour = itself.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+      const weekday = itself.toLocaleDateString(undefined, { weekday: 'short' });
+      const hour = allDay
+        ? ''
+        : l.half
+          ? itself.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+          : // Its half was only worked out: the hour as the person said it.
+            `${l.clock!.h}:${two(l.clock!.m)}`;
       const before = new Date(l.day).setHours(PREP_EVENING_HOUR - 24, 0, 0, 0);
-      const early = itself.getHours() < 12 && before > now.getTime();
-      starts = early
-        ? `${itself.toLocaleDateString(undefined, { weekday: 'short' })} ${hour}`
-        : hour;
-      allDay = !early;
-      dueAt = early ? before : morning;
+      if (kind === 'prep' && before > now.getTime()) {
+        starts = hour ? `${weekday} ${hour}` : weekday;
+        dueAt = before;
+        allDay = false;
+      } else if (hour && kind === 'prep' && morning > now.getTime() && morning < dueAt - LEAD_MS) {
+        starts = hour;
+        dueAt = morning;
+        allDay = true;
+      } else if (hour && dueAt - LEAD_MS > now.getTime()) {
+        // A thing to do by its own hour (a counter that shuts), or the last chance to get ready.
+        starts = hour;
+        dueAt -= LEAD_MS;
+      }
     }
     if (dueAt <= now.getTime()) continue;
     const thing = l.title.replace(/^[\s\p{P}]+|[\s\p{P}]+$/gu, '');
     if (thing.length < 3) continue;
     // Moved before its hour: the title says when the thing itself is.
-    const title = starts ? `${thing} (${starts})` : thing;
+    const title = !starts
+      ? thing
+      : l.title.trim().endsWith(')')
+        ? `${thing}, ${starts})`
+        : `${thing} (${starts})`;
     if (found.some((o) => o.r.title.toLowerCase() === title.toLowerCase())) continue;
     found.push({
       is: kind,
@@ -541,6 +669,7 @@ export async function listHalves(
   now: Date = new Date(),
 ): Promise<Map<string, Half | null>> {
   const out = new Map<string, Half | null>();
+  const halves = new Map<string, Half | null>();
   if (!listHasMoments(question, now)) return out;
   const days = new Set<number>();
   for (const m of momentsIn(question, now)) days.add(m.day ?? dayOf(now.getTime()));
@@ -552,8 +681,14 @@ export async function listHalves(
     // One to six with nothing said are the afternoon's (dayHalf): asked, the model put a garage
     // visit "at 4" before dawn (probe, 22 Dec), and a plan that early is said with its half.
     if (l.clock.h >= LATE_MORNING || l.clock.h % 12 < EARLY_MORNING) continue;
-    const reply = await ask(halfPrompt(question, l.plain), HALF_SYSTEM, 2).catch(() => '');
-    out.set(l.plain, parseHalf(reply));
+    // What is for a thing has that thing's hour: asked once for both.
+    const key = `${l.day}|${l.clock.h}:${l.clock.m}`;
+    if (!halves.has(key))
+      halves.set(
+        key,
+        parseHalf(await ask(halfPrompt(question, l.plain), HALF_SYSTEM, 2).catch(() => '')),
+      );
+    out.set(l.plain, halves.get(key) ?? null);
   }
   return out;
 }
@@ -568,9 +703,9 @@ export const LIST_REMINDERS_ADD = 'Set them';
 export const LIST_REMINDERS_NO = 'No thanks';
 
 /** The card that proposes the reminders of a list's answer: each with its time, one tap for all. */
-export function listRemindersCard(items: ListedReminder[], now: Date): string {
+export function listRemindersCard(items: ListedReminder[]): string {
   const head = items.length === 1 ? 'Set this reminder?' : `Set these ${items.length} reminders?`;
-  return `${head}\n${items.map((f) => `• ${f.title} (${formatDue(f, now)})`).join('\n')}`;
+  return `${head}\n${items.map((f) => `• ${f.title} (${fullTime(f.dueAt!, f.allDay)})`).join('\n')}`;
 }
 
 /** Said after a list's answer when its reminders are on a card. */

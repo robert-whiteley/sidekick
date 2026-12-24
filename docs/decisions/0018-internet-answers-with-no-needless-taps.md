@@ -110,10 +110,11 @@ decided for itself whether it may go online, and none asked how the request had 
    read the request yet, before the window opens by itself. For a search it takes the place of the
    narrow question asked before, so a plain search takes no pass more; a place or an app search
    read as practical help is asked both, one pass more.
-3. **Closed by default after it.** From a declined request until a new chat, every later request of
-   the chat starts held at the gate: nothing leaves for it until one more question reads it as about
-   something else. A path that never asks sends nothing. And no words or address with a part of the
-   declined person's name leave at all, in any chat, until the app starts again.
+3. **A decline changes nothing else** (24 December; before, it closed the whole chat, and texts,
+   emails and "near me" were refused with it). Only what is about to go out is asked about: does it
+   still mean the declined request? Not read counts as yes. That is one pass more, and only in a
+   chat with a decline in it. No words or address with a part of a declined person's name leave at
+   all, in any chat, until the app starts again. The refusal's words fit what was declined.
 4. **Whose home.** A reading of "a private person's home" is asked once more, narrowly
    (`PRIVATE_HOME_SYSTEM`): an official residence, a person of history, an animal or a business is
    looked up as usual. Only a clear answer takes the reading back.
@@ -129,7 +130,10 @@ decided for itself whether it may go online, and none asked how the request had 
    from the search itself. Any other person's home goes out only when they are in a Wikipedia pack
    on this phone (`inEncyclopedia`: first and last name both; a surname alone only when one
    well-read article is meant). Else it is declined, and without a pack the reply says the download
-   would let it answer about well-known people. An answer that can't be read stops the search.
+   would let it answer about well-known people. An answer that can't be read stops the search,
+   and the reply says only that; an offer (the Approve card) is still made, as nothing leaves with
+   it. A place for a map is read as one (`PLACE_KIND_SYSTEM`): a street named after someone goes, a
+   street the model made out of a person's name does not.
    A private person with a famous person's full name still goes out.
 
 ## Tests and benches

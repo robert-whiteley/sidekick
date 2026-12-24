@@ -2,7 +2,7 @@ import { friendlyMessage } from '@/engine/friendly-error';
 import { router } from 'expo-router';
 import { useState } from 'react';
 
-import { deleteAllData, exportAllData } from '@/engine/data-export';
+import { deleteAllData, exportAllData, exportedText } from '@/engine/data-export';
 import { askToDelete } from '@/engine/delete-plans';
 import { deleteRange } from '@/memory/store';
 import { DeleteBySource } from './SourcesSection';
@@ -18,7 +18,7 @@ export function DataSection({ onChanged }: { onChanged: () => void }) {
     setMsg(t('Choose a folder for the export…'));
     try {
       const r = await exportAllData();
-      setMsg(r ? t('Exported {n} files to “{folder}”.', { n: r.files, folder: r.folder }) : '');
+      setMsg(r ? exportedText(r) : '');
     } catch (e) {
       setMsg(`${t('Export failed.')} ${friendlyMessage(e)}`);
     }

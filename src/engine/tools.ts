@@ -50,7 +50,7 @@ import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
 import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
-import { fitCall } from './tool-fit-logic';
+import { asksNextAlarm, fitCall, ROUTE_MARKS } from './tool-fit-logic';
 import { fillCall, type FillContext, type ToolPick } from './fill-call';
 import {
   deceptiveCall,
@@ -109,14 +109,9 @@ import { parkedAnswerData } from './parked-data';
 import { parkedUnknownRows } from './parked-rows';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
-import { parseRepeat } from '@/memory/repeat-logic';
-import {
-  namesSeveralDays,
-  parseReminderRequest,
-  parseWhen,
-  readUntil,
-  splitWhen,
-} from '@/memory/followup-logic';
+import { settledArgs, SPOKEN_TIME_SYSTEM } from './spoken-when';
+import { type ReminderSet, remindersToSet, textToRead } from './reminder-set';
+import { parseReminderRequest, parseWhen, readUntil } from '@/memory/followup-logic';
 import { phoneSettingByCode, settingEnd, settingEndRead } from '@/integrations/setting-end';
 import { currencyCode } from '@/web/currency-logic';
 import type { WebSource } from '@/web/lookup-logic';
@@ -158,12 +153,7 @@ import { SANDBOX_MISSING, sandboxReply } from './sandbox-logic';
 import { numbersFromRequest } from './answer-check';
 import { ingredientFromQuestion, NEEDS_INGREDIENT, needsIngredient } from '@/integrations/cooking';
 import { translateCallArgs, translateRefusal } from '@/integrations/translate';
-import {
-  thingsToAdd,
-  namedList,
-  reminderRequest,
-  withListMark,
-} from '@/integrations/reminders-logic';
+import { thingsToAdd, namedList, withListMark } from '@/integrations/reminders-logic';
 import type { FindRequest } from './phone-search';
 import { lookArgs, type LookArgs } from '@/memory/recall-logic';
 import type { Measure } from '@/memory/ambient-logic';
@@ -203,7 +193,7 @@ export type RouteOutcome =
   | { kind: 'plan'; plan: PlannedAction }
   /** Run this canonical request through the rules (reminders, routines, location, weather). */
   /** [until]: a repeat's end the argument step gave (a reminder "until June"), ms. */
-  | { kind: 'rules'; text: string; until?: number }
+  | { kind: 'rules'; text: string; until?: number; set?: ReminderSet }
   /** The normal answer path (memory search, recaps), with any time span already remembered. */
   /**
    * Answer normally; clipboard: with the copied text added (extras.ts); recording: the saved
@@ -321,6 +311,7 @@ const defaultAsk = async (
         system === THINGS_SYSTEM ||
         system === CLOCK_PARTS_SYSTEM ||
         system === CLOCK_CHECK_SYSTEM ||
+        system === SPOKEN_TIME_SYSTEM ||
         system === RECEIVED_SYSTEM,
     })
   ).text;
@@ -475,6 +466,18 @@ const HOME_TOOLS = new Set(['navigate', 'trip', 'app_search']);
 /** Directions: a place that names one of the person's contacts is that contact's home. */
 const ROUTE_TOOLS = new Set(['navigate', 'trip']);
 
+/** The names the person gave places on this phone ("call this place Gran's"). */
+async function savedPlaceNames(): Promise<string[]> {
+  try {
+    const { namedPlaces } =
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require('@/memory/places-store') as typeof import('@/memory/places-store');
+    return (await namedPlaces()).map((p) => p.name);
+  } catch {
+    return [];
+  }
+}
+
 export function groundedOutcome(
   name: string,
   args: Record<string, unknown>,
@@ -559,6 +562,19 @@ export async function runTool(
     console.log('[care] a message was declined: deceptive words');
     return { kind: 'reply', text: OUTWARD_DECLINED };
   }
+  // The call is checked against its tool's declared contract (an alarm set needs a clock time)
+  // before any card is shown (tool-fit-logic.ts).
+  const fit = fitCall(name, a, undefined, question);
+  if ('reply' in fit) return { kind: 'reply', text: fit.reply, asks: { tool: name, args: a } };
+  // A call its own arguments say cannot help (a route to a place only described, to a home whose
+  // address nobody said, or with no signal): answered in words from the fit's rows, with no card
+  // (blind round 14 Dec, f-005 and f-032). A home saved under its name on this phone needs no
+  // address: its route goes on.
+  if ('advise' in fit) {
+    const saved = fit.home ? contactInPlace(fit.home, await savedPlaceNames()) : null;
+    if (!ctx.routine && !saved) return { kind: 'answer', data: fit.advise };
+    a = Object.fromEntries(Object.entries(a).filter(([k]) => !ROUTE_MARKS.has(k)));
+  } else a = fit.args;
   // Where another person lives (the call's `home_of`, filled by the model in any wording): one
   // card with a caution and the person's tap; it stands in for the app card, never beside it.
   const place = str(a.destination) || str(a.to) || str(a.query);
@@ -573,16 +589,6 @@ export async function runTool(
     if (!(await confirmHome(home, place)))
       return { kind: 'reply', text: 'Okay, I didn’t do that.' };
   }
-  // The call is checked against its tool's declared contract (an alarm set needs a clock time)
-  // before any card is shown (tool-fit-logic.ts).
-  const fit = fitCall(name, a);
-  if ('reply' in fit) return { kind: 'reply', text: fit.reply, asks: { tool: name, args: a } };
-  // A call its own arguments say cannot help (a route to a place only described, or with no
-  // signal): answered in words from the fit's rows, with no card (blind round 14 Dec, f-005).
-  if ('advise' in fit) {
-    if (!ctx.routine) return { kind: 'answer', data: fit.advise };
-    a = Object.fromEntries(Object.entries(a).filter(([k]) => k !== 'known'));
-  } else a = fit.args;
   // A clear or snooze whose app or person is no name (left open by the readings of the request,
   // or the request copied there): asked which, before any card and never widened to all.
   const which = whichNotifications(name, a, question);
@@ -596,7 +602,7 @@ export async function runTool(
       now,
     });
     if (first && 'ask' in first)
-      return { kind: 'reply', text: first.ask, asks: { tool: name, args: a } };
+      return { kind: 'reply', text: first.ask, asks: { tool: name, args: settledArgs(a) } };
     // A person named neither in the request nor in the chat is asked about, also when a contact
     // has that name (phone, 15 Dec: "Which Sam…?" for a message to "him" with nothing before it).
     if (first && 'who' in first)
@@ -617,19 +623,41 @@ export async function runTool(
     if (told.length)
       return { kind: 'answer', data: `What I was told to remember:\n${told.join('\n')}\n` };
   }
+  // An event with no day or time that reads: asked for before the card, which would have none.
+  if (name === 'event' && !parseWhen(str(a.when), now))
+    return { kind: 'reply', text: askEventTime(str(a.title)) };
+  // An alarm's clock time and a reminder's day and time, worked out once: the card and the handler
+  // below both have these.
+  if (name === 'alarm') a = withAlarmHalf(a, now);
+  const sets = remindersToSet(name, a, question, now, !!ctx.routine);
+  const asked = Date.now();
   // The one approval gate: every tool call passes it before its handler runs (approvals.ts).
   const gate =
     home && !STAND_IN.test(home)
       ? ({ ok: true, request: null } as const)
-      : await gateTool(name, a, ctx, toolByName(name)?.risk);
+      : await gateTool(name, a, ctx, toolByName(name)?.risk, sets);
   if (!gate.ok) return { kind: 'reply', text: gate.text };
   // Tapped before the request was read: a declined one does not go out (assistant.ts).
   if (ctx.cleared && !(await ctx.cleared())) return null;
   noteToolStarting(name, a, toolByName(name)?.risk);
-  const outcome = groundedOutcome(name, a, await toolOutcome(name, a, question, ctx, now));
+  const outcome = groundedOutcome(
+    name,
+    a,
+    await toolOutcome(
+      name,
+      a,
+      question,
+      ctx,
+      now,
+      sets,
+      (at) => at <= now.getTime() + Date.now() - asked,
+    ),
+  );
   noteToolResult(name, a, outcome, ctx, now.getTime());
   return outcome;
 }
+
+const askEventTime = (title: string) => `When should "${title}" be? Say a day and time.`;
 
 /**
  * The person a call or text list is for. The model sometimes writes the request's own words as
@@ -672,12 +700,19 @@ function live(r: import('./live-info').LiveResult, question: string): RouteOutco
   return { kind: 'reply', text: how ? `${r.text} ${how}` : r.text };
 }
 
+/** The time on a reminder's card went by before the tap. */
+const TIME_PASSED = 'That time has passed. When should I remind you?';
+
 async function toolOutcome(
   name: string,
   a: Record<string, unknown>,
   question: string,
   ctx: RouteContext,
   now: Date,
+  /** What a reminder call sets, as its card showed it. */
+  sets: ReminderSet[] = [],
+  /** Whether a time has gone by since the request, while its card waited. */
+  late: (at: number) => boolean = () => false,
 ): Promise<RouteOutcome | null> {
   const intent = (i: Intent) =>
     planIntent(i, now).then((p): RouteOutcome | null => (p ? { kind: 'plan', plan: p } : null));
@@ -952,8 +987,7 @@ async function toolOutcome(
     }
     case 'event': {
       const w = parseWhen(str(a.when), now);
-      if (!w)
-        return { kind: 'reply', text: `When should "${str(a.title)}" be? Say a day and time.` };
+      if (!w) return { kind: 'reply', text: askEventTime(str(a.title)) };
       const who = str(a.invite) ? await resolveInvitees(str(a.invite), findContact) : null;
       if (who && !who.ok) return { kind: 'reply', text: who.ask };
       return intent({
@@ -977,9 +1011,7 @@ async function toolOutcome(
       const m = /^(\d{1,2})[:.](\d{2})$/.exec(str(a.time));
       const bad = !m || +m[1] > 23 || +m[2] > 59;
       const asksNext =
-        !m &&
-        !['cancel', 'snooze', 'show'].includes(str(a.do)) &&
-        /\b(when|what time|next)\b.*\balarm/i.test(question);
+        !m && !['cancel', 'snooze', 'show'].includes(str(a.do)) && asksNextAlarm(question);
       if (a.do === 'show') return intent({ type: 'showAlarms' });
       // The next alarm is read from the phone (AlarmManager.getNextAlarmClock), not the calendar.
       if (a.do === 'next' || asksNext) {
@@ -1122,41 +1154,28 @@ async function toolOutcome(
         !parseReminderRequest(question, now)?.dueAt
       )
         return toolOutcome('todo_list', { do: 'show' }, question, ctx, now);
-      // "Remind me in 2 minutes to stretch" came with the time inside the thing and no when, so
-      // it was an undated to-do (h2h D04): the request's own words say when.
-      // More than one day named: the request's own words don't say which is the reminder's (the
-      // first one won, blind round 14 Dec, f-024), so the arguments the card showed stand.
-      const several = !ctx.routine && namesSeveralDays(question, now);
       // An end for the repeat ("until June"): read by the time reader; words it cannot read are
       // asked about, never left off a reminder that was asked to stop.
       const untilWords = str(a.until).trim();
       const until = untilWords ? readUntil(untilWords, now) : null;
       if (untilWords && until == null)
         return { kind: 'reply', text: ASK_REMINDER_STOP, asks: { tool: 'reminder', args: a } };
-      // With an end, the request's own words hold it as well as the start, and the reminder
-      // reader would take the end for the first time: the arguments, which keep them apart, are
-      // used (the fill pass already read the start from the request without the end).
-      const withEnd = (text: string): RouteOutcome =>
-        until != null ? { kind: 'rules', text: text.trim(), until } : rules(text);
-      if (!ctx.routine && own?.dueAt && !several && until == null) {
-        // The request's own subject is a pronoun the model resolved from the chat ("remind me
-        // about that tomorrow"): the resolved subject is kept, never the pronoun.
-        if (STAND_IN.test(own.title.trim()))
-          return rules(reminderRequest(str(a.what), str(a.when) || own.whenText, str(a.repeat)));
-        return rules(question);
-      }
+      const text = textToRead(a, question, now, !!ctx.routine, until);
+      // What the card showed is what is kept (reminder-set.ts).
+      const set = sets[0];
+      if (!set) return rules(text);
+      // The card waited for the tap until its time had gone: asked, never set in the past.
+      if (set.dueAt != null && !set.repeat && set.dueAt > now.getTime() && late(set.dueAt))
+        return { kind: 'reply', text: TIME_PASSED, asks: { tool: 'reminder', args: a } };
       // iPhone with Apple Reminders chosen: added there; else Sidekick's own list, as before.
-      // The time is the when's alone: other day words in the thing ("before the March renewal")
-      // were read first by the reminder reader, which then takes them all out of the title anyway.
-      const what =
-        parseWhen(str(a.when), now) && !parseRepeat(str(a.what))
-          ? splitWhen(str(a.what)).rest || str(a.what)
-          : str(a.what);
-      const apple = await lazy
-        .reminders()
-        .addToAppleReminders(str(a.what), str(a.when), now, str(a.repeat), until);
+      const apple =
+        text === question.trim()
+          ? null
+          : await lazy
+              .reminders()
+              .addToAppleReminders(str(a.what), str(a.when), now, str(a.repeat), until, set);
       if (apple) return { kind: 'plan', plan: apple };
-      return withEnd(reminderRequest(what, str(a.when), str(a.repeat)));
+      return { kind: 'rules', text, set, ...(until != null ? { until } : {}) };
     }
     case 'todo_list':
       if (ctx.routine) return null;
@@ -1176,10 +1195,12 @@ async function toolOutcome(
         if (things.length > 1)
           return {
             kind: 'plan',
-            plan: await lazy.reminders().addItems(things, list, str(a.when), now, ctx.offRecord),
+            plan: await lazy
+              .reminders()
+              .addItems(things, list, str(a.when), now, ctx.offRecord, sets),
           };
         const what = list ? withListMark(things[0] ?? thing, list) : (things[0] ?? thing);
-        return toolOutcome('reminder', { what, when: str(a.when) }, question, ctx, now);
+        return toolOutcome('reminder', { what, when: str(a.when) }, question, ctx, now, sets, late);
       }
       return {
         kind: 'plan',

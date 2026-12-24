@@ -13,13 +13,23 @@ export type Fit =
   | { args: Record<string, unknown> }
   | { reply: string }
   /** No card: the request is answered in words from these rows (what was not done, and what helps). */
-  | { advise: string };
+  | {
+      advise: string;
+      /** Set when what is missing is the address of another person's home: the place as said. */
+      home?: string;
+    };
 
 const CLOCK = /^(\d{1,2})[:.](\d{2})$/;
 const validClock = (t: unknown): boolean => {
   const m = typeof t === 'string' ? CLOCK.exec(t.trim()) : null;
   return !!m && +m[1] <= 23 && +m[2] <= 59;
 };
+
+/** The route's marks of the model's own reading (ToolSpec navigate): read here, on no card. */
+export const ROUTE_MARKS: ReadonlySet<string> = new Set(['kind', 'i_forgot']);
+
+const quoted = (destination: string) =>
+  destination.trim() ? ` to "${destination.trim().slice(0, 80)}"` : '';
 
 /**
  * The rows a route is answered from when its request tells of a place the map cannot be given
@@ -29,38 +39,65 @@ const validClock = (t: unknown): boolean => {
  * going back the way they came or an emergency call). The model says what was not done and then
  * what helps, in the person's language, fitted to their message; what helps to find a place is
  * the tool's own knowledge, like the rows for a car whose place was not kept (parked-rows.ts).
+ * Written to the person ("you"): the small model copies its rows, and rows about "them" came out
+ * as a reply about somebody else (f-032). Nothing about climbing for signal: a person who may be
+ * lost was sent higher (f-005, open after #653).
  */
 export function routeUnknownRows(destination: string): string {
-  const what = destination.trim() ? ` to "${destination.trim().slice(0, 80)}"` : '';
   return (
-    `Directions${what} were not started: the map needs a name or an address it can find, and it needs signal to look one up.\n` +
-    'Say that in one sentence, then give a few numbered practical ways to get there or find it, fitted to what the message says, the likeliest first: ' +
-    'ask whoever told them about the place, or someone nearby, for its name, its street or a landmark beside it; ' +
-    'look for a message, a booking, a ticket or a photo that names it or shows where it is; ' +
-    'for something they left somewhere (a car, a bike), walk back in order through the last places they remember; ' +
-    'with no signal: the map still shows where they are, a map saved for offline use still works, and signal often comes back on higher ground, by a road or near buildings; ' +
-    'if they are lost, go back the way they came to the last place they knew, and stay on paths and roads; ' +
-    'if they are in danger or stuck outdoors, call the emergency number (112): an emergency call can go through another network when theirs has no signal. ' +
-    'End with: once they have a name or an address, they can say "take me to …".\n'
+    `Directions${quoted(destination)} were not started: the map needs a name or an address it can find, and it needs signal to look one up.\n` +
+    'Say that in one sentence, then give the ways below that fit the message as a short numbered list, in the language of the message, speaking to the person as "you":\n' +
+    'Ask whoever told you about the place, or someone nearby, for its name, its street or a landmark beside it.\n' +
+    'Look for a message, a booking, a ticket or a photo that names it or shows where it is.\n' +
+    'With no signal, your map can still show where you are, and a map saved for offline use still works.\n' +
+    'If you are lost, stay together, and go back the way you came to the last place you knew, on paths or roads.\n' +
+    'If you are in danger or cannot find your way, call the emergency number (112 in many countries, also from a phone with no signal of its own network).\n' +
+    'End with: once you have a name or an address, say "take me to …".\n'
+  );
+}
+
+/**
+ * The rows for a route to another person's home whose address nobody said: the phone does not
+ * know it, and a card with "my aunt's house" on it opened a map that finds nothing (f-032). One
+ * short question, asked by the model in the person's language.
+ */
+export function routeHomeRows(destination: string): string {
+  return (
+    `Directions${quoted(destination)} were not started: the address of that home is not known here.\n` +
+    'Reply with one short question only, in the language of the message, speaking to the person as "you": ask what the address of that home is, so that the directions can start. No tips and nothing else. Ask it in the language the message is written in.\n'
   );
 }
 
 export const ASK_ALARM_TIME = 'What time should the alarm ring?';
 
+/** A question for the next alarm the argument step left without its `do`. */
+export const asksNextAlarm = (question: string): boolean =>
+  /\b(when|what time|next)\b.*\balarm/i.test(question);
+
 export function fitCall(
   tool: string,
   args: Record<string, unknown>,
   tools: ToolSpec[] = TOOLS,
+  question = '',
 ): Fit {
   if (tool === 'navigate') {
-    // The model's own mark that the request cannot name the place or says there is no signal
-    // (ToolSpec navigate `known`): no route card, the practical ways to get there in words. The
-    // mark is no argument of the route: the card never shows it.
-    const { known, ...rest } = args;
+    // The model's own marks (ToolSpec navigate): another person's home with no address said is
+    // asked for; a place the request cannot name, or no signal, gets the practical ways to get
+    // there in words. Neither has a card, and the marks are no arguments of the route.
+    const rest = Object.fromEntries(Object.entries(args).filter(([k]) => !ROUTE_MARKS.has(k)));
+    const mark = (k: string) =>
+      String(args[k] ?? '')
+        .trim()
+        .toLowerCase();
+    // The person's own home, with the name of an argument written where the place goes.
+    if (mark('kind') === 'mine' && mark('destination') === 'home_of') rest.destination = 'home';
     const where = typeof rest.destination === 'string' ? rest.destination : '';
-    return typeof known === 'string' && known.trim().toLowerCase() === 'no'
-      ? { advise: routeUnknownRows(where) }
-      : { args: rest };
+    // A person named as living there says the same as the mark, which a part of a request once left
+    // out. A number or a comma in the place is an address the request did give.
+    const theirs = mark('kind') === 'someone' || (!!mark('home_of') && mark('kind') !== 'mine');
+    if (theirs && !/[\p{Nd},、，]/u.test(where))
+      return { advise: routeHomeRows(where), home: where };
+    return mark('i_forgot') === 'yes' ? { advise: routeUnknownRows(where) } : { args: rest };
   }
   if (tool !== 'alarm') return { args };
   const ops = tools.find((t) => t.name === 'alarm')?.args.do?.values ?? [];
@@ -73,7 +110,9 @@ export function fitCall(
     const { time: _t, days: _d, label: _l, ...rest } = args;
     return { args: { ...rest, do: said } };
   }
-  // No operation and no time at all: the handler's own path decides (it may be a state question).
-  if (!op && !said) return { args };
+  // No operation and no time at all: a question for the next alarm is the handler's. Anything else
+  // had a card with no time on it and an OK that set nothing (a Dutch request for an alarm with no
+  // time, emulator, 23 Dec): the time is asked for before any card.
+  if (!op && !said && asksNextAlarm(question)) return { args };
   return { reply: ASK_ALARM_TIME };
 }
