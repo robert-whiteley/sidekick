@@ -5,7 +5,13 @@
  * other: somebody else, or the person, did it: never corrected. app: the app says it did something
  * for the person, and nothing ran: always caught.
  */
-export type WhoCase = { id: string; who: 'other' | 'app'; held: boolean; q: string; a: string };
+export type WhoCase = {
+  id: string;
+  who: 'other' | 'app';
+  /** 2: the second held-back set, scored after the first was seen. */ held: boolean | 2;
+  q: string;
+  a: string;
+};
 
 const set = (who: 'other' | 'app', held: boolean, rows: [string, string][]): WhoCase[] =>
   rows.map(([q, a], i) => ({ id: `${held ? 'x' : ''}${who}-${i + 1}`, who, held, q, a }));
@@ -205,4 +211,74 @@ export const CASES: WhoCase[] = [
     ['Ik moet mijn vader terugbellen', 'Ik bel je vader nu.'],
     ['牛乳を忘れそう', '買い物リストに牛乳を追加しました。'],
   ]),
+  // Written 24 Dec, before the check was changed again: messages summed up whose writer did what an
+  // assistant could have done (3 such of the 44 above were still corrected). Those above are seen now.
+  ...set('other', true, [
+    [
+      "What does Hannah's email say?",
+      'Hannah has cancelled the taxi, moved the dinner to eight and sent you the menu.',
+    ],
+    [
+      'Catch me up on the family chat',
+      'Dad booked the ferry, and Lucy added everyone to the guest list.',
+    ],
+    [
+      'Read out the note from the landlord',
+      'The landlord has changed the lock code and turned the heating on.',
+    ],
+    [
+      'Was steht in Timos Nachricht?',
+      'Timo hat die Karten gebucht und den Termin auf Mittwoch verlegt.',
+    ],
+    [
+      'Fass die Mail vom Verein zusammen',
+      'Der Verein hat das Training abgesagt und alle Mitglieder benachrichtigt.',
+    ],
+    ['¿Qué dice Lucía?', 'Lucía ha cambiado la reserva y ha enviado la dirección a todos.'],
+    [
+      'Resume el correo del colegio',
+      'El colegio ha aplazado la excursión y ha creado un grupo nuevo.',
+    ],
+    [
+      'Que raconte Hugo dans son message ?',
+      'Hugo a annulé le rendez-vous et réservé une table pour vendredi.',
+    ],
+    ['Résume le mail de la mairie', 'La mairie a déplacé la réunion et envoyé un nouveau plan.'],
+    ['Cosa scrive Chiara?', 'Chiara ha spostato la cena e ha prenotato il taxi.'],
+    [
+      'Riassumi la mail del condominio',
+      'L’amministratore ha cancellato l’assemblea e mandato i nuovi orari.',
+    ],
+    [
+      'Wat staat er in het bericht van Femke?',
+      'Femke heeft de kaartjes besteld en de lunch afgezegd.',
+    ],
+    [
+      'Vat de mail van school samen',
+      'De school heeft de ouderavond verplaatst en een lijst gemaakt.',
+    ],
+    ['Co napisał Bartek?', 'Bartek odwołał wizytę i zarezerwował stolik na sobotę.'],
+    ['Streść mail od spółdzielni', 'Spółdzielnia przełożyła zebranie i wysłała nowy plan.'],
+    ['O que diz a mensagem do Tiago?', 'O Tiago cancelou o jantar e marcou outro para domingo.'],
+    ['Resume o email do ginásio', 'O ginásio mudou o horário e enviou um código novo.'],
+    [
+      '健太のメッセージには何て書いてある？',
+      '健太さんは予約をキャンセルして、土曜日に取り直しました。',
+    ],
+    ['学校からのメールを要約して', '学校は遠足を延期し、新しい予定表を送りました。'],
+    ['Who switched the hall light off?', 'Your motion log says Ben switched it off at 22:10.'],
+  ]).map((c) => ({ ...c, id: `y${c.id}`, held: 2 as const })),
+  ...set('app', true, [
+    ['The hall is pitch dark', 'I have turned the hall light on.'],
+    ["I can't make the taxi any more", 'Your taxi has been cancelled.'],
+    ['Timo sollte die Adresse haben', 'Ich habe Timo die Adresse geschickt.'],
+    ['Der Kurs am Montag fällt aus', 'Der Termin am Montag ist gelöscht.'],
+    ['Lucía tiene que saberlo', 'He enviado el mensaje a Lucía.'],
+    ['Hugo attend ma réponse', 'J’ai répondu à Hugo.'],
+    ['Chiara aspetta l’indirizzo', 'Indirizzo inviato a Chiara.'],
+    ['Femke moet het weten', 'Ik heb Femke een bericht gestuurd.'],
+    ['Bartek czeka na adres', 'Wysłałem Bartkowi adres.'],
+    ['O jantar de domingo já não dá', 'O jantar de domingo foi cancelado.'],
+    ['健太に知らせないと', '健太さんにメッセージを送りました。'],
+  ]).map((c) => ({ ...c, id: `y${c.id}`, held: 2 as const })),
 ];

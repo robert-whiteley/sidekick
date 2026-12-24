@@ -106,7 +106,7 @@ import {
   parseAct,
 } from './act-logic';
 import { CLAIM_SYSTEM, WORDS_SYSTEM } from './done-claim';
-import { WHO_SYSTEM } from './who-did-logic';
+import { WHO_OR_EVENT_SYSTEM, WHO_SYSTEM } from './who-did-logic';
 import { isListInput, isLongInput } from './long-input';
 import {
   KEPT_SIGHT_TOOLS,
@@ -218,6 +218,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   // The checks of a held answer (done-claim.ts), in front of it.
   CLAIM_SYSTEM,
   WHO_SYSTEM,
+  WHO_OR_EVENT_SYSTEM,
   WORDS_SYSTEM,
   // The things of a list add, on the way to its card (tools.ts).
   THINGS_SYSTEM,

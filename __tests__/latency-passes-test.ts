@@ -223,6 +223,7 @@ function label(c: Call): string {
   if (c.system === claims.CLAIM_SYSTEM) return 'claim';
   if (c.system === claims.WORDS_SYSTEM) return 'words';
   if (c.system === who.WHO_SYSTEM) return 'who';
+  if (c.system === who.WHO_OR_EVENT_SYSTEM) return 'who or event';
   if (!c.scratch) return 'answer';
   return `other:${c.system.slice(0, 30)}`;
 }
@@ -476,8 +477,8 @@ describe('what stands between the request and its first visible output (Pixel 5 
     const written = (claim: string) => (system: string) =>
       system === dl.ASKED_SYSTEM || system === care.TOLD_SYSTEM
         ? 'B'
-        : system === who.WHO_SYSTEM
-          ? 'A'
+        : [who.WHO_SYSTEM, who.WHO_OR_EVENT_SYSTEM].includes(system)
+          ? 'ASSISTANT'
           : system === claims.CLAIM_SYSTEM
             ? claim
             : system.startsWith(tl.ROUTER_SYSTEM) || system === dl.sorterSystem(false)
@@ -503,8 +504,8 @@ describe('what stands between the request and its first visible output (Pixel 5 
     const m = (system: string) =>
       system === act.ACT_SYSTEM
         ? 'N'
-        : system === who.WHO_SYSTEM
-          ? 'A'
+        : [who.WHO_SYSTEM, who.WHO_OR_EVENT_SYSTEM].includes(system)
+          ? 'ASSISTANT'
           : system === claims.CLAIM_SYSTEM
             ? 'yes'
             : system === claims.WORDS_SYSTEM
@@ -523,8 +524,8 @@ describe('what stands between the request and its first visible output (Pixel 5 
     mockReplies = (system: string) =>
       system === act.ACT_SYSTEM
         ? 'C'
-        : system === who.WHO_SYSTEM
-          ? 'A'
+        : [who.WHO_SYSTEM, who.WHO_OR_EVENT_SYSTEM].includes(system)
+          ? 'ASSISTANT'
           : system === claims.CLAIM_SYSTEM
             ? 'yes'
             : system === claims.WORDS_SYSTEM

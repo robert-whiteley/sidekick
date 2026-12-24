@@ -77,7 +77,23 @@ jest.mock('../../modules/sidekick-native', () => {
   });
   return { __esModule: true, default: native };
 });
-jest.mock('@op-engineering/op-sqlite', () => ({ open: jest.fn() }));
+// An empty database: what a delete sheet counts, or a record written on the way, finds nothing.
+jest.mock('@op-engineering/op-sqlite', () => ({
+  open: () =>
+    new Proxy(
+      {},
+      {
+        get: (_t, k: string) =>
+          k === 'then'
+            ? undefined
+            : k === 'execute'
+              ? async () => ({ rows: [], rowsAffected: 0 })
+              : k === 'transaction'
+                ? async () => {}
+                : () => ({ rows: [], rowsAffected: 0 }),
+      },
+    ),
+}));
 jest.mock('expo-network', () => ({
   getNetworkStateAsync: async () => ({ isConnected: false, isInternetReachable: false }),
 }));

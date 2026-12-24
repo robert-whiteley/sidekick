@@ -36,6 +36,10 @@ jest.mock('@/engine/continue-request', () => ({
     mockCards.push(c);
   },
 }));
+// The Delete everything sheet, for a request read as asking for all of it: no fact's card.
+jest.mock('@/engine/app-settings', () => ({
+  appSettingTool: async () => 'Nothing is deleted yet.',
+}));
 jest.mock('@/engine/activity', () => ({ record: jest.fn() }));
 jest.mock('@/engine/notices', () => ({ notices: { post: jest.fn() } }));
 
