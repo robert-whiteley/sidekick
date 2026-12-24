@@ -1,6 +1,8 @@
 /** French. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
   'No alarm is set.': 'Aucune alarme n’est réglée.',
+  'The download has stalled. Sidekick keeps trying.':
+    'Le téléchargement est bloqué. Sidekick continue d’essayer.',
   'To set one, say the time.': 'Pour en régler une, dites l’heure.',
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'Je ne l’ai pas fait : rien n’a été réglé, envoyé ni modifié. Essayez de le dire autrement.',

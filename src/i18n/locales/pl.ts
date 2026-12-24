@@ -1,6 +1,7 @@
 /** Polish. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
   'No alarm is set.': 'Nie ma ustawionego żadnego budzika.',
+  'The download has stalled. Sidekick keeps trying.': 'Pobieranie stanęło. Sidekick próbuje dalej.',
   'To set one, say the time.': 'Aby go ustawić, podaj godzinę.',
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'Nie zostało to zrobione: nic nie zostało ustawione, wysłane ani zmienione. Spróbuj powiedzieć to inaczej.',
