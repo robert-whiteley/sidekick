@@ -996,7 +996,7 @@ export async function askWithLookup<T extends Asked>(
   const earlier = follows ? earlierSources(deps.now()) : [];
   let web = await lookup();
   if (stoppedAt) {
-    const text = stoppedReply(question);
+    const text = await stoppedReply(question);
     onText(text);
     return { ...(unsure ?? ({ stats: { totalMs: 0, ttftMs: 0 } } as T)), text, web: [] };
   }

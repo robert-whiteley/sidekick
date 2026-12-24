@@ -147,7 +147,7 @@ export async function findPlaces(
     return {
       text: "There's no internet right now, so I can't get that. Ask again when you're back online.",
     };
-  if (name && !(await mayFind(name))) return { text: stoppedReply(question) };
+  if (name && !(await mayFind(name))) return { text: await stoppedReply(question) };
   const where = await whereFor(near, !!name, question);
   if (!where) return { lookup: true };
   if ('text' in where) return { text: where.text };

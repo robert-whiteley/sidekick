@@ -14,6 +14,7 @@ import { validateCall } from '@/engine/tools-logic';
 
 jest.mock('@/engine/query-check', () => ({
   mayAsk: async () => true,
+  mayOffer: async () => true,
   mayFind: async () => true,
   stoppedReply: () => '',
 }));

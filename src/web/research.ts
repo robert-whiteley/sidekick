@@ -7,7 +7,6 @@
 import { beginOnlineWork } from '@/engine/online-work';
 import { askLlm, ensureLlm } from '@/engine/llm';
 import { SYSTEM_PROMPT } from '@/engine/prompts';
-import { declinedReply } from '@/engine/declined-reply';
 import { onlineAllowed } from '@/engine/online-access';
 import { mayGoOut } from '@/engine/outward-gate';
 import { mayAsk, stoppedReply } from '@/engine/query-check';
@@ -310,10 +309,10 @@ async function researchRun(
   // It used to say "I couldn't find anything online" (phone check, 28 Nov).
   const stop = () => say('');
   // A declined request is never researched, whoever asks for it (outward-gate.ts).
-  if (!mayGoOut(topic)) return say(declinedReply(topic));
+  if (!mayGoOut(topic)) return say(await stoppedReply(topic));
   if (!deps.enabled()) return { ...say(RESEARCH_OFFLINE), off: true };
   if (!(await deps.online())) return { ...say(RESEARCH_NO_INTERNET), offline: true };
-  if (deps.mayAsk && !(await deps.mayAsk(topic))) return say(stoppedReply(topic));
+  if (deps.mayAsk && !(await deps.mayAsk(topic))) return say(await stoppedReply(topic));
   const names = await deps.knownNames().catch(() => [] as string[]);
   const now = deps.now();
 

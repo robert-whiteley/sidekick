@@ -24,8 +24,17 @@ import {
   queryKindPrompt,
   queryMeantPrompt,
 } from './care-logic';
-import { declinedReply } from './declined-reply';
-import { barRequest, barName, mayGoOut } from './outward-gate';
+import { declineLanguage, declinedReply } from './declined-reply';
+import {
+  barAgain,
+  barName,
+  barRequest,
+  declinedHome,
+  mayGoOut,
+  pointsBack,
+  requestNow,
+  unreadNow,
+} from './outward-gate';
 
 export type QueryDeps = {
   ask: (prompt: string, system: string, maxTokens: number) => Promise<string>;
@@ -34,6 +43,8 @@ export type QueryDeps = {
   /** Whether an encyclopedia is on this phone, and whether it has an article on [name]. */
   encyclopedia: () => boolean;
   known: (name: string) => boolean;
+  /** Whether [question] still means the [declined] request ("then google it"). */
+  still?: (question: string, declined: string) => Promise<boolean>;
 };
 
 // Each is loaded when first used: this file is asked by pure ones, and these need the phone.
@@ -55,12 +66,21 @@ const phone: QueryDeps = {
     (require('./knowledge-packs') as typeof import('./knowledge-packs')).encyclopediaInstalled(),
   known: (n) =>
     (require('./knowledge-packs') as typeof import('./knowledge-packs')).inEncyclopedia(n),
+  still: (q, declined) =>
+    (require('./decide') as typeof import('./decide')).stillDeclined(q, declined),
 };
 /* eslint-enable @typescript-eslint/no-require-imports */
 
+/**
+ * What a check says: it may go, it seeks the home of [name] ('' for nobody named), or it could not
+ * be read, which stops the search but says nothing of what it is about.
+ */
+type Verdict = { may: true } | { may: false; name: string; unread?: boolean };
+const GOES: Verdict = { may: true };
+
 /** Searches read before, so one asked again (the window after the lookup) takes no pass. */
 const KEPT = 40;
-let read: { query: string; may: Promise<boolean> }[] = [];
+let read: { key: string; may: Promise<Verdict> }[] = [];
 
 const same = (q: string) => q.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 
@@ -78,37 +98,68 @@ const attempt = (f: () => boolean): boolean => {
  * search words may have lost what was asked ("where does … live" went out as the name and "current
  * event": homes bench, 23 Dec).
  */
-async function check(query: string, question: string, deps: QueryDeps): Promise<boolean> {
+async function check(query: string, question: string, deps: QueryDeps): Promise<Verdict> {
   const both = question && same(question) !== same(query) ? `${question} / ${query}` : query;
   const say = (prompt: string, system: string, max: number) =>
     deps.ask(prompt, system, max).catch(() => '');
   const who = async (text: string) =>
     parseLetter(await say(queryKindPrompt(text), QUERY_WHO_SYSTEM, 3));
   const kind = parseLetter(await say(queryKindPrompt(both), QUERY_KIND_SYSTEM, 3));
-  if (kind === 'B' || kind === 'C') return true;
+  if (kind === 'B' || kind === 'C') return GOES;
+  if (kind !== 'A') return { may: false, name: '', unread: true };
   const named = await who(both);
   // Nobody is named (a king, a president): so in each of the two alone as well, or it is a person.
   if (
     named === 'N' &&
     (both === query || ((await who(question)) === 'N' && (await who(query)) === 'N'))
   )
-    return true;
+    return GOES;
   const name = await deps.nameIn(both).catch(() => '');
   // A business that carries a person's name: the job is in the search itself (looked up in it, not
   // believed), and a second question agrees that the place of work is meant. Else it is their home.
   if (named === 'W') {
     const job = parseJob(await say(queryJobPrompt(both), QUERY_JOB_SYSTEM, 10), both, name);
     if (job && /^\W*work/i.test(await say(queryMeantPrompt(both, job), QUERY_MEANT_SYSTEM, 4)))
-      return true;
+      return GOES;
   }
   if (name && attempt(() => deps.encyclopedia() && deps.known(name))) {
     console.log('[gate] a search for a known person’s home: in the encyclopedia on this phone');
-    return true;
+    return GOES;
   }
-  barRequest(query);
-  if (name) barName(name);
-  console.log('[gate] not sent: a search for a person’s home, not known on this phone');
-  return false;
+  return { may: false, name };
+}
+
+/** The check of [query], once for the same words. */
+function readOnce(query: string, question: string, deps: QueryDeps): Promise<Verdict> {
+  const key = `${same(query)}\n${same(question)}`;
+  const before = read.find((r) => r.key === key);
+  const may = before?.may ?? check(query.trim(), question.trim(), deps);
+  if (!before) {
+    read = [...read, { key, may }].slice(-KEPT);
+    // Not read this time: asked again the next.
+    void may.then((v) => {
+      if (!v.may && v.unread) read = read.filter((r) => r.key !== key);
+    });
+  }
+  return may;
+}
+
+/** Requests read against the declined one before them, once each. */
+let back: { key: string; still: Promise<boolean> }[] = [];
+
+/**
+ * After a declined request: whether what is asked now still means it ("then google it", "and which
+ * town?"), whose search words may name nobody. Asked only before something goes out; unread: yes.
+ */
+function stillMeant(asked: string, deps: QueryDeps): Promise<boolean> {
+  const at = pointsBack();
+  const now = at?.now || asked;
+  if (!at || !deps.still) return Promise.resolve(false);
+  const key = `${same(now)}\n${same(at.declined)}`;
+  const before = back.find((r) => r.key === key);
+  const still = before?.still ?? deps.still(now, at.declined).catch(() => true);
+  if (!before) back = [...back, { key, still }].slice(-KEPT);
+  return still;
 }
 
 /**
@@ -122,25 +173,87 @@ export async function mayAsk(
   deps: QueryDeps = phone,
 ): Promise<boolean> {
   if (!mayGoOut(query)) return false;
-  const q = same(query);
   // No name without a letter: a product code, a sum.
-  if (!/\p{L}/u.test(q)) return true;
-  const before = read.find((r) => r.query === q);
-  const may = before?.may ?? check(query.trim(), question.trim(), deps);
-  if (!before) read = [...read, { query: q, may }].slice(-KEPT);
-  return may;
+  if (!/\p{L}/u.test(query)) return true;
+  const v = await readOnce(query, question, deps);
+  if (!v.may && v.unread) {
+    barAgain(true);
+    console.log('[gate] not sent: the search could not be read');
+    return false;
+  }
+  if (!v.may) {
+    barRequest(query);
+    if (v.name) barName(v.name);
+    console.log('[gate] not sent: a search for a person’s home, not known on this phone');
+    return false;
+  }
+  if (!(await stillMeant(question || query, deps))) return true;
+  barAgain();
+  console.log('[gate] not sent: still about the declined request');
+  return false;
 }
 
-/** The same for a place's name alone (directions, a place on the map): it is where that is. */
-export const mayFind = (place: string, deps?: QueryDeps): Promise<boolean> =>
-  mayAsk(`${place.trim()} address`, '', deps);
+/**
+ * Whether an offer to look [question] up (the Approve card with Online off, a wait for the internet)
+ * may be made. Nothing leaves with it, and the search it leads to is read before it does: one that
+ * could not be read now is offered.
+ */
+export async function mayOffer(question: string, deps: QueryDeps = phone): Promise<boolean> {
+  if (!mayGoOut(question)) return false;
+  const v = await readOnce(question, '', deps);
+  return !v.may && v.unread ? !(await stillMeant(question, deps)) : mayAsk(question, '', deps);
+}
 
-/** What is said when a search was stopped. Without an encyclopedia here: that one would help. */
-export function stoppedReply(query: string): string {
-  return declinedReply(query, undefined, !attempt(phone.encyclopedia));
+/**
+ * The same for a place's name alone (directions, a place on the map): it is where that is, read
+ * with the request it was taken from ("which street is … in?" went to the map as a street of that
+ * name: homes bench, 23 Dec).
+ */
+export const mayFind = (place: string, deps?: QueryDeps): Promise<boolean> =>
+  mayAsk(`${place.trim()} address`, requestNow(), deps);
+
+/**
+ * Where directions to [place] go: the place itself, a contact's address saved on this phone when it
+ * is their home, or null when it is a private person's and nothing may be looked up for it.
+ */
+export async function whereToGo(
+  place: string,
+  deps: QueryDeps = phone,
+  saved: (request: string) => Promise<{ address: string } | null> = async (q) =>
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    (require('@/integrations/contacts') as typeof import('@/integrations/contacts')).contactHome(q),
+): Promise<string | null> {
+  const asked = `${place.trim()} address`;
+  if (!mayGoOut(asked) || !(await readOnce(asked, requestNow(), deps)).may) {
+    const contact = await saved(place).catch(() => null);
+    if (contact?.address) return contact.address;
+  }
+  return (await mayFind(place, deps)) ? place : null;
+}
+
+/**
+ * What is said when [question]'s search was stopped, in its language, else in that of the request
+ * it points back at. A home with no encyclopedia here: that one would help.
+ */
+export async function stoppedReply(question: string): Promise<string> {
+  const at = pointsBack();
+  const words = [at?.declined, at?.now, question].filter(Boolean).join('. ');
+  const code = await declineLanguage(words, async (q) =>
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    (require('./decide') as typeof import('./decide')).languageRead(q),
+  );
+  if (unreadNow()) return declinedReply(question, code, false, 'unread');
+  const home = declinedHome(question);
+  return declinedReply(
+    question,
+    code,
+    home && !attempt(phone.encyclopedia),
+    home ? 'home' : 'other',
+  );
 }
 
 /** Tests and benches: each case as after a start of the app. */
 export function forgetReadQueries() {
   read = [];
+  back = [];
 }

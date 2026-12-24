@@ -10,6 +10,7 @@ import { runExtra } from '@/integrations/extras';
 
 jest.mock('@/engine/query-check', () => ({
   mayAsk: async () => true,
+  mayOffer: async () => true,
   mayFind: async () => true,
   stoppedReply: () => '',
 }));

@@ -1777,6 +1777,9 @@ const table: Record<string, string> = {
     'Mostra a imagem do artigo da Wikipédia usado numa resposta, com o autor e a licença (pesquisa online ligada; desligado poupa dados).',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     'Não ajudo a descobrir onde mora uma pessoa física nem outros dados privados de alguém. Não pesquisei nada.',
+  'I couldn’t check that search, so I haven’t sent it. Please ask again.':
+    'Não consegui verificar essa pesquisa, por isso não a enviei. Pergunta outra vez.',
+  'I won’t search for that.': 'Não vou pesquisar isso.',
   'For well-known people, I could answer with the Wikipedia download in Settings → Offline knowledge.':
     'Sobre pessoas conhecidas, poderia responder com o download da Wikipédia em Configurações → Conhecimento offline.',
   '{name} is in your contacts, with no address saved.':

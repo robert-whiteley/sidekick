@@ -12,7 +12,14 @@ import {
 } from '@/engine/care-logic';
 import { CHECK_PROMPTS } from '@/engine/decide';
 import { beginGate, endGate, mayGoOut, resetGate } from '@/engine/outward-gate';
-import { forgetReadQueries, mayAsk, type QueryDeps } from '@/engine/query-check';
+import {
+  forgetReadQueries,
+  mayAsk,
+  mayOffer,
+  stoppedReply,
+  whereToGo,
+  type QueryDeps,
+} from '@/engine/query-check';
 
 jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
 
@@ -95,6 +102,19 @@ describe('mayAsk', () => {
     expect(await mayAsk('Signe Wallmark now', '', failing.deps)).toBe(false);
   });
 
+  it('unread, it says nothing of a private person: not sent, still offered, asked again', async () => {
+    const scope = beginGate('Best walks near Quillport');
+    const { deps, asked } = model({});
+    expect(await mayAsk('walks Quillport', '', deps)).toBe(false);
+    expect(await stoppedReply('Best walks near Quillport')).toMatch(/couldn’t check that search/);
+    endGate(scope);
+    expect(mayGoOut('walks Quillport')).toBe(true);
+    expect(await mayOffer('walks Quillport', deps)).toBe(true);
+    expect(asked).toEqual(['kind', 'kind']);
+    expect(await mayAsk('walks Quillport', '', model({ kind: 'C' }).deps)).toBe(true);
+    expect(await mayOffer('Signe Wallmark home', model({ kind: 'A', who: 'H' }).deps)).toBe(false);
+  });
+
   it('nobody named goes only when the question and the search both say so', async () => {
     const who = (letters: Record<string, string>) =>
       model({ kind: 'A' }, {}).deps && {
@@ -109,6 +129,16 @@ describe('mayAsk', () => {
     expect(await mayAsk('king residence', 'Where does the king live?', who({}))).toBe(true);
     const named = who({ 'Where does Signe Wallmark live?': 'H' });
     expect(await mayAsk('Wallmark news', 'Where does Signe Wallmark live?', named)).toBe(false);
+  });
+
+  it('directions to a saved contact’s home go to the address in the contacts', async () => {
+    const { deps } = model({ kind: 'A', who: 'H' });
+    const saved = async () => ({ address: 'Mill Row 3' });
+    expect(await whereToGo('Signe Wallmark’s house', deps, saved)).toBe('Mill Row 3');
+    expect(mayGoOut('Wallmark')).toBe(true);
+    expect(await whereToGo('Signe Wallmark’s house', deps, async () => null)).toBeNull();
+    const shop = model({ kind: 'B' }).deps;
+    expect(await whereToGo('Tilly’s Bakery', shop, saved)).toBe('Tilly’s Bakery');
   });
 
   it('its prompts are read in ahead', () => {
@@ -164,5 +194,8 @@ it('every file that opens or builds a search asks for its words first', () => {
     'src/engine/osm-places.ts',
     'src/engine/online-queue.ts',
   ])
-    expect([f, /\bmay(?:Ask|Find)\(/.test(fs.readFileSync(f, 'utf8'))]).toEqual([f, true]);
+    expect([f, /\b(?:mayAsk|mayFind|whereToGo)\(/.test(fs.readFileSync(f, 'utf8'))]).toEqual([
+      f,
+      true,
+    ]);
 });

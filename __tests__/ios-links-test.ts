@@ -16,6 +16,7 @@ import { iosCall, iosExtra, iosNavigate, iosOpenApp, type Opener } from '@/integ
 
 jest.mock('@/engine/query-check', () => ({
   mayAsk: async () => true,
+  mayOffer: async () => true,
   mayFind: async () => true,
   stoppedReply: () => '',
 }));

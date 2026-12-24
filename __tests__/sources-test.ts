@@ -32,6 +32,7 @@ import { readSource } from '@/web/research';
 // The words of a search are read by the model before they leave (query-check-test.ts): not here.
 jest.mock('@/engine/query-check', () => ({
   mayAsk: async () => true,
+  mayOffer: async () => true,
   mayFind: async () => true,
   stoppedReply: () => '',
 }));

@@ -8,6 +8,7 @@ import { OnlineBadge, onlineLabel, WebSearchLink } from '@/features/ask/WebLooku
 
 jest.mock('@/engine/query-check', () => ({
   mayAsk: async () => true,
+  mayOffer: async () => true,
   mayFind: async () => true,
   stoppedReply: () => '',
 }));

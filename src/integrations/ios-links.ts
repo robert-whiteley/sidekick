@@ -5,7 +5,6 @@
  */
 import { Linking } from 'react-native';
 
-import { declinedReply } from '@/engine/declined-reply';
 import { mayGoOut } from '@/engine/outward-gate';
 import { mayAsk, mayFind, stoppedReply } from '@/engine/query-check';
 
@@ -81,13 +80,14 @@ export async function iosExtra(
   o: Opener = systemOpener,
 ): Promise<PlannedAction> {
   if (e.type === 'ride') {
-    if (e.destination && !(await mayFind(e.destination))) return reply(stoppedReply(e.destination));
+    if (e.destination && !(await mayFind(e.destination)))
+      return reply(await stoppedReply(e.destination));
     return iosRide(e.app, e.destination, o);
   }
   if (!isOn('appLinks', 'search')) return off('Searching in other apps', 'Other apps');
-  if (!mayGoOut(e.query)) return reply(declinedReply(e.query));
+  if (!mayGoOut(e.query)) return reply(await stoppedReply(e.query));
   const may = e.app === 'maps' || e.app === 'waze' ? mayFind : mayAsk;
-  if (!(await may(e.query))) return reply(stoppedReply(e.query));
+  if (!(await may(e.query))) return reply(await stoppedReply(e.query));
   const link = iosSearch(e.app, e.query, locale);
   if (!link) return reply('The Play Store is an Android app. On iPhone, search the App Store.');
   // A search that opens a web page waits for the user's tap while Sidekick is offline.

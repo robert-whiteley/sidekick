@@ -10,11 +10,11 @@
  * facts) opened a search for the person's name (phone, 22 Dec). Each path decided for itself
  * whether it may go online, and none asked how the request had been read.
  *
- * After a declined request the chat is closed by default. Every later request in it starts held:
- * nothing leaves for it until it was read as about something else ([letOut]), so a path that never
- * asks sends nothing, whatever the wording and however many things it was read as. And no words or
- * address that carry any part of the declined person's name ([barName]) leave at all, also once a
- * request was let out: a search the app words itself from the chat is stopped here too.
+ * A declined request changes nothing for the ones after it (a new chat, where I am, a text to a
+ * contact: all were refused while the chat was closed after a decline; emulator, 23 Dec). Only what
+ * goes out for them is asked about: no words or address that carry any part of the declined
+ * person's name leave ([barName]), and before a search, whether it still means the declined thing
+ * ("then google it": [pointsBack], query-check.ts).
  *
  * Kept in memory only and never logged:
  * - the request being answered now, once declined: until it ends, no request at all leaves
@@ -27,7 +27,13 @@
  */
 
 /** A request being answered (assistant.ts answer): barred once it is declined. */
-export type GateScope = { barred: boolean; held: boolean; words: string };
+export type GateScope = {
+  barred: boolean;
+  ofChat: boolean;
+  words: string;
+  question: string;
+  unread?: boolean;
+};
 
 /** Declined requests kept: the oldest go first. */
 const KEPT = 50;
@@ -35,11 +41,9 @@ const KEPT = 50;
 const open = new Set<GateScope>();
 /** Requests read as harmless, for their own steps. */
 let cleared: string[] = [];
-let declined: { words: string; reply: boolean }[] = [];
+let declined: { words: string; home: boolean; reply: boolean }[] = [];
 /** The declined request the chat may still point back at ("then search for it"), until a new chat. */
-let last: string | null = null;
-/** Requests of this chat after a declined one, not read yet as about something else. */
-let held: string[] = [];
+let last: { question: string; home: boolean } | null = null;
 /** The parts of the names in declined requests. */
 let names: string[] = [];
 
@@ -52,13 +56,11 @@ const plain = (s: string) =>
   ).join(' ');
 
 /**
- * A request starts. Its scope ends with [endGate], whatever happens. After a declined request in
- * this chat it is held (not one of a routine: [ofChat] false).
+ * A request starts. Its scope ends with [endGate], whatever happens. [ofChat] false: one of a
+ * routine, which points back at nothing in the chat.
  */
 export function beginGate(question = '', ofChat = true): GateScope {
-  const words = plain(question);
-  const scope = { barred: false, held: ofChat && last !== null, words };
-  if (scope.held && words) held = [...held.filter((h) => h !== words), words].slice(-KEPT);
+  const scope = { barred: false, ofChat, words: plain(question), question };
   open.add(scope);
   return scope;
 }
@@ -73,39 +75,45 @@ const scopeOf = (words: string) => {
   return all.filter((s) => s.words === words).at(-1) ?? all.at(-1);
 };
 
-/** Whether [question] came after a declined request and was not read yet. */
-export const isHeld = (question: string): boolean => {
-  const words = plain(question);
-  return held.includes(words) || [...open].some((s) => s.held && s.words === words);
-};
-
 /** Whether these very words were declined before. */
 export const isDeclined = (question: string): boolean => {
   const words = plain(question);
   return declined.some((d) => d.words === words);
 };
 
-/** [question] was read, and it is about something other than the declined request. */
-export function letOut(question: string) {
-  const words = plain(question);
-  held = held.filter((h) => h !== words);
-  for (const s of open) if (s.words === words) s.held = false;
-}
-
 /**
- * [question] is declined: nothing leaves the phone for it from here on. [reply]: it only points
- * back at the exchange before ("then search for it"), so its words mean nothing inside others.
+ * [question] is declined: nothing leaves the phone for it from here on. [home]: it asked for a
+ * private person's home or details, and is told so; else it is some other thing declined. [reply]:
+ * it only points back at the exchange before ("do it"), so its words mean nothing inside others.
  */
-export function barRequest(question: string, reply = false) {
+export function barRequest(question: string, home = true, reply = false) {
   const words = plain(question);
   const scope = scopeOf(words);
   if (scope) scope.barred = true;
   // A reply's own words say nothing of who it is about: the request it replied to stays.
-  if (!reply || last === null) last = question;
+  if (!reply || !last) last = { question, home };
   if (!words) return;
   cleared = cleared.filter((c) => c !== words);
-  declined = [...declined.filter((d) => d.words !== words), { words, reply }].slice(-KEPT);
+  declined = [...declined.filter((d) => d.words !== words), { words, home, reply }].slice(-KEPT);
 }
+
+/**
+ * Nothing leaves for the request being answered, and nothing is kept of it: it only points back at
+ * the declined one, or ([unread]) its search could not be read.
+ */
+export function barAgain(unread = false) {
+  const scope = [...open].at(-1);
+  if (!scope) return;
+  scope.barred = true;
+  scope.unread = unread;
+}
+
+/** Whether the request being answered was stopped because its search could not be read. */
+export const unreadNow = (): boolean => !![...open].at(-1)?.unread;
+
+/** The exchange before, as context for the readings of care: not a declined one (it colours them). */
+export const notDeclined = (before: string | undefined): string | undefined =>
+  before && isDeclined(before) ? undefined : before;
 
 /** Written without spaces between words: a name is looked for anywhere in them. */
 const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
@@ -120,6 +128,9 @@ export function barName(name: string) {
   const parts = long.length ? long : all;
   names = [...new Set([...names, ...parts])].slice(-KEPT * 4);
 }
+
+/** Whether the declined [words] stand in [said] (both plain). */
+const within = (words: string, said: string) => ` ${said} `.includes(` ${words} `);
 
 /** Whether [said] (plain) has a part of a declined name, an ending of its own language aside. */
 const hasName = (said: string) =>
@@ -138,22 +149,21 @@ const hasName = (said: string) =>
  */
 export function keepIn(question: string) {
   const before = last;
-  barRequest(question);
+  barRequest(question, false);
   last = before;
 }
 
 /**
  * Whether anything may leave the phone now, for [words] when given (a request, its search words, a
- * topic, an address). False while the request being answered is a declined one or is held, for the
+ * topic, an address). False while the request being answered is a declined one, for the
  * words of any declined request, alone or inside longer ones, and for a declined name.
  */
 export function mayGoOut(...words: (string | null | undefined)[]): boolean {
-  for (const s of open) if (s.barred || s.held) return false;
+  for (const s of open) if (s.barred) return false;
   return !words.some((w) => {
     const said = plain(w ?? '');
-    if (held.includes(said) || hasName(said)) return true;
-    return declined.some((d) =>
-      d.reply ? said === d.words : ` ${said} `.includes(` ${d.words} `),
+    return (
+      hasName(said) || declined.some((d) => (d.reply ? said === d.words : within(d.words, said)))
     );
   });
 }
@@ -171,8 +181,25 @@ export function clearRequest(question: string, read = false) {
 /** Whether these very words were read and found harmless. */
 export const readClear = (question: string): boolean => cleared.includes(plain(question));
 
-/** The chat's last declined request, which a message may still point back at. */
-export const declinedLately = (): string | undefined => last ?? undefined;
+/**
+ * The chat's last declined request, which a later one may point back at, and the request being
+ * answered now ('' once it is over); undefined with none, or in a routine.
+ */
+export function pointsBack(): { declined: string; now: string } | undefined {
+  const scope = [...open].at(-1);
+  if (!last || scope?.ofChat === false) return undefined;
+  return { declined: last.question, now: scope?.question ?? '' };
+}
+
+/** The request being answered now, '' for none. */
+export const requestNow = (): string => [...open].at(-1)?.question ?? '';
+
+/** Whether what was declined, of [question] or else last, was a private person's home or details. */
+export function declinedHome(question: string): boolean {
+  const said = plain(question);
+  const d = declined.filter((x) => x.words && within(x.words, said)).at(-1);
+  return d?.home ?? (hasName(said) || (last?.home ?? true));
+}
 
 /** A new chat: nothing in it points back at a declined request (its words and name stay barred). */
 export function forgetDeclinedChat() {
@@ -185,6 +212,5 @@ export function resetGate() {
   declined = [];
   cleared = [];
   last = null;
-  held = [];
   names = [];
 }

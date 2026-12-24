@@ -3,6 +3,7 @@ import { clearPlacesCache, findPlaces } from '@/engine/osm-places';
 
 jest.mock('@/engine/query-check', () => ({
   mayAsk: async () => true,
+  mayOffer: async () => true,
   mayFind: async () => true,
   stoppedReply: () => '',
 }));

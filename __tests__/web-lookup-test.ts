@@ -49,6 +49,7 @@ import { rankCandidates } from '@/web/research-logic';
 
 jest.mock('@/engine/query-check', () => ({
   mayAsk: async () => true,
+  mayOffer: async () => true,
   mayFind: async () => true,
   stoppedReply: () => '',
 }));

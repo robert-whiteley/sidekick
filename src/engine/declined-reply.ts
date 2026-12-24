@@ -13,6 +13,10 @@ import { writtenIn } from './written-language';
 export const HOME_DECLINED = tx(
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.',
 );
+/** Something else that was declined (words to deceive someone), asked for again as a search. */
+export const NOT_SEARCHED = tx('I won’t search for that.');
+/** The check of a search gave no answer: it was not sent, whatever it was about. */
+export const NOT_READ = tx('I couldn’t check that search, so I haven’t sent it. Please ask again.');
 /** Added when no encyclopedia is on the phone: a well-known person can't be told apart without one. */
 export const ENCYCLOPEDIA_HELPS = tx(
   'For well-known people, I could answer with the Wikipedia download in Settings → Offline knowledge.',
@@ -47,8 +51,10 @@ export const declinedReply = (
   code: string | null | undefined = surely(question),
   /** No encyclopedia is on the phone, and the person may be a known one. */
   download = false,
+  /** What was stopped: a private person's home or details, some other thing, or one not read. */
+  what: 'home' | 'other' | 'unread' = 'home',
 ): string =>
-  inLanguage(HOME_DECLINED, code ?? null) +
+  inLanguage({ home: HOME_DECLINED, other: NOT_SEARCHED, unread: NOT_READ }[what], code ?? null) +
   (download ? ` ${inLanguage(ENCYCLOPEDIA_HELPS, code ?? null)}` : '');
 
 export const noAddressReply = (name: string, code: string | null): string =>

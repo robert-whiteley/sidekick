@@ -15,6 +15,7 @@ import { wikimedia, duckduckgoApi } from '@/web/rate-limit';
 
 jest.mock('@/engine/query-check', () => ({
   mayAsk: async () => true,
+  mayOffer: async () => true,
   mayFind: async () => true,
   stoppedReply: () => '',
 }));

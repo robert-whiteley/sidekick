@@ -22,6 +22,7 @@ import { webContext } from '@/web/lookup-logic';
 
 jest.mock('@/engine/query-check', () => ({
   mayAsk: async () => true,
+  mayOffer: async () => true,
   mayFind: async () => true,
   stoppedReply: () => '',
 }));
