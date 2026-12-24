@@ -99,6 +99,7 @@ jest.mock('@/engine/downloads', () => {
   class DownloadCancelled extends Error {}
   return {
     DownloadCancelled,
+    WrongFileError: class extends Error {},
     allowMobileDataOnce: () => {
       mockPhone.mobileOk = true;
     },

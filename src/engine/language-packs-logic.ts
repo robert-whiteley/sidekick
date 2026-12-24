@@ -28,9 +28,10 @@ import {
   interpretLanguage,
   type InterpretStt,
 } from './interpreter-logic';
+import { isArchive } from './models';
 
 /** A file a pack is made of, as the downloader knows it (ModelFile without the address). */
-export type PackFile = { name: string; bytes: number; unpackedCheck?: string };
+export type PackFile = { name: string; bytes: number; unpackedCheck?: string; parts?: unknown[] };
 
 /** One language's pack: the model that hears it, and the other languages that model hears too. */
 export type Pack = {
@@ -101,7 +102,7 @@ export function storageUsed(
 
 /** A pack's size on the phone before it is measured: its files, archives unpacked. */
 export const estimateOnDisk = (p: Pack) =>
-  p.files.reduce((n, f) => n + (f.unpackedCheck ? f.bytes * UNPACK_FACTOR : f.bytes), 0);
+  p.files.reduce((n, f) => n + (isArchive(f) ? f.bytes * UNPACK_FACTOR : f.bytes), 0);
 
 /** Languages that go away with [code]'s model, by name (itself first), for the delete card. */
 export function deleteImpact(packs: Pack[], code: string): string[] {

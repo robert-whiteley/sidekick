@@ -4,9 +4,45 @@ export type ModelFile = {
   url: string;
   sha256: string;
   bytes: number;
-  /** For .tar.bz2 archives: a file inside that proves it was unpacked. */
+  /** For .tar.bz2 archives and folders: the file, written last, that proves it is all there. */
   unpackedCheck?: string;
+  /**
+   * A model that is a folder of files, each fetched and checked by itself, in this order (see
+   * modelFolder). `bytes` is then all of them together; `url` and `sha256` are the largest one's.
+   */
+  parts?: ModelFile[];
 };
+
+/**
+ * A model folder whose files are fetched one by one from [base], a pinned Hugging Face revision.
+ * The last of [files] proves the folder is complete, as the last file of an unpacked archive did,
+ * so a phone that already has the folder from an archive never downloads it again.
+ */
+export function modelFolder(
+  dir: string,
+  base: string,
+  files: { file: string; sha256: string; bytes: number }[],
+): ModelFile {
+  const parts = files.map(({ file, sha256, bytes }) => ({
+    name: `${dir}/${file}`,
+    url: `${base}/${file}`,
+    sha256,
+    bytes,
+  }));
+  const main = parts.reduce((a, b) => (b.bytes > a.bytes ? b : a));
+  return {
+    name: dir,
+    url: main.url,
+    sha256: main.sha256,
+    bytes: parts.reduce((n, f) => n + f.bytes, 0),
+    unpackedCheck: parts[parts.length - 1].name,
+    parts,
+  };
+}
+
+/** Whether [f] arrives packed (it then needs room for the archive and what is in it). */
+export const isArchive = (f: { unpackedCheck?: string; parts?: unknown[] }) =>
+  !!f.unpackedCheck && !f.parts;
 
 // Every Hugging Face file is pinned to a revision: a repository can replace a file under the same
 // name (litert-community did so on 14 Dec 2026), and the checksum would then fail every new download.
@@ -55,13 +91,36 @@ export const MODEL_FILES = {
     bytes: 17626723,
     unpackedCheck: 'sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/tokens.txt',
   },
-  speechToText: {
-    name: 'sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2',
-    url: `${SHERPA}/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2`,
-    sha256: '6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714',
-    bytes: 482440461,
-    unpackedCheck: 'sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/tokens.txt',
-  },
+  // Parakeet TDT 0.6B v2 (NVIDIA, CC BY 4.0), sherpa-onnx's int8 export. Its release archive was
+  // replaced by a different model under the same name on 24 Dec 2026, so no new phone could finish
+  // setup. These are the files of the archive the app was tested with (6fc4426b…, compared byte
+  // for byte), at a revision that can't change. tokens.txt last: it proves the folder is complete.
+  speechToText: modelFolder(
+    'sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8',
+    'https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114',
+    [
+      {
+        file: 'encoder.int8.onnx',
+        sha256: '92a10bd9c23936ea0566c29f963bc57c2a5df4261b6a8921c39abea66557ca8b',
+        bytes: 652282309,
+      },
+      {
+        file: 'decoder.int8.onnx',
+        sha256: '4d097bae3bac5c96018d5293ba39f1b657296102b142affda40378f38b020f41',
+        bytes: 7257753,
+      },
+      {
+        file: 'joiner.int8.onnx',
+        sha256: '77a29f3e5ac7d37074e0af465391b80f314015d5b97f0f90c6c7767f1d56f428',
+        bytes: 1739080,
+      },
+      {
+        file: 'tokens.txt',
+        sha256: 'ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d',
+        bytes: 9384,
+      },
+    ],
+  ),
   // Parakeet TDT 0.6B v3 (NVIDIA, CC BY 4.0): 25 European languages incl. English. Replaces v2 on
   // phones set to another of those languages (language-logic.ts). Must match SpeechEngine.kt AsrChoice.
   speechToTextMulti: {
@@ -257,4 +316,7 @@ export const OBSOLETE_MODEL_PATHS = [
   'silero_vad.onnx',
   'silero_vad_v5.onnx',
   'embeddinggemma-2-text-270m.litertlm',
+  // The English speech archive, left over when a download or its unpacking was cut short.
+  'sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2',
+  'sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2.part',
 ];

@@ -19,6 +19,7 @@ jest.mock('@/engine/models', () => ({
   FAST_EMBED_FILES: { vision: 'v.onnx', text: 't.onnx', merges: 'm.txt' },
 }));
 jest.mock('@/engine/downloads', () => ({
+  arrivedWrong: () => false,
   isDownloaded: (f: string) => mockHave.has(f),
   downloadFile: (f: string) => mockDownload(f),
   modelPath: (f: string) => `/models/${f}`,

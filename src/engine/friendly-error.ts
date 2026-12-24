@@ -10,7 +10,7 @@
 import { t, tx } from '@/i18n';
 
 export type FriendlyKind =
-  'answer' | 'storage' | 'data' | 'network' | 'permission' | 'stopped' | 'other';
+  'answer' | 'storage' | 'data' | 'network' | 'file' | 'permission' | 'stopped' | 'other';
 
 export type Friendly = {
   kind: FriendlyKind;
@@ -25,6 +25,9 @@ const TEXT: Record<FriendlyKind, string> = {
   storage: tx("There isn't enough room on this phone. Free some space, then try again."),
   data: tx("Sidekick couldn't read or save that just now. Try again."),
   network: tx("Couldn't connect. Check your internet and try again."),
+  file: tx(
+    'A file Sidekick needs arrived damaged or changed, so it was deleted. Try again, on Wi-Fi if you can.',
+  ),
   permission: tx('Sidekick needs your permission for that. You can allow it in Settings.'),
   stopped: tx('Stopped.'),
   other: tx('Something went wrong. Try again.'),
@@ -60,7 +63,8 @@ export function friendlyError(e: unknown): Friendly {
   const { code, name, text } = parts(e);
   const all = `${code} ${name} ${text}`;
   let kind: FriendlyKind;
-  if (/cancel|abort|stopp?ed/i.test(all) && !/sqlite|no such/i.test(all)) kind = 'stopped';
+  if (name === 'WrongFileError') kind = 'file';
+  else if (/cancel|abort|stopp?ed/i.test(all) && !/sqlite|no such/i.test(all)) kind = 'stopped';
   else if (isLlmError(e)) kind = 'answer';
   else if (/ENOSPC|no space|storage ?full|disk full|not enough (space|storage)/i.test(all))
     kind = 'storage';

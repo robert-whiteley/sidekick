@@ -1,3 +1,4 @@
+import { spaceNeeded } from '@/engine/storage';
 import { EMBEDDER_FILE, formatProgress, MODEL_FILES, OBSOLETE_MODEL_PATHS } from '@/engine/models';
 
 test('every downloadable file has a pinned SHA-256 and size', () => {
@@ -7,9 +8,30 @@ test('every downloadable file has a pinned SHA-256 and size', () => {
     expect(f.url.startsWith('https://')).toBe(true);
     // Saved under f.name, which may add a version tag upstream leaves out (Silero ships every version as silero_vad.onnx).
     const upstream = f.url.slice(f.url.lastIndexOf('/') + 1);
+    // A folder's address is its largest file's; its parts are checked below.
+    if ('parts' in f && f.parts) continue;
     expect([f.name, f.name.replace(/_v[\d.]+(?=\.onnx$)/, '')]).toContain(upstream);
   }
   expect(OBSOLETE_MODEL_PATHS).not.toContain(MODEL_FILES.vad.name);
+});
+
+test('no speech file that setup needs sits where it can be replaced under the same name', () => {
+  const stt = MODEL_FILES.speechToText;
+  expect(stt.parts!.map((p) => p.name.split('/')[1])).toEqual([
+    'encoder.int8.onnx',
+    'decoder.int8.onnx',
+    'joiner.int8.onnx',
+    'tokens.txt',
+  ]);
+  for (const p of stt.parts!) {
+    expect(p.url).toMatch(/^https:\/\/huggingface\.co\/.+\/resolve\/[0-9a-f]{40}\/[\w.]+$/);
+    expect(p.sha256).toMatch(/^[0-9a-f]{64}$/);
+  }
+  // What the setup page and the mobile-data card add up.
+  expect(stt.bytes).toBe(661288526);
+  expect(spaceNeeded([stt])).toBe(stt.bytes);
+  // A phone that has the folder from the old archive has the model: the check file is the same.
+  expect(stt.unpackedCheck).toBe('sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/tokens.txt');
 });
 
 test('formatProgress', () => {

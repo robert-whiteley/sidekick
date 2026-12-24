@@ -99,6 +99,7 @@ export const KV_BACKED_UP = [
 ] as const;
 
 export const KV_THIS_PHONE: Record<string, string> = {
+  'downloads.wrongFiles': 'model downloads that failed their checksum on this phone',
   'audio.input': 'a microphone of this phone',
   'audio.output': 'a speaker of this phone',
   'camera.source': 'a camera of this phone',

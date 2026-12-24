@@ -13,6 +13,7 @@ import {
   EMBEDDER_FILE,
   ERASE_FILE,
   FAST_EMBED_FILES,
+  isArchive,
   MODEL_FILES,
   OCR_FILES,
   PHOTO_SEG_FILE,
@@ -26,8 +27,8 @@ import { bytesText } from './app-status-logic';
 const UNPACKED = 1.35;
 
 /** The size a file takes on the phone: as downloaded, or unpacked for an archive. */
-export const diskSize = (f: { bytes: number; unpackedCheck?: string }) =>
-  Math.round(f.unpackedCheck ? f.bytes * UNPACKED : f.bytes);
+export const diskSize = (f: { bytes: number; unpackedCheck?: string; parts?: unknown[] }) =>
+  Math.round(isArchive(f) ? f.bytes * UNPACKED : f.bytes);
 
 export type Group =
   'chat' | 'memory' | 'camera' | 'speech' | 'voice' | 'pictures' | 'photo-tools' | 'languages';
