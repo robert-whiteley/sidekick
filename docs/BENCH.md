@@ -4240,6 +4240,13 @@ sentences are 8–15 s long). Both models are still weak in babble.
 
 Parakeet v3 stays.
 
+**Parakeet v3 from its pinned files (24 Dec 2026).** Its old archive was replaced at the source that
+day, so the app now takes the publisher's files of 7 Nov. Same 60 clean FLEURS clips per language,
+words wrong %, now / table above: German 10.0 / 9.7, Spanish 5.3 / 5.5, French 12.3 / 12.6, Italian
+7.1 / 7.1, Portuguese 9.6 / 9.8; the mean is 8.9 both times. sherpa-onnx 2.0.2 as the app ships, on
+a GitHub runner (run 51667412991; the table: 2.0.3 on a laptop). That hearing is as before; that the
+files are the same ones is likely, not proven. Again: `model-benches.yml` with `bench=hearing`.
+
 - It is better in quiet and with room echo in every European language, and 2–3× faster.
 - **Its weak spot is babble.** With four other voices at 10 dB it often writes English instead of
   the language spoken ("Well, it's the best time of Hong Kong" for a German sentence), because it
