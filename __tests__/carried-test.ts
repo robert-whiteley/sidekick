@@ -143,3 +143,20 @@ it('a declined request that hands something over still says who gets it', async 
   expect(await handedTo(q, ask('B', 'none'))).toBeNull();
   expect(await handedTo(q, ask('B', 'Dana'))).toBeNull();
 });
+
+it('a word for the photo is no message; words dictated with it are', async () => {
+  const q = 'WhatsApp that picture to Cy';
+  const { a } = await run(q, { to: 'Cy', text: 'WhatsApp that picture' }, model('D', '', 'that picture'), true); // prettier-ignore
+  expect(a).toMatchObject({ attach: 'this', text: '' });
+  const two = 'Schick Cy das Foto mit dem Text bis gleich';
+  const said = await run(two, { to: 'Cy', text: two }, model('D', '', 'bis gleich'), true);
+  expect(said.a).toMatchObject({ attach: 'this', text: 'bis gleich' });
+});
+
+it('both names read as one: the one whose number it is', async () => {
+  const q = 'WhatsApp Cy Ada’s number';
+  const { r } = await run(q, { to: 'Cy', text: q }, model('B', 'Cy Ada'));
+  expect(r).toEqual({ text: 'Ada Voss: 07700 900101' });
+  const none = await run(q, { to: 'Cy', text: q }, model('B', 'Cy Zoe'));
+  expect(none.r).toEqual({ reply: expect.stringContaining('can’t find Zoe') });
+});

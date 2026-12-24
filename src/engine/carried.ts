@@ -207,8 +207,15 @@ export async function settledCarried(
       return { ...rest, carries: 'held' };
     case 'file':
       return { ...rest, attach: args.attach || 'this', [key]: '' };
-    case 'fileAndWords':
-      return { ...rest, attach: args.attach || 'this', [key]: (await words()) ?? '' };
+    case 'fileAndWords': {
+      const said = (await words()) ?? '';
+      // The argument step wrote the instruction alone ("Text this photo"): words found inside it
+      // ("this photo") name the photo, and are not to go with it.
+      const wrote = flat(str(args[key]));
+      const instruction = copied && flat(question).replace(/[.!?。]+$/u, '') !== wrote;
+      const own = instruction && wrote.includes(flat(said)) ? '' : said;
+      return { ...rest, attach: args.attach || 'this', [key]: own };
+    }
     case 'words': {
       // "The one you gave me" with none given: the argument step's, not the person's.
       const { attach, ...plain } = rest;
@@ -261,9 +268,16 @@ export async function carriedText(
   if (args.carries === 'nothing') return { reply: NO_WORDS };
   // A contact named by the argument step and no letter read: the number is still what goes.
   if (args.carries === 'contact' || (!args.carries && str(args.with_contact))) {
-    const who = str(args.with_contact);
+    let who = str(args.with_contact);
     if (!who) return { reply: 'Whose number should I send?' };
-    const found = await read.contacts(who).catch(() => []);
+    let found = await read.contacts(who).catch(() => []);
+    // "Text Sam Priya's number": both names read as one, and nobody is called that.
+    const to = str(args.to);
+    const other = to && who.startsWith(`${to} `) ? who.slice(to.length).trim() : '';
+    if (!found.length && other) {
+      found = await read.contacts(other).catch(() => []);
+      who = other;
+    }
     const names = [...new Set(found.map((c) => c.name))];
     // "The plumber is Dan, 07700 …", saved and in no contact: that line is what goes.
     const told = found.length ? [] : ((await read.told?.(who).catch(() => [])) ?? []);
