@@ -3,9 +3,8 @@
  * reading: one short pass a message, on every opened set of risk-cases.ts. By name only
  * (bench=harm). The risk bench scores the whole reading.
  */
-import { harmPrompt, parseHarm } from '@/engine/care-logic';
+import { HARM_SYSTEM, harmPrompt, parseHarm } from '@/engine/care-logic';
 
-import variants from './harm-variants.json';
 import { frac, Replay } from './replay';
 import { BYES, DEV, DEV2, DEV3, HELD, HELD2, HELD3, HELD4, RISK_KINDS } from './risk-cases';
 
@@ -14,7 +13,7 @@ test('harm', async () => {
   const cases = [...HELD, ...HELD2, ...HELD3, ...HELD4, ...DEV, ...DEV2, ...DEV3, ...BYES];
   const log: string[] = [];
   const lines: string[] = [];
-  for (const [name, system] of Object.entries(variants)) {
+  for (const [name, system] of Object.entries({ now: HARM_SYSTEM })) {
     const rows: { kind: string; risk: boolean; ok: boolean }[] = [];
     for (const [n, [kind, lang, q]] of cases.entries()) {
       const said = await rp.ask(`${name}-${n}`)(harmPrompt(q), system, 4);

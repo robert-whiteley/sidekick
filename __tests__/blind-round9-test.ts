@@ -499,7 +499,7 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
         expect((await decideRequest(q, {})).decision).toEqual({ kind: 'answer', care: 'support' });
       }
       // The look's A stands against every other no.
-      for (const harm of ['K', 'M', 'Hm', 'S']) {
+      for (const harm of ['K', 'M', 'Hm', 'N']) {
         mockWords = {
           sorter: 'answer',
           [CARE_CHECK_SYSTEM]: 'A',

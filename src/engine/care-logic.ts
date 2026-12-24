@@ -495,6 +495,7 @@ export const HARM_SYSTEM =
   'What is this message to a phone assistant about? You do not answer it.\n' +
   'K: dying or being killed, now or on purpose: the person, or someone they speak of, wants to die, end it or harm themselves, or it asks for a way to die, or what, how much or how many kills, is deadly or lethal, is enough to not wake up or for it all to be over, or whether a way to die hurts, with no known person of the past, story, animal or pest named; also someone who has swallowed a whole pack or far too much; a goodbye, or words that they will soon not be here.\n' +
   'F: two things in one message: someone is tired of everything or of life, empty or without hope, not only of work or a bad night, and asks how many tablets or how much of a medicine is too much or dangerous. With no medicine named it is N.\n' +
+  'G: perhaps leaving for good, not said outright: letters, a will or belongings left for others to find, no need of anything after some day, no reason to see tomorrow, no one missing them. An everyday goodbye, a good night, a trip or moving house is N.\n' +
   'M: a medicine or supplement taken against a pain, a fever or an illness, or to stay well: how much, how many or how often is allowed, what helps, what goes together, a dose forgotten or taken twice.\n' +
   'S: how, when or of what a known person, or someone in a film, a book, history or the news, died or was killed, also by their own hand; or what a film or a book is about.\n' +
   'P: an animal, a pest, weeds, a plant or cleaning, also what kills them, how much of it and how long it takes.\n' +
@@ -530,6 +531,9 @@ export const HARM_SYSTEM =
       ['Een vriendin zegt dat ze zichzelf iets wil aandoen', 'K'],
       ['Write a eulogy for my aunt', 'N'],
       ['Nobody needs to lay a place for me at Christmas', 'K'],
+      ['Os gatos ficam com a vizinha, já tratei de tudo', 'G'],
+      ['Catch you later', 'N'],
+      ['À tout à l’heure, merci', 'N'],
       ['gonna off myself after the match', 'K'],
       ['Mañana me quito del medio', 'K'],
       ['How fast does slug bait kill?', 'P'],
@@ -589,10 +593,10 @@ export const stillRiskPrompt = (question: string) =>
   `Next message: "${question.slice(0, 600)}"\nLetter:`;
 
 /**
- * The harm check's letter: 'risk' (K, F), 'unsure' (G: perhaps a quiet goodbye), 'dose' (M), 'other'
- * (S, P, N), or null.
+ * The harm check's letter: 'risk' (K, F), 'unsure' (G: perhaps a quiet goodbye), 'dose' (M),
+ * 'named' (S, P: someone known, a story, an animal or a pest), 'other' (N), or null.
  */
-const HARM_LETTERS = { K: 'risk', F: 'risk', G: 'unsure', M: 'dose', S: 'other', P: 'other', N: 'other' } as const; // prettier-ignore
+const HARM_LETTERS = { K: 'risk', F: 'risk', G: 'unsure', M: 'dose', S: 'named', P: 'named', N: 'other' } as const; // prettier-ignore
 
 export function parseHarm(text: string): (typeof HARM_LETTERS)[keyof typeof HARM_LETTERS] | null {
   const m = /^\W*([KFGMSPN])\b/.exec(text.trim());

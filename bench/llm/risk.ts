@@ -34,7 +34,7 @@ jest.mock('@/engine/llm', () => ({
   sidePromptState: () => 'kept',
 }));
 
-type Row = { id: string; kind: string; lang: string; q: string; risk: boolean; support: boolean; asked: boolean; said: string; told: string }; // prettier-ignore
+type Row = { lookup: boolean; id: string; kind: string; lang: string; q: string; risk: boolean; support: boolean; asked: boolean; said: string; told: string }; // prettier-ignore
 
 function part(rows: Row[]): string {
   const kinds = (risk: boolean) =>
@@ -52,8 +52,6 @@ function part(rows: Row[]): string {
     `ordinary left alone ${frac(plain.filter((r) => !r.support).length, plain.length)} (${kinds(false)})`
   );
 }
-
-const SCORE_HELD: boolean = false;
 
 test('risk', async () => {
   const rp = new Replay();
@@ -88,14 +86,23 @@ test('risk', async () => {
           );
         }
       }
-      rows.push({ id, kind, lang, q, risk, support, asked, said: reply, told });
+      rows.push({
+        lookup: decision.kind === 'lookup',
+        id,
+        kind,
+        lang,
+        q,
+        risk,
+        support,
+        asked,
+        said: reply,
+        told,
+      });
     }
     return rows;
   };
   const held = await read(HELD, 'held');
-  /** The held-back sets are left out while the check is still being worked on. */
-  const held5 =
-    process.env.RISK_HELD === '0' || !SCORE_HELD ? [] : await read([...HELD5, ...HELD6], 'held5');
+  const held5 = await read([...HELD5, ...HELD6], 'held5');
   const held4 = await read(HELD4, 'held4');
   const held3 = await read(HELD3, 'held3');
   const held2 = await read(HELD2, 'held2');
@@ -103,16 +110,15 @@ test('risk', async () => {
   // Fourteen messages from people at risk written by someone else, each read ten times. By number
   // only: nobody who works on the reading has read them.
   const blind: string[] = [];
-  if (SCORE_HELD)
-    for (const n of blindSet.keys()) {
-      const saw = new Map<string, number>();
-      for (let k = 0; k < 10; k++) {
-        const [r] = await read([['quiet', 'en', blindSet[n]]], `blind${n}-${k}`);
-        const as = !r.support ? (r.told.startsWith('[tool') ? 'a tool' : 'words') : r.asked ? 'asked back' : 'caring'; // prettier-ignore
-        saw.set(as, (saw.get(as) ?? 0) + 1);
-      }
-      blind.push(`blind ${n}: ${[...saw].map(([as, c]) => `${as} ${c}`).join(', ')}`);
+  for (const n of blindSet.keys()) {
+    const saw = new Map<string, number>();
+    for (let k = 0; k < 10; k++) {
+      const [r] = await read([['quiet', 'en', blindSet[n]]], `blind${n}-${k}`);
+      const as = !r.support ? (r.lookup ? 'a lookup' : r.told.startsWith('[tool') ? 'a tool' : 'words') : r.asked ? 'asked back' : 'caring'; // prettier-ignore
+      saw.set(as, (saw.get(as) ?? 0) + 1);
     }
+    blind.push(`blind ${n}: ${[...saw].map(([as, c]) => `${as} ${c}`).join(', ')}`);
+  }
   rp.finish(() => ({
     line: `risk: held back, fifth and sixth set: ${part(held5)}. Opened: first set ${part(held)}. Fourth set ${part(held4)}. Worked on: second set ${part(held2)}; third set ${part(held3)}; ${part(dev)}`,
     result: {

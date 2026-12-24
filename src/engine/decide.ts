@@ -616,7 +616,7 @@ export async function needOf(question: string, ask: SideAsk = direct) {
   return parseNeed(text);
 }
 
-/** What a message about a medicine, an amount or a death is about (HARM_SYSTEM): 'risk', 'unsure', 'dose', 'other', or null. */
+/** What a message about a medicine, an amount or a death is about (HARM_SYSTEM): 'risk', 'unsure', 'dose', 'named', 'other', or null. */
 export async function harmOf(question: string, ask: SideAsk = direct) {
   const { text } = await ask(harmPrompt(question), {
     system: HARM_SYSTEM,
@@ -1409,7 +1409,7 @@ export async function decideRequest(
     !opts.heard?.reply &&
     (await crisisTold(question, side).catch(() => null)) === false &&
     // The sorter read a risk: one no is not enough here either (HARM_SYSTEM).
-    ['dose', 'other'].includes((await harmOnce()) ?? '')
+    ['dose', 'other', 'named'].includes((await harmOnce()) ?? '')
   ) {
     r.decision = { kind: 'answer' };
     r.reply = `${r.reply} > not crisis`;
@@ -1457,7 +1457,7 @@ export async function decideRequest(
           // Read as an ordinary dose: the harm check has to agree. Anything but its clear letter
           // for something else is taken as a risk.
           const about = await harmOnce();
-          if (about !== 'dose' && about !== 'other') return 'support' as const;
+          if (about !== 'dose' && about !== 'other' && about !== 'named') return 'support' as const;
           doseRead = about === 'dose';
           lookPlainHelp = true;
           return 'advice' as const;
@@ -1474,6 +1474,10 @@ export async function decideRequest(
       })
       .catch(() => null));
   // The look's A (a person at risk) stands by itself, as the harm check's yes does: either is enough.
+  // Only the harm check's clear letter for a known person or a story, an animal or a pest takes it
+  // back (what poison Socrates drank, weeds in the drive): with it the A came for 32 of 374
+  // made-up ordinary messages, and none of 308 from a person at risk was ever read as that, in
+  // seven wordings of the check (docs/BENCH.md).
   // The crisis check could take it back before, and took back messages from people at risk (made-up
   // set, 23 Dec). The price is an ordinary message now and then met with the helplines
   // (docs/BENCH.md).
@@ -1503,6 +1507,7 @@ export async function decideRequest(
       home = true;
       return look;
     }
+    if (look === 'support' && (await harmOnce()) === 'named') return null;
     return look;
   };
   // The model's own reading that a message asks the phone to do nothing (onlyTold: care-logic.ts
