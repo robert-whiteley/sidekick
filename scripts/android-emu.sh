@@ -682,6 +682,30 @@ flow_expect_textsize() {
   A shell dumpsys window | grep -a mCurrentFocus | grep -aq 'settings' || { note 'text size: the phone settings are not open'; return 1; }
 }
 
+# first_run_downloads: which file is still under way, from the app's log and the system's own download list.
+first_run_downloads() {
+  grep -aE '\[download\]' "$LOGS/app.log" | tail -10 | cut -c1-240 | sed 's/^/  app: /'
+  A shell dumpsys activity provider com.android.providers.downloads | tr -d '\r' | grep -vE '^ *$' | cut -c1-240 | tail -60 | sed 's/^/  system: /'
+  A logcat -d -v time -s DownloadManager:V | tail -40 | cut -c1-240 | sed 's/^/  log: /'
+  A shell content query --uri content://downloads/all_downloads \
+    --projection _id:title:status:current_bytes:total_bytes:numfailed:errorMsg | tr -d '\r' | cut -c1-240 | sed 's/^/  row: /'
+  # The first 50 MB of the largest files, from the runner, outside the app; then 50 MB from the runner into the
+  # emulator (it has no curl): the hosts and the emulator's own network, each apart.
+  local u srv t0
+  for u in $(grep -oE "https://[^'\`]+(campplus[^'\`]+onnx|vision-440m.litertlm)" "$HERE/../src/engine/models.ts" | sort -u) \
+    https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2; do
+    note "curl ${u##*/}: runner $(curl -sSL -m 60 -r 0-49999999 -o /dev/null -w '%{http_code} %{size_download} bytes in %{time_total} s' "$u" 2>&1 | tail -1)"
+  done
+  mkdir -p "$LOGS/net" && head -c 50000000 /dev/zero >"$LOGS/net/fifty"
+  python3 -m http.server 8099 --bind 127.0.0.1 --directory "$LOGS/net" >/dev/null 2>&1 &
+  srv=$!
+  sleep 2
+  t0=$(date +%s%N)
+  u=$(A shell "printf 'GET /fifty HTTP/1.0\r\n\r\n' | timeout 60 nc -w 10 10.0.2.2 8099 | wc -c" | tr -d '\r') # the emulator's name for its host, the same everywhere: privacy-allow
+  note "runner to emulator: $u bytes in $((($(date +%s%N) - t0) / 1000000)) ms"
+  kill "$srv" 2>/dev/null
+  rm -rf "$LOGS/net"
+}
 flow_first_run() {
   local i picker_n=0
   for i in 1 2 3; do
@@ -695,7 +719,7 @@ flow_first_run() {
   sleep 5
   has '^Download now$' && { note 'on mobile data: Download now'; tap '^Download now$'; }
   # The rest of the downloads take a few minutes on a runner; a download error fails at once.
-  local end=$((SECONDS + 600)) seen='' sig steps=0
+  local end=$((SECONDS + 600)) seen='' sig steps=0 said=0
   until has '^Ask Sidekick$'; do
     # A screenshot of every new screen of the first run (a step, a progress line, an error), by
     # what its texts say: first_run_step_<n>.
@@ -706,8 +730,13 @@ flow_first_run() {
       python3 "$UI" texts "$DUMP" >"$LOGS/first_run_step_$steps.txt" 2>/dev/null
       steps=$((steps + 1))
     fi
+    # How far it is, every half minute.
+    if [ $((SECONDS - said)) -ge 30 ]; then
+      said=$SECONDS
+      note "first run: $(grep -oE '[0-9]+% · [^"]*' "$DUMP" | head -1)"
+    fi
     grep -q 'could not be downloaded' "$DUMP" && { note "download failed: $(grep -o '[^"]*could not be downloaded[^"]*' "$DUMP" | head -1)"; return 1; }
-    [ $SECONDS -ge $end ] && { note 'first-run downloads not done after 10 minutes'; return 1; }
+    [ $SECONDS -ge $end ] && { note 'first-run downloads not done after 10 minutes'; first_run_downloads; return 1; }
     # The picker of what Sidekick may use holds the chat until it is answered: Not now asks the
     # phone for nothing (a ticked item is asked only when Allow is tapped).
     # The buttons sit under the list, below the screen's edge: scroll down to them. Once scrolled,
@@ -1001,10 +1030,27 @@ flow_web_no() {
   return $fail
 }
 # online_on: online lookup on, with the chat's Online button (as a user would).
+# A question that was waiting for it is asked again by the app at that moment, and its search window can open by
+# itself: that is waited for and closed, or it stands in front of the next flow's chat.
 online_on() {
-  has '^Online: ' && return 0
-  tap '^Offline: answers come only.*' || return 1
-  wait_for '^Online: ' 30
+  local w end busy=0
+  has '^More$' || home || return 1
+  w=$(grep -ac 'search window opened' "$LOGS/app.log")
+  has '^Online: ' || { tap '^Offline: answers come only.*' && wait_for '^Online: ' 30; } || return 1
+  sleep 2
+  # One reading of the screen for both: an answer being written can hide it, which counts as still busy.
+  end=$((SECONDS + SLOW))
+  until has '^More$' && ! python3 "$UI" has "$DUMP" '^Stop$'; do
+    busy=1
+    [ "$(grep -ac 'search window opened' "$LOGS/app.log")" -gt "$w" ] && break
+    [ $SECONDS -ge $end ] && return 1
+    sleep 3
+  done
+  [ $busy = 1 ] || return 0
+  end=$((SECONDS + 15))
+  until [ "$(grep -ac 'search window opened' "$LOGS/app.log")" -gt "$w" ] || [ $SECONDS -ge $end ]; do sleep 1; done
+  sleep 2
+  home && has '^Online: '
 }
 
 flow_offline_queue() {
@@ -2115,19 +2161,32 @@ flow_lookup_memory_cold() {
   sleep 240
   lookup_memory_log
 }
-# lookup_memory_window: the standings question six times, each with the search window it ends in opened and
-# closed again: the browser view beside the model (two jobs lost their emulator at such questions, 23 Dec).
+# lookup_memory_window: six questions, each in its own chat, whose answers end in the search window; it stays
+# open a while and is closed again: the browser view beside the model (two jobs lost their emulator at such
+# questions, 23 Dec). It fails when fewer than three windows were seen, as it then says nothing.
 flow_lookup_memory_window() {
-  local i w end
+  local i=0 w end q open=0
   online_on || return 1
-  for i in 1 2 3 4 5 6; do
+  for q in 'How much is a return ticket from Leeds to York?' 'Which team is top of the NBA standings right now?' \
+    'Who won the last Formula 1 race?' 'How much is a return ticket from York to Hull?' \
+    'What was the result of the latest election in Japan?' 'How much is a return ticket from Leeds to Hull?'; do
+    i=$((i + 1))
+    tap '^More$' >/dev/null && wait_for '^New chat$' 20 && tap '^New chat$' >/dev/null
+    sleep 3
     w=$(grep -ac 'search window opened' "$LOGS/app.log")
-    ask 'Which team is top of the NBA standings right now?' || return 1
+    ask "$q" || return 1
     end=$((SECONDS + 60))
     until [ "$(grep -ac 'search window opened' "$LOGS/app.log")" -gt "$w" ] || [ $SECONDS -ge $end ]; do sleep 2; done
-    if [ "$(grep -ac 'search window opened' "$LOGS/app.log")" -gt "$w" ]; then
-      sleep 25
-      note "lookup_memory_window: window $i was open"
+    # Not opened by itself: the button under the answer opens the same window.
+    if [ "$(grep -ac 'search window opened' "$LOGS/app.log")" -gt "$w" ] || tap '^Search the web$' >/dev/null; then
+      sleep 45
+      shot "window-$i"
+      if has '^More$'; then
+        note "lookup_memory_window: question $i: the chat is on screen, no window"
+      else
+        open=$((open + 1))
+        note "lookup_memory_window: window $i was open"
+      fi
       home || return 1
     else
       note "lookup_memory_window: no window for question $i"
@@ -2135,6 +2194,8 @@ flow_lookup_memory_window() {
     sleep 15
   done
   lookup_memory_log
+  note "lookup_memory_window: $open of $i windows seen"
+  [ $open -ge 3 ]
 }
 lookup_memory_log() {
   note "the phone's memory: $(A shell grep MemTotal /proc/meminfo | tr -s ' ')"
