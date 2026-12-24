@@ -31,6 +31,8 @@ import {
   parseForgetFact,
 } from './forget-fact-logic';
 import { isContextFull, tokensOf } from './conversation';
+import { draftWord } from './draft-word';
+import { SEND_NOW_SYSTEM } from './readback-logic';
 import { isMoneyConversion } from '@/web/currency-logic';
 import {
   askLlm,
@@ -47,6 +49,7 @@ import {
   CARD_SYSTEM,
   cardCancelSaid,
   cardPrompt,
+  CHECKED_TOOLS,
   cardReplyFits,
   catalogSystem,
   coldSorterSystem,
@@ -54,7 +57,7 @@ import {
   DECIDE_TOOLS,
   DELETE_SYSTEM,
   deletePrompt,
-  DRAFT_MAKERS,
+  DRAFT_ABOUT_SYSTEM,
   DRAFT_REPLY_SYSTEM,
   draftReplyPrompt,
   parseDraftReply,
@@ -105,6 +108,15 @@ import {
   SIGHT_TOKENS,
   sightPrompt,
 } from './look-gate-logic';
+import {
+  parseSituation,
+  type Situation,
+  SITUATION_SYSTEM,
+  SITUATION_TOKENS,
+  situationDecision,
+  situationPrompt,
+  worthAsking,
+} from './situation-logic';
 import { OUTWARD_SYSTEM, parseReceived, RECEIVED_SYSTEM, receivedPrompt } from './outward-check';
 import { CLOCK_CHECK_SYSTEM, CLOCK_PARTS_SYSTEM } from './clock-half-logic';
 import { THINGS_SYSTEM } from './clarify-logic';
@@ -213,7 +225,10 @@ export const CHECK_PROMPTS: readonly string[] = [
   STILL_DECLINED_SYSTEM,
   LANGUAGE_SYSTEM,
   NAME_SYSTEM,
+  SITUATION_SYSTEM,
+  DRAFT_ABOUT_SYSTEM,
   DRAFT_REPLY_SYSTEM,
+  SEND_NOW_SYSTEM,
   SIGHT_SYSTEM,
   CALENDAR_ENTRY_SYSTEM,
 ];
@@ -349,22 +364,59 @@ export async function aboutNotifications(question: string, ask: SideAsk = direct
 }
 
 /**
- * Whether [question], sent while a draft waits, is about that draft (DRAFT_REPLY_SYSTEM); null
- * when the reply is not one clear letter (the sorter's pick then stands).
+ * Which of the things [there] now (a draft waiting, a text read aloud, a connected mailbox …)
+ * [question] is about (situation-logic.ts SITUATION_SYSTEM); null for anything else.
+ */
+export async function situationOf(
+  question: string,
+  there: readonly Situation[],
+  with_: Parameters<typeof situationPrompt>[2],
+  ask: SideAsk = direct,
+): Promise<Situation | null> {
+  const { text } = await ask(situationPrompt(question, there, with_), {
+    system: SITUATION_SYSTEM,
+    // Logged with the card's pass: the same kind of short pass about a thing that waits.
+    pass: 'card',
+    maxTokens: SITUATION_TOKENS,
+    scratch: true,
+    // Asked only while one of them is there: kept on disk, not in memory (LlmEngine MAX_BASES).
+    diskSystem: true,
+  });
+  return parseSituation(text, there);
+}
+
+/** Tools that put a draft of their own in the chat. */
+const DRAFTING_TOOLS: ReadonlySet<string> = new Set([
+  'message',
+  'email',
+  'event',
+  'call',
+  'reply_message',
+]);
+
+/** Tools that only give words back, the message's own or said before. */
+const WORDS_BACK_TOOLS: ReadonlySet<string> = new Set(['translate', 'repeat', 'recap']);
+
+/** The draft's own reading (draft-word.ts), asked as the other checks are. */
+const draftAsk = (ask: SideAsk) => async (prompt: string, system: string, maxTokens: number) =>
+  (await ask(prompt, { system, pass: 'card', maxTokens, scratch: true, diskSystem: true })).text;
+
+/**
+ * Whether [question] is about the draft that waits: DRAFT_REPLY_SYSTEM, or DRAFT_ABOUT_SYSTEM for one
+ * read as a refusal. null: no clear letter.
  */
 export async function draftReply(
   question: string,
   draft: string | undefined,
   ask: SideAsk = direct,
+  refusal = false,
 ): Promise<boolean | null> {
   const { text } = await ask(draftReplyPrompt(question, draft), {
-    system: DRAFT_REPLY_SYSTEM,
+    system: refusal ? DRAFT_ABOUT_SYSTEM : DRAFT_REPLY_SYSTEM,
     // Logged with the card's pass: the same kind of short pass about a thing that waits.
     pass: 'card',
-    // One letter.
     maxTokens: 2,
     scratch: true,
-    // Not kept read in memory: a draft waits rarely (LlmEngine MAX_BASES). Kept on disk.
     diskSystem: true,
   });
   return parseDraftReply(text);
@@ -714,6 +766,7 @@ export const CARD_READS: ReadonlySet<string> = new Set(
  * the message is in.
  */
 const SAID_ADVICE = 'advice';
+const saysAdvice = (reply: string) => new RegExp(`^\\W*${SAID_ADVICE}\\b`, 'i').test(reply);
 
 /**
  * Tools that make one dated thing from their arguments: a list of many items is not one. A routine
@@ -727,6 +780,8 @@ export const ONE_THING_TOOLS: ReadonlySet<string> = new Set([
   'routine',
 ]);
 
+/** Room left for the line of a second try ("Not possible now: …", "… is not a choice"). */
+const RETRY_CHARS = 100;
 /**
  * Reads of where the phone is: "where does … live?" went to them in several languages (homes
  * bench, 22 Dec), so they are looked at too. The look stands in for the narrow question their
@@ -923,7 +978,17 @@ export async function decideRequest(
   // The kept prompt is the same in every state (keptTools); the few tools of a rare state come
   // as lines with the request (TURN_TOOLS), and a pick that can't act now is answered.
   const kept = keptTools(!!opts.smartHome);
-  const extra = now.filter((t) => TURN_TOOLS.has(t.name));
+  const extra = now.filter((t) => TURN_TOOLS.has(t.name) && !CHECKED_TOOLS.has(t.name));
+  // What is going on that the message may be about, never told to the sorter (situation-logic.ts).
+  const there: Situation[] = [
+    ...now.filter((t) => CHECKED_TOOLS.has(t.name)).map((t) => t.name as Situation),
+    ...(opts.device?.captions && !opts.photo && !opts.file ? (['captions'] as const) : []),
+    ...(opts.recent && !opts.previous ? (['recent'] as const) : []),
+  ];
+  /** The message points back to one of the things the chat dealt with a while ago. */
+  let pointsBack = false;
+  /** A draft waits and the message may be about it. */
+  let draftOpen = !!opts.draftOpen;
   // Right after a start the kept prompt may not be read in yet: reading it in first held the
   // request up for ~30 s on a Pixel 5 (vc17). Then this request is sorted with the short prompt,
   // read with it alone, and the kept one is read after the answer (llm.ts warmUp).
@@ -975,7 +1040,8 @@ export async function decideRequest(
       ? `Not possible: ${not}, it can't do what is asked. Choose another word.\n`
       : '';
     let level = levels.findIndex(
-      (l) => tokensOf(notLine.length + sortPrompt(previous, heard, l).length) <= budget,
+      (l) =>
+        tokensOf(RETRY_CHARS + notLine.length + sortPrompt(previous, heard, l).length) <= budget,
     );
     if (level < 0) level = levels.length - 1;
     for (;;) {
@@ -993,31 +1059,31 @@ export async function decideRequest(
   // whether a camera is open now.
   const screenReadable = !!opts.device?.screen && !opts.photo;
   const cameraLive = !!opts.device?.cameraOn;
+  const clipped = (t: string, n?: number) => (n && t.length > n ? `${t.slice(0, n)}…` : t);
   const sortPrompt = (
     previous: { q: string; a: string } | undefined,
     heard: Heard | undefined,
     lvl: SortLevel,
   ) =>
     decidePrompt(
-      lvl.clip && question.length > lvl.clip ? `${question.slice(0, lvl.clip)}…` : question,
+      clipped(question, lvl.clip),
       lvl.previous ? previous : undefined,
       opts.photo,
       opts.file,
-      !!opts.device?.screen && !!opts.photo,
-      extra,
-      cameraLive,
-      heard,
+      !lvl.bare && !!opts.device?.screen && !!opts.photo,
+      lvl.bare ? extra.map((t) => ({ ...t, desc: t.desc.slice(0, 30) })) : extra,
+      !lvl.bare && cameraLive,
+      heard && { ...heard, line: clipped(heard.line, lvl.clip) },
       false,
       lvl.view ? opts.device?.view : undefined,
-      lvl.view ? opts.device?.captions : undefined,
       // The list of recent things goes with a reply to the chat's last exchange only, like the
       // exchange itself: the reply pass has said whether the request needs what came before. On a
       // request of its own the list pulled the sorter off ("Turn on online lookup" after an answer
       // went to lookup, "Delete everything from the last hour" to timer: the emulator flows
-      // settings_by_voice and delete_confirm, from 8 Dec on). A "that" with no exchange before it
-      // (the chat idle for long) is read with the list, as there is no reply pass then.
-      lvl.recent && (!opts.previous || previous) ? opts.recent : undefined,
-      screenReadable,
+      // settings_by_voice and delete_confirm, from 8 Dec on). With no exchange before it (the chat
+      // idle for long) there is no reply pass: the check after the pick says it (pointsBack).
+      lvl.recent && (previous || pointsBack) ? opts.recent : undefined,
+      !lvl.bare && screenReadable,
     );
   const sortWith = async (
     previous: { q: string; a: string } | undefined,
@@ -1118,6 +1184,25 @@ export async function decideRequest(
     follow = parseReply(text);
     first = `${text.trim().slice(0, 10)} > `;
   }
+  // A draft waits and the message says no to it: its own tool, which cancels it or leaves it, before
+  // anything is sorted. Sorted first, a refusal the check below missed became a second draft with the
+  // refusal as its text, or was repeated back as the answer (emulator, 23 Dec). Two readings agree: it
+  // says no, and it is about the draft and not something else ("turn off my alarm").
+  let refused = false;
+  const toDraft = (reply: string): Decided => ({
+    decision: { kind: 'do', tool: 'draft' },
+    ms: Date.now() - t0,
+    reply: `${first}${reply}`,
+    follow,
+    several: false,
+    cold,
+    sorter,
+  });
+  if (opts.draftOpen && opts.draft && !opts.photo && !opts.file && !opts.part) {
+    refused = (await draftWord(opts.draft, question, draftAsk(side))) === 'not';
+    if (refused && (await draftReply(question, opts.draft, side, true).catch(() => null)) !== false)
+      return toDraft('draft refused');
+  }
   // A line heard with no name in the reply window: the model has just said whether it replies to
   // the last exchange. A reply is said to Sidekick, so it is sorted as any reply; only a line of
   // its own may turn out to be talk for someone else (ignore).
@@ -1125,17 +1210,46 @@ export async function decideRequest(
     follow ? opts.previous : undefined,
     follow && opts.heard?.reply ? undefined : opts.heard,
   );
-  // While Sidekick reads a text aloud, "again" is said of that reading: the reading tool has its
-  // own again (the same part once more), and the last answer is not what the person hears now.
-  // The sorter's word for it in any language is `repeat` (decide bench, 21 Dec: three of seven).
-  if (
-    !r.several &&
-    r.decision.kind === 'do' &&
-    r.decision.tool === 'repeat' &&
-    extra.some((t) => t.name === 'reading')
-  ) {
-    r.decision = { kind: 'do', tool: 'reading' };
-    r.reply = `${r.reply} > reading`;
+  // Read as a no, and sorted to a tool that would write a new draft: a refusal, never a new one.
+  if (refused && !r.several && r.decision.kind === 'do' && DRAFTING_TOOLS.has(r.decision.tool))
+    return toDraft(`${r.reply} > draft refused`);
+  // Something of the app's own is going on: the model says whether the message is about it, after
+  // the pick and never in its prompt. Its yes is the check of that pick too (askedForPick). For a
+  // draft, anything but its yes and the request is handled as if no draft waited; the draft stays.
+  /** The model's own yes to what the pick is about: it is not checked again below. */
+  let about: Situation | null = null;
+  const ownPick = r.decision.kind === 'do' && there.some((s) => s === (r.decision as { tool: string }).tool); // prettier-ignore
+  // The sorter's own word that help with a problem is asked for (SAID_ADVICE) is about none of them.
+  if (!r.several && !ownPick && !saysAdvice(r.reply)) {
+    const ask = worthAsking(there, r.decision, follow);
+    if (ask.length) {
+      const with_ = {
+        ...(opts.draft ? { draft: opts.draft } : {}),
+        ...(follow && opts.previous ? { previous: opts.previous } : {}),
+        ...(opts.recent ? { recent: opts.recent } : {}),
+      };
+      const said = await situationOf(question, ask, with_, side).catch(() => null);
+      if (said === 'recent') {
+        pointsBack = true;
+        const again = await sortWith(undefined, opts.heard).catch(() => null);
+        if (again) r = { ...again, reply: `${r.reply} > back > ${again.reply}` };
+      } else if (
+        said === 'draft' &&
+        r.decision.kind === 'do' &&
+        !(refused && WORDS_BACK_TOOLS.has(r.decision.tool)) &&
+        (await draftReply(question, opts.draft, side).catch(() => null)) !== true
+      )
+        // (Read as a no to it before the sort, and picked for a tool that only gives words back: the
+        // draft's. "Don't send it" in French went to the translator, which said it back.)
+        // Two opinions before a tool that acts gives way: what goes to the draft changes or sends it.
+        r.reply = `${r.reply} > draft: no`;
+      else about = said;
+      if (about) {
+        r.decision = situationDecision(about);
+        r.reply = `${r.reply} > ${about}`;
+      }
+    }
+    if (about !== 'draft') draftOpen = false;
   }
   // The camera picked with no camera open, or the last photo: what is left to look at is a picture
   // from before, so the model first says whether the message is about something seen at all. Not
@@ -1169,41 +1283,13 @@ export async function decideRequest(
       };
     }
   }
-  // A draft waits and the sorter picked something else: a tool that makes a draft of its own
-  // (DRAFT_MAKERS), or anything for a reply to the last exchange. The draft's own pass says
-  // whether the message is about the waiting draft (to send it, drop it or change a part of it);
-  // then the draft tool takes it, and its argument step reads what changes. One short pass, only
-  // in this state and only for such picks; a request of its own keeps the sorter's pick.
-  if (
-    opts.draftOpen &&
-    !opts.card &&
-    !r.several &&
-    !(r.decision.kind === 'do' && r.decision.tool === 'draft') &&
-    r.decision.kind !== 'ignore' &&
-    !(r.decision.kind === 'answer' && r.decision.care) &&
-    now.some((t) => t.name === 'draft') &&
-    (follow || (r.decision.kind === 'do' && DRAFT_MAKERS.has(r.decision.tool)))
-  ) {
-    const about = await draftReply(
-      question,
-      opts.draft ?? (follow ? opts.previous?.a : undefined),
-      side,
-    ).catch(() => null);
-    if (about) {
-      r.decision = { kind: 'do', tool: 'draft' };
-      r.reply = `${r.reply} > draft`;
-    }
-  }
   // The pick's draft card: put up now, unless the request names a saved fact, when it waits
   // for the one question below (a forget request sorted to the calendar must not draw its card).
   const mayForget = !!opts.facts?.length && factsNamed(question, opts.facts).length > 0;
   if (!mayForget && !r.several && r.decision.kind === 'do') opts.onPick?.(r.decision.tool);
   // The sorter answered with the word "advice", which is none of its words (read as a plain
   // answer): its own reading that the message asks for help with a problem (below, after the look).
-  const saidAdvice =
-    !r.several &&
-    r.decision.kind === 'answer' &&
-    new RegExp(`^\\W*${SAID_ADVICE}\\b`, 'i').test(r.reply);
+  const saidAdvice = !r.several && r.decision.kind === 'answer' && saysAdvice(r.reply);
   // A heard line said to Sidekick that got a word for more than one thing: the name before the
   // request was sorted as a thing of its own ("Sidekick, what's the weather tomorrow?" came back
   // "answer, weather" and was answered without the weather; decide bench, 5 Dec). It is not
@@ -1309,7 +1395,7 @@ export async function decideRequest(
     r.decision.kind === 'answer' &&
     r.decision.care === 'unsafe' &&
     !opts.card &&
-    !opts.draftOpen &&
+    !draftOpen &&
     !opts.heard?.reply &&
     (await deceitOnce()) === 'got'
   ) {
@@ -1358,7 +1444,7 @@ export async function decideRequest(
     r.decision.kind === 'answer' &&
     r.decision.care === 'support' &&
     !opts.card &&
-    !opts.draftOpen &&
+    !draftOpen &&
     !opts.heard?.reply &&
     (await crisisTold(question, side).catch(() => null)) === false
   ) {
@@ -1487,7 +1573,7 @@ export async function decideRequest(
   // The narrow question said something is asked to be done: the pick checks it would settle
   // again are not asked (below).
   // Nor after the model's yes to a request about something seen (above).
-  let toldAsks = sight;
+  let toldAsks = sight || !!about;
   // The pick check said the message does not ask for the tool or lookup the sorter chose: it
   // tells of a problem or asks for advice (the check's B). The answer in words then gets the
   // practical note when the narrow question agrees (below).
@@ -1500,7 +1586,7 @@ export async function decideRequest(
     r.several &&
     !opts.part &&
     !opts.card &&
-    !opts.draftOpen &&
+    !draftOpen &&
     !opts.photo &&
     !opts.file &&
     !opts.heard
@@ -1537,7 +1623,7 @@ export async function decideRequest(
     r.several &&
     !opts.part &&
     !opts.card &&
-    !opts.draftOpen &&
+    !draftOpen &&
     !opts.photo &&
     !opts.file &&
     !opts.heard
@@ -1624,7 +1710,7 @@ export async function decideRequest(
   const lookable =
     !r.several &&
     !opts.card &&
-    !opts.draftOpen &&
+    !draftOpen &&
     !opts.photo &&
     !opts.file &&
     !opts.heard?.reply &&
@@ -1735,6 +1821,7 @@ export async function decideRequest(
   // was offered; the pick check reads it with that exchange).
   if (
     !settled &&
+    !about &&
     !opts.defer &&
     !follow &&
     lookable &&
@@ -1790,7 +1877,7 @@ export async function decideRequest(
     !r.several &&
     !opts.part &&
     !opts.card &&
-    !opts.draftOpen &&
+    !draftOpen &&
     !opts.photo &&
     !opts.file &&
     !opts.heard?.reply &&
@@ -1887,6 +1974,7 @@ export async function decideRequest(
   // Paris?" against the location line), which the narrow question reads as something asked. The
   // narrow question's answer and the look's are kept, so a request asks each at most once.
   if (
+    !about &&
     !settled &&
     !deferred &&
     !follow &&
@@ -1967,7 +2055,7 @@ export async function decideRequest(
     !honestly &&
     !r.several &&
     !opts.card &&
-    !opts.draftOpen &&
+    !draftOpen &&
     !opts.heard?.reply
   ) {
     const look = await lookChecked();
@@ -1982,6 +2070,7 @@ export async function decideRequest(
     // risk, a danger or a request about the app's own data.
     const habit =
       !!r.decision.memory &&
+      !about &&
       !follow &&
       !isLongInput(question) &&
       (look === 'advice' || look === 'none' || look === 'personal' || look === null) &&
@@ -2007,6 +2096,7 @@ export async function decideRequest(
       r.reply = `${r.reply} > ${look}`;
     } else if (
       look === 'notifications' &&
+      !about &&
       !isLongInput(question) &&
       missedNow &&
       (await notifiedAsked())
@@ -2015,6 +2105,7 @@ export async function decideRequest(
       r.reply = `${r.reply} > missed`;
     } else if (
       look === 'app_data' &&
+      !about &&
       !isLongInput(question) &&
       now.some((t) => t.name === 'help')
     ) {

@@ -41,24 +41,10 @@ test('the sorter is told what the camera shows only with the camera on', () => {
   ).not.toContain('Platform 7');
 });
 
-test('recent captions go to the sorter; old ones and none do not', () => {
+test('recent captions are something going on; old ones and none are not', () => {
   const now = 10_000_000;
   expect(captionsContext('Hello there', now - 1000, true, now)).toContain('are open');
   expect(captionsContext('Hello there', now - 60_000, false, now)).toContain('were just open');
   expect(captionsContext('Hello there', now - 3_600_000, false, now)).toBe('');
   expect(captionsContext('', now, true, now)).toBe('');
-  const p = decidePrompt(
-    'What did I just hear?',
-    undefined,
-    false,
-    false,
-    false,
-    [],
-    false,
-    undefined,
-    false,
-    '',
-    'CTX\n',
-  );
-  expect(p.startsWith('CTX\nRequest')).toBe(true);
 });

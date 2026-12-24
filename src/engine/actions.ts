@@ -14,6 +14,7 @@
  *   and Google Tasks sync runs (when switched on).
  * Nothing is sent to anyone without a Send tap or "send it" on a visible draft.
  */
+import { type DraftWord, draftWord } from './draft-word';
 import { friendlyMessage } from './friendly-error';
 import { keptDraftChanged } from './draft-keep';
 import { Linking, PermissionsAndroid, Platform } from 'react-native';
@@ -1124,6 +1125,28 @@ export function readBackDone(id: string, now = Date.now()) {
   autoSend(id, 'countdown', now, READ_BACK_REPLY_MS + (mode === 'instant' ? 0 : AUTO_SEND_MS));
 }
 
+/** What is said when words did not clearly say to send: the draft stays for a tap. */
+export const LEFT_WAITING =
+  'Not sent. The draft is still here: tap the button on it when you’re ready, or Cancel.';
+
+/**
+ * What [said] tells the app to do with the waiting draft (draft-word.ts), read before any send or
+ * change that was said and not tapped: only a clear send sends, and a refusal changes nothing.
+ */
+export async function saidOfDraft(said: string): Promise<DraftWord | null> {
+  const d = drafts.latestOpen();
+  if (!d) return 'send'; // Nothing waits: nothing is sent, and the reply says so.
+  return draftWord(readBackText(d), said, async (prompt, system, maxTokens) => {
+    const r = await askLlm(prompt, null, () => {}, {
+      system,
+      maxTokens,
+      scratch: true,
+      diskSystem: true,
+    });
+    return r.text;
+  });
+}
+
 async function confirmFromLlm(
   text: string,
   heard: string,
@@ -1155,6 +1178,7 @@ export async function answerReadBack(
   const r = await confirmFromLlm(awaiting.text, heard, new Date(now));
   if (!r) return null;
   if (r.kind === 'yes') {
+    if ((await saidOfDraft(heard)) !== 'send') return { kind: 'reply', text: LEFT_WAITING };
     awaiting = null;
     const done = await runAction(id);
     return {
@@ -1167,6 +1191,8 @@ export async function answerReadBack(
     drafts.cancel(id);
     return { kind: 'reply', text: 'Cancelled.' };
   }
+  // A refusal read as new words for the draft: nothing of it is written in.
+  if ((await saidOfDraft(heard)) === 'not') return { kind: 'reply', text: LEFT_WAITING };
   const change: DraftChange | null =
     r.kind === 'to' ? { to: r.text } : r.kind === 'change' ? r.change : null;
   if (change) {
@@ -1334,6 +1360,17 @@ export function autoSend(
       if (cur?.status === 'draft' && cur.sendAt) void runAction(id);
     }, delayMs),
   );
+}
+
+/**
+ * The person said something while a draft waits: an event's countdown stops before the words are
+ * read, so a "don't" the model takes for something else, or reads after the countdown's end, is
+ * never followed by the event being added. The draft then waits for a tap or a yes.
+ */
+export function holdWaitingDraft() {
+  if (readBackFallback) clearTimeout(readBackFallback);
+  readBackFallback = null;
+  for (const id of [...timers.keys()]) holdDraft(id);
 }
 
 /** Editing a draft stops its countdown: the user is taking over. */

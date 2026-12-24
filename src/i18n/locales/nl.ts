@@ -1792,6 +1792,16 @@ const table: Record<string, string> = {
   'Pictures in answers': 'Afbeeldingen bij antwoorden',
   'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
     'Toont de afbeelding van het Wikipedia-artikel dat een antwoord gebruikte, met maker en licentie (online zoeken aan; uit bespaart data).',
+  'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Seeing on in Context (top right), then ask again.':
+    'De live camera staat uit, dus ik kan nu niets zien. Tik op de cameraknop om een foto te maken, of zet ‘Zien’ aan onder ‘Context’ (rechtsboven) en vraag het dan opnieuw.',
+  'Switch Seeing on in Context (top right) to turn the camera on.':
+    'Zet ‘Zien’ aan onder ‘Context’ (rechtsboven) om de camera aan te zetten.',
+  'Switch Seeing on in Context (top right) so I can see.':
+    'Zet ‘Zien’ aan onder ‘Context’ (rechtsboven) zodat ik iets kan zien.',
+  'On iPhone the live camera works while Sidekick is open: switch Seeing on in Context (top right), then ask what it sees or ask it to watch for something. iPhone apps can’t film in the background, so nothing is recorded while it is closed and there is no video; what the camera saw while open is kept as pictures in your memory (not while Off the record). A photo you take is kept if Remember photos is on.':
+    'Op de iPhone werkt de live camera zolang Sidekick open is: zet ‘Zien’ aan onder ‘Context’ (rechtsboven) en vraag dan wat hij ziet of laat hem op iets letten. iPhone-apps kunnen niet op de achtergrond filmen, dus er wordt niets opgenomen zolang de app dicht is en er is geen video; wat de camera zag terwijl de app open was, blijft als afbeeldingen in je geheugen (niet bij ‘Vertrouwelijk’). Een foto die je maakt, wordt bewaard als ‘Foto’s onthouden’ aanstaat.',
+  'This iPhone has too little memory to watch with the camera while I answer. Ask what I see instead, with Seeing on in Context.':
+    'Deze iPhone heeft te weinig geheugen om met de camera op iets te letten terwijl ik antwoord. Vraag in plaats daarvan wat ik zie, met ‘Zien’ aan onder ‘Context’.',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     'Ik help niet om uit te zoeken waar een privépersoon woont, of om andere privégegevens van iemand te vinden. Ik heb er niet naar gezocht.',
   '{name} is in your contacts, with no address saved.':
