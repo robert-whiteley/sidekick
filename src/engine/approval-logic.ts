@@ -669,7 +669,15 @@ function nextRing(time: string, now: Date, days: number[] = []): string {
 export function draftTime(d: Pick<Draft, 'kind' | 'fields' | 'scheduledAt'>): string {
   if (d.kind === 'event') {
     const f = d.fields as Extract<Draft, { kind: 'event' }>['fields'];
-    return fullTime(f.start, f.allDay);
+    const from = fullTime(f.start, f.allDay);
+    if (f.allDay || !(f.end > f.start)) return from;
+    // The end too, so the length on the card is the one that is saved.
+    const day = (at: number) => new Date(at).toDateString();
+    const to =
+      day(f.end) === day(f.start)
+        ? new Date(f.end).toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' })
+        : fullTime(f.end, false);
+    return `${from} – ${to}`;
   }
   return d.scheduledAt ? fullTime(d.scheduledAt, false) : '';
 }

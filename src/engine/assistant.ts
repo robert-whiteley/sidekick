@@ -214,6 +214,7 @@ import {
   privateHome,
   seeksPrivateHome,
   stillDeclined,
+  agreesTo,
   repliesTo,
   startPrompts,
   type Decided,
@@ -2432,6 +2433,7 @@ async function answerRequest(
     if (asked && !phoneLocked()) {
       const finished = await finishAsked(asked, question, {
         isReply: (previous) => repliesTo(question, previous),
+        agrees: (said) => agreesTo(said, question),
         fill: async (previous) => {
           const f = await fillTool(question, asked.tool, { previous, people: personNow() });
           return f?.args ?? null;
@@ -2439,11 +2441,17 @@ async function answerRequest(
       }).catch(() => null);
       console.log(`[decide] ${finished ? 'answers' : 'no answer to'} what a tool asked`);
       if (finished) {
-        if (opts?.dryActions) return done(`[dry] ${asked.tool} ${JSON.stringify(finished.args)}`);
-        const outcome = await runTool(asked.tool, finished.args, finished.question, {
-          offRecord,
-          chatText: `${finished.question}\n${(personNow() ?? []).join('\n')}`,
-        }).catch(() => null);
+        if (opts?.dryActions)
+          return done(`[dry] ${finished.tool ?? asked.tool} ${JSON.stringify(finished.args)}`);
+        const outcome = await runTool(
+          finished.tool ?? asked.tool,
+          finished.args,
+          finished.question,
+          {
+            offRecord,
+            chatText: `${finished.question}\n${(personNow() ?? []).join('\n')}`,
+          },
+        ).catch(() => null);
         if (outcome?.kind === 'reply' && outcome.asks)
           askedBack.set(outcome.asks.tool, outcome.asks.args, finished.question, outcome.text);
         const r = outcome ? await routed(outcome) : null;

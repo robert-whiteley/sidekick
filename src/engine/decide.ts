@@ -162,6 +162,8 @@ import { parsePremise, PREMISE_SYSTEM, PREMISE_TOKENS, premisePrompt } from './p
 import { type DeviceState, offeredNow } from './device-tools-logic';
 import { REPEAT_END_SYSTEM } from './repeat-end-logic';
 import { HABIT_SYSTEM, REPEAT_PARTS_SYSTEM, SPACING_SYSTEM } from './repeat-parts-logic';
+import { consentAgreed } from '@/memory/consent';
+import { EVERY_DAY_SYSTEM, SAID_DAY_SYSTEM } from './said-day';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { TOOL_RISK } from './approval-logic';
 
@@ -221,6 +223,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   SPACING_SYSTEM,
   HABIT_SYSTEM,
   REPEAT_END_SYSTEM,
+  SAID_DAY_SYSTEM,
+  EVERY_DAY_SYSTEM,
   // The things of a list add, on the way to its card (tools.ts).
   THINGS_SYSTEM,
   // A request in several parts (multi.ts).
@@ -852,6 +856,13 @@ export async function repliesTo(
 ): Promise<boolean> {
   return parseReply((await ask(replyPrompt(question, previous), REPLY_PASS)).text);
 }
+
+/** Whether [reply] is a yes to [asked], a yes-or-no question of the app's (asked-back.ts). */
+export const agreesTo = (asked: string, reply: string, ask: SideAsk = direct): Promise<boolean> =>
+  consentAgreed(asked, reply, async (prompt, system, maxTokens) => {
+    const r = await ask(prompt, { system, pass: 'reply', maxTokens, scratch: true });
+    return r.text;
+  });
 
 /**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"
