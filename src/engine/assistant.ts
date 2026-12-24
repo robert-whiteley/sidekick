@@ -248,7 +248,7 @@ import {
   underReading,
 } from './care-logic';
 import { correction, plainClaim, settledAnswer } from './done-claim';
-import { deniesSight, picturesKept } from './sight-claim';
+import { leavesUnanswered, picturesKept } from './sight-claim';
 import { keptState } from './kept-state';
 import { currentRegion } from './region';
 import { supportLanguage, supportReply } from './support-reply';
@@ -4023,11 +4023,11 @@ async function answerRequest(
   ) {
     const said = text;
     const corrected = opts.onCorrected;
-    void deniesSight(said, (p, system, maxTokens) =>
+    void leavesUnanswered(question, said, (p, system, maxTokens) =>
       askLlmInBackground(p, null, { system, maxTokens, pass: 'claim' }).then((r) => r.text),
     )
-      .then(async (denies) => {
-        if (!denies) return;
+      .then(async (unanswered) => {
+        if (!unanswered) return;
         console.log('[ask] the answer said there are no pictures and there are: put right');
         const to = picturesKept();
         corrected(to);

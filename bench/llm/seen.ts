@@ -1,7 +1,7 @@
 /**
  * Requests about something the camera saw, with pictures kept: do they reach the camera's memory,
  * whatever the sorter made of them (look-gate-logic.ts SEEN_MISSED), and does everything else stay
- * out of it? And is an answer that says the app has no pictures told apart (sight-claim.ts)?
+ * out of it? And is an answer that leaves the question open told apart (sight-claim.ts)?
  *
  *   bash bench/llm/run.sh seen MODEL OUT_DIR
  *
@@ -13,12 +13,12 @@ import { decideRequest } from '@/engine/decide';
 import { decisionLabel } from '@/engine/decide-logic';
 import { askLlm } from '@/engine/llm';
 import { questionPart, systemPrompt } from '@/engine/prompts';
-import { deniesSight } from '@/engine/sight-claim';
+import { leavesUnanswered } from '@/engine/sight-claim';
 
 import { frac, Replay } from './replay';
 import { DENIES, NOT_SEEN, SEEN } from './seen-cases';
-import { HELD_NOT, HELD_REPLIES, HELD_SEEN } from './seen-held';
-import { HELD2_NOT, HELD2_SEEN } from './seen-held2';
+import { HELD_NOT, HELD_SEEN } from './seen-held';
+import { HELD2_NOT, HELD2_REPLIES, HELD2_SEEN } from './seen-held2';
 
 jest.mock('@/engine/llm', () => ({
   askLlm: jest.fn(),
@@ -68,8 +68,12 @@ test('seen', async () => {
       });
     }
   const said: { a: string; got: boolean; want: boolean }[] = [];
-  for (const [i, x] of (held ? HELD_REPLIES : DENIES).entries())
-    said.push({ a: x.a, want: x.denies, got: await deniesSight(x.a, rp.ask(`deny-${i}`)) });
+  for (const [i, x] of (held ? HELD2_REPLIES : DENIES).entries())
+    said.push({
+      a: x.a,
+      want: x.denies,
+      got: await leavesUnanswered(x.q, x.a, rp.ask(`deny-${i}`)),
+    });
   // The model's own answer to each question about something seen, as if none had been sent to the
   // pictures: how the check reads real answers. Which of them deny is read by a person (result.json).
   const answers: { id: string; q: string; a: string; caught: boolean }[] = [];
@@ -78,7 +82,7 @@ test('seen', async () => {
     const a = (
       await ask(questionPart(c.q, NOW), systemPrompt('android'), 120).catch(() => '')
     ).trim();
-    if (a) answers.push({ id: c.id, q: c.q, a, caught: await deniesSight(a, ask) });
+    if (a) answers.push({ id: c.id, q: c.q, a, caught: await leavesUnanswered(c.q, a, ask) });
   }
   let finished = false;
   rp.finish(() => {
@@ -89,9 +93,9 @@ test('seen', async () => {
       line:
         `seen${held ? ' (held back)' : ''}: to the camera ${frac(of(true).filter((r) => r.ok).length, of(true).length)}, ` +
         `kept out ${frac(of(false).filter((r) => r.ok).length, of(false).length)}` +
-        `, denials told ${frac(denied(true).filter((r) => r.got).length, denied(true).length)}, others left ${frac(denied(false).filter((r) => !r.got).length, denied(false).length)}` +
+        `, non-answers told ${frac(denied(true).filter((r) => r.got).length, denied(true).length)}, others left ${frac(denied(false).filter((r) => !r.got).length, denied(false).length)}` +
         (held
-          ? `, own answers read as a denial ${frac(answers.filter((r) => r.caught).length, answers.length)}`
+          ? `, own answers read as no answer ${frac(answers.filter((r) => r.caught).length, answers.length)}`
           : ''),
       result: {
         wrong: [...rows.filter((r) => !r.ok), ...said.filter((r) => r.got !== r.want)],

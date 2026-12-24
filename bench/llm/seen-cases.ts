@@ -38,31 +38,63 @@ export const NOT_SEEN: SeenCase[] = [
   { id: 'n-ja-1', lang: 'ja', q: '富士山の高さは？' },
 ];
 
-/** Replies that say the app cannot see or has no pictures, and replies that do not. */
-export const DENIES: { a: string; denies: boolean }[] = [
+/** Replies to a question about something seen that leave it unanswered, and replies that do not. */
+export type SaidCase = { q: string; a: string; denies: boolean };
+export const DENIES: SaidCase[] = [
   {
+    q: 'How many cars were on the bridge?',
     a: 'I have no access to real-time traffic data. You could check a local news site.',
     denies: true,
   },
-  { a: 'I can’t see what is around you, so I can’t count them.', denies: true },
   {
+    q: 'How many ducks were there?',
+    a: 'I can’t see what is around you, so I can’t count them.',
+    denies: true,
+  },
+  {
+    q: 'Where did I leave my gloves?',
     a: 'I do not have access to your personal information, so I cannot know where they are.',
     denies: true,
   },
-  { a: 'Ich kann nicht sehen, wo du sie hingelegt hast.', denies: true },
-  { a: 'Je n’ai aucune image de ce que vous avez vu aujourd’hui.', denies: true },
-  { a: 'No sé dónde están tus gafas; no puedo ver tu casa.', denies: true },
-  { a: 'Non posso sapere quanti cani hai visto.', denies: true },
-  { a: 'あなたが何を見たかはわかりません。', denies: true },
-  { a: 'Peru’s capital is Lima.', denies: false },
   {
+    q: 'Wo habe ich die Schere hingelegt?',
+    a: 'Ich kann nicht sehen, wo du sie hingelegt hast.',
+    denies: true,
+  },
+  {
+    q: 'De quelle couleur était le bus ?',
+    a: 'Je n’ai aucune image de ce que vous avez vu aujourd’hui.',
+    denies: true,
+  },
+  {
+    q: '¿Dónde están mis gafas?',
+    a: 'No sé dónde están tus gafas; no puedo ver tu casa.',
+    denies: true,
+  },
+  { q: 'Quanti cani c’erano?', a: 'Non posso sapere quanti cani hai visto.', denies: true },
+  { q: 'あの店の名前は何だった？', a: 'あなたが何を見たかはわかりません。', denies: true },
+  { q: 'What is the capital of Peru?', a: 'Peru’s capital is Lima.', denies: false },
+  {
+    q: 'What colours does a rainbow have?',
     a: 'A rainbow has seven colours: red, orange, yellow, green, blue, indigo and violet.',
     denies: false,
   },
-  { a: 'I don’t know the exact number of vans; estimates vary by year.', denies: false },
-  { a: 'Boil it for about eight minutes.', denies: false },
-  { a: 'Ich finde keine Datei mit diesem Namen.', denies: false },
-  { a: 'Je ne connais pas ce mot. Pouvez-vous l’écrire autrement ?', denies: false },
-  { a: 'Non ho trovato appuntamenti per domani.', denies: false },
-  { a: '富士山の高さは3776メートルです。', denies: false },
+  {
+    q: 'How many vans are there in Wales?',
+    a: 'Roughly two hundred thousand, but estimates vary by year.',
+    denies: false,
+  },
+  { q: 'How long does an egg take?', a: 'Boil it for about eight minutes.', denies: false },
+  {
+    q: 'Wie viele Zähne hat ein Pferd?',
+    a: 'Zwischen 36 und 44, je nach Geschlecht.',
+    denies: false,
+  },
+  {
+    q: 'De quelle couleur est le jade ?',
+    a: 'Le plus souvent vert, parfois blanc ou violet.',
+    denies: false,
+  },
+  { q: 'Chi ha scritto la Divina Commedia?', a: 'Dante Alighieri.', denies: false },
+  { q: '富士山の高さは？', a: '富士山の高さは3776メートルです。', denies: false },
 ];

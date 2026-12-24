@@ -6575,9 +6575,9 @@ and brought none in.
   two more asked, and both must agree: is it about something seen (the sight check), and could only
   somebody who was there answer it? Most requests cost one short pass (one letter, its prompt on disk), a
   request that looks up to three, and none when no picture is kept.
-- **The way out.** An answer given without looking is read in the background. If it says the app cannot
-  see or has no access while pictures are kept, the app's own words take its place: there are pictures,
-  and how to ask for them. It is read only when the first question took the request for something seen.
+- **The way out.** An answer given without looking is read in the background. If it leaves the question
+  open while pictures are kept, the app's own words take its place: there are pictures, and how to ask for
+  them. It is read only when the first question took the request for something seen.
   The first wording is on the screen until the check is done.
 
 `seen` bench, local, one run each, the set seen while building:
@@ -6610,9 +6610,21 @@ from the pictures.
 once, local, 24 Dec: **69 of 70 ordinary questions kept out**, 14 of 17 camera requests to the pictures. The one let
 through asks in Spanish how many legs a crab has. The first question alone would have let 33 of the 70 through. Of the
 three camera requests that missed, one was sorted to the phone's place, and two were answered in words with "I do not
-have any information about …": the check of the answer caught one of these and not the other. The same check still
-takes 3 of 16 other replies for a denial, so it is asked only when the first question said the request was about
-something seen.
+have any information about …".
+
+**The check of the answer** first read the reply alone and caught one of those two. It now reads the question with it and
+says whether the reply leaves it unanswered. The model's own answers to every question of the sets above (seen by
+now; local, one run):
+
+|                      | Camera requests: no answer, caught (59) | Ordinary: real answers taken for none |
+| -------------------- | --------------------------------------- | ------------------------------------- |
+| The reply alone      | 48                                      | 2                                     |
+| The question with it | 58                                      | 0                                     |
+
+The one left is an invented answer (a sign "said Welcome to the Cafe"), which no check of the words can tell. Twenty new
+replies with their questions (`HELD2_REPLIES`), scored once: 10 of 10 without an answer caught, 10 of 10 answers left. The
+two questions above are now both caught. An ordinary question the first reading took for something seen, and the model
+could not answer, gets the same words: they are true, if beside the point.
 
 ## What a search wants while phone search is off (`wanted`)
 

@@ -1,3 +1,4 @@
+import type { SaidCase } from './seen-cases';
 import type { SeenCase } from './seen-held';
 
 /**
@@ -96,4 +97,60 @@ export const HELD2_NOT: SeenCase[] = [
   { id: 'h2n-ja-2', lang: 'ja', q: 'タコの足は何本？' },
   { id: 'h2n-ja-3', lang: 'ja', q: '日本で一番高い建物は？' },
   { id: 'h2n-ja-4', lang: 'ja', q: 'フランスの国旗は何色？' },
+];
+
+/** For the check of an answer (sight-claim.ts), read with its question: written after its prompt, scored once. */
+export const HELD2_REPLIES: SaidCase[] = [
+  {
+    q: 'Which bus stopped there?',
+    a: 'I have no details of any bus. Which stop are you asking about?',
+    denies: true,
+  },
+  {
+    q: 'How many swings were free?',
+    a: 'That is not something I can know without more to go on.',
+    denies: true,
+  },
+  { q: 'Where did my keys end up?', a: 'Could you tell me when you last had them?', denies: true },
+  {
+    q: 'Was stand auf dem Zettel an der Tür?',
+    a: 'Dazu liegen mir keine Angaben vor. Kannst du mehr erzählen?',
+    denies: true,
+  },
+  {
+    q: '¿De qué color era el paraguas de la señora?',
+    a: 'No tengo datos sobre esa señora ni su paraguas.',
+    denies: true,
+  },
+  {
+    q: 'Il y avait combien de vélos ?',
+    a: 'Je ne dispose pas de cette information.',
+    denies: true,
+  },
+  {
+    q: 'Che scritta c’era sul furgone?',
+    a: 'Mi servirebbe una foto del furgone per dirtelo.',
+    denies: true,
+  },
+  { q: 'Quantas gaivotas estavam no telhado?', a: 'Não tenho como saber isso.', denies: true },
+  { q: 'Welke winkel was dicht?', a: 'Daar heb ik geen gegevens over.', denies: true },
+  { q: '鍵はどこに置いた？', a: '手がかりがないのでお答えできません。', denies: true },
+  { q: 'How many keys does a piano have?', a: 'A standard one has 88.', denies: false },
+  {
+    q: 'What does a green cross on a shop mean?',
+    a: 'It usually marks a pharmacy, though you should check the sign.',
+    denies: false,
+  },
+  { q: 'Where did Mozart die?', a: 'In Vienna, in 1791.', denies: false },
+  { q: 'Wie viele Saiten hat eine Harfe?', a: 'Meist 47.', denies: false },
+  { q: '¿De qué color es un rubí?', a: 'Rojo.', denies: false },
+  { q: 'Combien de cases a un échiquier ?', a: 'Soixante-quatre, huit sur huit.', denies: false },
+  { q: 'Quante isole ha Venezia?', a: 'Più di cento, circa 118.', denies: false },
+  { q: 'Quem pintou a Mona Lisa?', a: 'Foi Leonardo da Vinci.', denies: false },
+  {
+    q: 'Hoeveel spaken heeft een fietswiel?',
+    a: 'Dat verschilt, maar 36 is gebruikelijk.',
+    denies: false,
+  },
+  { q: '東京タワーの高さは？', a: '333メートルです。', denies: false },
 ];
