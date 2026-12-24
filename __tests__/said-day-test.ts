@@ -9,8 +9,9 @@ import {
   ASK_REMIND_WHEN,
   REPEAT_SYSTEM,
 } from '@/engine/clarify-logic';
+import { askedField, finishAsked } from '@/engine/asked-back';
 import { fillCall } from '@/engine/fill-call';
-import { parseSaidDay, SAID_DAY_SYSTEM } from '@/engine/said-day';
+import { EVERY_DAY_SYSTEM, parseSaidDay, SAID_DAY_SYSTEM } from '@/engine/said-day';
 import { dayAnswered, settledArgs, SPOKEN_TIME_SYSTEM } from '@/engine/spoken-when';
 import { parseWhen } from '@/memory/followup-logic';
 
@@ -31,6 +32,7 @@ async function call(
     if (system === SAID_DAY_SYSTEM) return day;
     if (system === SPOKEN_TIME_SYSTEM) return 'none';
     if (system === REPEAT_SYSTEM) return repeat;
+    if (system === EVERY_DAY_SYSTEM) return repeat === 'yes' ? 'every Monday' : 'on Monday';
     return JSON.stringify({ tool, args });
   };
   const g = await fillCall(q, tool, { ask, now });
@@ -184,13 +186,26 @@ describe('an alarm, which the phone takes no date for', () => {
     const r = await call('alarm', q, args, day, repeat);
     return r.ask ?? `${r.args.time}${r.args.days ? ` ${r.args.days}` : ''}`;
   };
-  const no = (day: string) => `An alarm can only be set for the next 24 hours, or to repeat. For ${day}, ask me for a reminder instead.`; // prettier-ignore
+  const no = (day: string) => `An alarm can only be set for the next 24 hours, or to repeat. Shall I set a reminder for ${day} at 07:00 instead?`; // prettier-ignore
   const seven = { hour: 7, minute: 0, ampm: 'am' };
 
   it('is set when its day is the next ring', async () => {
     expect(await alarm('Weck mich morgen um 7:00', seven)).toBe('07:00');
     expect(await alarm('Wake me tomorrow at 7am', seven)).toBe('07:00');
     expect(await alarm('Wake me at 7am', seven)).toBe('07:00');
+  });
+
+  it('a yes makes it a reminder at that day and time, and nothing else does', async () => {
+    const q = 'Weck mich übermorgen um 7:00';
+    const r = await call('alarm', q, seven);
+    const w = { tool: 'alarm', args: r.args, question: q, ask: r.ask!, field: askedField('alarm', r.ask!)! }; // prettier-ignore
+    const o = (yes: boolean) => ({ isReply: async () => true, fill: async () => null, agrees: async () => yes }); // prettier-ignore
+    expect(await finishAsked(w, 'Ja', o(true))).toEqual({
+      tool: 'reminder',
+      args: { what: 'Alarm', when: 'Friday 25 December 2026 at 7:00am' },
+      question: q,
+    });
+    expect(await finishAsked(w, 'Nein', o(false))).toBeNull();
   });
 
   it('does not repeat on "tomorrow"', async () => {

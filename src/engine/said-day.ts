@@ -108,6 +108,49 @@ function saidClock(question: string, now: Date): { min: number; sure: boolean } 
   return { min: h * 60 + clock.m, sure: !!half || clock.h > 12 || clock.h === 0 };
 }
 
+export const everyDayPrompt = (question: string) =>
+  `Request: ${JSON.stringify(question.slice(0, MAX_CHARS))}\nWeekday:`;
+
+/**
+ * Whether an event is for one weekday or for every such day, in pairs that differ in that alone
+ * (clarify-logic.ts repeatPrompt, asked about a reminder's repeat, said no to "jeden Montag").
+ */
+export const EVERY_DAY_SYSTEM =
+  'You say in English which weekday a request is for: on and the weekday, or every and the weekday when it has a word for each, all or every with that day, or the day in a form that means every week.\n\n' +
+  [
+    ['Trag Dienstag um 9 Uhr Putzen ein', 'on Tuesday'],
+    ['Trag jeden Dienstag um 9 Uhr Putzen ein', 'every Tuesday'],
+    ['Mets la chorale tous les mardis à 18 h', 'every Tuesday'],
+    ['Mets la chorale mardi à 18 h', 'on Tuesday'],
+    ['Pon yoga el jueves a las 9:00', 'on Thursday'],
+    ['Pon yoga todos los jueves a las 9:00', 'every Thursday'],
+    ['Metti yoga venerdì alle 9', 'on Friday'],
+    ['Metti yoga ogni venerdì alle 9', 'every Friday'],
+    ['Zet elke maandag om 9 uur yoga in de agenda', 'every Monday'],
+    ['Zet maandag om 9 uur yoga in de agenda', 'on Monday'],
+    ['Dodaj jogę w środę o 9', 'on Wednesday'],
+    ['Dodaj jogę w każdą środę o 9', 'every Wednesday'],
+    ['Trag dienstags um 9 Uhr Putzen ein', 'every Tuesday'],
+    ['Mets la chorale le mardi à 18 h', 'every Tuesday'],
+    ['Adiciona ioga na quinta às 9h', 'on Thursday'],
+    ['Adiciona ioga todas as quintas às 9h', 'every Thursday'],
+    ['Mete ioga com todos na segunda às 9h', 'on Monday'],
+    ['毎週木曜日の10時に掃除を入れて', 'every Thursday'],
+    ['木曜日の10時に掃除を入れて', 'on Thursday'],
+    ['Her cuma saat 9 için yoga ekle', 'every Friday'],
+    ['Cuma saat 9 için yoga ekle', 'on Friday'],
+  ]
+    .map(([q, x]) => `${everyDayPrompt(q)} ${x}`)
+    .join('\n\n');
+
+export const EVERY_DAY_TOKENS = 5;
+
+/** The pass's reply: true for every week, false for one day, null for neither. */
+export function parseEveryDay(reply: string): boolean | null {
+  const m = /^\W*(on|every) \w+day\b/i.exec(reply.trim());
+  return m ? m[1].toLowerCase() === 'every' : null;
+}
+
 /** How a question about a date that cannot be ends (asked-back.ts keeps it for the reply). */
 export const WHICH_DAY = 'Which day do you mean?';
 
@@ -194,7 +237,7 @@ export async function settledDay(
     !splitWhen(question).whenText &&
     marksIn(question).some((m) => m.kind === 'weekday')
   ) {
-    const every = parseRepeats(await ask(repeatPrompt(question), REPEAT_SYSTEM, REPEAT_TOKENS).catch(() => '')); // prettier-ignore
+    const every = parseEveryDay(await ask(everyDayPrompt(question), EVERY_DAY_SYSTEM, EVERY_DAY_TOKENS).catch(() => '')); // prettier-ignore
     if (every) out = { ...args, repeat: 'weekly' };
   }
   if (heard) {
@@ -212,6 +255,9 @@ export async function settledDay(
     return day === undefined ? unread : { ...args, when: dayWords(day), unsure: start.allDay ? 'when' : 'time' }; // prettier-ignore
   return out;
 }
+
+/** The question an alarm for a later day ends in; a yes makes the reminder's card (asked-back.ts). */
+export const INSTEAD = 'Shall I set a reminder';
 
 /**
  * [args] of an alarm with the day the request names held against the one it would ring on. The
@@ -255,7 +301,9 @@ export async function settledAlarmDay(
   const day = new Date(named).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); // prettier-ignore
   return {
     ...out,
-    unsure: `An alarm can only be set for the next 24 hours, or to repeat. For ${day}, ask me for a reminder instead.`,
+    // What a yes sets (asked-back.ts).
+    instead: `${dayWords(dayStart(named))} ${clockWords(+time[1] * 60 + +time[2])}`,
+    unsure: `An alarm can only be set for the next 24 hours, or to repeat. ${INSTEAD} for ${day} at ${time[0].padStart(5, '0')} instead?`,
   };
 }
 

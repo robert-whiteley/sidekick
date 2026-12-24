@@ -109,7 +109,7 @@ import { parkedAnswerData } from './parked-data';
 import { parkedUnknownRows } from './parked-rows';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
-import { SAID_DAY_SYSTEM } from './said-day';
+import { EVERY_DAY_SYSTEM, SAID_DAY_SYSTEM } from './said-day';
 import { settledArgs, SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { type ReminderSet, remindersToSet, textToRead } from './reminder-set';
 import { parseReminderRequest, parseWhen, readUntil } from '@/memory/followup-logic';
@@ -314,6 +314,7 @@ const defaultAsk = async (
         system === CLOCK_CHECK_SYSTEM ||
         system === SPOKEN_TIME_SYSTEM ||
         system === SAID_DAY_SYSTEM ||
+        system === EVERY_DAY_SYSTEM ||
         system === RECEIVED_SYSTEM,
     })
   ).text;
