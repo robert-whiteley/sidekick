@@ -79,8 +79,8 @@ import {
   type StopReason,
   timeline,
 } from './deep-research-logic';
-import { declinedReply } from '@/engine/declined-reply';
 import { mayGoOut } from '@/engine/outward-gate';
+import { stoppedReply } from '@/engine/query-check';
 import { bytesFetched, defaultDeps, type ResearchDeps, stopCount, stopResearch } from './research';
 
 export type DeepDeps = ResearchDeps & {
@@ -179,9 +179,10 @@ async function deepResearchRun(
     };
   };
   // A declined request is never researched, whoever asks for it (outward-gate.ts).
-  if (!mayGoOut(topic)) return empty(declinedReply(topic));
+  if (!mayGoOut(topic)) return empty(await stoppedReply(topic));
   if (!deps.enabled()) return empty(RESEARCH_OFFLINE, { off: true });
   if (!(await deps.online())) return empty(RESEARCH_NO_INTERNET, { offline: true });
+  if (deps.mayAsk && !(await deps.mayAsk(topic))) return empty(await stoppedReply(topic));
   const profile = hooks.profile ?? profileFor();
   const mobile = false;
   const bytes0 = deps.bytes?.() ?? 0;

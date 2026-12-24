@@ -1794,6 +1794,11 @@ const table: Record<string, string> = {
     'Toont de afbeelding van het Wikipedia-artikel dat een antwoord gebruikte, met maker en licentie (online zoeken aan; uit bespaart data).',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     'Ik help niet om uit te zoeken waar een privépersoon woont, of om andere privégegevens van iemand te vinden. Ik heb er niet naar gezocht.',
+  'I couldn’t check that search, so I haven’t sent it. Please ask again.':
+    'Ik kon die zoekopdracht niet controleren en heb hem daarom niet verstuurd. Vraag het nog eens.',
+  'I won’t search for that.': 'Daar zoek ik niet naar.',
+  'For well-known people, I could answer with the Wikipedia download in Settings → Offline knowledge.':
+    'Over bekende mensen zou ik kunnen antwoorden met de Wikipedia-download in Instellingen → Offline kennis.',
   '{name} is in your contacts, with no address saved.':
     '{name} staat in je contacten, maar zonder opgeslagen adres.',
   'every day': 'elke dag',

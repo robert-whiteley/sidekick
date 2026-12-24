@@ -3,6 +3,7 @@
  * window opens by itself, what the strip under it shows, the check after a looked-up answer, the
  * question's own Wikipedia, Wikidata in the quick lookup, and openFDA only where it is relevant.
  */
+
 import { dockMode, mayOpenSearchWindow, webOfferMove } from '@/web/browser-logic';
 import { webOfferCheckWanted } from '@/web/lookup-logic';
 import { fdaRelevant, parseReference, referenceAsk, referenceUrls } from '@/web/reference-logic';
@@ -20,6 +21,14 @@ jest.mock('@/engine/llm', () => ({
 
 // eslint-disable-next-line import/first
 import { searchWeb } from '@/web/lookup';
+
+// The words of a search are read by the model before they leave (query-check-test.ts): not here.
+jest.mock('@/engine/query-check', () => ({
+  mayAsk: async () => true,
+  mayOffer: async () => true,
+  mayFind: async () => true,
+  stoppedReply: () => '',
+}));
 
 describe('the search window opens by itself', () => {
   const now = {

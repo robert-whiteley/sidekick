@@ -1,3 +1,4 @@
+// The words of a search are read by the model before they leave (query-check-test.ts): not here.
 import ddgAbstract from './fixtures/web/ddg-abstract.json';
 import ddgAnswer from './fixtures/web/ddg-answer.json';
 import searx from './fixtures/web/searxng.json';
@@ -45,6 +46,13 @@ import {
   searchWeb,
 } from '@/web/lookup';
 import { rankCandidates } from '@/web/research-logic';
+
+jest.mock('@/engine/query-check', () => ({
+  mayAsk: async () => true,
+  mayOffer: async () => true,
+  mayFind: async () => true,
+  stoppedReply: () => '',
+}));
 
 jest.mock('expo-network', () => ({ getNetworkStateAsync: jest.fn() }));
 jest.mock('@/memory/store', () => ({ listSpeakers: jest.fn() }));

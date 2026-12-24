@@ -198,6 +198,7 @@ function defaultDeps(): Deps {
     setLastState: (s) => write(KV_NET, s),
     startNav: async (destination, mode) => {
       if (!require('@/integrations/prefs').isOn('maps', 'navigate')) return null;
+      if (!(await require('./query-check').mayFind(destination))) return null;
       const n = require('@/integrations/native').integrationsNative();
       return n?.navigate(destination, mode) ? `Opening directions to ${destination}.` : null;
     },

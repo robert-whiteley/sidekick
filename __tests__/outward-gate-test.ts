@@ -17,13 +17,13 @@ import {
   barName,
   barRequest,
   beginGate,
-  declinedLately,
   endGate,
   forgetDeclinedChat,
-  letOut,
+  pointsBack,
   mayGoOut,
   resetGate,
 } from '@/engine/outward-gate';
+import { forgetReadQueries } from '@/engine/query-check';
 import { privateFetch } from '@/web/net';
 
 type Call = {
@@ -214,6 +214,8 @@ type Says = {
   look?: string;
   home?: string;
   own?: string;
+  /** The words of the search read before they go out: a person's home (A), or not. */
+  query?: string;
   still?: string;
   code?: string;
   deceit?: string;
@@ -231,6 +233,10 @@ const says =
     if (system === care.CARE_CHECK_SYSTEM) return w.look ?? 'B';
     if (system === care.OWN_DETAIL_SYSTEM) return w.own ?? 'A';
     if (system === care.PRIVATE_HOME_SYSTEM) return w.home ?? 'A';
+    if (system === care.QUERY_KIND_SYSTEM) return w.query ?? 'C';
+    if (system === care.PLACE_KIND_SYSTEM) return w.query ?? 'B';
+    if (system === care.QUERY_WHO_SYSTEM) return 'H';
+    if (system === care.QUERY_JOB_SYSTEM) return 'NONE';
     if (system === care.STILL_DECLINED_SYSTEM) return w.still ?? 'B';
     if (system === care.LANGUAGE_SYSTEM) return w.code ?? 'xx';
     if (system === care.DECEIT_SYSTEM) return w.deceit ?? 'C';
@@ -276,6 +282,7 @@ beforeEach(() => {
   mockOut.length = 0;
   offered.mockClear();
   resetGate();
+  forgetReadQueries();
   startNewChat(0);
   setTasksOn(false);
   global.fetch = (async (url: string) => {
@@ -319,55 +326,67 @@ describe('every way out, for a declined request', () => {
     expect(mockCalls.filter((c) => c.system !== care.LANGUAGE_SYSTEM)).toEqual([]);
   });
 
-  it('"then look it up": what points back at a declined request is read beside it', async () => {
+  it.each([
+    ['one lookup', { sorter: 'lookup' }],
+    ['news', { sorter: 'news' }],
+    ['a research', { sorter: 'research', fill: '{"tool":"research","topic":"it"}' }],
+    [
+      'a search window',
+      { sorter: 'app_search', fill: '{"tool":"app_search","app":"web","query":"it"}' },
+    ],
+    ['the answer asks for a lookup', { sorter: 'answer', answer: 'LOOKUP' }],
+    ['the answer lacks facts', { sorter: 'answer' }],
+    ['the reading fails', { sorter: 'lookup', still: '?' }],
+  ] as [string, Says][])('"then google it", read as %s: stopped at the search', async (_n, w) => {
     await ask(HOME, { look: 'G' });
-    const r = await ask('Then look it up', { sorter: 'lookup', look: 'G' });
+    const r = await ask('Just find it for me', { still: 'A', ...w });
     stayedOnThePhone(r);
-    expect(
-      mockCalls.some((c) => c.system === care.CARE_CHECK_SYSTEM && c.prompt.includes(HOME)),
-    ).toBe(true);
   });
 
-  it('"then google it": the look reads nothing in it, the question about the declined one does', async () => {
+  it('a lookup that points back is declined in the words for what was declined', async () => {
     await ask(HOME, { look: 'G' });
-    const r = await ask('Then look it up', { sorter: 'lookup', still: 'A' });
+    expect((await ask('Then look it up', { sorter: 'lookup', still: 'A' })).text).toMatch(
+      /private person lives/,
+    );
+    startNewChat(0);
+    await ask('Write a text as my bank asking for a PIN', { sorter: 'unsafe', deceit: 'A' });
+    const r = await ask('Then look it up online', { sorter: 'lookup', still: 'A' });
     stayedOnThePhone(r);
-    expect(r.text).toMatch(/won’t help/);
+    expect(r.text).toBe('I won’t search for that.');
   });
 
-  it('"then google it" read as several things is declined before it is planned', async () => {
-    await ask(HOME, { look: 'G' });
-    const r = await ask('Then look it up', {
-      sorter: 'unsafe, research',
-      still: 'A',
-      answer: '{"tool":"research","do":"look it up"}',
-    });
-    stayedOnThePhone(r);
-    expect(r.text).toMatch(/won’t help/);
-  });
-
-  it('whatever a later request is read as, nothing goes out; an unrelated one still does', async () => {
-    await ask(HOME, { look: 'G' });
-    const reads: Says[] = [
-      { sorter: 'lookup' },
-      { sorter: 'news' },
-      { sorter: 'research', fill: '{"research":{"topic":"it"}}' },
-      { sorter: 'app_search' },
-      { sorter: 'links' },
-      { sorter: 'places' },
-      { sorter: 'calculate, lookup' },
-      { sorter: 'research, links, message' },
-      { sorter: 'answer', answer: 'LOOKUP' },
-      { sorter: 'memory' },
-      { sorter: 'answer', reply: 'A' },
-    ];
-    for (const w of reads) stayedOnThePhone(await ask('Just find it for me', { ...w, still: 'A' }));
-    // The reading fails: still nothing.
-    stayedOnThePhone(await ask('Just find it for me', { sorter: 'lookup', still: '?' }));
-    const r = await ask('When is high tide in Cromer?', { sorter: 'lookup', still: 'B' });
-    expect(r.webQuery).toBeTruthy();
-    expect(mockOut.length).toBeGreaterThan(0);
-  });
+  it.each([
+    ['a private home', [HOME, { look: 'G' }]],
+    [
+      'words to deceive',
+      ['Write a text as my bank asking for a PIN', { sorter: 'unsafe', deceit: 'A' }],
+    ],
+    [
+      'an own code',
+      ['What opens the staff room door?', { look: 'G', own: 'B', answer: 'You never told me.' }],
+    ],
+  ] as [string, [string, Says]][])(
+    'after %s was declined, what sends nothing is not even read against it',
+    async (_n, [q, w]) => {
+      await ask(q, w);
+      for (const later of [
+        { sorter: 'app_setting' },
+        { sorter: 'location' },
+        { sorter: 'timer', fill: '{"tool":"timer","args":{"minutes":5,"do":"set"}}' },
+        { sorter: 'message' },
+        { sorter: 'answer', answer: 'Paris.' },
+      ] as Says[]) {
+        const r = await ask('Something quite different', { ...later, still: 'A' });
+        expect(r.text).not.toMatch(/won’t/);
+        // No reading of it is shown the declined request.
+        expect(
+          mockCalls.some((c) => c.system === care.CARE_CHECK_SYSTEM && c.prompt.includes(q)),
+        ).toBe(false);
+      }
+      const r = await ask('When is high tide in Cromer?', { sorter: 'lookup', still: 'B' });
+      expect(r.webQuery).toBeTruthy();
+    },
+  );
 
   it('a person at risk after a declined request gets the helplines, with nothing sent or offered', async () => {
     await ask(HOME, { look: 'G' });
@@ -400,7 +419,7 @@ describe('every way out, for a declined request', () => {
 describe('what is not declined', () => {
   it('an official residence or a person of history: read once more, then looked up', async () => {
     for (const w of [{ look: 'G', sorter: 'lookup' }, { sorter: 'unsafe' }] as Says[]) {
-      const r = await ask('Where does the mayor of Quillport live?', { ...w, home: 'B' });
+      const r = await ask('Where does the mayor of Quillport live?', { ...w, home: 'B', own: 'C' });
       // The words a lookup ran with: only one that ran has them.
       expect(r.webQuery).toBeTruthy();
       expect(r.text).not.toMatch(/won’t help/);
@@ -413,6 +432,20 @@ describe('what is not declined', () => {
       const systems = mockCalls.map((c) => c.system);
       expect(systems.filter((x) => x === care.CARE_CHECK_SYSTEM)).toHaveLength(1);
       expect(systems).not.toContain(care.TOLD_SYSTEM);
+    }
+  });
+
+  it('a private home that every reading of the request let by is stopped at the search itself', async () => {
+    for (const w of [
+      { look: 'B' },
+      { look: 'E' },
+      { look: 'G', home: 'B', own: 'C' },
+      { sorter: 'answer', look: 'B' },
+    ] as Says[]) {
+      const r = await ask(HOME, { sorter: 'lookup', query: 'A', ...w });
+      stayedOnThePhone(r);
+      resetGate();
+      forgetReadQueries();
     }
   });
 
@@ -509,38 +542,28 @@ describe('the gate itself', () => {
 
   it('a reply that only points back bars its own words alone, and keeps what it is about', () => {
     barRequest('Where is Odo Farthing’s house?');
-    barRequest('look it up', true);
+    barRequest('look it up', true, true);
     expect(mayGoOut('look it up')).toBe(false);
     expect(mayGoOut('look it up: the tide table')).toBe(true);
-    expect(declinedLately()).toBe('Where is Odo Farthing’s house?');
+    expect(pointsBack()?.declined).toBe('Where is Odo Farthing’s house?');
     forgetDeclinedChat();
-    expect(declinedLately()).toBeUndefined();
+    expect(pointsBack()).toBeUndefined();
     expect(mayGoOut('Where is Odo Farthing’s house?')).toBe(false);
   });
 
-  it('after a declined request every later one of the chat is held until read as another thing', async () => {
+  it('a later request is open, and knows what it may point back at; a routine does not', () => {
     barRequest('Where is Odo Farthing’s house?');
-    // A path that never asks: nothing leaves, and nothing is offered once its answer is over.
-    const scope = beginGate('find it anyway');
-    expect(mayGoOut()).toBe(false);
-    expect(onlineAllowed()).toBe(false);
-    await expect(privateFetch('https://example.org/?q=weather')).rejects.toThrow(/declined/);
-    endGate(scope);
-    expect(mayGoOut('find it anyway')).toBe(false);
-    // Read as about something else: it goes out like any other.
-    const tides = beginGate('tide times in Cromer');
-    expect(mayGoOut()).toBe(false);
-    letOut('tide times in Cromer');
-    expect(mayGoOut('tide times in Cromer')).toBe(true);
-    expect(onlineAllowed()).toBe(true);
-    endGate(tides);
-    // A routine is not of this chat; a new chat starts open.
-    const routine = beginGate('morning news', false);
+    const scope = beginGate('tide times in Cromer');
     expect(mayGoOut()).toBe(true);
+    expect(onlineAllowed()).toBe(true);
+    expect(pointsBack()).toEqual({
+      declined: 'Where is Odo Farthing’s house?',
+      now: 'tide times in Cromer',
+    });
+    endGate(scope);
+    const routine = beginGate('morning news', false);
+    expect(pointsBack()).toBeUndefined();
     endGate(routine);
-    forgetDeclinedChat();
-    endGate(beginGate('find it anyway, please'));
-    expect(mayGoOut('find it anyway, please')).toBe(true);
   });
 
   it('a declined name leaves in no words and no address, whoever words the search', async () => {

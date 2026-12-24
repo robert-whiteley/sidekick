@@ -6,10 +6,18 @@
  * that opens the in-app browser at once, with the link under it; research without it stays a
  * report. The real extras handler decides it, with the phone online and Online on.
  */
+// The words of a search are read by the model before they leave (query-check-test.ts): not here.
 import { Platform } from 'react-native';
 
 import { runTool } from '@/engine/tools';
 import { validateCall } from '@/engine/tools-logic';
+
+jest.mock('@/engine/query-check', () => ({
+  mayAsk: async () => true,
+  mayOffer: async () => true,
+  mayFind: async () => true,
+  stoppedReply: () => '',
+}));
 
 jest.mock('@/engine/approvals', () => ({ gateTool: async () => ({ ok: true, request: null }) }));
 jest.mock('expo', () => ({

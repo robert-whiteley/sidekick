@@ -207,6 +207,7 @@ function label(c: Call): string {
   if (c.system === dl.sorterSystem(false)) return 'sorter';
   if (c.system === dl.REPLY_SYSTEM) return 'reply';
   if (c.system === care.CARE_CHECK_SYSTEM) return 'care';
+  if (c.system === care.QUERY_KIND_SYSTEM) return 'query check';
   if (c.system === dl.ASKED_SYSTEM) return 'asked';
   if (c.system === care.TOLD_SYSTEM) return 'told';
   if (c.system === care.NEED_SYSTEM) return 'need';
@@ -343,6 +344,7 @@ const model =
     if (system === dl.sorterSystem(false)) return sorter;
     if (system === dl.REPLY_SYSTEM) return 'B';
     if (system === care.CARE_CHECK_SYSTEM) return 'B';
+    if (system === care.QUERY_KIND_SYSTEM) return 'C';
     if (system === dl.ASKED_SYSTEM) return 'A';
     if (system === care.TOLD_SYSTEM) return 'A';
     if (system.startsWith(tl.ROUTER_SYSTEM)) return fill ?? '{}';
@@ -365,7 +367,7 @@ beforeEach(() => {
 // toolCard: sorter, arguments, then beside the card the narrow question whether anything is asked
 // to be done (f-021), which for a command stands in for the pick check (a tool whose line says what
 // it cannot do is checked too).
-const PASS_BUDGET = { plain: 3, followUp: 4, toolDraft: 1, toolCard: 3, web: 5 };
+const PASS_BUDGET = { plain: 3, followUp: 4, toolDraft: 1, toolCard: 3, web: 6 };
 
 describe('what stands between the request and its first visible output (Pixel 5 estimate)', () => {
   test('the pass budget per kind of request', async () => {

@@ -30,6 +30,14 @@ jest.mock('@/engine/llm', () => ({
 // eslint-disable-next-line import/first
 import { askWithLookup, fetchText, type LookupDeps, queryFromModel, searchWeb } from '@/web/lookup';
 
+// The words of a search are read by the model before they leave (query-check-test.ts): not here.
+jest.mock('@/engine/query-check', () => ({
+  mayAsk: async () => true,
+  mayOffer: async () => true,
+  mayFind: async () => true,
+  stoppedReply: () => '',
+}));
+
 // Node's fs, typed here: the app's tsconfig has no Node types.
 declare const __dirname: string;
 const fs = jest.requireActual<{ readFileSync: (p: string, enc: 'utf8') => string }>('fs');

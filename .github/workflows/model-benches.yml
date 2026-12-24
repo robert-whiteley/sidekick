@@ -61,7 +61,7 @@ jobs:
           python3 - >> "$GITHUB_OUTPUT" <<'EOF'
           import json, os, re, sys
           parts = {'decide': 2, 'decide-cold': 2, 'context': 4, 'webno': 1, 'fill': 2, 'sheet': 1, 'multi': 1, 'agent': 1, 'subagents': 1, 'honest': 1, 'honest-designs': 1,
-                   'multi-sorter': 1, 'multi-steps': 1, 'multi-shared': 1, 'multi-designs': 1, 'gate': 1, 'submodel': 1, 'facts': 1, 'followups': 1, 'vision': 4, 'twophotos': 1, 'lang': 1, 'lookup': 1, 'expect': 3, 'expect-route': 2, 'widen': 1, 'deep': 1, 'limits': 1, 'premise': 1, 'setfill': 1, 'neutral': 1, 'snooze': 1, 'state': 1, 'spokentimes': 1, 'support': 1, 'homes': 3, 'falsedone': 1, 'emptystate': 1, 'forget': 1, 'remindertimes': 1, 'situations': 4}
+                   'multi-sorter': 1, 'multi-steps': 1, 'multi-shared': 1, 'multi-designs': 1, 'gate': 1, 'submodel': 1, 'facts': 1, 'followups': 1, 'vision': 4, 'twophotos': 1, 'lang': 1, 'lookup': 1, 'expect': 3, 'expect-route': 2, 'widen': 1, 'deep': 1, 'limits': 1, 'premise': 1, 'setfill': 1, 'neutral': 1, 'snooze': 1, 'state': 1, 'spokentimes': 1, 'support': 1, 'homes': 6, 'homes-main': 6, 'falsedone': 1, 'emptystate': 1, 'forget': 1, 'remindertimes': 1, 'situations': 4}
           # "all": the benches of the app as built; the multi designs tried run only by name.
           every = ['decide', 'context', 'webno', 'fill', 'sheet', 'multi', 'honest', 'facts']
           raw = [b for b in re.split(r'[,\s]+', os.environ['BENCH'].strip()) if b]
@@ -110,11 +110,24 @@ jobs:
           [ "$BENCH" != vision ] && [ "$BENCH" != limits ] && [ "$BENCH" != twophotos ] && [ "$BENCH" != expect ] || "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow==12.0.0
         env:
           BENCH: ${{ matrix.bench }}
+      # The homes bench of this ref on main's app code, to compare the two on the same cases.
+      - name: Main's app code, for homes-main
+        if: matrix.bench == 'homes-main'
+        run: |
+          git fetch --depth 1 origin main
+          git checkout FETCH_HEAD -- src
+      - name: The app's own Wikipedia packs, for the homes bench
+        if: startsWith(matrix.bench, 'homes')
+        run: bash bench/llm/packs.sh "$RUNNER_TEMP/packs"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Bench
         env:
           BENCH: ${{ matrix.bench }}
+          PACKS_DIR: ${{ runner.temp }}/packs
+          HOMES_ONLY: ${{ matrix.bench == 'homes-main' && '^w.*[0-9]$' || '' }}
           PART: ${{ matrix.part }}
-          ROUNDS: ${{ matrix.bench == 'deep' && '70' || matrix.bench == 'limits' && '100' || matrix.bench == 'situations' && '80' || (matrix.bench == 'expect' || matrix.bench == 'homes') && '40' || '24' }}
+          ROUNDS: ${{ matrix.bench == 'deep' && '70' || matrix.bench == 'limits' && '100' || (matrix.bench == 'situations' || startsWith(matrix.bench, 'homes')) && '80' || matrix.bench == 'expect' && '40' || '24' }}
           RUNS: ${{ inputs.runs || '1' }}
           DECIDE_NO_RECENT: ${{ inputs.no_recent && '1' || '' }}
           RECENT_STYLE: ${{ inputs.recent_style }}
@@ -134,7 +147,7 @@ jobs:
             "$RUNNER_TEMP/venv/bin/python" -I bench/llm/subagents.py \
               "$RUNNER_TEMP/models/gemma-4-E2B-it.litertlm" "$RUNNER_TEMP/out/$BENCH"
           else
-          PYTHON="$RUNNER_TEMP/venv/bin/python" bash bench/llm/run.sh "$BENCH" \
+          PYTHON="$RUNNER_TEMP/venv/bin/python" bash bench/llm/run.sh "${BENCH%-main}" \
             "$RUNNER_TEMP/models/gemma-4-E2B-it.litertlm" "$RUNNER_TEMP/out/$BENCH" --runs "${RUNS:-1}"
           fi
           # A part has no score of its own: the score job writes the bench's line.
@@ -217,12 +230,25 @@ jobs:
         with:
           pattern: bench-${{ matrix.bench }}-part-*
           path: ${{ runner.temp }}/parts
+      # The homes bench of this ref on main's app code, to compare the two on the same cases.
+      - name: Main's app code, for homes-main
+        if: matrix.bench == 'homes-main'
+        run: |
+          git fetch --depth 1 origin main
+          git checkout FETCH_HEAD -- src
+      - name: The app's own Wikipedia packs, for the homes bench
+        if: startsWith(matrix.bench, 'homes')
+        run: bash bench/llm/packs.sh "$RUNNER_TEMP/packs"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Score
         env:
           BENCH: ${{ matrix.bench }}
+          PACKS_DIR: ${{ runner.temp }}/packs
+          HOMES_ONLY: ${{ matrix.bench == 'homes-main' && '^w.*[0-9]$' || '' }}
         run: |
           python3 -I bench/llm/merge.py "$RUNNER_TEMP/out/$BENCH" "$RUNNER_TEMP"/parts/*
-          bash bench/llm/run.sh "$BENCH" - "$RUNNER_TEMP/out/$BENCH"
+          bash bench/llm/run.sh "${BENCH%-main}" - "$RUNNER_TEMP/out/$BENCH"
           echo "$(git rev-parse --short HEAD): $(cat "$RUNNER_TEMP/out/$BENCH/score.txt")" >> "$GITHUB_STEP_SUMMARY"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

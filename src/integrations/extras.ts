@@ -11,8 +11,8 @@ import { askOrGiveUp } from '@/ui/Dialog';
 
 import { needAccess } from '@/engine/access';
 import { batteryState } from '@/engine/battery';
-import { declinedReply } from '@/engine/declined-reply';
 import { mayGoOut } from '@/engine/outward-gate';
+import { mayAsk, mayFind, stoppedReply } from '@/engine/query-check';
 import { getSettings } from '@/engine/settings';
 import {
   addSample,
@@ -125,16 +125,20 @@ export async function runExtra(e: Extra, now = new Date()): Promise<PlannedActio
       return reply(await birthdaysLine(e.name, e.within, now));
     case 'ride':
       if (!isOn('appLinks', 'rides')) return off('Rides', 'Other apps');
+      if (e.destination && !(await mayFind(e.destination)))
+        return reply(await stoppedReply(e.destination));
       rideOpened = false;
       return ((text) => did(rideOpened, text, text))(
         ride(n, e.app, e.destination, await sidekickOnline()),
       );
     case 'search': {
       // Words of a declined request open no search, in the browser or another app (outward-gate.ts).
-      if (!mayGoOut(e.query)) return reply(declinedReply(e.query));
+      if (!mayGoOut(e.query)) return reply(await stoppedReply(e.query));
       // The web search opens Sidekick's own browser window, not another app.
       if (e.app !== 'web' && !isOn('appLinks', 'search'))
         return off('Searching in other apps', 'Other apps');
+      if (e.app !== 'maps' && !(await (e.app === 'waze' ? mayFind : mayAsk)(e.query)))
+        return reply(await stoppedReply(e.query));
       const online = await sidekickOnline();
       // "Search the web for X": the in-app browser opens on that search at once (the person asked
       // for it and drives it), with the link under the reply to open it again. Before, it waited
@@ -160,6 +164,8 @@ export async function runExtra(e: Extra, now = new Date()): Promise<PlannedActio
         const near = offlinePlaces(e.query);
         if (near) return reply(near);
       }
+      // The pack above is on the phone; a maps app looks the words up.
+      if (e.app === 'maps' && !(await mayFind(e.query))) return reply(await stoppedReply(e.query));
       // Maps: with Google Maps missing, any installed maps app takes the geo: link (an offline
       // one such as CoMaps or OsmAnd too), and no place is looked up online by Sidekick.
       if (e.app === 'maps' && how !== 'app' && n.openLink(link.app, ''))

@@ -1,6 +1,7 @@
 // Open reference sources (src/web/reference-logic.ts): which questions ask Open Food Facts or
 // openFDA, what is sent, and how the replies become the one source shown first. Fixtures are
 // trimmed copies of the services' real reply shapes; no network.
+// The words of a search are read by the model before they leave (query-check-test.ts): not here.
 import {
   foodSource,
   isGtin,
@@ -12,6 +13,13 @@ import {
   referenceUrls,
   subjectWords,
 } from '@/web/reference-logic';
+
+jest.mock('@/engine/query-check', () => ({
+  mayAsk: async () => true,
+  mayOffer: async () => true,
+  mayFind: async () => true,
+  stoppedReply: () => '',
+}));
 
 jest.mock('expo-network', () => ({ getNetworkStateAsync: jest.fn() }));
 jest.mock('@/memory/store', () => ({ listSpeakers: jest.fn(async () => []) }));

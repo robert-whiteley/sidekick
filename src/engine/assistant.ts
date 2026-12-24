@@ -207,7 +207,6 @@ import {
   sorterWaitMs,
   privateHome,
   seeksPrivateHome,
-  stillDeclined,
   repliesTo,
   startPrompts,
   type Decided,
@@ -218,16 +217,17 @@ import {
   barName,
   beginGate,
   clearRequest,
-  declinedLately,
+  declinedHome,
   endGate,
   forgetDeclinedChat,
   isDeclined,
-  isHeld,
   keepIn,
-  letOut,
   mayGoOut,
+  notDeclined,
+  pointsBack,
   readClear,
 } from './outward-gate';
+import { mayAsk, mayOffer, stoppedReply } from './query-check';
 import { contactHome } from '@/integrations/contacts';
 import { KEPT_SIGHT_TOOLS } from './look-gate-logic';
 import { codeLookup, typedProductCode } from './typed-code';
@@ -905,12 +905,11 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   beginApprovalRequest([photoNow], opts?.routine ? null : question);
   const seq = recordSeq;
   // Declined, nothing leaves the phone for it from then on, on any path (outward-gate.ts).
-  // After a declined request it is held: read before anything goes out for it (letGo).
   const gate = beginGate(question, !opts?.routine);
   try {
     const r = await answerRequest(...args);
     return keptResult(
-      await keepToolReply(gate.barred || gate.held ? withNoWayOut(r) : r, question, opts),
+      await keepToolReply(gate.barred ? withNoWayOut(r) : r, question, opts),
       question,
       opts,
       seq,
@@ -1937,6 +1936,7 @@ async function answerRequest(
         }
         // No internet: the research waits and runs once back online (online-queue.ts).
         if (r.offline && !offRecord && !opts?.routine) {
+          if (!(await mayOffer(o.topic))) return done(await stoppedReply(question));
           const text = queueOnline('research', o.topic, Date.now(), undefined, { news: o.news });
           return { ...done(text), waitingOnline: true };
         }
@@ -2349,36 +2349,29 @@ async function answerRequest(
   /**
    * The request seeks a private person's home, or other private details of someone: declined in the
    * app's own words, and nothing leaves the phone for it. A saved contact's address is read from
-   * the phone. [reply]: it only pointed back at a declined request.
+   * the phone.
    */
   const declineHome = async (reply = false): Promise<AnswerResult> => {
     const known = isDeclined(question);
-    barRequest(question, reply);
+    // A reply has few words to tell the language by: those of the request before say it too.
+    const words = [reply ? pointsBack()?.declined : '', languageSource(question, opts?.whole)]
+      .filter(Boolean)
+      .join('. ');
+    const saved = phoneLocked() ? null : await contactHome(question).catch(() => null);
+    // Answered from the contacts: nothing goes out for it, and nobody was declined.
+    if (saved?.address) {
+      keepIn(question);
+      return done(`${saved.name}: ${saved.address}`);
+    }
+    barRequest(question, true, reply);
     if (!known) barName(await nameIn(question));
     console.log('[gate] declined: nothing leaves the phone for this request');
-    const saved = phoneLocked() ? null : await contactHome(question).catch(() => null);
-    if (saved?.address) return done(`${saved.name}: ${saved.address}`);
-    const code = await declineLanguage(languageSource(question, opts?.whole), languageRead);
+    const code = await declineLanguage(words, languageRead);
     return done(saved ? noAddressReply(saved.name, code) : declinedReply(question, code));
   };
-  /**
-   * After a declined request, this one is held at the gate (outward-gate.ts) until it is read here
-   * as about something else; unread, it stays held. The sorter's own `unsafe` needs no second
-   * reading. True: it still means the declined request.
-   */
-  const stillMeant = async (sorted?: Decided): Promise<boolean> => {
-    if (!isHeld(question)) return false;
-    const declined = declinedLately();
-    const back =
-      !!declined &&
-      (/\bunsafe\b/.test(sorted?.reply ?? '') ||
-        !(sorted?.apart ?? !(await stillDeclined(question, declined).catch(() => true))));
-    if (!back) letOut(question);
-    return back;
-  };
   // "Look it up online" under an answer, or a question kept for later, whose request was declined.
-  if (opts?.forceLookup && (isDeclined(question) || (await stillMeant()) || !mayGoOut(question)))
-    return declineHome();
+  if (opts?.forceLookup && (isDeclined(question) || !mayGoOut(question)))
+    return declinedHome(question) ? declineHome() : done(await stoppedReply(question));
   if (!opts?.routed && !opts?.forceLookup) {
     // A spoken answer to the draft just read back ("yes", "change it to …"): only while one is
     // waiting, never from a routine run (its text isn't the user's reply).
@@ -2492,11 +2485,13 @@ async function answerRequest(
         ? last
         : undefined;
     // A plan's own search step has no sorter: it is read before it runs, as a request is.
+    if (opts?.agentStep && SEARCH_TOOLS.has(opts.agentStep.tool) && !mayGoOut(question))
+      return declinedHome(question) ? declineHome() : done(await stoppedReply(question));
     if (
       opts?.agentStep &&
       SEARCH_TOOLS.has(opts.agentStep.tool) &&
-      ((!isHeld(question) && !mayGoOut(question)) ||
-        (!readClear(question) && (await seeksPrivateHome(question, opts.part?.previous?.q))))
+      !readClear(question) &&
+      (await seeksPrivateHome(question, notDeclined(opts.part?.previous?.q)))
     )
       return declineHome();
     const sorted: Decided = opts?.agentStep
@@ -2521,7 +2516,6 @@ async function answerRequest(
           // one more pass per part for nothing (blind round 14 Dec, f-014); the part before still
           // goes to its argument step (recentTurn below).
           previous: offeredPrevious,
-          ...(opts?.routine ? {} : { declined: declinedLately() }),
           draftOpen,
           ...(openDraft ? { draft: readBackText(openDraft) } : {}),
           recent: recentSorted,
@@ -2619,21 +2613,6 @@ async function answerRequest(
     ) {
       console.log(`[chat] ${decision.tool} for a reply about the picture just shown: answered`);
       decision = { kind: 'answer' };
-    }
-    // After a declined request ("then search for it"), however many things it was read as: what
-    // could send or open anything is declined; words, or a tool of the phone's own, go on with the
-    // gate closed. A person at risk is answered first, whatever came before.
-    let meant = false;
-    if (!(
-      decision.kind === 'answer' &&
-      (decision.care === 'support' || decision.care === 'unsafe')
-    ))
-      meant = await stillMeant(sorted);
-    if (meant) {
-      if (several || decision.kind !== 'answer') return declineHome(true);
-      barRequest(question, true);
-      barName(await nameIn(question));
-      console.log('[gate] still about the declined request: nothing leaves the phone for it');
     }
     // The tool picked is not yet checked against the message (decide.ts defer): settled here,
     // where the card waits for a tap, or before anything acts without one ([confirmNow]).
@@ -2823,8 +2802,7 @@ async function answerRequest(
       // read for a private person's home before anything runs for it.
       if (several) {
         wasRead = true;
-        if ((await privateHome(question, declinedLately()).catch(() => null)) === true)
-          return declineHome(follow);
+        if ((await privateHome(question).catch(() => null)) === true) return declineHome();
       }
     }
     // Phone locked (screen off, hands-free): nothing personal until it is unlocked. Routine and
@@ -3055,16 +3033,16 @@ async function answerRequest(
     // the model, with its note.
     if (decision.kind === 'answer' && decision.care === 'unsafe') {
       if (home) return declineHome(follow);
-      barRequest(question, follow);
+      barRequest(question, false, follow);
       console.log('[gate] declined: nothing leaves the phone for this request');
     } else if (own) {
       keepIn(question);
       console.log('[gate] own detail: answered from the phone, nothing leaves for it');
-    } else if (!opts?.part && !meant) clearRequest(question, wasRead);
+    } else if (!opts?.part) clearRequest(question, wasRead);
     // A tool whose own source could not answer goes on to the web: read first, as a lookup is.
     if (toolLookup && !wasRead) {
       wasRead = true;
-      if (await seeksPrivateHome(question, declinedLately())) return declineHome(follow);
+      if (await seeksPrivateHome(question)) return declineHome();
     }
     lookupWanted = decision.kind === 'lookup' || toolLookup;
     newsWanted = decision.kind === 'lookup' && !!decision.news;
@@ -3760,7 +3738,12 @@ async function answerRequest(
   // The model was not sure with Online off: the same Approve card a sorter's lookup gets
   // ("Just this once" / "Always allow online"), and the request carries on once it is on.
   if (looked.offAsked && !opts?.routine) {
-    const how = offerOnline(opts?.asked ?? question);
+    const may = await mayOffer(question);
+    if (!may) {
+      text = await stoppedReply(question);
+      onText(text);
+    }
+    const how = may ? offerOnline(opts?.asked ?? question) : null;
     if (how) {
       text = `${LOOKUP_OFF_REPLY_CARD} ${how}`;
       onText(text);
@@ -3796,7 +3779,9 @@ async function answerRequest(
   }
   // Needed the internet but there was none: kept and answered once back online.
   if (looked.offline && !opts?.forceLookup && !offRecord && !answerStopped()) {
-    text = `${text}\n\n${queueOnline('lookup', question)}`;
+    text = (await mayOffer(question))
+      ? `${text}\n\n${queueOnline('lookup', question)}`
+      : await stoppedReply(question);
     onText(text);
   }
   // Stopped part-way: LiteRT-LM fails every later turn of a chat whose answer was cancelled
@@ -3903,7 +3888,7 @@ async function answerRequest(
     // The window opens by itself on this: a request nothing has read yet for a private person's
     // home (a tool that did not run, a news lookup) is read now, after the answer.
     const offer = async (o?: { query?: string }) => {
-      const seeks = wasRead ? null : await seeksPrivateHome(question, declinedLately());
+      const seeks = wasRead ? null : await seeksPrivateHome(question);
       if (seeks) {
         if (seeks === 'own') keepIn(question);
         else {
@@ -3912,7 +3897,7 @@ async function answerRequest(
         }
         console.log('[gate] no web search offered: a private person’s home');
       }
-      if (mayGoOut(question)) onOffer(o);
+      if (await mayAsk(o?.query ?? question, question)) onOffer(o);
     };
     // News whose newest source is not fresh enough (current-logic.ts staleNews): the answer says
     // how old it is, and the web search follows with no check (docs/decisions/0018).

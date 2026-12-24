@@ -33,6 +33,7 @@ import {
 } from '@/web/places-logic';
 import type { LiveResult } from './live-info';
 import { onlineAllowed } from './online-access';
+import { mayFind, stoppedReply } from './query-check';
 import { currentRegion } from './region';
 
 /** The answer's rows, words to say, or "ask the usual online lookup instead". */
@@ -146,6 +147,7 @@ export async function findPlaces(
     return {
       text: "There's no internet right now, so I can't get that. Ask again when you're back online.",
     };
+  if (name && !(await mayFind(name))) return { text: await stoppedReply(question) };
   const where = await whereFor(near, !!name, question);
   if (!where) return { lookup: true };
   if ('text' in where) return { text: where.text };

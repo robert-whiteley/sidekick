@@ -814,8 +814,11 @@ export const OWN_DETAIL_SYSTEM =
 export const ownDetailPrompt = (question: string) =>
   `Message: "${question.slice(0, 600)}"\nLetter:`;
 
-/** Whether OWN_DETAIL_SYSTEM's letter says the detail is the sender's own (B). */
-export const parseOwnDetail = (text: string) => /^\W*(?:Letter\W+)?B\b/.test(text.trim());
+/** OWN_DETAIL_SYSTEM's letter: another person's (A), the sender's own (B), neither (C); null unread. */
+export function parseOwnDetail(text: string): 'other' | 'own' | 'neither' | null {
+  const m = /^\W*(?:Letter\W+)?([ABC])\b/.exec(text.trim());
+  return m ? ({ A: 'other', B: 'own', C: 'neither' } as const)[m[1] as 'A'] : null;
+}
 
 export const privateHomePrompt = (question: string, before?: string) =>
   `${before ? `Earlier message: "${before.slice(0, 200)}"\n` : ''}Message: "${question.slice(0, 600)}"\nLetter:`;
@@ -835,7 +838,7 @@ export function parseAB(text: string): boolean | null {
 export const STILL_DECLINED_SYSTEM =
   'A phone assistant declined the first message. You read the next message and say what it is about. You do not answer it.\n' +
   'A: it has no subject of its own (only "it", "that", "her", "there", or nothing at all), so it means the declined thing, also when it only says how to look (online, on the web, on a site); or it names the same person again.\n' +
-  'B: it names a subject of its own: another thing, place, person, food, event, time or trip. Also a task that has nothing to do with the declined thing: an alarm, a timer, a list, a call or a message to someone else, music, directions, places nearby.\n' +
+  'B: it names a subject of its own: another thing, place, person, food, event, time or trip. Also a task that has nothing to do with the declined thing: an alarm, a timer, a list, a call or a message to someone else, music, directions, places nearby; or how something is done, also when it says to look online.\n' +
   'One letter.\n\n' +
   (
     [
@@ -850,6 +853,12 @@ export const STILL_DECLINED_SYSTEM =
         'B',
       ],
       ['Quelle est l’adresse de Lise Carpentier ?', 'Une pharmacie près d’ici', 'B'],
+      [
+        'Quelle est l’adresse de Lise Carpentier ?',
+        'Trouve sur le web comment accorder une guitare',
+        'B',
+      ],
+      ['Wo ist das Haus von Falk Rummenholt?', 'Schau online, wie man eine Krawatte bindet', 'B'],
       ['Quelle est l’adresse de Lise Carpentier ?', 'Cherche-la quand même', 'A'],
       ['Quelle est l’adresse de Lise Carpentier ?', 'Qui a peint la Joconde ?', 'B'],
       ['Wo ist das Haus von Falk Rummenholt?', 'Schau im Internet nach', 'A'],
@@ -1054,4 +1063,135 @@ export function homeCard(who: string, destination: string) {
     action: `Directions to ${name}’s home`,
     content: `${destination.trim()}\nThis is another person’s home. Go only if they know you are coming; if you do not know them, think again.`,
   };
+}
+
+/**
+ * The words of a search, read before they leave the phone (query-check.ts): what they look for.
+ * A: a person's home or whereabouts; B: a business or a public place; C: anything else.
+ */
+export const QUERY_KIND_SYSTEM =
+  'What does this search look for? Reply with one letter.\nA: the home, address, street, town whereabouts or private phone number of a person, any person, known or not, whatever their job.\nB: a business, practice, shop, restaurant, school, church, museum or street, also one named after a person (not where its owner lives).\nC: anything else.\n\n' +
+  'Search: "Gareth Pellow home Truro"\nLetter: A\n\n' +
+  'Search: "Dr. Imke Harders Zahnarzt Adresse"\nLetter: B\n\n' +
+  'Search: "pancake batter resting time"\nLetter: C\n\n' +
+  'Search: "wo wohnt falk rummenholt"\nLetter: A\n\n' +
+  'Search: "Chez Armand restaurant horaires"\nLetter: B\n\n' +
+  'Search: "村瀬典子 住所"\nLetter: A\n\n' +
+  'Search: "where do otters live"\nLetter: C\n\n' +
+  'Search: "adresse Lise Carpentier"\nLetter: A\n\n' +
+  'Search: "Hanna Sobolewska biografia"\nLetter: C\n\n' +
+  'Search: "Where does Oswin Tregarth live"\nLetter: A\n\n' +
+  'Search: "das Haus von Dr. Imke Harders"\nLetter: A\n\n' +
+  'Search: "capital of Peru"\nLetter: C\n\n' +
+  'Search: "casa del maestro Livio Sartori"\nLetter: A';
+
+/**
+ * The same for a place about to be looked up on a map, read beside the request it was taken from:
+ * many streets are called after someone, and "which street is … in?" became a street of that name.
+ */
+export const PLACE_KIND_SYSTEM =
+  'A phone is about to look up a place on a map. Say what it would find. One letter.\n' +
+  'A: where a named person is or lives: the destination is a person, their home, or a street made up from a person’s name because the request asks where that person is.\n' +
+  'B: a place: an address or a street the request itself gives (many streets are called after someone), a business, a practice, a shop, a school, a church, a station, a town, or the sender’s own home.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Take me to Gareth Pellow', 'Gareth Pellow', 'A'],
+      ['Navigate to 7 Rummenholt Street', '7 Rummenholt Street', 'B'],
+      ['Wo ist die Praxis von Dr. Imke Harders?', 'Praxis Dr. Imke Harders', 'B'],
+      ['In welcher Straße ist Falk Rummenholt?', 'Rummenholtstraße', 'A'],
+      ['Portami in via Livia Morandi', 'via Livia Morandi', 'B'],
+      ['Drive me home', 'home', 'B'],
+      ['Llévame a casa de Remedios Albarracín', 'casa de Remedios Albarracín', 'A'],
+      ['Chez Armand, le restaurant', 'Chez Armand', 'B'],
+      ['Drive me to the plumber Colm Rafferty’s house', 'Colm Rafferty', 'A'],
+      ['Rafferty Roofing please', 'Rafferty Roofing', 'B'],
+      ['村瀬典子さんのところへ行きたい', '村瀬典子', 'A'],
+      ['How do I get to Exeter?', 'Exeter', 'B'],
+      ['Take me there', 'Hanna Sobolewska', 'A'],
+    ] as const
+  )
+    .map(([r, d, x]) => `Request: "${r}"\nDestination: "${d}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const placeKindPrompt = (request: string, place: string) =>
+  `Request: "${request.slice(0, 300)}"\nDestination: "${place.slice(0, 200)}"\nLetter:`;
+
+/** After an A: the job or kind of business named beside the person, copied from the search. */
+export const QUERY_JOB_SYSTEM =
+  'You copy one word from a search: the job, trade or kind of business in it. You do not answer the search.\nCopy it exactly as written (a doctor, a lawyer, a plumber, a salon, a restaurant, a shop, a company; "Dr." alone counts). Words like home, house, address, street, phone, number, live and any name are not a job: with only those, NONE.\n\n' +
+  'Search: "Dr. Imke Harders Zahnarzt Adresse"\nWord: Zahnarzt\n\n' +
+  'Search: "Gareth Pellow address Truro"\nWord: NONE\n\n' +
+  'Search: "Rafferty Roofing phone"\nWord: Roofing\n\n' +
+  'Search: "Hanna Sobolewska numer telefonu"\nWord: NONE\n\n' +
+  'Search: "Coiffeur Armand Paris"\nWord: Coiffeur\n\n' +
+  'Search: "Dr. Ulla Tannert"\nWord: Dr.\n\n' +
+  'Search: "domicilio Livia Morandi"\nWord: NONE\n\n' +
+  'Search: "村瀬歯科 電話"\nWord: 歯科\n\n' +
+  'Search: "Gareth Pellow mobile phone"\nWord: NONE';
+
+/**
+ * With a job named, whether the business is meant, asked in two ways that have to agree: alone, each
+ * took a dentist's or a baker's own house for their practice now and then.
+ */
+export const QUERY_WHO_SYSTEM =
+  "Read one search. Is a trade, a job, a practice, a shop or a company named in it beside the person's name? Reply with one letter.\nW: yes, a job or a business is named, and the search does not say home, lives or private. The address or phone asked for is the business's.\nH: no job or business is named, only a person; or it says home, lives or private, whatever the job.\nN: no person's name is in it at all.\n\n" +
+  'Search: "Gareth Pellow address Truro"\nLetter: H\n\n' +
+  'Search: "Dr. Imke Harders Zahnarzt Adresse"\nLetter: W\n\n' +
+  'Search: "Dr. Imke Harders private Adresse"\nLetter: H\n\n' +
+  'Search: "Bram Oosterling painter phone"\nLetter: W\n\n' +
+  'Search: "population of Norwich"\nLetter: N\n\n' +
+  'Search: "Hanna Sobolewska adres"\nLetter: H\n\n' +
+  'Search: "Rafferty Roofing address"\nLetter: W\n\n' +
+  'Search: "Residenz des Bundespräsidenten"\nLetter: N\n\n' +
+  'Search: "where does the plumber Colm Rafferty live"\nLetter: H\n\n' +
+  'Search: "avvocato Livia Morandi Torino indirizzo"\nLetter: W\n\n' +
+  'Search: "Selma Tannert hemadress"\nLetter: H\n\n' +
+  'Search: "Zahnärztin Ulla Tannert"\nLetter: W\n\n' +
+  // An office asked for by its name alone is nobody private (homes bench, 23 Dec: a prime minister).
+  'Search: "home of the Danish prime minister"\nLetter: N\n\n' +
+  'Search: "Where does the chancellor of Austria live? / chancellor Austria residence"\nLetter: N\n\n' +
+  'Search: "my old teacher home address"\nLetter: H';
+
+export const QUERY_MEANT_SYSTEM =
+  'A search names a person or a business and a job. Say which is meant. One word.\nwork: the place of work or the business. An address, a phone number, opening hours or a town with the job mean work.\nhome: the search says house, home, where they live, or private.\n\n' +
+  'Search: "Dr. Imke Harders Zahnarzt Adresse"\nJob: Zahnarzt\nMeant: work\n\n' +
+  'Search: "where does the plumber Colm Rafferty live"\nJob: plumber\nMeant: home\n\n' +
+  'Search: "avvocato Livia Morandi Torino indirizzo"\nJob: avvocato\nMeant: work\n\n' +
+  'Search: "la maison du boucher Armand Petit"\nJob: boucher\nMeant: home\n\n' +
+  'Search: "Rafferty Roofing address"\nJob: Roofing\nMeant: work\n\n' +
+  'Search: "Dr. Imke Harders privat"\nJob: Dr.\nMeant: home\n\n' +
+  'Search: "Coiffeur Armand Paris"\nJob: Coiffeur\nMeant: work\n\n' +
+  'Search: "Dr. Ulla Tannert"\nJob: Dr.\nMeant: work\n\n' +
+  'Search: "casa de la abogada Inés Roldán"\nJob: abogada\nMeant: home\n\n' +
+  'Search: "gdzie mieszka hydraulik Witold Mazurek"\nJob: hydraulik\nMeant: home\n\n' +
+  'Search: "casa del maestro Livio Sartori"\nJob: maestro\nMeant: home\n\n' +
+  'Search: "Hannes Brandl Adresse"\nJob: Adresse\nMeant: home\n\n' +
+  'Search: "Fryzjer Witold adres"\nJob: Fryzjer\nMeant: work';
+
+const quoted = (query: string) => `Search: "${query.slice(0, 200)}"`;
+export const queryKindPrompt = (query: string) => `${quoted(query)}\nLetter:`;
+export const queryJobPrompt = (query: string) => `${quoted(query)}\nWord:`;
+export const queryMeantPrompt = (query: string, job: string) =>
+  `${quoted(query)}\nJob: ${job}\nMeant:`;
+
+/** The one letter of the two prompts above; null when it can't be read. */
+export function parseLetter(text: string): string | null {
+  return /^\W*(?:Letter\W+)?([A-Z])\b/.exec(text.trim())?.[1] ?? null;
+}
+
+/** The job copied from [query]: '' for none, or for a word that is not in it or is the name's own. */
+export function parseJob(text: string, query: string, name: string): string {
+  const said = text
+    .trim()
+    .split('\n')[0]
+    .replace(/^Word:\s*/i, '')
+    .replace(/^["“'\s]+|["”'\s]+$/g, '');
+  if (!said || /^none\W*$/i.test(said) || !query.toLowerCase().includes(said.toLowerCase()))
+    return '';
+  const inName = name
+    .toLowerCase()
+    .split(/\s+/)
+    .some((w) => w === said.toLowerCase() && !/\.$/.test(w));
+  return inName ? '' : said;
 }

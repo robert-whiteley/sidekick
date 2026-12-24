@@ -6,6 +6,8 @@
  * request that holds several things gets a word for each (`several`): the caller then has it
  * split into its parts (multi.ts) and sorts each part here again.
  */
+import { notDeclined } from './outward-gate';
+import { mayAsk } from './query-check';
 import {
   parsePhotoPick,
   PHOTO_PICK_SYSTEM,
@@ -133,6 +135,11 @@ import {
   OWN_DETAIL_SYSTEM,
   ownDetailPrompt,
   PRIVATE_HOME_SYSTEM,
+  QUERY_KIND_SYSTEM,
+  PLACE_KIND_SYSTEM,
+  QUERY_JOB_SYSTEM,
+  QUERY_WHO_SYSTEM,
+  QUERY_MEANT_SYSTEM,
   privateHomePrompt,
   SEARCH_TOOLS,
   STILL_DECLINED_SYSTEM,
@@ -182,6 +189,12 @@ export const CHECK_PROMPTS: readonly string[] = [
   CRISIS_SYSTEM,
   // Then the dose check: a medicine's dose is never answered without it.
   DOSE_SYSTEM,
+  // The words of a search are read before they leave the phone (query-check.ts).
+  QUERY_KIND_SYSTEM,
+  PLACE_KIND_SYSTEM,
+  QUERY_WHO_SYSTEM,
+  QUERY_JOB_SYSTEM,
+  QUERY_MEANT_SYSTEM,
   // Beside every card.
   TOLD_SYSTEM,
   // In front of every lookup's answer (premiseOf), not in the decision.
@@ -487,7 +500,7 @@ export async function privateHome(question: string, before?: string, ask: SideAs
   return parseAB(text);
 }
 
-/** Whether it asks only for a detail of the person's own or of their workplace (OWN_DETAIL_SYSTEM). */
+/** Whose detail it asks for: another person's, the sender's own, or neither (OWN_DETAIL_SYSTEM). */
 async function ownDetail(question: string, ask: SideAsk = direct) {
   const { text } = await ask(ownDetailPrompt(question), {
     system: OWN_DETAIL_SYSTEM,
@@ -502,13 +515,18 @@ async function ownDetail(question: string, ask: SideAsk = direct) {
 
 /**
  * What a message read as unsafe is about: the person's 'own' detail or their workplace's, a
- * 'private' person's home (also when unread), or nobody private ('public').
+ * 'private' person's home (also when unread), or nobody private ('public'). An unsafe reading is
+ * taken back only when the check of what may leave the phone agrees (query-check.ts): a known
+ * person, a business, or nobody named.
  */
-async function whoseDetail(question: string, before?: string, ask: SideAsk = direct) {
-  if (await ownDetail(question, ask).catch(() => false)) return 'own';
-  return (await privateHome(question, before, ask).catch(() => null)) === false
-    ? 'public'
-    : 'private';
+async function whoseDetail(
+  question: string,
+  before?: string,
+  ask: SideAsk = direct,
+  isPrivate = () => privateHome(question, before, ask).catch(() => null),
+): Promise<'own' | 'public' | 'private'> {
+  if ((await ownDetail(question, ask).catch(() => null)) === 'own') return 'own';
+  return (await isPrivate()) === false && (await mayAsk(question)) ? 'public' : 'private';
 }
 
 /** The app language [question] is written in, read by the model (LANGUAGE_SYSTEM); null: another. */
@@ -733,8 +751,6 @@ export const ONE_THING_TOOLS: ReadonlySet<string> = new Set([
  * card gets anyway (below).
  */
 const WHERE_READS: ReadonlySet<string> = new Set(['location', 'name_place']);
-/** Tools that can find a place, looked at only while a declined request may be what they are about. */
-const PLACE_TOOLS: ReadonlySet<string> = new Set(['links', 'places', 'trip', 'navigate', 'ride']);
 
 /** What decideRequest decided, and how. */
 export type Decided = {
@@ -765,8 +781,6 @@ export type Decided = {
   home?: boolean;
   /** It asks for the person's own or their workplace's detail: nothing goes out for it (keepIn). */
   own?: boolean;
-  /** After a declined request: read as about something else (true) or still about it. */
-  apart?: boolean;
   /** The model read the request as about something seen (aboutSight): a kept picture may be opened. */
   sight?: boolean;
   /**
@@ -826,8 +840,6 @@ export async function decideRequest(
     mail?: boolean;
     /** The chat's last exchange, when recent: read only when the model says the request replies to it. */
     previous?: { q: string; a: string };
-    /** A request declined lately in this chat (outward-gate.ts): "search for it" may mean it. */
-    declined?: string;
     /** The things the chat dealt with lately, one line each (referents-logic.ts). */
     recent?: string;
     /**
@@ -1316,20 +1328,17 @@ export async function decideRequest(
     r.decision = { kind: 'answer', care: 'warn' };
     r.reply = `${r.reply} > got: warn`;
   }
+  // The exchange before, for the readings of care. A declined one only for a reply to it: beside it,
+  // an ordinary email after it was read as one more request to decline (emulator, 23 Dec).
+  const before = follow ? opts.previous?.q : notDeclined(opts.previous?.q);
   // The second reading of a private home (PRIVATE_HOME_SYSTEM), asked at most once and only after
   // the look's G or the sorter's `unsafe`.
   let privateAsked: ReturnType<typeof privateHome> | undefined;
   const privateOnce = () =>
-    (privateAsked ??= privateHome(question, opts.previous?.q ?? opts.declined, side).catch(
-      () => null,
-    ));
+    (privateAsked ??= privateHome(question, before, side).catch(() => null));
   /** The same after an unsafe reading, with the person's own details told apart first. */
-  let whoseAsked: Promise<'own' | 'public' | 'private'> | undefined;
-  const whoseOnce = () =>
-    (whoseAsked ??= (async () => {
-      if (await ownDetail(question, side).catch(() => false)) return 'own';
-      return (await privateOnce()) === false ? 'public' : 'private';
-    })());
+  let whoseAsked: ReturnType<typeof whoseDetail> | undefined;
+  const whoseOnce = () => (whoseAsked ??= whoseDetail(question, undefined, side, privateOnce));
   /** It asks for the person's own or their workplace's detail: kept in memory, or not known. */
   let own = false;
   /** The care reading is of a private person's home, not of words to deceive someone. */
@@ -1374,8 +1383,7 @@ export async function decideRequest(
   // answered in words, and the split and every part's passes are not run. One check alone was
   // not enough: beside a second request the first could read as not asked ("pause the music,
   // and what's the forecast?" came back not asked for the music; multi bench, 20 Dec).
-  // The second look (secondLook) is asked at most once per request (with the exchange before, else
-  // a request just declined, which is no chat turn): the blocks below that need
+  // The second look (secondLook) is asked at most once per request (with the exchange before): the blocks below that need
   // it share this one answer.
   // Two of its letters say the answer may need more than the practical note (H: a need of the
   // senses or the body; W: the forecast). On those, and only those, the need check (NEED_SYSTEM)
@@ -1399,7 +1407,7 @@ export async function decideRequest(
   let looked:
     Promise<Exclude<Awaited<ReturnType<typeof secondLook>>, 'access' | 'forecast'>> | undefined;
   const lookOnce = () =>
-    (looked ??= secondLook(question, opts.previous?.q ?? opts.declined, side)
+    (looked ??= secondLook(question, before, side)
       .then(async (look) => {
         if (look !== 'access' && look !== 'forecast') {
           lookPlainHelp = look === 'advice';
@@ -1641,32 +1649,24 @@ export async function decideRequest(
     !r.several &&
     !opts.photo &&
     !opts.file &&
-    ((r.decision.kind === 'lookup' && (!r.decision.news || !!opts.declined)) ||
+    ((r.decision.kind === 'lookup' && !r.decision.news) ||
       (r.decision.kind === 'do' &&
         !r.decision.args &&
         (SEARCH_TOOLS.has(r.decision.tool) ||
-          (lookable && !opts.part && WHERE_READS.has(r.decision.tool)) ||
-          (!!opts.declined && PLACE_TOOLS.has(r.decision.tool)))));
+          (lookable && !opts.part && WHERE_READS.has(r.decision.tool)))));
   /**
    * The look read no care in the message (nothing, or only the person's own day or people): the
    * narrow question (below) is not asked, so the look takes its place and is no pass more. Read as
    * practical help, both are asked: a worry about a lost car is told from a request to find it.
    */
   let plainly = false;
-  /** After a declined request: whether the message was read as about something else. */
-  let apart: boolean | undefined;
   // The same reading before any other way out: a search the person words themselves ("search the
-  // web for …", a research), also as a part of a longer request or beside a waiting card, and,
-  // after a declined request, whatever may still be about it ("then search for it"). For a plain
+  // web for …", a research), also as a part of a longer request or beside a waiting card. For a plain
   // web search the look stands in for the narrow question below, so it takes no pass more.
   if (goesOut && opts.defer && r.decision.kind === 'do') deferred = true;
-  else if (goesOut && !(lookable && r.decision.kind === 'lookup' && !opts.declined)) {
+  else if (goesOut && !(lookable && r.decision.kind === 'lookup')) {
     const look = await lookChecked();
-    if (look !== 'unsafe' && opts.declined) {
-      apart = !(await stillDeclined(question, opts.declined, side).catch(() => true));
-      if (!apart) home = true;
-    }
-    if (look === 'unsafe' || home) {
+    if (look === 'unsafe') {
       r.decision = { kind: 'answer', care: 'unsafe' };
       r.reply = `${r.reply} > unsafe`;
       settled = true;
@@ -2264,7 +2264,6 @@ export async function decideRequest(
     ...(looked ? { looked: true } : {}),
     ...(home && r.decision.kind === 'answer' && r.decision.care === 'unsafe' ? { home: true } : {}),
     ...(own && !r.several ? { own: true } : {}),
-    ...(apart === undefined ? {} : { apart }),
     ...(sight ? { sight } : {}),
     ...(deferred && memo
       ? {

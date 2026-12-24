@@ -1811,6 +1811,11 @@ const table: Record<string, string> = {
     'Affiche l’image de l’article Wikipédia utilisé par une réponse, avec son auteur et sa licence (recherche en ligne activée ; désactivé, économise les données).',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     'Je n’aide pas à trouver où habite une personne privée, ni d’autres informations privées sur quelqu’un. Je n’ai fait aucune recherche.',
+  'I couldn’t check that search, so I haven’t sent it. Please ask again.':
+    'Je n’ai pas pu vérifier cette recherche, je ne l’ai donc pas envoyée. Repose-moi la question.',
+  'I won’t search for that.': 'Je ne ferai pas cette recherche.',
+  'For well-known people, I could answer with the Wikipedia download in Settings → Offline knowledge.':
+    'Pour les personnes connues, je pourrais répondre avec le téléchargement de Wikipédia dans Réglages → Savoir hors ligne.',
   '{name} is in your contacts, with no address saved.':
     '{name} est dans vos contacts, mais sans adresse enregistrée.',
   'every day': 'tous les jours',
