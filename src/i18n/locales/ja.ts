@@ -19,6 +19,29 @@ const table: Record<string, string> = {
     'バックアップは、チャット、記憶、人とその声、事実、メモ、リマインダー、ルーティン、設定、写真、音声を入れた 1 つの暗号化ファイルです。送信待ちのメッセージも入ります。復元後はそれぞれ下書きになり、「送信」をタップしたときだけ送信されます。アカウントは不要です。',
   'The export is not encrypted. Voiceprints, passwords, keys and sign-ins are not in it.':
     '書き出したファイルは暗号化されません。声紋、パスワード、キー、ログイン情報は含まれません。',
+  'Google Drive backup waits until you set a passphrase. Nothing is uploaded without one.':
+    'Google ドライブのバックアップは、パスフレーズを設定するまで行われません。パスフレーズなしでは何もアップロードされません。',
+  'Delete the older backups that are not encrypted?':
+    '暗号化されていない古いバックアップを削除しますか？',
+  'They are deleted from your Google Drive for good. The app can’t restore them; on a computer they can still be opened and read.':
+    'Google ドライブから完全に削除されます。アプリでは復元できませんが、パソコンではまだ開いて読むことができます。',
+  'Deleted from Google Drive.': 'Google ドライブから削除しました。',
+  'Not all of them could be deleted. Try again, or delete them in Drive.':
+    '一部を削除できませんでした。もう一度試すか、ドライブで削除してください。',
+  'A backup needs a passphrase: only encrypted backups go to Google Drive. Until you set one, nothing is uploaded.':
+    'バックアップにはパスフレーズが必要です。Google ドライブに保存されるのは暗号化されたバックアップだけです。設定するまで何もアップロードされません。',
+  'Write the passphrase down. If you forget it, nobody can recover it and the backups can’t be opened.':
+    'パスフレーズを書き留めておいてください。忘れると誰にも復元できず、バックアップを開けなくなります。',
+  'Set a passphrase': 'パスフレーズを設定',
+  'Backups from before are still in your Google Drive, not encrypted. They stay there unless you delete them.':
+    '以前のバックアップが、暗号化されないまま Google ドライブに残っています。削除しない限りそのまま残ります。',
+  'Delete the older backups': '古いバックアップを削除',
+  'An encrypted backup of everything, to your Google Drive.':
+    'すべての暗号化バックアップを Google ドライブに保存します。',
+  'Save an encrypted backup to your Google Drive, under a passphrase you choose. Sidekick can only see the backup files it made.':
+    '自分で決めたパスフレーズで暗号化したバックアップを Google ドライブに保存します。Sidekick が見られるのは、自分で作成したバックアップファイルだけです。',
+  'Save an encrypted backup to your Google Drive, under a passphrase you choose.':
+    '自分で決めたパスフレーズで暗号化したバックアップを Google ドライブに保存します。',
   'This was waiting to send when your backup was made. It has not been sent.':
     'このメッセージは、バックアップの作成時に送信待ちでした。まだ送信されていません。',
   'A passphrase is set. It is kept in this phone’s secure keystore so backups can be made without typing it; a restore always asks for it.':
@@ -907,8 +930,6 @@ const table: Record<string, string> = {
   'The {name} voice isn’t downloaded, so it can’t be spoken offline. Translations are still shown.':
     '{name}の音声はダウンロードされていないため、オフラインでは読み上げできません。翻訳は引き続き表示されます。',
   'There is nothing copied.': 'コピーされたものはありません。',
-  'These backups are not encrypted and can’t be restored in the app. Set a passphrase under Backup and restore to change that.':
-    'これらのバックアップは暗号化されておらず、アプリでは復元できません。変更するには「バックアップと復元」でパスフレーズを設定してください。',
   'They do not fit.': '収まりません。',
   'Things they say about themselves (“I live in Leeds”) are suggested here.':
     '本人が自分について話したこと(「リーズに住んでいます」など)がここに提案されます。',
@@ -1343,8 +1364,6 @@ const table: Record<string, string> = {
     'オンライン検索に使う SearXNG のアドレス(https)。空欄なら使いません。',
   'A Sidekick keyboard with a microphone: tap it and speak to type in any app (switched on in the phone’s keyboard settings).':
     'マイク付きの Sidekick キーボード。タップして話すと、どのアプリでも入力できます(スマホのキーボード設定でオンにします)。',
-  'A backup of everything, to your Google Drive.':
-    'すべてのバックアップを Google ドライブに保存します。',
   'A card asks first each time Sidekick reads or uses another app or phone function; sending, sharing or deleting always asks, even when this is off.':
     'Sidekick が他のアプリやスマホの機能を読み取ったり使ったりするたびに、先にカードで確認します。送信・共有・削除は、これがオフでも必ず確認します。',
   'A light tick on send, cancel and when listening starts.':
@@ -1615,10 +1634,6 @@ const table: Record<string, string> = {
   'Run your own Tasker tasks by name.': '自分の Tasker タスクを名前で実行します。',
   'Run your own shortcuts from the Shortcuts app by name.':
     '「ショートカット」アプリの自分のショートカットを名前で実行します。',
-  'Save your Sidekick export to your Google Drive.':
-    'Sidekick のエクスポートを Google ドライブに保存します。',
-  'Save your Sidekick export to your Google Drive. Sidekick can only see the backup files it made.':
-    'Sidekick のエクスポートを Google ドライブに保存します。Sidekick が見られるのは、自分で作成したバックアップファイルだけです。',
   'Say answers out loud.': '回答を声に出して読み上げます。',
   'Say what is about to be added and wait for yes.':
     '追加される内容を読み上げ、「はい」を待ちます。',

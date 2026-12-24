@@ -18,7 +18,7 @@ import { deleteLines, type DeleteWhat } from './delete-plans';
 import { requestDelete } from './delete-confirm';
 import { recommended } from './device-profile';
 import { listInputs, listOutputs, setAudioOverride, setCamera } from './devices';
-import { backupNow } from './drive-backup-schedule';
+import { backupBlocked, backupNow } from './drive-backup-schedule';
 import { allowExactReminders } from './followup-notify';
 import { interpretLanguage } from './interpreter-logic';
 import { applySpeechModel } from './language';
@@ -426,7 +426,7 @@ async function runAction(d: SettingDef, value: SettingValue): Promise<string | n
       return r ? null : 'The export didn’t finish.';
     }
     case 'back_up_now':
-      return (await backupNow()) ? null : 'The backup failed.';
+      return (await backupBlocked()) ?? ((await backupNow()) ? null : 'The backup failed.');
     case 'measure_ai_chip':
       resetBackendChoice();
       await unloadLlm();

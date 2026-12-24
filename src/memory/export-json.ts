@@ -59,14 +59,9 @@ function without(rows: Row[], omit: Record<string, string> | undefined): Row[] {
 
 const isPhoto = (p: unknown): p is string => typeof p === 'string' && !!p;
 
-/**
- * memory.json and the photos that go with it. [forDrive]: the plain zip uploaded to Google Drive
- * when no backup passphrase is set. It is not encrypted, so it holds what it always held and
- * nothing of where the phone was, the named places, the settings or the messages waiting.
- */
+/** memory.json and the photos that go with it. */
 export async function collectExport(
   from: ExportFrom,
-  forDrive = false,
 ): Promise<{ data: Record<string, unknown>; photos: string[] }> {
   const data: Record<string, unknown> = {
     exportedAt: new Date(from.now ?? Date.now()).toISOString(),
@@ -74,11 +69,8 @@ export async function collectExport(
   // The zip takes each name once; a photo is often in memory twice (taken, then asked about).
   const photos = new Map<string, string>();
   for (const [table, how] of Object.entries(EXPORTED_TABLES)) {
-    if (forDrive && !how.drive) continue;
     const where = table === 'moments' && !from.withScreen ? " WHERE kind != 'screen'" : '';
-    const rows = await from.rows(
-      `SELECT ${forDrive ? how.drive!.join(', ') : '*'} FROM ${table}${where} ORDER BY ${how.orderBy}`,
-    );
+    const rows = await from.rows(`SELECT * FROM ${table}${where} ORDER BY ${how.orderBy}`);
     data[how.as] = without(rows, how.omit).map((r) => {
       const out = { ...r };
       if (isPhoto(out.photo_path)) {
@@ -92,13 +84,11 @@ export async function collectExport(
       return out;
     });
   }
-  if (!forDrive) {
-    for (const [key, name] of Object.entries(EXPORTED_KV)) {
-      const raw = from.kv(key);
-      if (key !== 'settings.v1' && raw != null) data[name] = parsed(raw);
-    }
-    data.settings = settingsToExport(from.settings);
-    if (from.appsNotRead?.length) data.notificationAppsNotRead = from.appsNotRead;
+  for (const [key, name] of Object.entries(EXPORTED_KV)) {
+    const raw = from.kv(key);
+    if (key !== 'settings.v1' && raw != null) data[name] = parsed(raw);
   }
+  data.settings = settingsToExport(from.settings);
+  if (from.appsNotRead?.length) data.notificationAppsNotRead = from.appsNotRead;
   return { data, photos: [...photos.values()] };
 }

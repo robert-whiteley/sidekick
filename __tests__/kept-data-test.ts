@@ -254,9 +254,9 @@ describe('the lists name everything the code keeps', () => {
   });
 
   test('every column left out of the export is one the table has', () => {
-    for (const [t, { omit = {}, drive = [] }] of Object.entries(EXPORTED_TABLES)) {
+    for (const [t, { omit = {} }] of Object.entries(EXPORTED_TABLES)) {
       const cols = all(`PRAGMA table_info(${t})`).map((r) => r.name);
-      expect(cols).toEqual(expect.arrayContaining([...Object.keys(omit), ...drive]));
+      expect(cols).toEqual(expect.arrayContaining(Object.keys(omit)));
     }
   });
 
@@ -402,8 +402,8 @@ describe('the lists name everything the code keeps', () => {
 });
 
 describe('what the export holds', () => {
-  const read = async (opts?: { forDrive?: boolean }) => {
-    await exportEverything(opts);
+  const read = async () => {
+    await exportEverything();
     const { json, photos } = mockZip.pop()!;
     return { json, photos, data: JSON.parse(json) as Record<string, any> };
   };
@@ -435,23 +435,6 @@ describe('what the export holds', () => {
     expect(photos).toEqual(['/app/files/data/photos/1.jpg']);
     // Never: screen text (off), voice patterns, passwords in an address, where the app's files are.
     for (const no of ['Screen words', '0.75', 'pw@', 'token=', 'key=', '/app/files'])
-      expect(json).not.toContain(no);
-  });
-
-  test('the plain zip for Google Drive holds no positions, places, settings or waiting messages', async () => {
-    const { data, json } = await read({ forDrive: true });
-    expect(data.moments).toHaveLength(4);
-    expect(Object.keys(data.moments[0])).toEqual([
-      'id',
-      'kind',
-      'at',
-      'text',
-      'speaker_id',
-      'photo_path',
-    ]);
-    for (const k of ['namedPlaces', 'locationTrack', 'waitingToSend', 'settings', 'routines'])
-      expect(data[k]).toBeUndefined();
-    for (const no of ['Boathouse', 'Running late', 'hello boat', 'Bank'])
       expect(json).not.toContain(no);
   });
 

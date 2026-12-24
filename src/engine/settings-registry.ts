@@ -1529,13 +1529,13 @@ const STATIC: SettingDef[] = [
   {
     id: 'back_up_now',
     name: 'Back up to Google Drive now',
-    desc: 'a backup of everything, to your Google Drive',
+    desc: 'an encrypted backup of everything, to your Google Drive',
     section: 'data',
     type: 'action',
     store: 'runtime',
     risk: 'critical',
     verb: 'back up everything to Google Drive now',
-    consequence: 'A copy of all your data is uploaded to your Google Drive.',
+    consequence: 'An encrypted copy of your data is uploaded to your Google Drive.',
     android: true,
   },
   {

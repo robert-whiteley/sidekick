@@ -100,11 +100,11 @@ describe('planSync', () => {
 
 describe('drive backup', () => {
   it('replaces the earlier file when known', () => {
-    expect(sessionRequest('b.zip', null)).toMatchObject({
+    expect(sessionRequest('b.sidekick', null, 'application/octet-stream')).toMatchObject({
       method: 'POST',
       url: expect.stringContaining('uploadType=resumable'),
     });
-    expect(sessionRequest('b.zip', 'F1')).toMatchObject({
+    expect(sessionRequest('b.sidekick', 'F1', 'application/octet-stream')).toMatchObject({
       method: 'PATCH',
       url: expect.stringContaining('/files/F1?'),
     });

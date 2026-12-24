@@ -53,7 +53,10 @@ jest.mock('@/engine/devices', () => ({
   setAudioOverride: jest.fn(),
   setCamera: jest.fn(),
 }));
-jest.mock('@/engine/drive-backup-schedule', () => ({ backupNow: jest.fn() }));
+jest.mock('@/engine/drive-backup-schedule', () => ({
+  backupNow: jest.fn(),
+  backupBlocked: jest.fn(async () => null),
+}));
 jest.mock('@/engine/followup-notify', () => ({ allowExactReminders: jest.fn() }));
 jest.mock('@/engine/model-updates', () => ({
   chatChoice: () => 'recommended',

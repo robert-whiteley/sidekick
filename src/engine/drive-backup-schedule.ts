@@ -4,40 +4,66 @@ import { getNetworkStateAsync, NetworkStateType } from 'expo-network';
 import SidekickNative from '../../modules/sidekick-native';
 import { batteryState } from './battery';
 import { notices } from './notices';
+import { tx } from '@/i18n';
 import { getSettings, updateSettings } from './settings';
 import { backupDue, backupToDrive } from '@/integrations/drive-backup';
 import { googleConfigured, OfflineError } from '@/integrations/google';
 import { isOn } from '@/integrations/prefs';
-import { exportEverything } from '@/memory/store';
-import { backupAvailable, BackupError, makeBackup, savedPassphrase } from '@/backup/backup';
-import { BACKUP_MIME, FAILURE_TEXT } from '@/backup/backup-logic';
+import { BackupError, hasPassphrase, makeBackup, savedPassphrase } from '@/backup/backup';
+import { BACKUP_EXT, BACKUP_MIME, FAILURE_TEXT } from '@/backup/backup-logic';
 
 let running: Promise<boolean> | null = null;
 let lastTryAt: number | null = null;
 
 export const driveBackupOn = () => googleConfigured() && isOn('driveBackup', 'backup');
 
+/** Nothing goes to Drive unencrypted: what a phone without a passphrase is told instead. */
+export const NEEDS_PASSPHRASE = tx(
+  'Google Drive backup waits until you set a passphrase. Nothing is uploaded without one.',
+);
+
+let toldToSet = false;
+
+/** Why a backup can't start now, or null. The person is told where to set the passphrase. */
+export async function backupBlocked(): Promise<string | null> {
+  if (await hasPassphrase()) {
+    toldToSet = false;
+    return null;
+  }
+  notices.post({
+    key: 'drive-backup',
+    app: true,
+    kind: 'info',
+    text: NEEDS_PASSPHRASE,
+    href: '/settings/backup',
+  });
+  return NEEDS_PASSPHRASE;
+}
+
 /**
- * Backs everything up to Drive (keeping the last two); a notice says how it went. With a backup
- * passphrase saved on the phone it is the encrypted backup file, which Settings → Backup can
- * restore; without one, the plain export zip as before.
+ * Backs everything up to Drive (keeping the last two) as the encrypted backup file, which
+ * Settings → Backup can restore; a notice says how it went. Without a passphrase nothing is
+ * made or uploaded.
  */
 export function backupNow(): Promise<boolean> {
   if (running) return running;
   running = (async () => {
-    lastTryAt = Date.now();
-    let zip: string | null = null;
+    let file: string | null = null;
     try {
-      const passphrase = backupAvailable() ? await savedPassphrase() : null;
-      if (passphrase) {
-        const made = await makeBackup(passphrase);
-        zip = made.path;
-        await backupToDrive(zip, made.name, undefined, undefined, BACKUP_MIME);
-      } else {
-        // Not encrypted, so without where the phone was, the places or the messages waiting.
-        zip = await exportEverything({ forDrive: true });
-        await backupToDrive(zip);
+      const passphrase = await savedPassphrase();
+      if (!passphrase) {
+        await backupBlocked();
+        return false;
       }
+      lastTryAt = Date.now();
+      const made = await makeBackup(passphrase);
+      file = made.path;
+      await backupToDrive({
+        path: made.path,
+        name: made.name,
+        mime: BACKUP_MIME,
+        ext: BACKUP_EXT,
+      });
       updateSettings({ lastDriveBackupAt: Date.now() });
       notices.post({
         key: 'drive-backup',
@@ -62,7 +88,7 @@ export function backupNow(): Promise<boolean> {
       });
       return false;
     } finally {
-      if (zip) SidekickNative.deleteFile(zip);
+      if (file) SidekickNative.deleteFile(file);
     }
   })().finally(() => {
     running = null;
@@ -75,6 +101,14 @@ export async function driveBackupIfDue(now = Date.now()) {
   if (running || !driveBackupOn()) return;
   const lastAt = getSettings().lastDriveBackupAt;
   if (!backupDue({ lastAt, lastTryAt, now, wifi: true, charging: true })) return;
+  // Waits for a passphrase, however long that takes; said once each time the app is started.
+  if (!(await hasPassphrase())) {
+    if (!toldToSet) {
+      toldToSet = true;
+      await backupBlocked();
+    }
+    return;
+  }
   const [net, bat] = await Promise.all([getNetworkStateAsync(), batteryState()]);
   const wifi = net.type === NetworkStateType.WIFI && net.isInternetReachable !== false;
   if (!backupDue({ lastAt, lastTryAt, now, wifi, charging: bat.charging })) return;

@@ -233,6 +233,8 @@ describe('every setting is in the registry', () => {
     installedNoteApps: 'read',
     noteAppLabel: 'read',
     problemText: 'read',
+    plainDriveBackups: 'read',
+    deletePlainDriveBackups: 'item',
     exportedText: 'read',
     deleteFollowup: 'item',
     dismissFollowup: 'item',

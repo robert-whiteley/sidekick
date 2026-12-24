@@ -748,7 +748,6 @@ describe('backups in Google Drive', () => {
         mimeType: 'application/octet-stream',
       },
     );
-    expect(JSON.parse(sessionRequest('b.zip', null).body).mimeType).toBe('application/zip');
     const url = listRequest('sidekick');
     expect(url.startsWith('https://www.googleapis.com/drive/v3/files?q=')).toBe(true);
     expect(decodeURIComponent(url)).toContain("name contains '.sidekick' and trashed = false");

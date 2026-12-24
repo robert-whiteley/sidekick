@@ -1,9 +1,9 @@
 /**
  * "Back up to Google Drive": uploads a backup to the user's Drive with the drive.file scope, so
  * Sidekick sees only files it created. Keeps the last two backups: each new one replaces the
- * older of the two (same file id) instead of piling up. With a backup passphrase set it is the
- * encrypted backup file (src/backup), which the app can restore from here; without one it is
- * the plain export zip as before, which can be read by hand but not restored.
+ * older of the two (same file id) instead of piling up. Only the encrypted backup file (src/backup)
+ * is ever uploaded, so a backup needs a passphrase. Until December 2026 a phone without one uploaded
+ * a plain zip: those files are never replaced or deleted by a backup, only when the person asks.
  */
 import { googleConfigured, googleFetch, googleToken } from './google';
 import { type Fetch, USER_AGENT } from '@/web/net';
@@ -12,6 +12,7 @@ import { isOn } from './prefs';
 // gitleaks:allow (storage key names, not secrets)
 const SLOT_KEYS = ['driveBackup.fileId', 'driveBackup.fileId.1'] as const;
 const NEXT_KEY = 'driveBackup.nextSlot';
+const FILES = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 
 export type Kv = { get(k: string): string | null; set(k: string, v: string): void };
@@ -26,7 +27,7 @@ function kv(): Kv {
 export function sessionRequest(
   name: string,
   fileId: string | null,
-  mime = 'application/zip',
+  mime: string,
 ): { url: string; method: 'POST' | 'PATCH'; body: string } {
   return fileId
     ? {
@@ -46,24 +47,31 @@ export function nextSlot(store: Kv): 0 | 1 {
   return store.get(NEXT_KEY) === '1' ? 1 : 0;
 }
 
-/** "Sidekick backup 2026-11-25.zip" */
-export function backupName(now = new Date()): string {
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `Sidekick backup ${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}.zip`;
+/**
+ * Whether the next backup may take the place of the file it finds in its slot: only another
+ * encrypted one. A plain zip from before stays where it is until the person deletes it.
+ */
+async function replaceable(id: string, ext: string, f: Fetch | undefined): Promise<boolean> {
+  const res = await googleFetch('drive', `${FILES}/${id}?fields=name`, {}, f);
+  if (res.status === 404) return false;
+  if (!res.ok) throw new Error(`Google Drive error ${res.status}`);
+  const { name } = (await res.json()) as { name?: unknown };
+  return typeof name === 'string' && name.toLowerCase().endsWith(`.${ext}`);
 }
 
-/** Uploads [filePath] over the older of the two backups. Returns the Drive file id. */
+/** Uploads an encrypted backup over the older of the two. Returns the Drive file id. */
 export async function backupToDrive(
-  filePath: string,
-  name = backupName(),
+  file: { path: string; name: string; mime: string; ext: string },
   f: Fetch | undefined = undefined,
   store: Kv = kv(),
-  mime = 'application/zip',
 ): Promise<string> {
+  const { path: filePath, name, mime, ext } = file;
   if (!googleConfigured() || !isOn('driveBackup', 'backup'))
     throw new Error('Google Drive backup is off');
+  if (!name.toLowerCase().endsWith(`.${ext}`)) throw new Error('Not an encrypted backup');
   const slot = nextSlot(store);
   let fileId = store.get(SLOT_KEYS[slot]);
+  if (fileId && !(await replaceable(fileId, ext, f))) fileId = null;
   let req = sessionRequest(name, fileId, mime);
   let res = await googleFetch(
     'drive',
@@ -93,7 +101,8 @@ export async function backupToDrive(
   if (!res.ok) throw new Error(`Google Drive error ${res.status}`);
   const session = res.headers.get('location');
   if (!session) throw new Error('Google Drive did not start the upload');
-  const { File } = await import('expo-file-system');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { File } = require('expo-file-system') as typeof import('expo-file-system');
   const up = await new File(filePath).upload(session, {
     httpMethod: 'PUT',
     // The app's own name instead of the phone's default (which names the app version and OS).
@@ -123,8 +132,6 @@ export function backupDue(o: {
   if (o.lastTryAt != null && o.now - o.lastTryAt < RETRY_AFTER_MS) return false;
   return o.lastAt == null || o.now - o.lastAt >= BACKUP_EVERY_MS;
 }
-
-const FILES = 'https://www.googleapis.com/drive/v3/files';
 
 export type DriveBackup = { id: string; name: string; at: number; bytes: number };
 
@@ -176,4 +183,34 @@ export async function downloadDriveBackup(id: string, destUri: string): Promise<
     headers: { Authorization: `Bearer ${token}`, 'User-Agent': USER_AGENT },
     idempotent: true,
   });
+}
+
+const PLAIN_NAME = /^Sidekick backup \d{4}-\d{2}-\d{2}\.zip$/;
+
+/** The backups that were uploaded without encryption, before a passphrase was needed. */
+export async function plainDriveBackups(f: Fetch | undefined = undefined): Promise<DriveBackup[]> {
+  if (!googleConfigured()) return [];
+  const q = "name contains 'Sidekick backup' and trashed = false";
+  const res = await googleFetch(
+    'drive',
+    `${FILES}?q=${encodeURIComponent(q)}&pageSize=100&fields=${encodeURIComponent('files(id,name,modifiedTime,size)')}`,
+    {},
+    f,
+  );
+  if (!res.ok) throw new Error(`Google Drive error ${res.status}`);
+  return parseList(await res.json(), 'zip').filter((b) => PLAIN_NAME.test(b.name));
+}
+
+/** Deletes those files from Drive for good; how many went. Only when the person asked for it. */
+export async function deletePlainDriveBackups(
+  files: readonly DriveBackup[],
+  f: Fetch | undefined = undefined,
+): Promise<number> {
+  let gone = 0;
+  for (const b of files) {
+    if (!PLAIN_NAME.test(b.name) || !/^[A-Za-z0-9_-]+$/.test(b.id)) continue;
+    const res = await googleFetch('drive', `${FILES}/${b.id}`, { method: 'DELETE' }, f);
+    if (res.ok || res.status === 404) gone++;
+  }
+  return gone;
 }
