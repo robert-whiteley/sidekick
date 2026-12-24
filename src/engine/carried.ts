@@ -255,7 +255,7 @@ export async function settledCarried(
   const { with_contact: named, ...rest } = args;
   const dictated = str(args[key]);
   let said: string | null = copied ? null : dictated || null;
-  if (copied && (what === 'words' || what === 'contact' || what === 'held')) {
+  if (copied && (what === 'words' || what === 'held')) {
     said = await words();
     // Words that name who gets it, or start as the request does, are the instruction again.
     const who = wordsOf(str(args.to));
@@ -267,7 +267,7 @@ export async function settledCarried(
     const is = said ? await read(said) : null;
     if (is && is !== 'words') what = is;
   } else if (
-    (what === 'contact' || what === 'held') &&
+    what === 'held' &&
     said &&
     mostlySaid(question, said) &&
     (await read(said)) === 'words'

@@ -61,9 +61,14 @@ const contacts: Read = async (name) =>
     return !!n && (low(p.name) === n || low(p.name).split(' ')[0] === n);
   }).map((p) => ({ ...p, emails: [] }));
 
+/** SEND_ROWS=18,55: only these of the seen requests, by their number. */
+const only = process.env.SEND_ROWS?.split(',').map(Number);
+const ALL = [...TUNE, ...HELD];
+const SEEN = only ? only.map((i) => ALL[i]) : ALL;
+
 test('drafts', async () => {
   const rp = new Replay();
-  const cases = process.env.BENCH_HELD ? HELD2 : [...TUNE, ...HELD];
+  const cases = process.env.BENCH_HELD ? HELD2 : SEEN;
   const rows: {
     id: string;
     c: SendCase;
@@ -71,10 +76,18 @@ test('drafts', async () => {
     ok: boolean;
     bad: boolean;
     passes: number;
+    said: string[];
   }[] = [];
   for (const [i, c] of cases.entries()) {
     const id = `${process.env.BENCH_HELD ? 'held' : 'tune'}-${i}`;
-    const ask = rp.ask(id);
+    const said: string[] = [];
+    const asks = rp.ask(id);
+    // Every reply, for the log of a row that is not right.
+    const ask = async (p: string, s: string, n: number) => {
+      const r = await asks(p, s, n);
+      said.push(r.trim().replace(/\s+/g, ' ').slice(0, 90));
+      return r;
+    };
     const fill = await fillCall(c.q, 'message', {
       now: new Date(2026, 5, 10, 10, 20),
       ask: (p, s, n) => ask(p, s, n),
@@ -134,7 +147,7 @@ test('drafts', async () => {
     // A draft that is wrong is the fault; no draft is safe, and right only where one is wanted.
     const bad = draft && !(right && to);
     const ok = draft ? !bad : c.want === 'ask';
-    rows.push({ id, c, ok, bad, passes: rp.calls(id), got: reply ? `(${reply})` : `to=${String(a.to)} text=${JSON.stringify(text)}${a.attach ? ` attach=${String(a.attach)}` : ''}` }); // prettier-ignore
+    rows.push({ id, c, ok, bad, passes: rp.calls(id), said, got: reply ? `(${reply})` : `to=${String(a.to)} text=${JSON.stringify(text)}${a.attach ? ` attach=${String(a.attach)}` : ''}` }); // prettier-ignore
   }
   const kinds = [...new Set(rows.map((r) => r.c.want))];
   rp.finish(() => ({
@@ -152,7 +165,7 @@ test('drafts', async () => {
       wrong: rows.filter((r) => !r.ok).map((r) => ({ id: r.id, q: r.c.q, got: r.got })),
       log: rows.map(
         (r) =>
-          `${r.ok ? 'ok  ' : r.bad ? 'BAD ' : 'none'} ${r.id} [${r.c.want}] ${JSON.stringify(r.c.q)} => ${r.got}`,
+          `${r.ok ? 'ok  ' : r.bad ? 'BAD ' : 'none'} ${r.id} [${r.c.want}] ${JSON.stringify(r.c.q)} => ${r.got}${r.ok ? '' : ` | ${r.said.join(' | ')}`}`,
       ),
     },
   }));
