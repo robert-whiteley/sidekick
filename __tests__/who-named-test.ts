@@ -44,3 +44,7 @@ it('a name that is not saved, or a letter not read, goes on as before', async ()
   expect(parseWhoNamed('Letter: B')).toBe('nobody');
   expect(parseWhoNamed('Both')).toBeNull();
 });
+
+it('the whole request as the recipient names nobody', async () => {
+  expect((await run('Phone her back!', 'phone her back', 'A')).g?.args.to).toBe('');
+});

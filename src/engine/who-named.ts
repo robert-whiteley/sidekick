@@ -50,8 +50,19 @@ export function parseWhoNamed(reply: string): WhoNamed | null {
   return m ? LETTERS[m[1]] : null;
 }
 
-/** The letter for [to]; null when unread (the call then goes on as before). */
-export const whoNamed = async (question: string, to: string, ask: Ask): Promise<WhoNamed | null> =>
-  parseWhoNamed(
+const letters = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
+/**
+ * Whether [to] names someone in [question]; null when unread (the call then goes on as before).
+ * The whole request copied in as the recipient ("Ruf ihn an") names nobody, whatever the letter.
+ */
+export async function whoNamed(question: string, to: string, ask: Ask): Promise<WhoNamed | null> {
+  const said = parseWhoNamed(
     await ask(whoNamedPrompt(question, to), WHO_NAMED_SYSTEM, WHO_NAMED_TOKENS).catch(() => ''),
   );
+  return said === 'named' && letters(to) === letters(question) ? 'nobody' : said;
+}
