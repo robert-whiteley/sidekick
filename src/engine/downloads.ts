@@ -222,7 +222,10 @@ async function downloadFileIos(
           result = task.resumeAsync();
         }
         const r = await Promise.race([result, sleep(2000)]);
-        if (r === 'tick') continue;
+        if (r === 'tick') {
+          report(false); // iOS reports only new bytes: without this a stall would go unseen
+          continue;
+        }
         if (r) break;
         // Null: the transfer paused itself; resume it on the next pass.
         paused = true;
@@ -249,22 +252,45 @@ export type Progress = {
   /** Seconds left at the recent speed, or null while unknown. */
   secondsLeft: number | null;
   waiting: boolean;
+  /** Nothing has come in for half a minute, though the phone has a connection. */
+  stalled: boolean;
   text: string;
 };
 
-/** Smooths the download speed so "time left" doesn't jump about. */
+/** The speed is taken over this long, and a download with no new bytes for this long has stalled. */
+const ETA_WINDOW_MS = 30_000;
+
+/**
+ * The time left at the speed of the last half minute. Files download side by side and each reports
+ * once a second, so two reports can be a millisecond apart: a speed worked out between them made a
+ * slow download show "Less than a minute left" all the way.
+ */
 export class Eta {
-  private rate = 0;
-  private last: { at: number; bytes: number } | null = null;
+  private points: { at: number; bytes: number }[] = [];
+  private grewAt: number | null = null;
+
+  /** Forget the speed: bytes that were already on the phone are about to be counted. */
+  reset() {
+    this.points = [];
+    this.grewAt = null;
+  }
 
   update(bytes: number, total: number, now: number): number | null {
-    if (this.last && now > this.last.at) {
-      const r = ((bytes - this.last.bytes) * 1000) / (now - this.last.at);
-      if (r >= 0) this.rate = this.rate > 0 ? this.rate * 0.85 + r * 0.15 : r;
-    }
-    this.last = { at: now, bytes };
-    if (this.rate <= 0) return null;
-    return Math.max(0, (total - bytes) / this.rate);
+    const last = this.points.at(-1);
+    // Fewer than before: a file starts again.
+    if (last && bytes < last.bytes) this.reset();
+    if (this.grewAt === null || (last && bytes > last.bytes)) this.grewAt = now;
+    this.points.push({ at: now, bytes });
+    // One point from before the window stays, so that the speed covers all of it.
+    while (this.points.length > 2 && this.points[1].at <= now - ETA_WINDOW_MS) this.points.shift();
+    const first = this.points[0];
+    const ms = now - first.at;
+    if (ms < 1000 || bytes <= first.bytes) return null;
+    return ((total - bytes) * ms) / (bytes - first.bytes) / 1000;
+  }
+
+  stalled(now: number): boolean {
+    return this.grewAt !== null && now - this.grewAt >= ETA_WINDOW_MS;
   }
 }
 
@@ -296,11 +322,16 @@ export async function downloadAll(
   let text = '';
   const emit = () => {
     const bytes = [...got.values()].reduce((a, b) => a + b, 0);
+    const now = Date.now();
+    const held = [...waiting.values()].some(Boolean) && bytes < total;
+    // The time spent waiting for a network is not the speed of the download.
+    if (held) eta.reset();
     onProgress({
       bytes,
       total,
-      secondsLeft: eta.update(bytes, total, Date.now()),
-      waiting: [...waiting.values()].some(Boolean) && bytes < total,
+      secondsLeft: eta.update(bytes, total, now),
+      waiting: held,
+      stalled: bytes < total && eta.stalled(now),
       text,
     });
   };
@@ -309,6 +340,7 @@ export async function downloadAll(
       downloadFile(
         f,
         (t, fraction, w) => {
+          if (!got.has(f.name)) eta.reset();
           got.set(f.name, fraction * f.bytes);
           waiting.set(f.name, !!w && fraction < 1);
           if (t === 'Checking file…' || t === 'Unpacking…') text = t;
