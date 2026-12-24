@@ -1523,6 +1523,8 @@ async function answerRequest(
     asked?: string;
     /** With routed: a repeat's end the argument step gave (ms), for a repeating reminder. */
     until?: number;
+    /** The reminder a card showed and the person said OK to: kept as it is. */
+    set?: import('./reminder-set').ReminderSet;
     /**
      * With routed: the answer is the content of a file being made (save_as with new content).
      * The shape the file's kind needs is said after the request, to the model only; no rule
@@ -1859,6 +1861,7 @@ async function answerRequest(
           routed: true,
           asked: opts?.asked ?? question,
           ...(o.until != null ? { until: o.until } : {}),
+          ...(o.set ? { set: o.set } : {}),
         });
       case 'translate':
         // "Translate this" with a file attached: the file is translated by the caller.
@@ -2172,7 +2175,8 @@ async function answerRequest(
         waitingOnline: loc.waitingOnline,
       };
     }
-    const parsedReminder = parseReminderRequest(question, new Date());
+    // The one its card showed (reminder-set.ts), never read a second time.
+    const parsedReminder = opts?.set ?? parseReminderRequest(question, new Date());
     // A repeat's end ("until June") stays with a repeating reminder only; one that ends before
     // its first time is asked about, never set to ring past what was asked or not at all.
     const until = parsedReminder?.repeat && opts?.until != null ? opts.until : null;
@@ -2891,7 +2895,7 @@ async function answerRequest(
         // Read as Sidekick's own setting (caller-pick-logic.ts), not the picked tool: it is the
         // decision now, and the check of the pick has nothing left to say.
         if (fill?.settled && fill.tool) {
-          console.log(`[decide] ${decision.tool} > ${fill.tool} (settled)`);
+          console.log(`[decide] ${decision.tool} > ${logWord(fill.tool)} (settled)`);
           draft.card?.end();
           draft.card = null;
           // Its one thing left to say: a person who may be at risk is answered as such.
