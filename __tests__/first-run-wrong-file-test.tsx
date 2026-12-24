@@ -6,6 +6,7 @@ import { FirstRun } from '@/features/onboarding/FirstRun';
 
 let mockNetworkChanged: () => void = () => {};
 const mockMarked = { wrong: false };
+const mockFix = { looks: 0, waiting: false };
 
 jest.mock('../modules/sidekick-native', () => ({
   __esModule: true,
@@ -13,6 +14,12 @@ jest.mock('../modules/sidekick-native', () => ({
 }));
 jest.mock('@/engine/llm-candidates', () => ({
   allRequiredFiles: () => [{ name: 'a.onnx', url: 'https://x/a', sha256: 'aa', bytes: 1 }],
+}));
+jest.mock('@/engine/quick-fixes', () => ({
+  checkQuickFix: async () => {
+    mockFix.looks += 1;
+  },
+  quickFixState: () => ({ lastCheckAt: null, waiting: mockFix.waiting }),
 }));
 jest.mock('@/engine/storage-monitor', () => ({
   diskSpace: () => ({ free: 1e12 }),
@@ -57,4 +64,23 @@ test('a wrong file stops setup until Try again', async () => {
   await act(async () => fireEvent.press(page.getByText('Try again')));
   expect(downloadAll).toHaveBeenCalledTimes(2);
   expect(WrongFileError).toBeDefined();
+});
+
+test('after a wrong file it looks for a quick fix, and says when one waits', async () => {
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+  Object.assign(mockFix, { looks: 0, waiting: true });
+  mockMarked.wrong = true; // from an earlier start of the app
+  const page = await render(<FirstRun onReady={() => {}} />);
+  await act(async () => {});
+  expect(mockFix.looks).toBe(1);
+  expect(page.getByText(/Close Sidekick and open it again/)).toBeTruthy();
+});
+
+test('setup without a wrong file never looks for one', async () => {
+  Object.assign(mockFix, { looks: 0, waiting: false });
+  mockMarked.wrong = false;
+  jest.mocked(downloadAll).mockImplementationOnce(() => new Promise(() => {}));
+  await render(<FirstRun onReady={() => {}} />);
+  for (let i = 0; i < 3; i++) await act(async () => mockNetworkChanged());
+  expect(mockFix.looks).toBe(0);
 });

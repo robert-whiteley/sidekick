@@ -15,6 +15,7 @@ import {
   WrongFileError,
 } from '@/engine/downloads';
 import { allRequiredFiles } from '@/engine/llm-candidates';
+import { checkQuickFix, quickFixState } from '@/engine/quick-fixes';
 import { getSettings } from '@/engine/settings';
 import { formatBytes, spaceNeeded } from '@/engine/storage';
 import { diskSpace, reserveBytes } from '@/engine/storage-monitor';
@@ -74,6 +75,15 @@ export function FirstRun({ onReady }: { onReady: () => void }) {
   );
   const total = files.reduce((n, f) => n + f.bytes, 0);
 
+  // Setup can't finish without the right file. If the source changed, only a quick fix helps, and
+  // the usual look for one starts after setup: so look now, under the same rules (quick-fixes.ts:
+  // the switch on, Wi-Fi, at most every 6 h).
+  const [fixWaiting, setFixWaiting] = useState(false);
+  const lookForFix = useCallback(async () => {
+    await checkQuickFix();
+    setFixWaiting(quickFixState().waiting);
+  }, []);
+
   const start = useCallback(
     (wifiOnly: boolean) => {
       // Already downloading the same way: nothing to do. Switching (Wi-Fi only -> any network)
@@ -99,6 +109,7 @@ export function FirstRun({ onReady }: { onReady: () => void }) {
           running.current = null;
           console.log(`[first-run] download failed: ${errorLabel(e)}`);
           setError(friendlyMessage(e));
+          if (e instanceof WrongFileError) void lookForFix();
         },
       );
     },
@@ -110,7 +121,9 @@ export function FirstRun({ onReady }: { onReady: () => void }) {
   const decide = useCallback(
     async (asked = false) => {
       if (!asked && files.some(arrivedWrong)) {
-        if (!running.current) setError(friendlyMessage(new WrongFileError('')));
+        if (running.current) return;
+        setError(friendlyMessage(new WrongFileError('')));
+        void lookForFix();
         return;
       }
       const { free } = diskSpace();
@@ -127,7 +140,7 @@ export function FirstRun({ onReady }: { onReady: () => void }) {
       setStep(s);
       if (s.step !== 'short-space') start(s.wifiOnly);
     },
-    [start, files],
+    [start, files, lookForFix],
   );
 
   useEffect(() => {
@@ -218,6 +231,11 @@ export function FirstRun({ onReady }: { onReady: () => void }) {
       {error ? (
         <Card tone="danger">
           <AppText tone="danger">{error}</AppText>
+          {fixWaiting ? (
+            <AppText>
+              {t('A fix for Sidekick was downloaded. Close Sidekick and open it again.')}
+            </AppText>
+          ) : null}
           <Button title="Try again" variant="filled" block onPress={() => void decide(true)} />
         </Card>
       ) : null}
