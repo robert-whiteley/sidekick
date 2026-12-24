@@ -1252,9 +1252,6 @@ const table: Record<string, string> = {
   'Something went wrong answering that. Try again.':
     'Qualcosa è andato storto nel rispondere. Riprova.',
   'Something went wrong. Try again.': 'Qualcosa è andato storto. Riprova.',
-  'Looking for a fix…': 'Ricerca di una correzione…',
-  'A fix for Sidekick was downloaded. Close Sidekick and open it again.':
-    'È stata scaricata una correzione per Sidekick. Chiudi Sidekick e riaprilo.',
   'A file Sidekick needs arrived damaged or changed, so it was deleted. Try again, on Wi-Fi if you can.':
     'Un file necessario a Sidekick è arrivato danneggiato o modificato ed è stato eliminato. Riprova, se puoi con il Wi-Fi.',
   'Sorry, looking at the picture took too long on this phone, so I stopped. Please try again, or ask about the text in it.':

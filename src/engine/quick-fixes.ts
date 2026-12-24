@@ -20,9 +20,8 @@ export const quickFixState = () => ({ lastCheckAt, waiting });
  * channel and current update id (Expo also sees the phone's IP address). Expo's library would
  * add an id made for this install and the text of the last crash: app.json's
  * updates.requestHeaders replaces both with fixed values (__tests__/net-test.ts). Never throws.
- * [onLook] runs when Expo is really asked, so a screen can say so.
  */
-export async function checkQuickFix(now = Date.now(), onLook?: () => void): Promise<void> {
+export async function checkQuickFix(now = Date.now()): Promise<void> {
   if (busy) return;
   busy = true;
   try {
@@ -36,7 +35,6 @@ export async function checkQuickFix(now = Date.now(), onLook?: () => void): Prom
     });
     if (!due) return;
     lastCheckAt = now;
-    onLook?.();
     const check = await Updates.checkForUpdateAsync();
     if (!check.isAvailable) return;
     const got = await Updates.fetchUpdateAsync();

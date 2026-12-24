@@ -1253,9 +1253,6 @@ const table: Record<string, string> = {
   'Something went wrong answering that. Try again.':
     'Er ging iets mis bij het antwoorden. Probeer het opnieuw.',
   'Something went wrong. Try again.': 'Er ging iets mis. Probeer het opnieuw.',
-  'Looking for a fix…': 'Zoeken naar een oplossing…',
-  'A fix for Sidekick was downloaded. Close Sidekick and open it again.':
-    'Er is een oplossing voor Sidekick gedownload. Sluit Sidekick en open het opnieuw.',
   'A file Sidekick needs arrived damaged or changed, so it was deleted. Try again, on Wi-Fi if you can.':
     'Een bestand dat Sidekick nodig heeft, kwam beschadigd of gewijzigd aan en is verwijderd. Probeer het opnieuw, liefst via wifi.',
   'Sorry, looking at the picture took too long on this phone, so I stopped. Please try again, or ask about the text in it.':
