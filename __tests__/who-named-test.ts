@@ -48,3 +48,9 @@ it('a name that is not saved, or a letter not read, goes on as before', async ()
 it('the whole request as the recipient names nobody', async () => {
   expect((await run('Phone her back!', 'phone her back', 'A')).g?.args.to).toBe('');
 });
+
+it('a recipient with no word in it is nobody, with no pass', async () => {
+  const { g, checked } = await run('Phone her', '...', 'A');
+  expect(g?.args.to).toBe('');
+  expect(checked).toBe(0);
+});

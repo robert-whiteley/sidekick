@@ -61,6 +61,8 @@ const letters = (s: string) =>
  * The whole request copied in as the recipient ("Ruf ihn an") names nobody, whatever the letter.
  */
 export async function whoNamed(question: string, to: string, ask: Ask): Promise<WhoNamed | null> {
+  // Written with no word at all ("..."): nobody, and nothing to ask the model.
+  if (!letters(to)) return 'nobody';
   const said = parseWhoNamed(
     await ask(whoNamedPrompt(question, to), WHO_NAMED_SYSTEM, WHO_NAMED_TOKENS).catch(() => ''),
   );
