@@ -4938,8 +4938,8 @@ larger once unpacked (Canary: 154 MB to download, 207 MB unpacked).
 
 | Speech model (licence)                    | Download | Languages                                                                        |
 | ----------------------------------------- | -------- | -------------------------------------------------------------------------------- |
-| Canary 180M flash int8 (CC BY 4.0)        | 154 MB   | Spanish, French, German                                                          |
-| Parakeet TDT 0.6B v3 int8 (CC BY 4.0)     | 487 MB   | the other 21 European languages (also Listen's multilingual)                     |
+| Canary 180M flash int8 (CC BY 4.0)        | 207 MB   | Spanish, French, German                                                          |
+| Parakeet TDT 0.6B v3 int8 (CC BY 4.0)     | 671 MB   | the other 21 European languages (also Listen's multilingual)                     |
 | Parakeet TDT-CTC 0.6B ja int8 (CC BY 4.0) | 656 MB   | Japanese                                                                         |
 | Dolphin small int8 (Apache-2.0)           | 250 MB   | Arabic                                                                           |
 | Whisper small int8 (MIT)                  | 375 MB   | Chinese, Korean, Turkish, Hindi, Thai, Vietnamese, Indonesian, Norwegian, Hebrew |

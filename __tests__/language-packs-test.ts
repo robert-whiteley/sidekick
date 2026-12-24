@@ -156,11 +156,11 @@ beforeEach(() => {
 
 describe('the list', () => {
   it('shows each language with its real download size and who shares the model', () => {
-    expect(row('fr').size).toBe('154 MB, shared with Spanish, German');
+    expect(row('fr').size).toBe('207 MB, shared with Spanish, German');
     expect(row('ja').size).toBe('656 MB');
     expect(row('ar').size).toBe('250 MB');
     expect(row('ko').size).toMatch(/^375 MB, shared with Chinese/);
-    expect(row('it').size).toMatch(/^487 MB/);
+    expect(row('it').size).toMatch(/^671 MB/);
     expect(row('fr')).toMatchObject({ phase: 'idle', downloadable: true });
   });
 
@@ -233,7 +233,7 @@ describe('downloading', () => {
     expect(row('fr').phase).toBe('installed');
     mockFiles.clear();
     mockPhone.downloads = [];
-    mockPhone.free = 2.2e9; // 154 MB x 2.5 for unpacking leaves less than the 2 GB reserve
+    mockPhone.free = 2.2e9; // less 207 MB leaves less than the 2 GB reserve
     await requestPack('fr');
     await prefetchIfDue();
     expect(mockPhone.downloads).toHaveLength(0);
@@ -259,7 +259,7 @@ describe('downloading', () => {
 describe('the chat tool', () => {
   it('starts a pack by the language the model named', async () => {
     const said = await getPackByName('French');
-    expect(said).toMatch(/^Getting French \(154 MB\)/);
+    expect(said).toMatch(/^Getting French \(207 MB\)/);
     await prefetchIfDue();
     expect(row('fr').phase).toBe('installed');
     expect(await getPackByName('français')).toBe('French is already on your phone.');

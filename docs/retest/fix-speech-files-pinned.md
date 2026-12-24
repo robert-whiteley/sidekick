@@ -10,6 +10,9 @@ What changed:
 - The English speech model comes file by file from a Hugging Face revision that cannot change. The
   files are the ones in the archive the app was tested with, compared byte for byte. They are not
   compressed: 661 MB to download instead of 482, and less free space needed while setting up.
+- The same for the other-languages speech model (Parakeet v3, 487 to 671 MB: replaced that day too),
+  the interpreter's Canary (154 to 207 MB) and the Pocket voice (98 to 200 MB). Canary's and the
+  voice's files were compared byte for byte. That v3's are the tested ones is likely, not proven.
 - A file with a wrong checksum is fetched once more on Wi-Fi, never by itself on mobile data. Then
   it stops, says so in plain words and waits for Try again, also after the app is reopened.
 - A phone that has the speech model already downloads nothing.
@@ -21,3 +24,6 @@ Rows (**[DEVICE]** needs the phone):
    work as before.
 3. **[DEVICE]** Fresh install on mobile data: the card's size matches the page's, and Wait for
    Wi-Fi downloads nothing.
+4. **[DEVICE]** If the phone has the v3 folder (Settings, Models), compare its files' SHA-256 with
+   `speechToTextMulti` in `src/engine/models.ts`: the same means the source is proven.
+5. **[DEVICE]** French for the interpreter: the card and the list say 207 MB, and it is heard.
