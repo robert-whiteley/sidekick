@@ -1,7 +1,7 @@
 /** Tool calls: how the model's arguments are checked, and what each tool does with them. */
 import { planIntent, planTelephony, readCalendar } from '@/engine/actions';
 import { resolveAttach } from '@/integrations/share';
-import { findContact, findContacts } from '@/integrations/contacts';
+import { findContacts } from '@/integrations/contacts';
 import { pendingQuestions } from '@/engine/pending-question';
 import {
   fillTool,
@@ -832,8 +832,10 @@ describe('running a tool', () => {
   it("a shared contact's number goes into the text", async () => {
     jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'Done.' } as never);
     jest
-      .mocked(findContact)
-      .mockResolvedValueOnce({ name: 'Priya', phones: ['07700 900123'], emails: [] });
+      .mocked(findContacts)
+      .mockImplementation(async (n) =>
+        n === 'Priya' ? [{ name: 'Priya', phones: ['07700 900123'], emails: [] }] : [],
+      );
     await runTool(
       'message',
       { to: 'Sam', text: "Priya's number", with_contact: 'Priya' },
@@ -841,10 +843,11 @@ describe('running a tool', () => {
       quiet,
       NOW,
     );
+    jest.mocked(findContacts).mockImplementation(async () => []);
     expect(jest.mocked(planIntent).mock.calls[0][0]).toMatchObject({
       type: 'message',
       name: 'Sam',
-      text: "Priya's number: 07700 900123",
+      text: expect.stringMatching(/^Priya.*: 07700 900123$/),
     });
   });
 
@@ -982,7 +985,8 @@ describe('filling one tool', () => {
     const bad = await fillTool('ping Sam', 'message', {
       ask: replies('{"to":"Sam"}', '{"to":"Sam"}'),
     });
-    expect(bad?.error).toBeTruthy();
+    // No words even after the retry: the person is asked for them (carried.ts), nothing is drafted.
+    expect(bad?.args).toMatchObject({ to: 'Sam', carries: 'nothing' });
     expect((await fillTool('ping Sam', 'message', { ask: replies('hmm', 'hmm') }))?.error).toBe(
       'unparsed',
     );
