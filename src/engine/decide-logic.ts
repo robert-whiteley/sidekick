@@ -479,7 +479,7 @@ const MISSED_CANNOT =
   'delete the call log, or the texts and emails kept in their own apps (it clears their notifications)';
 const TIMER_CANNOT = 'say when an alarm rings (it only counts down timers)';
 const REMINDER_CANNOT =
-  'say what is already set or when (my alarms, reminders, plans), or switch a setting of the phone on or off until a time (it only reminds)';
+  'say what is already set or when (my alarms, reminders, plans), switch a setting of the phone on or off until a time (it only reminds), or note down or remember a fact that has a date in it';
 
 /**
  * The remember tool as the check reads it (its cold sorter's line, pickedLine). "Remember this:"

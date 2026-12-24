@@ -777,9 +777,10 @@ export const TOOLS: ToolSpec[] = [
     // A setting of the phone switched until a time is the phone's setting, in any language: the
     // time words pull the sorter here, and the repair by English words (decide-logic.ts
     // switchNotReminder) reads English only. The check's C sorts the request again without it.
+    // A fact to note with a date in it was a reminder card (German, emulator, 23 Dec, 3 of 3).
     limits: {
       cannot:
-        'say what is already set or when (my alarms, reminders, plans), or switch a setting of the phone on or off until a time (it only reminds)',
+        'say what is already set or when (my alarms, reminders, plans), switch a setting of the phone on or off until a time (it only reminds), or note down or remember a fact that has a date in it',
     },
     kind: 'action',
     args: {
