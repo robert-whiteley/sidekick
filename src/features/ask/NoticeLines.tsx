@@ -1,6 +1,6 @@
 import { type Href, router } from 'expo-router';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
 import { type ApprovalRequest } from '@/engine/approval-logic';
@@ -8,7 +8,7 @@ import { actionable, dismissLabel, type Notice, notices } from '@/engine/notices
 import { openItem } from '@/integrations/open-item';
 import { MediaMoment } from './MediaMoment';
 import type { ChatTheme } from './theme';
-import { AppText, Button, radius, space, Tappable } from '@/ui';
+import { AppText, Button, radius, SideScroll, space, Tappable } from '@/ui';
 
 /** Keeps the shared notice list (src/engine/notices.ts) in React state. */
 export function useNotices(): Notice[] {
@@ -135,7 +135,7 @@ function ToolApprovalCard({
         </AppText>
       ) : null}
       {req.attachments.length ? (
-        <ScrollView horizontal contentContainerStyle={styles.thumbs}>
+        <SideScroll contentContainerStyle={styles.thumbs}>
           {req.attachments.map((a) =>
             a.kind === 'image' ? (
               <Image
@@ -155,7 +155,7 @@ function ToolApprovalCard({
               </View>
             ),
           )}
-        </ScrollView>
+        </SideScroll>
       ) : null}
       <View style={styles.actions}>
         {(n.draft ? [] : actions).map((a, i) => (

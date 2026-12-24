@@ -287,6 +287,8 @@ const table: Record<string, string> = {
   'Restore this backup': 'このバックアップを復元',
   'Restored {rows} items and {files} files. Restarting Sidekick…':
     '{rows} 件の項目と {files} 個のファイルを復元しました。Sidekick を再起動します…',
+  'Restored {rows} items and 1 file. Restarting Sidekick…':
+    '{rows} 件の項目と 1 個のファイルを復元しました。Sidekick を再起動します…',
   'Restored. Close Sidekick and open it again to see your data.':
     '復元しました。Sidekick を閉じて開き直すとデータが表示されます。',
   'Restoring replaces the chat, memories, people, notes, reminders and settings Sidekick holds on this phone with the backup. This can’t be undone.':
@@ -663,6 +665,7 @@ const table: Record<string, string> = {
   'Export everything first': '先にすべて書き出す',
   'Export failed.': '書き出しに失敗しました。',
   'Exported {n} files to “{folder}”.': '{n}個のファイルを「{folder}」に書き出しました。',
+  'Exported 1 file to “{folder}”.': '1個のファイルを「{folder}」に書き出しました。',
   'Filling it in…': '補完中…',
   'Find Sidekick under Downloaded apps or Installed apps and switch it on. If the switch is greyed out because Sidekick was installed from a file, open Sidekick’s App info, tap the three dots and choose Allow restricted settings, then try again.':
     '「ダウンロードしたアプリ」または「インストール済みのアプリ」から Sidekick を見つけてオンにしてください。ファイルからインストールしたためスイッチがグレーの場合は、Sidekick のアプリ情報を開き、3つのドットをタップして「制限付き設定を許可」を選び、もう一度試してください。',
@@ -1030,10 +1033,15 @@ const table: Record<string, string> = {
     'ダウンロード{n}件でこのスマホの約{size}を使っています。空きは{free}です。',
   '{n} kept screens will be deleted from this phone. This can’t be undone.':
     '保存された画面{n}件がこのスマホから削除されます。この操作は元に戻せません。',
+  '1 kept screen will be deleted from this phone. This can’t be undone.':
+    '保存された画面1件がこのスマホから削除されます。この操作は元に戻せません。',
   '{n} lines': '{n}行',
+  '1 line': '1行',
   '{n} memories': '記憶{n}件',
   '{n} passages read.': '読み取った文章:{n}件',
+  '1 passage read.': '読み取った文章:1件',
   '{n} positions kept.': '保存された位置情報:{n}件',
+  '1 position kept.': '保存された位置情報:1件',
   '{n} screens kept.': '保存された画面は{n}件です。',
   '{phone} · {speed} for AI': '{phone} ・ AI 処理は{speed}',
   '"{word}" can\'t be used as a wake word (unsupported letters). Keeping "{kept}".':
@@ -1772,6 +1780,15 @@ const table: Record<string, string> = {
     '個人の自宅の場所や、その人のほかの個人情報を探すお手伝いはできません。検索もしていません。',
   '{name} is in your contacts, with no address saved.':
     '{name}さんは連絡先にありますが、住所は保存されていません。',
+  'every day': '毎日',
+  'Monday to Friday': '月曜日から金曜日',
+  'every month': '毎月',
+  'every year': '毎年',
+  'every month on day {n}': '毎月{n}日',
+  'every week: {day}': '毎週：{day}',
+  'first {when}': '初回 {when}',
+  'Sends {when}': '送信日時: {when}',
+  'no day or time, so I won’t remind you': '日時がないため、お知らせはしません',
 };
 
 export default table;

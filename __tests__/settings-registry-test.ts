@@ -235,6 +235,7 @@ describe('every setting is in the registry', () => {
     problemText: 'read',
     plainDriveBackups: 'read',
     deletePlainDriveBackups: 'item',
+    exportedText: 'read',
     deleteFollowup: 'item',
     dismissFollowup: 'item',
     updateFollowup: 'item',

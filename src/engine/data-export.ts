@@ -5,10 +5,16 @@ import { BackHandler, Platform } from 'react-native';
 import SidekickNative from '../../modules/sidekick-native';
 import { closeDb, getDb } from '@/memory/db';
 import { setPassphrase } from '@/backup/backup';
+import { t } from '@/i18n';
 import { deleteEverything, exportEverything } from '@/memory/store';
 import { forgetConversation } from './assistant';
 import { modelsDir } from './paths';
-import { EXPORTED_FOLDERS, EXPORTED_KV, KV_NOT_EXPORTED } from '@/memory/kept-data';
+import {
+  EXPORTED_FOLDERS,
+  EXPORTED_KV,
+  IPHONE_FOLDERS_OUTSIDE,
+  KV_NOT_EXPORTED,
+} from '@/memory/kept-data';
 import { errorLabel } from './log';
 
 /**
@@ -45,6 +51,12 @@ function keptFolder(rel: string): string {
 }
 
 export type ExportResult = { folder: string; files: number } | null;
+
+/** What the export did, in the app's language. */
+export const exportedText = (r: { folder: string; files: number }): string =>
+  r.files === 1
+    ? t('Exported 1 file to “{folder}”.', { folder: r.folder })
+    : t('Exported {n} files to “{folder}”.', { n: r.files, folder: r.folder });
 
 /**
  * Asks for a folder (the system picker), then writes into a new "Sidekick export <date>" folder
@@ -106,6 +118,24 @@ async function restartApp() {
   }
 }
 
+/** Pictures shared into the app, pages read for an answer, and other copies the caches hold. */
+function clearCaches() {
+  let items: ReturnType<typeof Paths.cache.list> = [];
+  try {
+    items = Paths.cache.list();
+  } catch (e) {
+    console.log(`[wipe] the caches could not be read: ${errorLabel(e)}`);
+  }
+  for (const item of items) {
+    try {
+      item.delete();
+    } catch (e) {
+      // One the system holds: the rest still go.
+      console.log(`[wipe] a cache was not cleared: ${errorLabel(e)}`);
+    }
+  }
+}
+
 /** Settings, routines, the chat's state and every other entry of the small settings store. */
 async function clearSmallStores() {
   const db = await getDb();
@@ -150,15 +180,8 @@ export async function deleteAllData(): Promise<void> {
     // iPhone apps can't close themselves: wipe natively, then restart the app's JS. The wipe
     // clears the app's files folder; the camera's folder, the sheets and the caches are elsewhere.
     closeDb();
-    for (const f of ['camera', 'sheets']) SidekickNative.deleteFile(keptFolder(f));
-    for (const item of Paths.cache.list()) {
-      try {
-        item.delete();
-      } catch (e) {
-        // One the system holds: the rest still go.
-        console.log(`[wipe] a cache was not cleared: ${errorLabel(e)}`);
-      }
-    }
+    for (const f of Object.keys(IPHONE_FOLDERS_OUTSIDE)) SidekickNative.deleteFile(keptFolder(f));
+    clearCaches();
     SidekickNative.wipeAllData?.();
     await restartApp();
     return;
@@ -169,6 +192,9 @@ export async function deleteAllData(): Promise<void> {
   await setPassphrase(null).catch(() => {});
   for (const f of ['data', 'camera', 'edits', 'sheets', 'exports', 'backup-work'])
     SidekickNative.deleteFile(keptFolder(f));
+  clearCaches();
+  // What the chat model keeps between starts (the engine's no_backup folder).
+  SidekickNative.deleteFile(filesDir().replace(/[^/]+$/, 'no_backup'));
   SidekickNative.deleteFile(modelsDir());
   // wipeAllData normally ends the app itself; otherwise close it so it starts fresh.
   BackHandler.exitApp();

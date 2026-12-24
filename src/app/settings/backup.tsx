@@ -177,10 +177,14 @@ export default function BackupSettings() {
               setPicked(null);
               setRestorePass('');
               setBusy(
-                t('Restored {rows} items and {files} files. Restarting Sidekick…', {
-                  rows: r.rows.toLocaleString(),
-                  files: r.files.toLocaleString(),
-                }),
+                r.files === 1
+                  ? t('Restored {rows} items and 1 file. Restarting Sidekick…', {
+                      rows: r.rows.toLocaleString(),
+                    })
+                  : t('Restored {rows} items and {files} files. Restarting Sidekick…', {
+                      rows: r.rows.toLocaleString(),
+                      files: r.files.toLocaleString(),
+                    }),
               );
               if (!(await restartAfterRestore())) {
                 setBusy('');

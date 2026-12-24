@@ -295,6 +295,8 @@ const table: Record<string, string> = {
   'Restore this backup': 'Restaurer cette sauvegarde',
   'Restored {rows} items and {files} files. Restarting Sidekick…':
     '{rows} éléments et {files} fichiers restaurés. Redémarrage de Sidekick…',
+  'Restored {rows} items and 1 file. Restarting Sidekick…':
+    '{rows} éléments et 1 fichier restaurés. Redémarrage de Sidekick…',
   'Restored. Close Sidekick and open it again to see your data.':
     'Restauré. Fermez Sidekick et rouvrez-le pour voir vos données.',
   'Restoring replaces the chat, memories, people, notes, reminders and settings Sidekick holds on this phone with the backup. This can’t be undone.':
@@ -685,6 +687,7 @@ const table: Record<string, string> = {
   'Export everything first': 'Tout exporter d’abord',
   'Export failed.': 'Échec de l’export.',
   'Exported {n} files to “{folder}”.': '{n} fichiers exportés vers « {folder} ».',
+  'Exported 1 file to “{folder}”.': '1 fichier exporté vers « {folder} ».',
   'Filling it in…': 'Remplissage…',
   'Find Sidekick under Downloaded apps or Installed apps and switch it on. If the switch is greyed out because Sidekick was installed from a file, open Sidekick’s App info, tap the three dots and choose Allow restricted settings, then try again.':
     'Trouvez Sidekick sous Apps téléchargées ou Apps installées et activez-le. Si le commutateur est grisé parce que Sidekick a été installé depuis un fichier, ouvrez les infos de l’app Sidekick, touchez les trois points, choisissez Autoriser les paramètres soumis à restrictions, puis réessayez.',
@@ -1062,10 +1065,15 @@ const table: Record<string, string> = {
     '{n} téléchargements occupent environ {size} sur ce téléphone. {free} sont libres.',
   '{n} kept screens will be deleted from this phone. This can’t be undone.':
     '{n} écrans conservés seront supprimés de ce téléphone. Cette action est irréversible.',
+  '1 kept screen will be deleted from this phone. This can’t be undone.':
+    '1 écran conservé sera supprimé de ce téléphone. Cette action est irréversible.',
   '{n} lines': '{n} lignes',
+  '1 line': '1 ligne',
   '{n} memories': '{n} souvenirs',
   '{n} passages read.': '{n} passages lus.',
+  '1 passage read.': '1 passage lu.',
   '{n} positions kept.': '{n} positions conservées.',
+  '1 position kept.': '1 position conservée.',
   '{n} screens kept.': '{n} écrans conservés.',
   '{phone} · {speed} for AI': '{phone} · {speed} pour l’IA',
   '"{word}" can\'t be used as a wake word (unsupported letters). Keeping "{kept}".':
@@ -1825,6 +1833,15 @@ const table: Record<string, string> = {
     'Je n’aide pas à trouver où habite une personne privée, ni d’autres informations privées sur quelqu’un. Je n’ai fait aucune recherche.',
   '{name} is in your contacts, with no address saved.':
     '{name} est dans vos contacts, mais sans adresse enregistrée.',
+  'every day': 'tous les jours',
+  'Monday to Friday': 'du lundi au vendredi',
+  'every month': 'tous les mois',
+  'every year': 'tous les ans',
+  'every month on day {n}': 'tous les mois, le {n}',
+  'every week: {day}': 'chaque semaine : {day}',
+  'first {when}': 'la première fois {when}',
+  'Sends {when}': 'Envoi : {when}',
+  'no day or time, so I won’t remind you': 'ni jour ni heure, donc pas de rappel',
 };
 
 export default table;

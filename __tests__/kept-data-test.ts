@@ -59,6 +59,18 @@ jest.mock('@/memory/db', () => {
     getDb: async () => ({ execute: run }),
   };
 });
+const mockCacheGone: string[] = [];
+jest.mock('expo-file-system', () => ({
+  Directory: class {},
+  File: class {},
+  Paths: {
+    document: { uri: 'file:///phone/Documents/' },
+    cache: {
+      list: () =>
+        ['shared', 'share-out'].map((name) => ({ delete: () => mockCacheGone.push(name) })),
+    },
+  },
+}));
 jest.mock('@op-engineering/op-sqlite', () => ({ open: jest.fn() }));
 jest.mock('expo-secure-store', () => ({}));
 jest.mock('expo-crypto', () => ({}));
@@ -96,6 +108,7 @@ import {
   EXPORTED_KV,
   EXPORTED_TABLES,
   FOLDERS_NOT_EXPORTED,
+  IPHONE_FOLDERS_OUTSIDE,
   KV_NOT_EXPORTED,
   KV_PREFIXES_NOT_EXPORTED,
   NATIVE_PREFS_EXPORTED,
@@ -119,6 +132,52 @@ function sources(dir: string, ext: RegExp): { file: string; text: string }[] {
 // The benches write test files only when one is run on a development phone.
 const TS = sources(path.join(ROOT, 'src'), /\.tsx?$/).filter((s) => !/bench\.tsx?$/.test(s.file));
 const KT = sources(NATIVE, /\.kt$/);
+const SWIFT = [
+  ...sources(path.join(ROOT, 'modules/sidekick-native/ios'), /\.swift$/),
+  ...sources(path.join(ROOT, 'targets'), /\.swift$/),
+];
+
+/**
+ * Places the code names that "Delete everything" does not empty. The folder a system folder is
+ * followed by (within the same statement) must be one it knows; a system folder it never touches is a miss.
+ */
+function notDeleted(lang: 'ts' | 'kt' | 'swift', text: string): string[] {
+  const named = Object.entries(IPHONE_FOLDERS_OUTSIDE);
+  const under = (base: 'support' | 'documents') =>
+    named.filter(([, b]) => b === base).map(([k]) => k);
+  const out: string[] = [];
+  /** Each use of [base] must go straight on to one of the folders in [known]. */
+  const only = (base: RegExp, known: string[]) => {
+    for (const m of text.matchAll(base)) {
+      const rest = text.slice(m.index + m[0].length, m.index + m[0].length + 260);
+      const next = /appendingPathComponent\(\s*"([^"/]+)/.exec(rest)?.[1] ?? 'no folder named';
+      if (!known.includes(next)) out.push(`${m[0]} ${next}`);
+    }
+  };
+  const never = (re: RegExp) => out.push(...[...text.matchAll(re)].map((m) => m[0]));
+  if (lang === 'swift') {
+    only(/\.applicationSupportDirectory\b/g, ['sidekick', ...under('support')]);
+    only(/\.documentDirectory\b/g, under('documents'));
+    only(/containerURL\(/g, ['inbox']);
+    // The caches and the temporary folder are emptied whole; the rest of the phone's folders never.
+    never(
+      /\.(?:library|downloads|movies|pictures|music|desktop|sharedPublic|user|item)[A-Za-z]*Directory\b/g,
+    );
+    never(/NSHomeDirectory\(|homeDirectoryForCurrentUser|UserDefaults\(suiteName/g);
+  } else if (lang === 'kt') {
+    // The system clears every folder of the app's own; what is outside them stays.
+    never(/getExternalStorage[A-Za-z]*\(|externalMediaDirs|getExternalMediaDirs/g);
+    never(/MediaStore\.(?!Downloads\b)[A-Za-z]+\.(?:Media\.)?[A-Z_]*EXTERNAL_CONTENT_URI/g);
+  } else {
+    for (const m of text.matchAll(/\bPaths\.(\w+)(?:,\s*'([^']+)')?/g))
+      if (
+        !/^cache$|DiskSpace$/.test(m[1]) &&
+        !(m[1] === 'document' && under('documents').includes(m[2] ?? ''))
+      )
+        out.push(m[0]);
+  }
+  return out;
+}
 
 /** The names in [found] that neither list has, with where each was seen. */
 const unlisted = (found: Map<string, string>, ...lists: Record<string, unknown>[]) =>
@@ -279,6 +338,42 @@ describe('the lists name everything the code keeps', () => {
     ).toEqual([]);
   });
 
+  test('every place outside the app’s own folder is one "Delete everything" empties', () => {
+    const missed = [
+      ...SWIFT.map((s) => ['swift', s] as const),
+      ...KT.map((s) => ['kt', s] as const),
+      // Where that folder is on this phone is worked out in data-export.ts itself.
+      ...TS.filter((s) => !s.file.endsWith('data-export.ts')).map((s) => ['ts', s] as const),
+    ].flatMap(([lang, { file, text }]) => notDeleted(lang, text).map((m) => `${m} (${file})`));
+    expect(SWIFT.length).toBeGreaterThan(10);
+    expect(missed).toEqual([]);
+    // The inbox the Share sheet fills is outside the app: the native wipe has to ask for it.
+    expect(SWIFT.find((s) => s.file.endsWith('ios/Files.swift'))!.text).toMatch(
+      /func wipeAll\(\)[\s\S]*?ShareInbox\.clear\(\)[\s\S]*?return ok/,
+    );
+  });
+
+  test('a new folder is caught', () => {
+    const at = (dir: string, name: string) =>
+      `FileManager.default.urls(for: ${dir}, in: .userDomainMask)[0]\n  .appendingPathComponent("${name}")`;
+    expect(notDeleted('swift', at('.applicationSupportDirectory', 'camera'))).toEqual([]);
+    expect(notDeleted('swift', at('.cachesDirectory', 'anything'))).toEqual([]);
+    for (const [lang, code] of [
+      ['swift', at('.applicationSupportDirectory', 'voices')],
+      ['swift', at('.documentDirectory', 'scans')],
+      ['swift', at('.libraryDirectory', 'camera')],
+      [
+        'swift',
+        'fm.containerURL(forSecurityApplicationGroupIdentifier: g)?.appendingPathComponent("out")',
+      ],
+      ['kt', 'File(Environment.getExternalStorageDirectory(), "Sidekick")'],
+      ['kt', 'resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)'],
+      ['ts', "new Directory(Paths.document, 'scans')"],
+      ['ts', 'new File(Paths.document, name)'],
+    ] as const)
+      expect([code, notDeleted(lang, code).length]).toEqual([code, 1]);
+  });
+
   test('nothing is on both lists, and every exception has its reason', () => {
     for (const [a, b] of [
       [EXPORTED_TABLES, TABLES_NOT_EXPORTED],
@@ -360,7 +455,23 @@ describe('what the export holds', () => {
     const gone = mockDeleted.map((p) => p.replace('/app/files/', '').replace('/ext/', ''));
     const kept = [...Object.values(EXPORTED_FOLDERS), ...Object.keys(FOLDERS_NOT_EXPORTED)];
     expect(kept.filter((d) => !gone.some((g) => d === g || d.startsWith(`${g}/`)))).toEqual([]);
+    expect(mockCacheGone).toEqual(['shared', 'share-out']);
     expect(exit).toHaveBeenCalled();
+  });
+
+  test('"Delete everything" on an iPhone empties what is beside the app’s own folder too', async () => {
+    const os = Platform.OS;
+    Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
+    mockDeleted.length = 0;
+    mockCacheGone.length = 0;
+    await deleteAllData();
+    Object.defineProperty(Platform, 'OS', { value: os, configurable: true });
+    expect(mockDeleted).toEqual(
+      Object.entries(IPHONE_FOLDERS_OUTSIDE).map(([f, base]) =>
+        base === 'documents' ? `/phone/Documents/${f}` : `/app/${f}`,
+      ),
+    );
+    expect(mockCacheGone).toEqual(['shared', 'share-out']);
   });
 
   test('addresses the person typed lose a password or key; paths stay readable', () => {

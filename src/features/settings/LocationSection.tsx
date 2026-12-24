@@ -124,7 +124,7 @@ export function LocationSection() {
         ),
       )}
       <AppText variant="bodySmall" tone="muted">
-        {count ? t('{n} positions kept.', { n: count }) : ''}
+        {count === 1 ? t('1 position kept.') : count ? t('{n} positions kept.', { n: count }) : ''}
       </AppText>
       <Button
         title={st('delete_location_history').label}

@@ -29,6 +29,7 @@ import { allRequiredFiles } from './llm-candidates';
 import { ensureLlm } from './llm';
 import { EMBEDDER_FILE } from './models';
 import { dataDir } from './paths';
+import type { Draft } from '@/integrations/types';
 import { addBenchRows } from '@/memory/bench-data';
 import { EMBED_DIMS, getDb } from '@/memory/db';
 
@@ -102,6 +103,36 @@ async function addHeardLine() {
     { key: 'heard-plumber', kind: 'speech', at: Date.now() - 60 * 60_000, text, audioPath },
   ]);
   return { audioPath, text };
+}
+
+/**
+ * What an export and a backup must bring back and a chat cannot make quickly (`only=kept`): a text
+ * waiting to go to a made-up person in twenty minutes (a restored one must not go then), and one place in the location history.
+ */
+async function keptStep() {
+  const [{ enqueue }, { addFix }] = await Promise.all([
+    import('@/memory/outbox'),
+    import('@/memory/places-store'),
+  ]);
+  const at = Date.now();
+  const draft: Draft<'message'> = {
+    id: 'bench-kept',
+    kind: 'message',
+    title: 'Message to Clara Testperson',
+    fields: {
+      name: 'Clara Testperson',
+      to: '+447700900414',
+      text: 'The rowing boat is mended',
+      app: 'sms',
+    },
+    integration: 'sms',
+    status: 'queued',
+    at,
+    scheduledAt: at + 20 * 60_000,
+  };
+  await enqueue(draft.id, JSON.stringify(draft), at);
+  await addFix({ at, lat: 52.292, lon: -1.536, accM: 10 });
+  return { waiting: 1, points: 1 };
 }
 
 /** The language packs' list and the travel suggestion, with a made-up trip (nothing is fetched). */
@@ -282,6 +313,7 @@ export async function runFlowsBench(log: Log, photo: string | null, only?: strin
   for (const [name, fn] of [
     ['sandbox', sandboxStep],
     ['knowledge', knowledgeStep],
+    ['kept', keptStep],
   ] as const) {
     if (!only?.split(',').includes(name)) continue;
     try {
