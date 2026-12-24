@@ -1001,10 +1001,27 @@ flow_web_no() {
   return $fail
 }
 # online_on: online lookup on, with the chat's Online button (as a user would).
+# A question that was waiting for it is asked again by the app at that moment, and its search window can open by
+# itself: that is waited for and closed, or it stands in front of the next flow's chat.
 online_on() {
-  has '^Online: ' && return 0
-  tap '^Offline: answers come only.*' || return 1
-  wait_for '^Online: ' 30
+  local w end busy=0
+  has '^More$' || home || return 1
+  w=$(grep -ac 'search window opened' "$LOGS/app.log")
+  has '^Online: ' || { tap '^Offline: answers come only.*' && wait_for '^Online: ' 30; } || return 1
+  sleep 2
+  # One reading of the screen for both: an answer being written can hide it, which counts as still busy.
+  end=$((SECONDS + SLOW))
+  until has '^More$' && ! python3 "$UI" has "$DUMP" '^Stop$'; do
+    busy=1
+    [ "$(grep -ac 'search window opened' "$LOGS/app.log")" -gt "$w" ] && break
+    [ $SECONDS -ge $end ] && return 1
+    sleep 3
+  done
+  [ $busy = 1 ] || return 0
+  end=$((SECONDS + 15))
+  until [ "$(grep -ac 'search window opened' "$LOGS/app.log")" -gt "$w" ] || [ $SECONDS -ge $end ]; do sleep 1; done
+  sleep 2
+  home && has '^Online: '
 }
 
 flow_offline_queue() {
