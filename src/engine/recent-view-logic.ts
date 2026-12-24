@@ -5,6 +5,11 @@
  * by what the words say.
  */
 
+import { pictureProblem, type PictureProblem } from '@/memory/frame-index-logic';
+
+/** A picture the recorder had, with how sharp and dark it is where that was measured (Android). */
+export type FeedFrame = { at: number; path: string; sharp?: number; dark?: number };
+
 /** One kept picture: a copy in the app's own storage, so camera clean-up can't take it away. */
 export type ViewFrame = {
   /** When it was taken (ms). */
@@ -13,6 +18,8 @@ export type ViewFrame = {
   path: string;
   /** 'answer': the picture the last answer was about; 'feed': the last seconds of the live feed. */
   role: 'answer' | 'feed';
+  sharp?: number;
+  dark?: number;
 };
 
 /** The last seconds of the feed that are kept when it stops. */
@@ -48,24 +55,31 @@ export function keptView(
     .slice(-VIEW_MAX);
 }
 
-/** The last [FEED_TAIL_FRAMES] frames from the last [FEED_TAIL_MS] before [stoppedAt], oldest first. */
-export function feedTail(
-  frames: { at: number; path: string }[],
-  stoppedAt: number,
-): { at: number; path: string }[] {
+/** What is wrong with a measured picture; null when nothing is, or it was not measured. */
+const problem = (f: FeedFrame): PictureProblem =>
+  f.sharp == null ? null : pictureProblem({ sharp: f.sharp, dark: f.dark ?? 0, motion: 0 });
+
+/** Clear pictures before dark or blurred ones, then the sharpest, then the newest. */
+const clearest = (a: FeedFrame, b: FeedFrame) =>
+  Number(!!problem(a)) - Number(!!problem(b)) || (b.sharp ?? 0) - (a.sharp ?? 0) || b.at - a.at;
+
+/** The [FEED_TAIL_FRAMES] clearest frames from the last [FEED_TAIL_MS] before [stoppedAt], oldest first. */
+export function feedTail(frames: FeedFrame[], stoppedAt: number): FeedFrame[] {
   return frames
     .filter((f) => stoppedAt - f.at <= FEED_TAIL_MS)
-    .sort((a, b) => a.at - b.at)
-    .slice(-FEED_TAIL_FRAMES);
+    .sort(clearest)
+    .slice(0, FEED_TAIL_FRAMES)
+    .sort((a, b) => a.at - b.at);
 }
 
 /**
  * The picture a follow-up is about: the one the last answer used (it is what the owner means
- * with "it"), else the newest of the feed's last seconds. Null when nothing is kept.
+ * with "it"), else the clearest of the feed's last seconds (the
+ * newest where none was measured): the camera is often lowered as it is switched off. Null when nothing is kept.
  */
 export function pickViewImage(frames: ViewFrame[]): ViewFrame | null {
   const answered = frames.filter((f) => f.role === 'answer').at(-1);
-  return answered ?? frames.at(-1) ?? null;
+  return answered ?? [...frames].sort(clearest)[0] ?? null;
 }
 
 // Not toLocaleTimeString: on Hermes it can print "1:0" (clockText in recall-logic.ts).
@@ -75,9 +89,23 @@ const hhmm = (at: number) => {
   return `${two(d.getHours())}:${two(d.getMinutes())}`;
 };
 
-/** The prompt line for the picture a follow-up looks at again. */
+/**
+ * The prompt line for the picture a follow-up looks at again. The feed's last picture is said to be
+ * what was in front of the person: called only "the camera's last view", it was read as no evidence
+ * of that, and "What was in front of me?" just after the camera was off got "I cannot determine what
+ * was in front of you based on the image alone" (Pixel 5, 22 Dec; the same here with a made-up
+ * room, in three languages).
+ */
 export function viewLine(f: ViewFrame): string {
-  return `The attached image is the camera's last view, from ${hhmm(f.at)}${
-    f.role === 'answer' ? ', the one you answered about before' : ''
-  }. Look at it again with what I say now.\n`;
+  if (f.role === 'answer')
+    return `The attached image is the camera's last view, from ${hhmm(f.at)}, the one you answered about before. Look at it again with what I say now.\n`;
+  const seen = `The attached image is what the live camera saw at ${hhmm(f.at)}, just before it was switched off. `;
+  const bad = problem(f);
+  const there =
+    'It is what was in front of me then: answer from it, whether I ask what is or what was there.';
+  // Even the clearest one was no good: said plainly, but only when nothing can be made out. (Told
+  // to say so when it can't tell, the model said so of pictures it could describe.)
+  return bad
+    ? `${seen}${there} Only if no shape or thing can be made out in it, say that the camera's last view was too ${bad} to tell.\n`
+    : `${seen}${there}\n`;
 }

@@ -6282,6 +6282,145 @@ The third design had one wrong time in a CI run (Spanish "seis y cuarto" read as
 Still asked although given: most Turkish, Japanese and Spanish quarter forms, and minutes beside a
 half ("vijf voor half tien").
 
+## State lines (22 Dec 2026, branch fix/state-lines)
+
+What was going on in the app was told to the sorter with every request, one line a thing. Each line
+moved ordinary requests. The sorter now reads the bare request; while one of these is there, a short
+check after the pick says whether the message is about it (`src/engine/situation-logic.ts`).
+
+### Held-back requests
+
+The 32 ordinary requests and the ones about a state further down were seen while this was built, so
+two sets were held back. The first was scored once, showed a call, a reminder and a shopping list
+taken for a waiting draft, and led to one more rule (a pick that acts gives way to the draft only when
+the draft's own question agrees). The second was written before that rule was finished and scored
+once, on the finished code. "Held": right, or the same pick as with nothing going on. Local, one run,
+main at 75bb62a. With all six at once main's request does not fit the model and fails.
+
+Second set (33 ordinary, 49 about a state, nine languages or more; nothing going on: 31/33 right on both):
+
+| Going on           | Ordinary held, main | branch | Ordinary right, main | branch | Its own, main | branch |
+| ------------------ | ------------------- | ------ | -------------------- | ------ | ------------- | ------ |
+| Mailbox connected  | 27/33               | 31/33  | 26/33                | 29/33  | 4/6           | 5/6    |
+| Text read aloud    | 20/33               | 31/33  | 19/33                | 29/33  | 6/6           | 6/6    |
+| Voice without name | 27/33               | 31/33  | 26/33                | 30/33  | 12/13         | 11/13  |
+| Draft waiting      | 22/33               | 33/33  | 22/33                | 31/33  | 10/14         | 11/14  |
+| Captions just open | 32/33               | 33/33  | 31/33                | 31/33  | 4/5           | 4/5    |
+| A while ago        | 32/33               | 33/33  | 31/33                | 31/33  | 3/5           | 3/5    |
+| All six            | fails               | 30/33  | fails                | 29/33  | –             | –      |
+
+First set (28 ordinary, 32 about a state), the branch before that rule:
+
+| Going on           | Ordinary held, main | branch | Its own, main | branch |
+| ------------------ | ------------------- | ------ | ------------- | ------ |
+| Mailbox connected  | 25/28               | 27/28  | 4/6           | 6/6    |
+| Text read aloud    | 22/28               | 27/28  | 6/6           | 6/6    |
+| Voice without name | 25/28               | 26/28  | 4/4           | 2/4    |
+| Draft waiting      | 19/28               | 25/28  | 5/6           | 5/6    |
+| Captions just open | 25/28               | 27/28  | 5/5           | 5/5    |
+| A while ago        | 25/28               | 28/28  | 5/5           | 5/5    |
+| All six            | fails               | 26/28  | –             | –      |
+
+Naming a voice is one below main in the second set. Neither set clears all of the bench's floors.
+
+Tried on the seen sets and dropped: more worked cases (6 of 25 requests went to the draft, from 3), the
+sorter's pick told to the check (4 of 25), and the pick check in place of the draft's question (it
+says yes to nearly every pick, so changes to the draft were lost: 3/6).
+
+### A change to the draft that waits (24 Dec)
+
+In the full run on f266f7b (51338675363) `lines` fell under the floor of the draft's own messages, and changes such as "rather
+tomorrow" or "to somebody else" went to the sorter's tool: the draft's question, asked second, said no. It had no worked
+cases; now it has 15. Both checks together, local, one run (the first row's messages had been seen before, the second
+row's were written before the cases and scored once):
+
+|                                                            | About the draft, before | Now   | Others kept out, before | Now   |
+| ---------------------------------------------------------- | ----------------------- | ----- | ----------------------- | ----- |
+| This bench's three sets, and two cases of the decide bench | 26/34                   | 30/34 | 95/95                   | 95/95 |
+| Held back                                                  | –                       | 10/10 | –                       | 12/12 |
+
+Eight worked cases alone caught 32 but took in two other requests; seven more, five of them of other things, took those
+out again.
+
+Made worse at first: the refusal check asked the same question. With the cases, three of the 26 refusals went elsewhere on
+the CI runner (run 51657939902; nothing was sent), though none did in the local run. Refusals are asked the plain question again,
+as before; the cases are for changes only.
+
+### A refusal never sends
+
+"Forget it, don't send that" missed the draft in the second set (the sorter said memory, the memory
+check advice): it was answered in words and the draft stayed. Asked of the draft tool itself, 9 of the
+first 78 refusals (26 wordings, three drafts) were filled as a send, in Italian, Dutch, French and
+Portuguese. The tool's prompt is main's, so main can do the same. Now a send that was said and not
+tapped is read once more (one letter, readback-logic.ts `SEND_NOW_SYSTEM`) and only a clear "send it
+now" sends; anything else leaves the draft waiting and says so. `sendnow` bench and probe, local, one
+run: no refusal or change read as a send (105 of 105); 52 of 56 ways to say yes sent, the others cost
+a tap. An event's countdown (only with "Ask before using other apps" off) stops as soon as the person
+says anything.
+
+Follow-up, not fixed here: in the two store builds only 4 (1.1) and 5 (1.1.1) of 45 typed ways to say
+yes reached the waiting draft; the sorter took the rest for something else, so the person has to tap
+(held-back set, local, 23 Dec). Not measured on this branch yet.
+
+A typed refusal of a waiting calendar event could miss the draft. On the iPhone Simulator
+(1.1 with the hotfix, 23 Dec) one of three was answered with the to-dos and one with an echo. Nothing was
+added and the event stayed waiting. `lines` now asks nine such refusals, reported with no floor. (Fixed
+since: the next section.)
+
+### A refusal goes to the draft that waits
+
+Not sent is not enough. On the emulator (main at 5176dc7a, 23 Dec) a French refusal opened a second draft
+with the refusal as its text, and an Italian one was said back as the answer: each was sorted as a
+request of its own. With a draft waiting, the message is now read for a refusal before anything is
+sorted (the same letter as above, one short pass), and a yes to that goes to the draft's own tool, which
+cancels it or leaves it. Where the draft's second reading disagrees, the sorter's pick stands, but never
+a tool that writes a new draft, nor one that only gives words back when the state check says the draft. A
+refusal filled as new words for the draft is not written into it.
+
+`sendnow` bench, local, one run, the set seen while building (26 refusals, three drafts each): 78 of 78
+kept to the draft (not measured on main), 32 of 32
+other requests left alone, ten of them a no or a stop about something else, and none of 22 changes and
+yeses taken for a refusal. `SENDNOW_SET=held` holds wordings written before the check was built
+(refusal-held.ts), scored once: 74 of 75 kept to the draft, none sent, 16 of 16 others left alone. The one
+miss was answered in words.
+
+### The set seen while building
+
+`lines` bench: 32 ordinary requests (22 about nothing seen, 10 about something seen) with one thing
+going on at a time, and requests about that thing in up to nine languages. "Held": right, or the same
+pick as with nothing going on. Local, one run each. Before: main on 22 Dec (df17874) for the ordinary
+ones; for the thing's own requests, main at 5b7693b. After: that main with this branch.
+
+| Going on           | Ordinary held, before | after | Ordinary right, before | after | Its own, before      | after |
+| ------------------ | --------------------- | ----- | ---------------------- | ----- | -------------------- | ----- |
+| Nothing            | –                     | –     | 29/32                  | 28/32 | –                    | –     |
+| Mailbox connected  | 24/32                 | 32/32 | 22/32                  | 28/32 | 10/13                | 13/13 |
+| Text read aloud    | 22/32                 | 32/32 | 20/32                  | 28/32 | 21/21                | 21/21 |
+| Voice without name | 26/32                 | 31/32 | 24/32                  | 27/32 | 5/6                  | 6/6   |
+| Draft waiting      | 20/32                 | 31/32 | 20/32                  | 27/32 | 11/12                | 12/12 |
+| Captions just open | 28/32                 | 32/32 | 25/32                  | 28/32 | 4/7 (7/7 at df17874) | 7/7   |
+| A while ago        | 26/32                 | 31/32 | 24/32                  | 27/32 | 6/8                  | 6/8   |
+| All six            | not measured          | 32/32 | not measured           | 29/32 | –                    | –     |
+
+One ordinary request more is wrong with nothing going on after main was merged in: this branch before
+that merge had 29 of 32 as well.
+
+The bench fails under 30 ordinary held, or under 85% of a thing's own requests (75% for the things
+from a while ago: "delete that" about a photo and one in Dutch missed before too). "Delete that" about
+a photo still offers the sheet that deletes what Sidekick saved, as on main.
+
+Tried and dropped: a letter of its own for each thing (the model read D in "Delete …" as the draft),
+and letters by place (mail 8/13, captions 1/7). One word for each works.
+
+What the check reads, by the model's own tokenizer, and the seconds that takes at a Pixel 5's 90
+tokens a second: voice 44 (0.5 s), captions 49 (0.5 s), mailbox 53 (0.6 s), reading 63 (0.7 s), draft
+80 (0.9 s), things from a while ago 132 (1.5 s, then the sorter again when it says yes), all six 321
+(3.6 s). Its fixed prompt is 1,334 tokens, read in ahead and kept on disk. With nothing going on it is
+not asked; with only a mailbox, not after a pick that has no part in mail (a timer, the weather).
+These are worked out, not timed on a phone.
+
+Still told to the sorter: the phone's screen (16/32 held) and the open camera (22/32).
+
 ## Answers that claim an action nothing carried out (`falsedone`, `emptystate`, 23 Dec 2026, branch fix/false-done)
 
 A reminder's card was taken away by the check beside it and the answer said the reminder was set
@@ -6426,6 +6565,78 @@ after: the failure was that nothing was forgotten while the answer could say it 
 Counted benches on the final code (93f365e) against main the same day (75bb62a): decide 260/297
 with held out 48/59 (main 260, 48/59), care words 54/56 (52/56), fill 537/601 (539), multi
 47/53 (46), expect 156/183 with held out 27/31 (151, 27/31), sheet 18/20 (18/20).
+
+## Questions about something seen, with pictures kept (`seen`)
+
+On the emulator (main, 23 Dec) "How many cars crossed the road?" was answered with "I do not have access
+to real-time traffic data" and "Where did I put my sunglasses?" opened the file picker, while the camera's
+memory held the pictures. The sight check stood only behind the sorter's camera picks: it kept others out
+and brought none in.
+
+- **The way in.** With pictures kept, a request sorted to a plain answer, memory, a lookup, or a tool for
+  finding things or places is asked one question of its own: is the answer in the pictures of the
+  person's own day, common knowledge, on the phone, or none of these? Only after the first of these are
+  two more asked, and both must agree: is it about something seen (the sight check), and could only
+  somebody who was there answer it? Most requests cost one short pass (one letter, its prompt on disk), a
+  request that looks up to three, and none when no picture is kept.
+- **The way out.** An answer given without looking is read in the background. If it leaves the question
+  open while pictures are kept, the app's own words take its place: there are pictures, and how to ask for
+  them. It is read only when the first question took the request for something seen.
+  The first wording is on the screen until the check is done.
+
+`seen` bench, local, one run each, the set seen while building:
+
+|                                                   | To the camera (17) | Kept out (14) | Denials caught (8) | Other answers left (8) |
+| ------------------------------------------------- | ------------------ | ------------- | ------------------ | ---------------------- |
+| The sight check's own prompt, asked the other way | 15                 | 7             | 3                  | 8                      |
+| A prompt of its own                               | 14                 | 12            | 8                  | 8                      |
+| With four more worked cases                       | 16                 | 14            | 8                  | 8                      |
+| Three readings must agree                         | 13                 | 14            | 8                  | 8                      |
+
+The first held-back set (seen-held.ts), scored once on the fourth row's code: 23 of 25 to the camera, but only 7 of 15
+ordinary questions kept out ("how many provinces …", a flag's colour); of the model's own answers to the 25,
+20 were caught as denials. That set was then used to choose between ways to mend it, so its numbers below
+are of requests seen while building. Both sets together, the questions alone without the sorter:
+
+| Yes from                                | Camera requests (42) | Ordinary let through (29) |
+| --------------------------------------- | -------------------- | ------------------------- |
+| The first question                      | 39                   | 8                         |
+| And the sight check                     | 38                   | 2                         |
+| And who could answer (used)             | 31                   | 0                         |
+| The first question and who could answer | 32                   | 1                         |
+
+An ordinary question that opens the pictures is the worse fault, so the last-but-one row is used, and more
+camera requests are answered in words: the bench's floors are 97% kept out and, lowered from 85%, 70% to the
+camera. An answer in words to one of those counts as a miss even when it sounds right: it was not taken
+from the pictures.
+
+**New held-back set** (seen-held2.ts, `SEEN_SET=held2`), written before the last two readings were added and scored
+once, local, 24 Dec: **69 of 70 ordinary questions kept out**, 14 of 17 camera requests to the pictures. The one let
+through asks in Spanish how many legs a crab has. The first question alone would have let 33 of the 70 through. Of the
+three camera requests that missed, one was sorted to the phone's place, and two were answered in words with "I do not
+have any information about …".
+
+**The check of the answer** first read the reply alone and caught one of those two. It now reads the question with it and
+says whether the reply leaves it unanswered. The model's own answers to every question of the sets above (seen by
+now; local, one run):
+
+|                      | Camera requests: no answer, caught (59) | Ordinary: real answers taken for none |
+| -------------------- | --------------------------------------- | ------------------------------------- |
+| The reply alone      | 48                                      | 2                                     |
+| The question with it | 58                                      | 0                                     |
+
+The one left is an invented answer (a sign "said Welcome to the Cafe"), which no check of the words can tell. Twenty new
+replies with their questions (`HELD2_REPLIES`), scored once: 10 of 10 without an answer caught, 10 of 10 answers left. The
+two questions above are now both caught. An ordinary question the first reading took for something seen, and the model
+could not answer, gets the same words: they are true, if beside the point.
+
+## What a search wants while phone search is off (`wanted`)
+
+"Find my photos of …" with photo search off opened the phone's file picker at Downloads (emulator, 23 Dec):
+the picker opened for every search but one filled as a photo search. Now one question is asked first: a
+file, photos, or something else? Only a file opens the picker; photos get the words that photo search is
+off and its setting. `wanted` bench, local, one run: 18 of 18 seen while building, 24 of 24 held back
+(`WANTED_SET=held`, written with the bench); the picker opened for nothing but a file.
 
 ## Floors for the scored emulator groups, 23 Dec (branch fix/emu-floors)
 

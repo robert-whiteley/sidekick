@@ -12,6 +12,7 @@ import { askWithCloserLooks } from './closer-look';
 import { getSettings, updateSettings } from './settings';
 import { askLlm } from './llm';
 import { SYSTEM_PROMPT } from './prompts';
+import { parseWanted, searchGate, WANTED_SYSTEM, WANTED_TOKENS, wantedPrompt } from './find-wanted';
 import { getDb, vecParam } from '@/memory/db';
 import { detailCopy, queryVector, readRecentNow, searchPhotos, shownCopy } from '@/memory/gallery';
 import { embedPending } from '@/memory/store';
@@ -68,10 +69,22 @@ export type FindResult = {
 
 const SETTINGS = '/settings/phone-search';
 
+const PHOTOS_OFF = 'Photo search is off. Turn it on in Phone search, then ask again.';
+
+/** What phone search may look through: photos (the gallery, or those in a picked folder), and files. */
+function searchOn(): { photos: boolean; files: boolean } {
+  const s = getSettings();
+  const folders = s.sourceFolders && s.folderUris.length > 0;
+  return {
+    photos: s.sourceGallery || folders,
+    files: folders || (s.sourceFolders && s.fileUris.length > 0),
+  };
+}
+
 /** Whether anything is allowed for phone search at all. */
 export function phoneSearchOn(): boolean {
-  const s = getSettings();
-  return s.sourceGallery || (s.sourceFolders && (s.folderUris.length > 0 || s.fileUris.length > 0));
+  const on = searchOn();
+  return on.photos || on.files;
 }
 
 /** Picked files whose passages match [query], best first, one entry per file. */
@@ -164,14 +177,28 @@ export async function findOnPhone(
     onText(text);
     return { text, ms: Date.now() - t0, link };
   };
-  // Off: not a dead end. For a file, the phone's own picker opens now (what is picked is the
-  // permission) and the search goes on with it; photos need their own setting.
-  if (!phoneSearchOn() && req.type !== 'photo') {
-    status('Choose the files I may search…');
-    const before = getSettings();
-    updateSettings({ sourceFolders: true });
-    const n = await pickFiles(PICK_START.downloads);
-    if (n === 0 && !phoneSearchOn()) updateSettings({ sourceFolders: before.sourceFolders });
+  // Off for what is wanted: not a dead end. For a file, the phone's own picker opens now (what is
+  // picked is the permission) and the search goes on with it. For anything else it never opens
+  // (find-wanted.ts): photos need their own setting.
+  const on = searchOn();
+  if (!on.photos) {
+    const wanted =
+      req.type === 'photo'
+        ? 'photo'
+        : parseWanted(
+            await ask(wantedPrompt(question), WANTED_SYSTEM, WANTED_TOKENS).catch(() => ''),
+          );
+    const gate = searchGate(wanted, on);
+    if (gate !== 'search') console.log(`[phone-search] off for this: ${wanted} > ${gate}`);
+    if (gate === 'photos off')
+      return say(PHOTOS_OFF, { label: 'Open Phone search', href: SETTINGS });
+    if (gate === 'pick') {
+      status('Choose the files I may search…');
+      const before = getSettings();
+      updateSettings({ sourceFolders: true });
+      const n = await pickFiles(PICK_START.downloads);
+      if (n === 0 && !phoneSearchOn()) updateSettings({ sourceFolders: before.sourceFolders });
+    }
   }
   if (!phoneSearchOn())
     return say(
@@ -361,14 +388,14 @@ export async function findOnPhone(
  * The photos a compound request works on (agent-logic.ts): every indexed photo that matches
  * [req] in its time span, newest first, a few of them, each with a copy the chat can show and
  * attach. The model reads each one next (an "ask" step over the list), so which of them are
- * really of the thing is its call, not the search's. Phone search must be on.
+ * really of the thing is its call, not the search's. Photo search must be on.
  */
 export async function findPhotoList(
   req: FindRequest,
   status: (line: string) => void,
   limit = 6,
 ): Promise<{ text: string; photos: { path: string; name: string; at: number; text: string }[] }> {
-  if (!phoneSearchOn()) return { text: 'Phone search is off.', photos: [] };
+  if (!searchOn().photos) return { text: PHOTOS_OFF, photos: [] };
   status('Searching your phone…');
   const range = { from: req.from, to: req.to };
   await readRecentNow({ ...range, onProgress: () => {} }).catch(() => undefined);

@@ -5,6 +5,8 @@ const table: Record<string, string> = {
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     '実行していません。何も設定、送信、変更していません。別の言い方で試してください。',
   'Nothing was set, sent or changed.': '何も設定、送信、変更していません。',
+  'Correction: your camera’s memory has pictures, and I didn’t look at them for this answer. Ask what the camera saw and I will.':
+    '訂正：カメラの記憶には画像がありますが、この回答では確認していません。「カメラに何が映っていたか」と聞いていただければ確認します。',
   'Correction: I didn’t do that. Nothing was set, sent or changed.':
     '訂正：実行していません。何も設定、送信、変更していません。',
   '1. Here, send a backup straight to the new phone with Quick Share, AirDrop or a cable. Sidekick uploads nothing; the file only goes online if you pick an online app.':
@@ -1757,6 +1759,16 @@ const table: Record<string, string> = {
   'Pictures in answers': '回答に画像を表示',
   'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
     '回答が使った Wikipedia 記事の画像を作者とライセンス付きで表示します（オンライン検索がオンのとき。オフでデータを節約）。',
+  'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Seeing on in Context (top right), then ask again.':
+    'ライブカメラがオフなので、今は何も見えません。カメラボタンをタップして写真を撮るか、右上の「コンテキスト」で「見る」をオンにして、もう一度聞いてください。',
+  'Switch Seeing on in Context (top right) to turn the camera on.':
+    'カメラをオンにするには、右上の「コンテキスト」で「見る」をオンにしてください。',
+  'Switch Seeing on in Context (top right) so I can see.':
+    '私に見えるように、右上の「コンテキスト」で「見る」をオンにしてください。',
+  'On iPhone the live camera works while Sidekick is open: switch Seeing on in Context (top right), then ask what it sees or ask it to watch for something. iPhone apps can’t film in the background, so nothing is recorded while it is closed and there is no video; what the camera saw while open is kept as pictures in your memory (not while Off the record). A photo you take is kept if Remember photos is on.':
+    'iPhoneでは、Sidekickを開いている間だけライブカメラが使えます。右上の「コンテキスト」で「見る」をオンにして、何が見えるか聞いたり、何かを見張るよう頼んだりしてください。iPhoneのアプリはバックグラウンドで撮影できないため、閉じている間は何も記録されず、動画もありません。開いている間にカメラが見たものは画像としてメモリーに残ります（「オフレコ」の間は残りません）。撮った写真は「写真を覚える」がオンなら保存されます。',
+  'This iPhone has too little memory to watch with the camera while I answer. Ask what I see instead, with Seeing on in Context.':
+    'このiPhoneはメモリーが少ないため、回答しながらカメラで見張ることができません。代わりに「コンテキスト」の「見る」をオンにして、何が見えるか聞いてください。',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     '個人の自宅の場所や、その人のほかの個人情報を探すお手伝いはできません。検索もしていません。',
   '{name} is in your contacts, with no address saved.':

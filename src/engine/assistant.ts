@@ -22,6 +22,7 @@ import {
   beginReadBack,
   draftSummary,
   drafts,
+  holdWaitingDraft,
   planLens,
 } from '@/engine/actions';
 import { readBackOn } from './hands-free';
@@ -178,7 +179,7 @@ import { cameraViewLine } from './camera-view';
 import { aboutAppNow, feedbackNow, guideState } from './about-app';
 import { needNotes } from './app-guide';
 import { askFramePath } from './live-context';
-import { latestFramePaths } from '@/memory/frames';
+import { anyFramesBetween, latestFramePaths } from '@/memory/frames';
 import type { ChatMedia } from '@/features/media/answer-media';
 import { previewFrame, previewOpen } from './camera-preview';
 import { askWithCloserLooks, askWithoutLooks } from './closer-look';
@@ -247,6 +248,7 @@ import {
   underReading,
 } from './care-logic';
 import { correction, plainClaim, settledAnswer } from './done-claim';
+import { leavesUnanswered, picturesKept } from './sight-claim';
 import { keptState } from './kept-state';
 import { currentRegion } from './region';
 import { supportLanguage, supportReply } from './support-reply';
@@ -827,6 +829,15 @@ export async function forgetExchange(
   return 'rebuilt';
 }
 
+/** Whether the camera's memory holds any picture. */
+async function picturesInMemory(): Promise<boolean> {
+  try {
+    return await anyFramesBetween(0, Date.now());
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The chat shows another version of an answer (Try again keeps the earlier ones, chat-logic.ts
  * AnswerVersion): that version becomes the answer the model's chat and memory hold, so later
@@ -874,6 +885,10 @@ function offerOnline(question: string): string {
 export async function answer(...args: Parameters<typeof answerRequest>): Promise<AnswerResult> {
   const [question, photoNow, , opts] = args;
   if (opts?.routed) return answerRequest(...args);
+  // The person spoke while an event counted down: it waits for their OK from here on. Not a part
+  // of a longer request, whose earlier part may have made the event a moment ago.
+  if (!opts?.routine && !opts?.part && !opts?.agentStep && !opts?.inTask && !opts?.callerSaves)
+    holdWaitingDraft();
   // The chat comes first: a task step running now ends before this starts (chat-priority.ts), and
   // the wait says so when it is more than a second. A step of a request is never made to wait.
   // A step of a task (a part run as a request of its own) holds a step slot: it never waits for
@@ -1770,6 +1785,10 @@ async function answerRequest(
   // sort where the sorter picked the camera; asked here, once, for a pick made elsewhere (a task's
   // step, the phone search's fallback). No clear yes: none is opened.
   let sight: boolean | undefined;
+  /** The camera's memory holds pictures (set before the sort). */
+  let picturesStored = false;
+  /** The question was read as about something seen, and answered without the pictures. */
+  let askedSeen = false;
   const sightMeant = async () =>
     (continuesChat && !!chatPicture(offRecord)) ||
     (sight ??= await aboutSight(question).catch(() => false));
@@ -2431,7 +2450,7 @@ async function answerRequest(
       }
     }
     // The draft waiting in the chat, as it is read back: the sorter is told one waits, and the
-    // draft's own pass reads a reply against these words (decide.ts draftReply).
+    // message is read against these words after the sorter's pick (decide.ts situationOf).
     const openDraft = drafts.latestOpen();
     const draftOpen = !!openDraft;
     // A confirmation card waiting for the user's OK ("Delete 1 reminder…?"): the sorter reads its
@@ -2499,6 +2518,7 @@ async function answerRequest(
         (!readClear(question) && (await seeksPrivateHome(question, opts.part?.previous?.q))))
     )
       return declineHome();
+    picturesStored = !opts?.routine && (await picturesInMemory());
     const sorted: Decided = opts?.agentStep
       ? {
           decision: { kind: 'do', tool: opts.agentStep.tool } as Decision,
@@ -2559,6 +2579,8 @@ async function answerRequest(
             // Open now, never a picture kept from it: told of the camera for the two hours a view
             // is kept, the sorter sent ordinary requests to it (look-gate-logic.ts; phone, 22 Dec).
             cameraOn: !opts?.routine && (liveCameraOn() || previewOpen()),
+            // The camera's memory holds pictures to look through.
+            seen: picturesStored,
             // The chat's last exchange was about a picture that is still kept.
             pictureChat: !opts?.routine && !opts?.part && !!chatPicture(offRecord),
             ...(view ? { view } : {}),
@@ -2598,6 +2620,7 @@ async function answerRequest(
     let own = !!sorted.own;
     wasRead = !!sorted.looked;
     if ('sight' in sorted && sorted.sight) sight = true;
+    if ('askedSeen' in sorted && sorted.askedSeen) askedSeen = true;
     continuesChat = follow;
     // A product code typed in the request is looked up, not scanned: the camera scanner is for a
     // code in front of the camera ("what's in barcode 3017624010701?" asked to point the camera:
@@ -2680,6 +2703,7 @@ async function answerRequest(
       chatPicture(offRecord) && 'about a picture',
       follow && 'reply',
       photoNow && 'photo sent',
+      picturesStored && 'pictures stored',
       (!!screenNow() || screenServiceReady()) && 'screen readable',
     ].filter(Boolean);
     console.log(`[decide] state: ${told.join(', ') || 'none'}`);
@@ -3294,7 +3318,9 @@ async function answerRequest(
           ? IPHONE.takePhotoFirst
           : liveNow()
             ? 'The live camera has no picture yet. Try again in a moment.'
-            : 'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Live on there, then ask again.',
+            : t(
+                'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Seeing on in Context (top right), then ask again.',
+              ),
       ),
       // iPhone: no live camera (ADR 0006): the chat opens its camera, the shutter sends the question.
       openCamera: (onIphone() && !liveNow()) || undefined,
@@ -3390,7 +3416,9 @@ async function answerRequest(
               ? bundlePrompt({ mode: 'live', at: [], frames: 1, lines: [] }, Date.now())
               : '')) +
     (other?.line ?? '') +
-    ((lookNow || photoNow) && image ? VIEW_ANSWER_LINE : '') +
+    // Not with the feed's last picture: its open questions ("what was in front of me?") got a "No."
+    // in front of a right answer (recent-view-logic.ts viewLine).
+    ((lookNow || photoNow) && image && !kept?.feed ? VIEW_ANSWER_LINE : '') +
     (image ? PHOTO_CLUES_LINE : '');
   // A question about the app: the guide and the app's state now, written into the answer by
   // the model. The chat so far is in the model's context, so "what more?" carries on.
@@ -3965,6 +3993,43 @@ async function answerRequest(
         if (!claims) return;
         console.log('[ask] the answer claimed an action no tool made: put right under it');
         const to = `${said.trimEnd()}\n\n${correction()}`;
+        corrected(to);
+        await chooseAnswerVersion({
+          question,
+          at: Date.now(),
+          from: { text: said, momentId },
+          to,
+        });
+      })
+      .catch(() => {});
+  }
+
+  // Pictures are stored and none was looked at: an answer that says the app cannot see is read for
+  // it in the background, and the app's own words take its place (sight-claim.ts).
+  if (
+    opts?.onCorrected &&
+    picturesStored &&
+    askedSeen &&
+    !ranToolName &&
+    !toolData &&
+    !aboutApp &&
+    !image &&
+    !web.length &&
+    !opts.agentStep &&
+    !opts.inTask &&
+    text.trim() &&
+    text !== NO_ANSWER &&
+    !answerStopped()
+  ) {
+    const said = text;
+    const corrected = opts.onCorrected;
+    void leavesUnanswered(question, said, (p, system, maxTokens) =>
+      askLlmInBackground(p, null, { system, maxTokens, pass: 'claim' }).then((r) => r.text),
+    )
+      .then(async (unanswered) => {
+        if (!unanswered) return;
+        console.log('[ask] the answer said there are no pictures and there are: put right');
+        const to = picturesKept();
         corrected(to);
         await chooseAnswerVersion({
           question,

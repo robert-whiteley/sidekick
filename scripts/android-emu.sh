@@ -2331,7 +2331,7 @@ video_ask() {
   # How this question went (routing, arguments, frames found, the answer's time), so each miss can
   # be put down to its cause from the job log alone.
   tail -n +"$((from + 1))" "$LOGS/app.log" 2>/dev/null |
-    grep -aE '\[(decide|look|recall|wake|stages|video|ask\] text)' | cut -c1-240 | sed "s/^/  how $id: /"
+    grep -aE '\[(decide|look|recall|wake|stages|video|ask\] (text|the answer))' | cut -c1-240 | sed "s/^/  how $id: /"
   # The glances searched by their picture vectors (native, the capture log).
   tail -n +"$((vfrom + 1))" "$VLOG" 2>/dev/null | grep -a '\[glance\] search' | cut -c1-240 | sed "s/^/  how $id: /"
   # The video second the replay was at when the question was sent (for reading the log).

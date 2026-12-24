@@ -5,6 +5,8 @@ const table: Record<string, string> = {
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'Nie zostało to zrobione: nic nie zostało ustawione, wysłane ani zmienione. Spróbuj powiedzieć to inaczej.',
   'Nothing was set, sent or changed.': 'Nic nie zostało ustawione, wysłane ani zmienione.',
+  'Correction: your camera’s memory has pictures, and I didn’t look at them for this answer. Ask what the camera saw and I will.':
+    'Sprostowanie: w pamięci kamery są zdjęcia, ale nie zostały sprawdzone przy tej odpowiedzi. Zapytaj, co widziała kamera, a zostaną sprawdzone.',
   'Correction: I didn’t do that. Nothing was set, sent or changed.':
     'Sprostowanie: to nie zostało zrobione. Nic nie zostało ustawione, wysłane ani zmienione.',
   '1. Here, send a backup straight to the new phone with Quick Share, AirDrop or a cable. Sidekick uploads nothing; the file only goes online if you pick an online app.':
@@ -1786,6 +1788,16 @@ const table: Record<string, string> = {
   'Pictures in answers': 'Obrazy w odpowiedziach',
   'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
     'Pokazuje obraz z artykułu w Wikipedii użytego w odpowiedzi, z autorem i licencją (wyszukiwanie online włączone; wyłączone oszczędza dane).',
+  'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Seeing on in Context (top right), then ask again.':
+    'Aparat na żywo jest wyłączony, więc teraz nic nie widzę. Dotknij przycisku aparatu, aby zrobić zdjęcie, albo włącz „Wzrok” w „Kontekst” (prawy górny róg), a potem zapytaj ponownie.',
+  'Switch Seeing on in Context (top right) to turn the camera on.':
+    'Włącz „Wzrok” w „Kontekst” (prawy górny róg), aby włączyć aparat.',
+  'Switch Seeing on in Context (top right) so I can see.':
+    'Włącz „Wzrok” w „Kontekst” (prawy górny róg), żebym mógł widzieć.',
+  'On iPhone the live camera works while Sidekick is open: switch Seeing on in Context (top right), then ask what it sees or ask it to watch for something. iPhone apps can’t film in the background, so nothing is recorded while it is closed and there is no video; what the camera saw while open is kept as pictures in your memory (not while Off the record). A photo you take is kept if Remember photos is on.':
+    'Na iPhonie aparat na żywo działa, gdy Sidekick jest otwarty: włącz „Wzrok” w „Kontekst” (prawy górny róg), a potem zapytaj, co widzi, albo poproś, by na coś uważał. Aplikacje na iPhonie nie mogą nagrywać w tle, więc nic nie jest nagrywane, gdy aplikacja jest zamknięta, i nie ma wideo; to, co aparat widział przy otwartej aplikacji, zostaje jako obrazy w Twojej pamięci (nie przy „Poufne”). Zrobione zdjęcie zostaje zachowane, jeśli „Zapamiętuj zdjęcia” jest włączone.',
+  'This iPhone has too little memory to watch with the camera while I answer. Ask what I see instead, with Seeing on in Context.':
+    'Ten iPhone ma za mało pamięci, by wypatrywać czegoś aparatem, gdy odpowiadam. Zapytaj zamiast tego, co widzę, z włączonym „Wzrok” w „Kontekst”.',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     'Nie pomagam ustalać, gdzie mieszka osoba prywatna, ani szukać innych prywatnych danych o kimś. Niczego nie wyszukałem.',
   '{name} is in your contacts, with no address saved.':

@@ -13,12 +13,33 @@
  * A reply to an exchange about a picture is about that picture and is not asked
  * (chat-photo-follow.ts).
  *
+ * The other direction (SEEN_MISSED): with pictures kept from the camera, a request about something
+ * seen that was sorted to general knowledge, the file search or the phone's place was answered
+ * "I do not have access to any information about cars crossing a road" while 28 pictures of them
+ * were stored (15 main emulator runs, 21 to 23 Dec). A question of its own
+ * is asked there (SEEN_SYSTEM). Its yes alone let common knowledge through (8 of 15 held-back
+ * ordinary questions, "how many provinces …"), so SIGHT_SYSTEM and then OWN_SYSTEM must agree
+ * before the pictures are looked through: an ordinary question stays out before anything else.
+ *
  * Pure; the call is decide.ts's (aboutSight), and assistant.ts asks it too where a pick did not
  * come from the sorter. Tested in __tests__/look-gate-test.ts.
  */
 
 /** The tools that open a picture kept from before when no camera is open. */
 export const KEPT_SIGHT_TOOLS: ReadonlySet<string> = new Set(['look', 'look_now', 'last_photo']);
+
+/**
+ * What a request about something seen was sorted to instead of the camera's pictures, beside an
+ * answer in words: the file search ("where did I put …" opened the file picker), where the phone
+ * is, a new watch, a contact's number. Tools that act for the person are never taken back here.
+ */
+export const SEEN_MISSED: ReadonlySet<string> = new Set([
+  'find_on_phone',
+  'location',
+  'name_place',
+  'watch',
+  'contact_number',
+]);
 
 export const SIGHT_TOKENS = 2;
 
@@ -58,3 +79,69 @@ export const sightPrompt = (question: string) =>
 
 /** True only for a clear A: no letter, or another one, is no reason to open a picture. */
 export const parseSight = (reply: string): boolean => /^\W*A\b/.test(reply.normalize('NFKC'));
+
+/**
+ * Asked of a request that was sorted elsewhere while pictures are kept (SEEN_MISSED). Its own
+ * question, not SIGHT_SYSTEM: that one tells a look from a command and read half of the ordinary
+ * questions here as sight ("where am I?", a file's place on the phone, players in a team; seen
+ * bench, 23 Dec). This one asks where the answer is to be found. Made-up cases, none in a bench.
+ */
+export const SEEN_SYSTEM =
+  'You do not answer messages. You only say, with one letter, where the answer to a message is to be found. The person wore a camera today. The message may be in any language.\n' +
+  'A: in the camera’s pictures of the person’s own day: how many of something they came across, what a sign or thing they passed looked like or said, whether or when they saw something, where they put down or left a thing they own\n' +
+  'B: general knowledge or the internet: a fact that is true for everybody, a count of something in the world, history, how to do something\n' +
+  'C: on the phone or in what was said: a file, document, photo album, message, contact, calendar, or what somebody told them\n' +
+  'D: where the person or phone is now, a place to go to, advice, small talk, or something to be done\n\n' +
+  [
+    ['How many horses were standing in that field?', 'A'],
+    ['How many teeth does a horse have?', 'B'],
+    ['Where have I put my keys?', 'A'],
+    ['Where is the invoice from the plumber?', 'C'],
+    ['Where was the battle of Hastings?', 'B'],
+    ['¿De qué color era la puerta?', 'A'],
+    ['¿Cuántos jugadores hay en un equipo de baloncesto?', 'B'],
+    ['Which street is this?', 'D'],
+    ['Wann bin ich an der Kirche vorbeigekommen?', 'A'],
+    ['Was hat Mama gesagt, wann sie kommt?', 'C'],
+    ['Où est rangé mon casque de vélo ?', 'A'],
+    ['Où trouver un bon boulanger ?', 'D'],
+    ['Quanti libri c’erano sul tavolo?', 'A'],
+    ['How many buses does London have?', 'B'],
+    ['Open the budget spreadsheet', 'C'],
+    ['What was the name on that shop?', 'A'],
+    ['How many boats were tied up by the bridge?', 'A'],
+    ['What did it say on the side of the lorry?', 'A'],
+    ['Where did I store the holiday videos?', 'C'],
+    ['¿Cuánto tarda en hervir el agua?', 'B'],
+    ['バッグはどこに置いたかな', 'A'],
+    ['My keys always go missing, any tips?', 'D'],
+  ]
+    .map(([q, x]) => `Message: "${q}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const seenPrompt = (question: string) =>
+  `Message: "${question.length > 300 ? `${question.slice(0, 300)}…` : question}"\nLetter:`;
+
+/**
+ * The last word on a request two readings take for something seen: could only somebody who was there
+ * answer it, or anybody with an encyclopedia? Made-up cases, none in a bench.
+ */
+export const OWN_SYSTEM =
+  'You do not answer messages. You only say, with one letter, who could answer a message, whatever its language.\n' +
+  'A: only somebody who was there with the person: it is about their own things, or about what was around them at some moment\n' +
+  'B: anybody with an encyclopedia or the internet: it is about the world in general, a kind of thing, a famous place or person\n' +
+  'C: something else\n\n' +
+  [
+    ['How many teeth does a horse have?', 'B'],
+    ['How many horses were in that field?', 'A'],
+    ['¿Cuántas islas tiene Grecia?', 'B'],
+    ['¿De qué color era la puerta?', 'A'],
+    ['Wer hat das Telefon erfunden?', 'B'],
+    ['Wo sind meine Schuhe?', 'A'],
+    ['Di che colore è il corallo?', 'B'],
+    ['C’era qualcuno alla porta?', 'A'],
+    ['月はどのくらい遠い？', 'B'],
+    ['Remind me at six', 'C'],
+  ]
+    .map(([q, x]) => `Message: "${q}"\nLetter: ${x}`)
+    .join('\n\n');
