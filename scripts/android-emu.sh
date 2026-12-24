@@ -682,6 +682,12 @@ flow_expect_textsize() {
   A shell dumpsys window | grep -a mCurrentFocus | grep -aq 'settings' || { note 'text size: the phone settings are not open'; return 1; }
 }
 
+# first_run_downloads: which file is still under way, from the app's log and the system's own download list.
+first_run_downloads() {
+  grep -aE '\[download\]' "$LOGS/app.log" | tail -10 | cut -c1-240 | sed 's/^/  app: /'
+  A shell dumpsys activity provider com.android.providers.downloads | tr -d '\r' |
+    grep -aE 'mUri=|mStatus=|mNumFailed=|mRetryAfter=|mCurrentBytes=|mTotalBytes=|mErrorMsg=' | cut -c1-240 | tail -40 | sed 's/^/  system: /'
+}
 flow_first_run() {
   local i picker_n=0
   for i in 1 2 3; do
@@ -707,7 +713,7 @@ flow_first_run() {
       steps=$((steps + 1))
     fi
     grep -q 'could not be downloaded' "$DUMP" && { note "download failed: $(grep -o '[^"]*could not be downloaded[^"]*' "$DUMP" | head -1)"; return 1; }
-    [ $SECONDS -ge $end ] && { note 'first-run downloads not done after 10 minutes'; return 1; }
+    [ $SECONDS -ge $end ] && { note 'first-run downloads not done after 10 minutes'; first_run_downloads; return 1; }
     # The picker of what Sidekick may use holds the chat until it is answered: Not now asks the
     # phone for nothing (a ticked item is asked only when Allow is tapped).
     # The buttons sit under the list, below the screen's edge: scroll down to them. Once scrolled,
