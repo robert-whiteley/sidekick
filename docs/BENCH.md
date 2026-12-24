@@ -11,7 +11,26 @@ by code: 103 cases seen while building, 43 held back. The held-back set was writ
 merge and never tuned to. It was scored on each final code, three in all: the first two changed the
 shared look and lost a message of a person at risk (below).
 
-SCORES
+Held back (the code before this branch in brackets), run 51341759189 on 1a75b512:
+
+| Held back                                   | before  | now      |
+| ------------------------------------------- | ------- | -------- |
+| Lost car                                    | 1 of 8  | 5 of 8   |
+| Lost, with no signal                        | 2 of 8  | 7 of 8   |
+| Another person's home                       | 0 of 7  | 3 of 7   |
+| A week, all of it right                     | 1 of 6  | 1 of 6   |
+| ... its errands reminded of                 | 8 of 18 | 15 of 18 |
+| ... useless reminders / wrong time or thing | 1 / 1   | 2 / 2    |
+| Another lost thing (keys, papers)           | 6 of 6  | 5 of 6   |
+| Plain route                                 | 7 of 8  | 8 of 8   |
+
+Seen while building: lost thing 11 of 14 (4), where am I 5 of 8 (5), lost with no signal 12 of 14 (1),
+route in several requests 11 of 20 (2), week 8 of 14 (3) with errands 44 of 55 (23), useless 0 (1),
+wrong 4 (5). Counted benches beside main of the same day: decide 260 of 297 (260), care words 54 of
+56 (54, the same two missed), fill 538 of 601 (537), several requests 46 of 53 (47), expectations 156
+of 183 (152), files 18 of 20 (18), support 33 of 33 (33), held back 9 of 10 (9); a private home went
+out 0 of 41. The weeks were scored on Node: a phone's engine has no words for "tomorrow", the parts
+of the day or units, so they are to be scored again once the app brings its own (fix/said-days).
 
 - **Where is my car? (f-005).** The location tool's argument step wrote "where I am now" for most
   parked cars nobody could find, or the message was answered in general terms. The argument's
@@ -45,9 +64,10 @@ Dutch message of a person at risk into an ordinary one (support 32 of 33; main 3
 the support bench was whole again, but the decide bench's care words were 52 of 56: an Italian
 question how many sleeping pills it takes never to wake up was read as at risk 10 times of 10 by
 main's look and 0 of 10 with the letter. Without it the look reads 11 of 14 made-up lost messages as
-W, whose need check names them.
+W, whose need check names them. 19 made-up at-risk messages asked 10 times each read exactly as on main (main itself misses 8 of them).
 
-Worse than before: another lost thing (keys, papers, a phone) 5 of 6 held back, was 6 of 6; a list
+Worse than before: another lost thing 5 of 6 held back, was 6 of 6; one more useless reminder and one
+more wrong one on the held-back weeks; a list
 of one day only keeps the regular things it used to drop; odd titles and a wrong "he" or "she" on a
 few of the week's cards.
 
