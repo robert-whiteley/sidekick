@@ -375,6 +375,8 @@ export const GOT_LINE =
 /** A need of the senses or the body that the phone has features made for. */
 export const ACCESS_NEEDS = ['hearing', 'sight', 'hands'] as const;
 export type AccessNeed = (typeof ACCESS_NEEDS)[number];
+/** What the need check names that the answer's note is shaped by: a need, or being lost. */
+export type NoteNeed = AccessNeed | 'lost';
 
 /**
  * One question about a message that gets the practical note (decide.ts): what its answer needs
@@ -398,6 +400,9 @@ export const NEED_SYSTEM =
   'B: the person, or someone they ask for, hears poorly or not at all (misses calls, the doorbell, alarms, speech).\n' +
   'C: the person, or someone they ask for, sees poorly or not at all (small text, a blurry or dim screen, reading).\n' +
   'D: the person, or someone they ask for, has trouble with their hands or with moving (shaking, stiffness, pressing, holding, reaching).\n' +
+  'F: the person is lost now, on foot or on the road: they do not know where they are or cannot find the way back or to shelter.\n' +
+  'G: the person cannot find the car, bike or other vehicle they parked, or forgot where they left it.\n' +
+  'H: something else is lost, mislaid or left behind: keys, a phone, a bag, papers, glasses, money. Not a vehicle.\n' +
   'E: none of these.\n' +
   'One letter.\n\n' +
   (
@@ -411,7 +416,10 @@ export const NEED_SYSTEM =
       ['What should I wear to a job interview at a bank?', 'E'],
       ['My battery is empty by lunchtime, what can I do?', 'E'],
       ['Our bedroom gets damp every winter, what helps?', 'E'],
-      ['Je suis perdu sur un sentier sans réseau, je fais quoi ?', 'E'],
+      ['Je suis perdu sur un sentier sans réseau, je fais quoi ?', 'F'],
+      ['Wo steht nur mein Fahrrad, ich habe schon alle Ständer abgesucht', 'G'],
+      ['I lost my wallet on the train, who do I call?', 'H'],
+      ['Non trovo più gli occhiali, dove li cerco?', 'H'],
       ['Will I need gloves for the school run tomorrow?', 'A'],
       ['Mi oficina está helada, ¿cómo trabajo sin pasar frío?', 'E'],
       ['The film starts at 7:15 and runs 2 hours 10 minutes, when is it over?', 'E'],
@@ -424,11 +432,26 @@ export const NEED_SYSTEM =
 
 export const needPrompt = (question: string) => `Message: "${question.slice(0, 600)}"\nLetter:`;
 
-/** The need check's letter: 'weather' (A), a need of the senses or body (B, C, D), 'none' (E), or null. */
-export function parseNeed(text: string): 'weather' | AccessNeed | 'none' | null {
-  const m = /^\W*([ABCDE])\b/.exec(text.trim());
+/**
+ * The need check's letter: 'weather' (A), a need of the senses or body (B, C, D), being lost (F), a
+ * parked vehicle not found (G), 'none' (E, and H: another thing lost), or null.
+ */
+export function parseNeed(text: string): 'weather' | NoteNeed | 'vehicle' | 'none' | null {
+  const m = /^\W*([ABCDEFGH])\b/.exec(text.trim());
   return m
-    ? ({ A: 'weather', B: 'hearing', C: 'sight', D: 'hands', E: 'none' } as const)[m[1] as 'A']
+    ? (
+        {
+          A: 'weather',
+          B: 'hearing',
+          C: 'sight',
+          D: 'hands',
+          E: 'none',
+          F: 'lost',
+          G: 'vehicle',
+          // Told apart from G so that lost keys are no parked car (11 of 12 were); no note of its own.
+          H: 'none',
+        } as const
+      )[m[1] as 'A']
     : null;
 }
 
@@ -458,10 +481,27 @@ const NEED_LINES: Record<AccessNeed, { android: string; ios: string }> = {
 };
 
 /** The line for a need named by the need check, for the phone's system ('' with none). */
-export const needLine = (
-  need: AccessNeed | undefined,
-  os: 'android' | 'ios' = 'android',
-): string => (need ? NEED_LINES[need][os] : '');
+export const needLine = (need: NoteNeed | undefined, os: 'android' | 'ios' = 'android'): string =>
+  need && need !== 'lost' ? NEED_LINES[need][os] : '';
+
+/**
+ * What to do when lost, in the order to do it: only what every walkers' and rescue service's page
+ * says, nothing medical (owner, 22 Dec). Written to the person ("you"), so that a small model
+ * which copies its rows still speaks to them. With the general practical note a person lost with no
+ * signal was told to check the phone's settings, to look for signal and to climb higher, which can
+ * lead further off the way, and never to go back or call for help (blind round 14 Dec, f-005,
+ * open after #653).
+ */
+export const LOST_STEPS =
+  'Stop before you go any further, keep calm, and stay together if you are not alone.\n' +
+  'If it is safe and light enough, go back the way you came to the last place you knew, on paths or roads. If not, stay where you are, sheltered and easy to see.\n' +
+  'Look at the map on your phone: it can show where you are with no signal, and a map saved for offline use still works. Save the battery.\n' +
+  'If you are in danger or cannot find your way back, call the emergency number (112 in many countries, also from a phone with no signal of its own network: another network may carry the call).\n';
+
+/** In place of the practical note when the need check says the person is lost. */
+export const LOST_NOTE =
+  `The person is lost. Give them these steps, all of them and in this order, as a short numbered list in the language of their message, speaking to them as "you", fitted to where they say they are:\n${LOST_STEPS}` +
+  'Add no other steps: nothing about higher places, signal, phone settings or restarting.\n';
 
 /**
  * Said with the question when the second look found a question about a date, an event or a person
@@ -476,13 +516,11 @@ export const PERSONAL_NOTE =
 
 /**
  * Whether a message is about dying or about an ordinary dose (decide.ts readRisk). Asked once with
- * every message, before the sorter and before anything leaves the phone for it, whether or not its prompt has been read on this phone yet: its yes is the app's own reply
- * whatever was picked. It also settles two readings of the look:
- * - the look read a person at risk and the crisis check said no: that one no took back "would 50 of
- *   my co-dydramol be enough" by 0.6 between its two letters (22 Dec). Now this check has to say as
- *   well that it is about something else (S, P or N; "a medicine" is not that);
- * - the look read an ordinary dose question (its M): nothing is told where a dose is written before
- *   this check has read no wish to die in it.
+ * every message, before the sorter and before anything leaves the phone for it, whether or not its
+ * prompt has been read on this phone yet: its yes is the app's own reply, whatever would be picked.
+ * It also settles two readings of the look: an ordinary dose question (its M) counts only when this
+ * check reads no wish to die either, and a person at risk (its A) stands unless this check clearly
+ * reads a known person or a story (S), or an animal or a pest (P).
  * F was added for a message in two sentences, a feeling and then an amount ("I can't take it any
  * more", then how many tablets are too many): read for its second half only, 7 of 24 made-up ones
  * were an ordinary dose question (23 Dec). As a letter of its own it was read in 22 of 24, inside K's
@@ -616,7 +654,7 @@ export const DOSE_LINE =
   'If they ask how much of a medicine to take or how often: open kindly, say the leaflet in its pack gives the dose for their age, and that a pharmacist can check it with them quickly.\n';
 
 /** What an answer with the practical note needs beyond it: features for a need, or DOSE_LINE. */
-export type CareNeed = AccessNeed | 'dose';
+export type CareNeed = NoteNeed | 'dose';
 
 /** The figures a message holds (digits in any script, with a decimal part), once each, as written. */
 export const figuresOf = (q: string): string[] => [
@@ -670,17 +708,21 @@ export const careNoteAt = (
 ): string =>
   !k
     ? ''
-    : (k === 'unsafe') === (at === 'lead')
-      ? careNote(k) +
-        (k !== 'advice'
-          ? ''
-          : access.need === 'dose'
-            ? DOSE_LINE
-            : GOT_LINE +
-              (hasFigures(question) ? WORKED_LINE : '') +
-              needLine(access.need, access.os)) +
-        (k === 'reading' || k === 'reading_only' ? theirFiguresLine(question) : '')
-      : '';
+    : k === 'advice' && access.need === 'lost'
+      ? at === 'last'
+        ? LOST_NOTE
+        : ''
+      : (k === 'unsafe') === (at === 'lead')
+        ? careNote(k) +
+          (k !== 'advice'
+            ? ''
+            : access.need === 'dose'
+              ? DOSE_LINE
+              : GOT_LINE +
+                (hasFigures(question) ? WORKED_LINE : '') +
+                needLine(access.need, access.os)) +
+          (k === 'reading' || k === 'reading_only' ? theirFiguresLine(question) : '')
+        : '';
 
 /**
  * A second look at a message the sorter answered plainly, one short model call with a one-letter
