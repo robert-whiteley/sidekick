@@ -16,6 +16,7 @@ import { readUntil } from '@/memory/followup-logic';
 import { marksIn, plainText } from '@/memory/moment-words';
 import {
   ASK_MOVE_TO,
+  ASK_REMIND_TIME,
   ASK_REMIND_WHEN,
   ASK_REMINDER_STOP,
   ASK_ROUTINE_STOP,
@@ -30,6 +31,7 @@ import {
   WHO_ARGS,
 } from './clarify-logic';
 import { QUESTION_WINDOW_MS } from './pending-question';
+import { timeAnswered } from './spoken-when';
 import { ASK_ALARM_TIME } from './tool-fit-logic';
 
 type Args = Record<string, unknown>;
@@ -61,6 +63,8 @@ export function askedField(tool: string, ask: string): string | null {
       return 'what';
     case ASK_REMIND_WHEN:
       return 'when';
+    case ASK_REMIND_TIME:
+      return 'clock';
     case ASK_REMINDER_STOP:
     case ASK_ROUTINE_STOP:
       return 'until';
@@ -120,8 +124,13 @@ export async function finishAsked(
   },
 ): Promise<{ args: Args; question: string } | null> {
   const previous = { q: w.question, a: w.ask };
-  if (!(w.field === 'time' && onlyClock(reply)) && !(await o.isReply(previous))) return null;
+  const clock = w.field === 'time' || w.field === 'clock';
+  if (!(clock && onlyClock(reply)) && !(await o.isReply(previous))) return null;
   const got = await o.fill(previous);
+  if (w.field === 'clock') {
+    const args = got && timeAnswered(w.args, got);
+    return args ? { args, question: `${w.question}\n${reply}` } : null;
+  }
   // A last day alone ("31 March") may be filled as the start: the reply itself is the end then.
   const alone = w.field === 'until' && readUntil(reply, new Date()) !== null ? reply : undefined;
   const value = got?.[w.field] || alone;

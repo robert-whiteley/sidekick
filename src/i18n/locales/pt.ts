@@ -1788,6 +1788,15 @@ const table: Record<string, string> = {
     'Não ajudo a descobrir onde mora uma pessoa física nem outros dados privados de alguém. Não pesquisei nada.',
   '{name} is in your contacts, with no address saved.':
     '{name} está nos seus contatos, mas sem endereço salvo.',
+  'every day': 'todos os dias',
+  'Monday to Friday': 'de segunda a sexta',
+  'every month': 'todos os meses',
+  'every year': 'todos os anos',
+  'every month on day {n}': 'todos os meses, no dia {n}',
+  'every week: {day}': 'todas as semanas: {day}',
+  'first {when}': 'a primeira vez {when}',
+  'Sends {when}': 'Envio: {when}',
+  'no day or time, so I won’t remind you': 'sem dia nem hora, por isso não vou lembrar',
 };
 
 export default table;

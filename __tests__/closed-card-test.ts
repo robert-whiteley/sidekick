@@ -3,6 +3,7 @@ import { closedDraftPlan, draftSummary, drafts, planIntent } from '../src/engine
 import {
   changedCall,
   CLOSED_ASK,
+  closedArgs,
   CLOSED_DONE,
   CLOSED_GONE,
   CLOSED_MS,
@@ -121,4 +122,22 @@ it('a call that waited for OK keeps what it had, with what is new over it', () =
   });
   expect(changedCall(c, { what: 'water' })).toBeNull();
   expect(changedCall(c, null)).toBeNull();
+  expect(changedCall(c, { what: 'x', unsure: 'when' })).toBeNull();
+});
+
+it('the clock time the reply says is read on its own', async () => {
+  const says = (t: string) => async () => t;
+  expect(await closedArgs('q', { do: 'change', time: '15:30' }, says('half past four'))).toEqual({
+    do: 'change',
+    time: '4:30',
+  });
+  expect(await closedArgs('q', { do: 'change', time: '16:30' }, says('half past four'))).toEqual({
+    do: 'change',
+    time: '16:30',
+  });
+  expect(await closedArgs('q', null, says('half before five'))).toMatchObject({ time: '4:30' });
+  expect(await closedArgs('q', { do: 'change', day: 'Friday' }, says('none'))).toEqual({
+    do: 'change',
+    day: 'Friday',
+  });
 });

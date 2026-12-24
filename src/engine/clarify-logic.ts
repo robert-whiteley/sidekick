@@ -20,7 +20,7 @@ import { parseRepeat } from '@/memory/repeat-logic';
 
 /** A word standing for what the request never said ("it", "that"), or nothing. */
 export const STAND_IN =
-  /^(?:about |to do |)?(?:|it|there|here|that|this|them|something|stuff|a thing|the thing)\W*$/i;
+  /^(?:about |to do |)?(?:|it|there|here|that|this|them|something|stuff|a thing|the thing)[^\p{L}\p{N}]*$/iu;
 
 // "Is there a pharmacy", "there are two": not a place being pointed at.
 const EXISTS =
@@ -438,6 +438,7 @@ export function mayListThings(args: Record<string, unknown>, question: string): 
   );
 }
 
+export const ASK_REMIND_TIME = 'What time should I remind you?';
 export const ASK_REMIND_WHEN = 'When should I remind you? Say a day or a time.';
 
 /** How the error for a reminder's day left unchosen among several begins (dayNotChosen). */
@@ -635,6 +636,9 @@ export function askBeforeCall(
   if (where) return { ask: where };
   if (tool === 'reminder') {
     const own = parseReminderRequest(question, o.now);
+    // Its time was said in words that were read two ways (spoken-when.ts).
+    if (args.unsure === 'time') return { ask: ASK_REMIND_TIME };
+    if (args.unsure === 'when') return { ask: ASK_REMIND_WHEN };
     const what = typeof args.what === 'string' ? args.what : '';
     const unsaid = askWhat(own?.title ?? null, what, o.chatEmpty);
     if (unsaid) return { ask: unsaid };

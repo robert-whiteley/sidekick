@@ -39,6 +39,7 @@ import {
 } from './approval-logic';
 import { homeCard } from './care-logic';
 import { foundItem } from './found-item';
+import type { ReminderSet } from './reminder-set';
 import { APPROVE_ARM_MS, APPROVE_EXPIRES_MS, notices } from './notices';
 
 export type Decision = 'allowed' | 'allowed-request' | 'allowed-always' | 'denied' | 'expired';
@@ -433,6 +434,8 @@ export async function gateTool(
   args: Record<string, unknown>,
   ctx: { routine?: boolean; draftGroup?: string },
   declared?: ToolRisk,
+  /** What a reminder call sets: the card shows it, and the handler keeps the same one. */
+  sets?: ReminderSet[],
 ): Promise<GateResult> {
   const r = riskOf(tool, args, declared);
   const routine = !!ctx.routine;
@@ -448,7 +451,7 @@ export async function gateTool(
       ok: false,
       text: 'A routine can’t do that: it needs your tap on a card, so ask me in the chat.',
     };
-  const extra = await extraFor(tool, args);
+  const extra = { ...(await extraFor(tool, args)), ...(sets?.length ? { sets } : {}) };
   for (const a of extra.attachments ?? []) nameAttachment(a.uri);
   const req = requestFor(tool, args, extra, declared);
   const d = await requestApproval(req, routine, Date.now(), ctx.draftGroup);

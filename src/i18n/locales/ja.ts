@@ -1762,6 +1762,15 @@ const table: Record<string, string> = {
     '個人の自宅の場所や、その人のほかの個人情報を探すお手伝いはできません。検索もしていません。',
   '{name} is in your contacts, with no address saved.':
     '{name}さんは連絡先にありますが、住所は保存されていません。',
+  'every day': '毎日',
+  'Monday to Friday': '月曜日から金曜日',
+  'every month': '毎月',
+  'every year': '毎年',
+  'every month on day {n}': '毎月{n}日',
+  'every week: {day}': '毎週：{day}',
+  'first {when}': '初回 {when}',
+  'Sends {when}': '送信日時: {when}',
+  'no day or time, so I won’t remind you': '日時がないため、お知らせはしません',
 };
 
 export default table;

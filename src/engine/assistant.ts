@@ -202,6 +202,7 @@ import { askedBack, finishAsked } from './asked-back';
 import {
   changedCall,
   CLOSED_ASK,
+  closedArgs,
   CLOSED_SYSTEM,
   CLOSED_TOKENS,
   closedCard,
@@ -1533,6 +1534,8 @@ async function answerRequest(
     asked?: string;
     /** With routed: a repeat's end the argument step gave (ms), for a repeating reminder. */
     until?: number;
+    /** The reminder a card showed and the person said OK to: kept as it is. */
+    set?: import('./reminder-set').ReminderSet;
     /**
      * With routed: the answer is the content of a file being made (save_as with new content).
      * The shape the file's kind needs is said after the request, to the model only; no rule
@@ -1872,6 +1875,7 @@ async function answerRequest(
           routed: true,
           asked: opts?.asked ?? question,
           ...(o.until != null ? { until: o.until } : {}),
+          ...(o.set ? { set: o.set } : {}),
         });
       case 'translate':
         // "Translate this" with a file attached: the file is translated by the caller.
@@ -2185,7 +2189,8 @@ async function answerRequest(
         waitingOnline: loc.waitingOnline,
       };
     }
-    const parsedReminder = parseReminderRequest(question, new Date());
+    // The one its card showed (reminder-set.ts), never read a second time.
+    const parsedReminder = opts?.set ?? parseReminderRequest(question, new Date());
     // A repeat's end ("until June") stays with a repeating reminder only; one that ends before
     // its first time is asked about, never set to ring past what was asked or not at all.
     const until = parsedReminder?.repeat && opts?.until != null ? opts.until : null;
@@ -2726,7 +2731,16 @@ async function answerRequest(
         }).catch(() => null);
         const got = f && !f.error && f.tool === (closed.call?.tool ?? 'draft') ? f.args : null;
         if (closed.draft) {
-          const plan = await closedDraftPlan(closed.draft, got, new Date());
+          const args = await closedArgs(question, got, (p, system, maxTokens) =>
+            askLlm(p, null, () => {}, {
+              system,
+              maxTokens,
+              scratch: true,
+              diskSystem: true,
+              pass: 'card',
+            }).then((x) => x.text),
+          );
+          const plan = await closedDraftPlan(closed.draft, args, new Date());
           return finishPlan(plan);
         }
         const args = closed.call ? changedCall(closed.call, got) : null;

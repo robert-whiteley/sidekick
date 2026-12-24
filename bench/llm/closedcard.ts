@@ -138,10 +138,17 @@ test('closedcard', async () => {
       now: NOW,
       previous: { q: card.q, a: card.text },
     }).catch(() => null);
+    const args =
+      card.tool === 'draft' && closed.closedArgs
+        ? await closed.closedArgs(
+            q,
+            g && !g.error && g.tool === 'draft' ? g.args : null,
+            (p, s, m) => rp.ask(current)(p, s, m),
+          )
+        : (g?.args ?? {});
     const read =
-      !!g && !g.error && g.tool === card.tool &&
-      (card.tool === 'draft' ? Object.keys(g.args).length > 1 || g.args.do === 'send' : !!closed.changedCall({ args: card.args, question: card.q }, g.args)); // prettier-ignore
-    return { got: `${pick} > card ${JSON.stringify(g?.args ?? {})}`, about: true, read };
+      (card.tool === 'draft' ? Object.keys(args).length > 1 || args.do === 'send' : !!closed.changedCall({ args: card.args, question: card.q }, args)); // prettier-ignore
+    return { got: `${pick} > card ${JSON.stringify(args)}`, about: true, read };
   };
   const rows: Row[] = [];
   const all = [

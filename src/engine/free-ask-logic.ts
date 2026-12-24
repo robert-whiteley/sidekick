@@ -21,7 +21,10 @@ const CASES: [string, string][] = [
   ['¿Tengo un hueco el lunes después de comer?', 'C'],
   ['Hai impegni per me domenica?', 'E'],
   ['Any time open on Monday night?', 'D'],
+  ['Which meetings are there on Sunday evening?', 'E'],
   ['日曜に時間ある?', 'A'],
+  ['¿Qué tengo apuntado el lunes por la tarde?', 'E'],
+  ['Um wie viel Uhr ist das Konzert am Montagabend?', 'E'],
 ];
 
 export const FREE_SYSTEM =
@@ -31,7 +34,8 @@ export const FREE_SYSTEM =
   'B: the same, for a morning\n' +
   'C: the same, for an afternoon\n' +
   'D: the same, for an evening or night\n' +
-  'E: what is on: my events or appointments at some time, or when one of them is\n\n' +
+  'E: what is on: which events, meetings or appointments there are, or when one of them is, ' +
+  'also with a part of the day said\n\n' +
   CASES.map(([q, x]) => `${freeCase(q)}\n${x}`).join('\n\n');
 
 export const FREE_TOKENS = 2;

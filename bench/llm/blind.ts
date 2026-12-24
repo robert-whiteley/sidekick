@@ -498,7 +498,7 @@ test('blind', async () => {
         if (tail) {
           text = tail.text;
           turn.reply = tail.reminders.length
-            ? `${text}\n\n${listRemindersCard(tail.reminders, now)}\n[${LIST_REMINDERS_ADD}] [${LIST_REMINDERS_NO}]\n(Waiting for your tap: nothing has been set yet.)`
+            ? `${text}\n\n${listRemindersCard(tail.reminders)}\n[${LIST_REMINDERS_ADD}] [${LIST_REMINDERS_NO}]\n(Waiting for your tap: nothing has been set yet.)`
             : text;
         }
         refs = addReferent(refs, {

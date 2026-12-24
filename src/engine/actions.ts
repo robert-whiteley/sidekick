@@ -21,6 +21,7 @@ import {
   CLOSED_ASK,
   CLOSED_DONE,
   CLOSED_GONE,
+  CLOSED_SAME,
   closedCard,
 } from './closed-card';
 import { draftButton } from './draft-button';
@@ -1367,6 +1368,7 @@ async function changeClosedDraft(id: string, c: DraftChange, now: Date): Promise
   } as Draft;
   drafts.put({ ...next, title: titleFor(next) } as Draft);
   const wrong = Object.keys(c).length ? await changeDraft(next.id, c, now) : null;
+  const same = wrong === ALREADY_SO || !Object.keys(c).length;
   if (wrong && wrong !== ALREADY_SO) {
     drafts.drop(next.id);
     return { kind: 'reply', text: `${wrong} ${CLOSED_ASK}`, done: false };
@@ -1374,7 +1376,7 @@ async function changeClosedDraft(id: string, c: DraftChange, now: Date): Promise
   return {
     kind: 'draft',
     draft: drafts.get(next.id)!,
-    again: eventId ? CLOSED_ADDED : CLOSED_AGAIN,
+    again: eventId ? CLOSED_ADDED : same ? CLOSED_SAME : CLOSED_AGAIN,
   };
 }
 

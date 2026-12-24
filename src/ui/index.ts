@@ -36,5 +36,6 @@ export {
   type,
   type TypeVariant,
 } from './tokens';
+export { SideScroll, sideFit } from './SideScroll';
 export { Tabs } from './Tabs';
 export { ProgressBar } from './ProgressBar';
