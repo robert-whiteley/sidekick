@@ -687,6 +687,13 @@ first_run_downloads() {
   grep -aE '\[download\]' "$LOGS/app.log" | tail -10 | cut -c1-240 | sed 's/^/  app: /'
   A shell dumpsys activity provider com.android.providers.downloads | tr -d '\r' |
     grep -aE 'mUri=|mStatus=|mNumFailed=|mRetryAfter=|mCurrentBytes=|mTotalBytes=|mErrorMsg=' | cut -c1-240 | tail -40 | sed 's/^/  system: /'
+  # The first 50 MB of the largest files, outside the app: from the runner, then from the emulator.
+  local u fmt='%{http_code} %{size_download} bytes in %{time_total} s'
+  for u in $(grep -oE "https://[^'\`]+(silero_vad.onnx|campplus[^'\`]+onnx|vision-440m.litertlm)" "$HERE/../src/engine/models.ts" | sort -u) \
+    https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2; do
+    note "curl ${u##*/}: runner $(curl -sSL -m 60 -r 0-49999999 -o /dev/null -w "$fmt" "$u" 2>&1 | tail -1)"
+    note "curl ${u##*/}: emulator $(A shell "curl -sSL -m 60 -r 0-49999999 -o /dev/null -w '$fmt' '$u'" 2>&1 | tr -d '\r' | tail -1)"
+  done
 }
 flow_first_run() {
   local i picker_n=0
