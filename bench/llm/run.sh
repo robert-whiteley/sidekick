@@ -12,8 +12,8 @@
 set -euo pipefail
 BENCH=$1 MODEL=$2 OUT=$3
 shift 3
-# "<bench>-held": the held-back cases of a bench that keeps some, scored once at the end.
-case "$BENCH" in *-held) BENCH=${BENCH%-held}; export BENCH_HELD=1 ;; esac
+# settingend-held: the setting-end bench on its held-back cases (endheld-cases.ts).
+[ "$BENCH" = settingend-held ] && { BENCH=settingend; export BENCH_HELD=1; }
 PY=${PYTHON:-python3}
 # The chat-context bench asks through the Conversation alone (ask.py --no-prefill): its long
 # free answers were not word for word the same with the system prompt read once.
