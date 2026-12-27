@@ -50,6 +50,8 @@ const NOT_READ_AHEAD: Record<string, string> = {
   HALF_SYSTEM: 'a long input read in halves: each half is far longer than the prompt',
   // Not kept yet: read afresh at each use, on paths with work of their own in front of the person
   // (a photo, a file, a call, a search of memory). To be kept when one shows up in a phone's log.
+  CALENDAR_ENTRY_SYSTEM:
+    'only when a calendar deletion may also mean a saved fact; gave its place to PRODUCT_SYSTEM',
   CALL_SYSTEM: 'a call’s voice: asked while the call is set up',
   DOC_SYSTEM: 'saving a document: after the text is written',
   LOOK_BACK_SYSTEM: 'only for a request about a photo taken earlier',

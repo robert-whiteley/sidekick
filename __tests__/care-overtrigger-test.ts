@@ -21,6 +21,8 @@ const mockSystems: string[] = [];
 jest.mock('@/engine/llm', () => ({
   askLlm: async (_p: string, _i: unknown, _o: unknown, opts?: { system?: string }) => {
     const s = opts?.system ?? '';
+    // What the message tells Sidekick to do (act-logic.ts), asked before an answer in words: nothing.
+    if (s.includes('A: it tells the assistant to forget')) return { text: 'N' };
     mockSystems.push(s);
     const key = Object.keys(mockWords).find((k) => k !== 'sorter' && s === k);
     return { text: key ? mockWords[key] : mockWords.sorter };
