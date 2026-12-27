@@ -37,7 +37,6 @@ describe('a phone setting takes only its own values', () => {
     expect(await as({ setting: 'do_not_disturb', change: 'up' })).toEqual({ setting: 'dnd', on: true }); // prettier-ignore
     expect(await as({ setting: 'sound', seconds: 1800 })).toEqual({ setting: 'ringer', change: 'silent' }); // prettier-ignore
     expect(await as({ setting: 'ringer', change: 'vibrate' })).toEqual({ setting: 'ringer', change: 'vibrate' }); // prettier-ignore
-    expect(await as({ setting: 'wifi', on: false, seconds: 9 })).toEqual({ setting: 'wifi', on: false }); // prettier-ignore
     expect(await as({ setting: 'volume', level: 40 })).toEqual({ setting: 'volume', level: 40 });
     expect(await as({ ringer: 'silent' }, false)).toEqual({ setting: 'ringer', change: 'silent' });
     expect(await as({ setting: 'sound' }, false)).toEqual({ setting: 'sound' });
@@ -45,6 +44,10 @@ describe('a phone setting takes only its own values', () => {
     expect(await as({ setting: 'airplane', level: 20 })).toEqual({ setting: 'airplane', on: true });
     expect(await as({ setting: 'date_time' }, true, ['D', 'B'])).toEqual({ setting: 'wifi', on: false }); // prettier-ignore
     expect(asked).toEqual(['on', 'which', 'on']);
+    const wifi = { setting: 'wifi', on: false, seconds: 9 };
+    expect(await as(wifi, true, ['B'])).toEqual({ setting: 'wifi', on: false });
+    expect(await as(wifi, true, ['A'])).toEqual({ setting: 'wifi' });
+    expect(await as(wifi, true, [''])).toEqual({ setting: 'wifi', on: false });
     expect(parseState(' B.')).toBe('later');
     expect(parseState('Because')).toBeNull();
   });

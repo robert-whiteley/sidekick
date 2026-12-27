@@ -95,7 +95,7 @@ test('on another page the button reads that page and hands it to the chat with t
 test('a new question typed here replaces the one from the chat', async () => {
   await render(<BrowserScreen query="otter facts" question="Tell me about otters" />);
   await nav('https://example.com/a');
-  fireEvent.changeText(
+  await fireEvent.changeText(
     screen.getByLabelText('Your question about this page'),
     'How long do they live?',
   );
@@ -139,4 +139,32 @@ test('a result opened from the results page is read by itself, once it has loade
   } finally {
     jest.useRealTimers();
   }
+});
+
+const SEARCH = 'https://www.google.com/search?q=otter%20facts';
+const SORRY = 'https://www.google.com/sorry/index?continue=x';
+const OWN_CHECK = /You can complete it here yourself, or close this window/;
+const GO_BACK = 'This page asks for a check. Go back and open another result.';
+
+test('a check in place of the search page does not say to go back', async () => {
+  await render(<BrowserScreen query="otter facts" question="Tell me about otters" />);
+  await nav(SEARCH);
+  await nav(SORRY);
+  expect(screen.getByText(OWN_CHECK)).toBeTruthy();
+  expect(screen.queryByText(GO_BACK)).toBeNull();
+  expect(mockInject).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['a page', 'https://en.wikipedia.org/wiki/Otter'],
+  ['the redirect to a result', 'https://www.google.com/url?q=x'],
+])('a check after %s says to go back; on the search again it does not', async (_, result) => {
+  await render(<BrowserScreen query="otter facts" />);
+  await nav(SEARCH);
+  await nav(result);
+  await nav('https://consent.google.com/ml');
+  expect(screen.getByText(GO_BACK)).toBeTruthy();
+  await nav(SEARCH);
+  await nav(SORRY);
+  expect(screen.getByText(OWN_CHECK)).toBeTruthy();
 });

@@ -1,6 +1,8 @@
 /** German. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
   'No alarm is set.': 'Es ist kein Wecker gestellt.',
+  'The download has stalled. Sidekick keeps trying.':
+    'Der Download steht still. Sidekick versucht es weiter.',
   'To set one, say the time.': 'Nenne eine Uhrzeit, um einen zu stellen.',
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'Das habe ich nicht getan: Es wurde nichts eingestellt, gesendet oder geändert. Versuch es mit anderen Worten.',
@@ -1133,6 +1135,12 @@ const table: Record<string, string> = {
   'From your memory · {label}': 'Aus deinem Gedächtnis · {label}',
   'Front camera': 'Frontkamera',
   'Getting ready, sends by itself': 'Wird vorbereitet, wird von selbst gesendet',
+  'Getting ready…': 'Wird vorbereitet…',
+  'Getting ready, about {n} s…': 'Wird vorbereitet, noch etwa {n} s…',
+  'Thinking…': 'Denkt nach…',
+  'Loading the model…': 'Modell wird geladen…',
+  'Loading model…': 'Modell wird geladen…',
+  'Testing {chip} (first run only)…': '{chip} wird getestet (nur beim ersten Start)…',
   'How can I help?': 'Wie kann ich helfen?',
   'I couldn’t make the file.': 'Ich konnte die Datei nicht erstellen.',
   'I couldn’t read that to answer. Try sending it again.':
@@ -1249,6 +1257,8 @@ const table: Record<string, string> = {
   'Something went wrong answering that. Try again.':
     'Beim Beantworten ist etwas schiefgelaufen. Versuche es erneut.',
   'Something went wrong. Try again.': 'Etwas ist schiefgelaufen. Versuche es erneut.',
+  'A file Sidekick needs arrived damaged or changed, so it was deleted. Try again, on Wi-Fi if you can.':
+    'Eine Datei, die Sidekick braucht, kam beschädigt oder verändert an und wurde gelöscht. Versuche es erneut, möglichst im WLAN.',
   'Sorry, looking at the picture took too long on this phone, so I stopped. Please try again, or ask about the text in it.':
     'Entschuldigung, das Ansehen des Bildes dauerte auf diesem Handy zu lange, deshalb habe ich abgebrochen. Versuche es bitte erneut oder frage nach dem Text darin.',
   'Sorry, that took too long on this phone, so I stopped. Please try again.':
@@ -1762,6 +1772,8 @@ const table: Record<string, string> = {
   'Ask Sidekick about this page': 'Sidekick zu dieser Seite fragen',
   'Tap a result and I will read it for you.': 'Tippe auf ein Ergebnis, dann lese ich es für dich.',
   'Reading this page for your question…': 'Ich lese diese Seite für deine Frage…',
+  'This page asks for a check. You can complete it here yourself, or close this window and carry on without the web answer.':
+    'Diese Seite verlangt eine Prüfung. Du kannst sie hier selbst abschließen oder dieses Fenster schließen und ohne die Antwort aus dem Web weitermachen.',
   'This page asks for a check. Go back and open another result.':
     'Diese Seite verlangt eine Prüfung. Gehe zurück und öffne ein anderes Ergebnis.',
   'Your question about this page': 'Deine Frage zu dieser Seite',
@@ -1795,10 +1807,24 @@ const table: Record<string, string> = {
   'Pictures in answers': 'Bilder in Antworten',
   'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
     'Zeigt das Bild des Wikipedia-Artikels, den eine Antwort genutzt hat, mit Urheber und Lizenz (Online-Suche an; aus spart Daten).',
+  'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Seeing on in Context (top right), then ask again.':
+    'Die Live-Kamera ist aus, daher kann ich gerade nichts sehen. Tippe auf die Kamerataste, um ein Foto zu machen, oder schalte oben rechts unter „Kontext“ die Option „Sehen“ ein und frag dann noch einmal.',
+  'Switch Seeing on in Context (top right) to turn the camera on.':
+    'Schalte oben rechts unter „Kontext“ die Option „Sehen“ ein, um die Kamera einzuschalten.',
+  'Switch Seeing on in Context (top right) so I can see.':
+    'Schalte oben rechts unter „Kontext“ die Option „Sehen“ ein, damit ich etwas sehen kann.',
+  'On iPhone the live camera works while Sidekick is open: switch Seeing on in Context (top right), then ask what it sees or ask it to watch for something. iPhone apps can’t film in the background, so nothing is recorded while it is closed and there is no video; what the camera saw while open is kept as pictures in your memory (not while Off the record). A photo you take is kept if Remember photos is on.':
+    'Auf dem iPhone funktioniert die Live-Kamera, solange Sidekick geöffnet ist: Schalte oben rechts unter „Kontext“ die Option „Sehen“ ein und frag dann, was sie sieht, oder lass sie auf etwas achten. iPhone-Apps können nicht im Hintergrund filmen, daher wird nichts aufgenommen, solange die App geschlossen ist, und es gibt kein Video; was die Kamera bei geöffneter App gesehen hat, bleibt als Bilder in deinem Gedächtnis (nicht bei „Vertraulich“). Ein Foto, das du machst, wird behalten, wenn „Fotos merken“ eingeschaltet ist.',
+  'This iPhone has too little memory to watch with the camera while I answer. Ask what I see instead, with Seeing on in Context.':
+    'Dieses iPhone hat zu wenig Speicher, um mit der Kamera auf etwas zu achten, während ich antworte. Frag stattdessen, was ich sehe, mit eingeschaltetem „Sehen“ unter „Kontext“.',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     'Ich helfe nicht dabei herauszufinden, wo eine Privatperson wohnt, oder andere private Angaben über jemanden zu finden. Ich habe nicht danach gesucht.',
   '{name} is in your contacts, with no address saved.':
     '{name} ist in deinen Kontakten, aber ohne gespeicherte Adresse.',
+  'It won’t go back by itself at {time}. Switch it back yourself, or ask me for a reminder.':
+    'Um {time} wird das nicht von selbst zurückgestellt. Stell es selbst zurück oder bitte mich um eine Erinnerung.',
+  'Your phone hides what some notifications say from me ({apps}). Open the app to read them.':
+    'Dein Telefon verbirgt vor mir, was in einigen Benachrichtigungen steht ({apps}). Öffne die App, um sie zu lesen.',
   'every day': 'jeden Tag',
   'Monday to Friday': 'Montag bis Freitag',
   'every month': 'jeden Monat',

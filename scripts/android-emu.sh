@@ -19,6 +19,8 @@
 #
 # The h2h flow (bench/h2h/README.md) runs the head-to-head assistant tasks for Sidekick: H2H_PART=<part>
 # picks one part (bench/h2h/score.py parts), as android-emu.yml's h2h-* jobs do. Also only by name.
+# The rows flow (docs/PHONE-ROWS.md) asks the phone retest rows an emulator can answer: ROWS_GROUP=<group>
+# picks some (scripts/emu-rows/rows.py groups), as the rows-* jobs do. Also only by name.
 set -uo pipefail
 
 PKG=app.ondevice.sidekick
@@ -100,7 +102,8 @@ type_text() {
   # scripts/phone-input.sh does). That command throws a NullPointerException on anything outside
   # ASCII, so such text goes the way a shared text does: pushed as a UTF-8 file and handed to the
   # app by the share intent, which puts it in the chat box as it is (flow_pasted_table's path).
-  if printf '%s' "$1" | LC_ALL=C grep -q '[^ -~]'; then
+  # A long one can be sent before its last letters are typed: TYPE_MAX sends it the same way.
+  if printf '%s' "$1" | LC_ALL=C grep -q '[^ -~]' || [ ${#1} -gt "${TYPE_MAX:-100000}" ]; then
     printf '%s' "$1" >"$LOGS/typed.txt"
     A push "$LOGS/typed.txt" "$TEST/sk-typed.txt" >/dev/null || return 1
     A shell "am start -a android.intent.action.SEND -t text/plain -n $PKG/.MainActivity \
@@ -119,7 +122,8 @@ home() {
   local i
   for i in 1 2 3 4; do
     # The chat's own header button: other pages have an "Ask Sidekick" bar too.
-    has '^More$' && return 0
+    # Another app can have a "More" button as well (Messages): the question box must be there too.
+    has '^More$' && python3 "$UI" id "$DUMP" ask-box >/dev/null && return 0
     A shell input keyevent KEYCODE_BACK
     sleep 1.5
   done
@@ -161,10 +165,12 @@ wait_log() {
 # ask <question>: types it into the chat and sends it; then waits for its answer to finish.
 # The question box: its placeholder follows what is attached (nothing, a file, a picture, the screen).
 ASK_FIELD="^(Ask Sidekick|Ask about it|What's on my screen\\?|What's in this picture\\?|What am I looking at\\?)\$"
-# tap_field: the question box itself (a chip or a bubble with the same words is not it).
+# tap_field, send_at: the question box itself and its own Send, by their ids in the app (a chip, a
+# bubble or a draft card with the same words is not it: tapping a card's Send sends the draft).
+send_at() { dump && python3 "$UI" id "$DUMP" ask-send; }
 tap_field() {
   local c
-  c=$(dump && python3 "$UI" field "$DUMP" "$ASK_FIELD") || { note "no question box on screen"; return 1; }
+  c=$(dump && python3 "$UI" id "$DUMP" ask-box) || { note "no question box on screen"; return 1; }
   # shellcheck disable=SC2086
   A shell input tap $c
 }
@@ -181,16 +187,19 @@ send() {
   # A flow's own step between the typing and the Send tap (the video flows start their replay here).
   [ -z "${BEFORE_SEND:-}" ] || "$BEFORE_SEND"
   # Return is a new line in the field, so only the Send button sends: read a few times (a
-  # streaming answer can hide the screen from uiautomator), else tap where Send was last seen.
-  local c='' i
+  # streaming answer can hide the screen from uiautomator), else tap where Send was last seen with
+  # the keyboard as it is now (elsewhere a draft card's own Send could be under the finger).
+  local c='' i kb
+  kb=$(A shell dumpsys input_method | grep -c 'mInputShown=true')
+  [ "${SEND_KB:-}" = "$kb" ] || SEND_AT=''
   # One look when its place is already known (each failed look costs seconds of the answer).
   for i in 1 ${SEND_AT:+stop} 2 3 4 5 6; do
     [ "$i" = stop ] && break
-    c=$(where '^Send$') && break
+    c=$(send_at) && break
     c=''
     sleep 1
   done
-  [ -n "$c" ] && SEND_AT=$c
+  [ -n "$c" ] && { SEND_AT=$c; SEND_KB=$kb; }
   [ -n "${SEND_AT:-}" ] || { note 'no Send button found'; return 1; }
   # shellcheck disable=SC2086
   A shell input tap $SEND_AT
@@ -682,6 +691,30 @@ flow_expect_textsize() {
   A shell dumpsys window | grep -a mCurrentFocus | grep -aq 'settings' || { note 'text size: the phone settings are not open'; return 1; }
 }
 
+# first_run_downloads: which file is still under way, from the app's log and the system's own download list.
+first_run_downloads() {
+  grep -aE '\[download\]' "$LOGS/app.log" | tail -10 | cut -c1-240 | sed 's/^/  app: /'
+  A shell dumpsys activity provider com.android.providers.downloads | tr -d '\r' | grep -vE '^ *$' | cut -c1-240 | tail -60 | sed 's/^/  system: /'
+  A logcat -d -v time -s DownloadManager:V | tail -40 | cut -c1-240 | sed 's/^/  log: /'
+  A shell content query --uri content://downloads/all_downloads \
+    --projection _id:title:status:current_bytes:total_bytes:numfailed:errorMsg | tr -d '\r' | cut -c1-240 | sed 's/^/  row: /'
+  # The first 50 MB of the largest files, from the runner, outside the app; then 50 MB from the runner into the
+  # emulator (it has no curl): the hosts and the emulator's own network, each apart.
+  local u srv t0
+  for u in $(grep -oE "https://[^'\`]+(campplus[^'\`]+onnx|vision-440m.litertlm)" "$HERE/../src/engine/models.ts" | sort -u) \
+    https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2; do
+    note "curl ${u##*/}: runner $(curl -sSL -m 60 -r 0-49999999 -o /dev/null -w '%{http_code} %{size_download} bytes in %{time_total} s' "$u" 2>&1 | tail -1)"
+  done
+  mkdir -p "$LOGS/net" && head -c 50000000 /dev/zero >"$LOGS/net/fifty"
+  python3 -m http.server 8099 --bind 127.0.0.1 --directory "$LOGS/net" >/dev/null 2>&1 &
+  srv=$!
+  sleep 2
+  t0=$(date +%s%N)
+  u=$(A shell "printf 'GET /fifty HTTP/1.0\r\n\r\n' | timeout 60 nc -w 10 10.0.2.2 8099 | wc -c" | tr -d '\r') # the emulator's name for its host, the same everywhere: privacy-allow
+  note "runner to emulator: $u bytes in $((($(date +%s%N) - t0) / 1000000)) ms"
+  kill "$srv" 2>/dev/null
+  rm -rf "$LOGS/net"
+}
 flow_first_run() {
   local i picker_n=0
   for i in 1 2 3; do
@@ -695,7 +728,7 @@ flow_first_run() {
   sleep 5
   has '^Download now$' && { note 'on mobile data: Download now'; tap '^Download now$'; }
   # The rest of the downloads take a few minutes on a runner; a download error fails at once.
-  local end=$((SECONDS + 600)) seen='' sig steps=0
+  local end=$((SECONDS + 600)) seen='' sig steps=0 said=0
   until has '^Ask Sidekick$'; do
     # A screenshot of every new screen of the first run (a step, a progress line, an error), by
     # what its texts say: first_run_step_<n>.
@@ -706,8 +739,13 @@ flow_first_run() {
       python3 "$UI" texts "$DUMP" >"$LOGS/first_run_step_$steps.txt" 2>/dev/null
       steps=$((steps + 1))
     fi
+    # How far it is, every half minute.
+    if [ $((SECONDS - said)) -ge 30 ]; then
+      said=$SECONDS
+      note "first run: $(grep -oE '[0-9]+% · [^"]*' "$DUMP" | head -1)"
+    fi
     grep -q 'could not be downloaded' "$DUMP" && { note "download failed: $(grep -o '[^"]*could not be downloaded[^"]*' "$DUMP" | head -1)"; return 1; }
-    [ $SECONDS -ge $end ] && { note 'first-run downloads not done after 10 minutes'; return 1; }
+    [ $SECONDS -ge $end ] && { note 'first-run downloads not done after 10 minutes'; first_run_downloads; return 1; }
     # The picker of what Sidekick may use holds the chat until it is answered: Not now asks the
     # phone for nothing (a ticked item is asked only when Allow is tapped).
     # The buttons sit under the list, below the screen's edge: scroll down to them. Once scrolled,
@@ -748,7 +786,7 @@ flow_language_packs() {
   local line fail=0 want
   line=$(grep -a '\[flows\] {"step":"packs"' "$LOGS/app.log" | tail -1)
   for want in '"early":true' '"offered":"fr"' '"card":"decision"' '"buttons":\["yes","no"\]' \
-    '"queued":0' '"again":true' '"fr":"154 MB, shared with Spanish, German"' '"ja":"656 MB"'; do
+    '"queued":0' '"again":true' '"fr":"207 MB, shared with Spanish, German"' '"ja":"656 MB"'; do
     echo "$line" | grep -q "$want" || { note "packs: no $want in: $line"; fail=1; }
   done
   A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/language-packs'" >/dev/null
@@ -816,7 +854,10 @@ flow_pasted_table() {
   wait_for 'What is the total cost for each team' 60 || return 1
   local n
   n=$(($(answers) + 1))
-  tap '^Send$' || return 1
+  local at
+  at=$(send_at) || return 1
+  # shellcheck disable=SC2086
+  A shell input tap $at
   wait_answers "$n" || return 1
   sleep 3
   local t
@@ -1001,10 +1042,27 @@ flow_web_no() {
   return $fail
 }
 # online_on: online lookup on, with the chat's Online button (as a user would).
+# A question that was waiting for it is asked again by the app at that moment, and its search window can open by
+# itself: that is waited for and closed, or it stands in front of the next flow's chat.
 online_on() {
-  has '^Online: ' && return 0
-  tap '^Offline: answers come only.*' || return 1
-  wait_for '^Online: ' 30
+  local w end busy=0
+  has '^More$' || home || return 1
+  w=$(grep -ac 'search window opened' "$LOGS/app.log")
+  has '^Online: ' || { tap '^Offline: answers come only.*' && wait_for '^Online: ' 30; } || return 1
+  sleep 2
+  # One reading of the screen for both: an answer being written can hide it, which counts as still busy.
+  end=$((SECONDS + SLOW))
+  until has '^More$' && ! python3 "$UI" has "$DUMP" '^Stop$'; do
+    busy=1
+    [ "$(grep -ac 'search window opened' "$LOGS/app.log")" -gt "$w" ] && break
+    [ $SECONDS -ge $end ] && return 1
+    sleep 3
+  done
+  [ $busy = 1 ] || return 0
+  end=$((SECONDS + 15))
+  until [ "$(grep -ac 'search window opened' "$LOGS/app.log")" -gt "$w" ] || [ $SECONDS -ge $end ]; do sleep 1; done
+  sleep 2
+  home && has '^Online: '
 }
 
 flow_offline_queue() {
@@ -1220,7 +1278,7 @@ flow_capture_inbox() {
 # The quiet action chip, "Just this once" and the speaker toggle (docs/retest/claude-qol-actions.md).
 flow_qol() {
   local fail=0
-  # 1. A setting changed at once: a small line with Undo, and no answer in the chat.
+  # 1. A setting changed at once: a small line with Undo, then a faint line in the chat, no answer.
   online_on || return 1
   # The chip stays 10 s. Looked for from the send, not after the answer count and ask's pause: the
   # emulator's screen reads made that 11 s on main (21 Dec) and the chip had gone.
@@ -1231,7 +1289,10 @@ flow_qol() {
   shot qol_chip
   has '^Undo$' || note 'the chip has no Undo'
   wait_answers "$n" 60 || return 1
-  has 'Online lookup is now|I turned off|has been turned off' && { note 'a chat answer came with the chip'; fail=1; }
+  has 'I turned off|has been turned off' && { note 'a chat answer came with the chip'; fail=1; }
+  # The app's own faint line comes under the question once the chip has gone: never both.
+  wait_for 'Online lookup is now off' 60 || { note 'no line kept under the question'; fail=1; }
+  has '^Online lookup: off$' && has 'Online lookup is now off' && { note 'the change is said twice'; fail=1; }
   # 2. Online is off now: a request that needs it offers the one-off card; "Just this once"
   # answers it and leaves Online off.
   has '^Offline: answers come only' || { note 'online is not off after the change'; fail=1; }
@@ -1783,7 +1844,7 @@ send_double() {
   sleep 1
   type_text "$1"
   sleep 2
-  c=$(where '^Send$') || { note 'no Send button found'; return 1; }
+  c=$(send_at) || { note 'no Send button found'; return 1; }
   # shellcheck disable=SC2086
   A shell "input tap $c; input tap $c"
   wait_answers "$n" || return 1
@@ -2041,6 +2102,15 @@ flow_h2h() {
   h2h_run
 }
 
+# ---------- the phone retest rows the emulator can answer (scripts/emu-rows, docs/PHONE-ROWS.md) ----------
+flow_rows() {
+  local g fail=0
+  # shellcheck source=scripts/emu-rows/run.sh
+  . "$HERE/emu-rows/run.sh"
+  for g in ${ROWS_GROUP:-$(python3 "$HERE/emu-rows/rows.py" groups)}; do rows_group "$g" || fail=1; done
+  return $fail
+}
+
 # cold_start: three cold starts of the installed app, timed three ways: `am start -W` (the process,
 # the activity's first frame), and the app's own marks (`[start] input ready`, `[start] chat history
 # shown`, `[start] deferred start done`, ms from the start of its JavaScript). Then a word is typed
@@ -2087,6 +2157,73 @@ flow_cold_start() {
   sleep 2
   has 'hello cold' || { note 'cold_start: typed words did not show in the box'; fail=1; }
   return $fail
+}
+
+# lookup_memory: one online question and the two minutes after it, for the memory log (scripts/emu-mem.py).
+# lookup_memory_cold: the same right after a cold start, while the check prompts are still being read ahead.
+flow_lookup_memory() {
+  online_on || return 1
+  note 'lookup_memory: asked with the app as it is'
+  ask 'How much is a return ticket from Leeds to York?' || return 1
+  sleep 120
+  lookup_memory_log
+}
+flow_lookup_memory_cold() {
+  local n end
+  online_on || return 1
+  A shell am force-stop "$PKG"
+  sleep 3
+  n=$(grep -ac '\[start\] input ready' "$LOGS/app.log")
+  A shell am start -W -n "$PKG/.MainActivity" >/dev/null
+  end=$((SECONDS + 120))
+  until [ "$(grep -ac '\[start\] input ready' "$LOGS/app.log")" -gt "$n" ]; do
+    [ $SECONDS -ge $end ] && { note 'lookup_memory_cold: the input never came up'; return 1; }
+    sleep 1
+  done
+  note 'lookup_memory_cold: asked straight after the start'
+  ask 'How much is a return ticket from Leeds to York?' || return 1
+  sleep 240
+  lookup_memory_log
+}
+# lookup_memory_window: six questions, each in its own chat, whose answers end in the search window; it stays
+# open a while and is closed again: the browser view beside the model (two jobs lost their emulator at such
+# questions, 23 Dec). It fails when fewer than three windows were seen, as it then says nothing.
+flow_lookup_memory_window() {
+  local i=0 w end q open=0
+  online_on || return 1
+  for q in 'How much is a return ticket from Leeds to York?' 'Which team is top of the NBA standings right now?' \
+    'Who won the last Formula 1 race?' 'How much is a return ticket from York to Hull?' \
+    'What was the result of the latest election in Japan?' 'How much is a return ticket from Leeds to Hull?'; do
+    i=$((i + 1))
+    w=$(grep -ac 'search window opened' "$LOGS/app.log")
+    ask "$q" || return 1
+    end=$((SECONDS + 60))
+    until [ "$(grep -ac 'search window opened' "$LOGS/app.log")" -gt "$w" ] || [ $SECONDS -ge $end ]; do sleep 2; done
+    # Not opened by itself: the button under the answer opens the same window.
+    if [ "$(grep -ac 'search window opened' "$LOGS/app.log")" -gt "$w" ] || tap '^Search the web$' >/dev/null; then
+      sleep 45
+      shot "window-$i"
+      if has '^More$'; then
+        note "lookup_memory_window: question $i: the chat is on screen, no window"
+      else
+        open=$((open + 1))
+        note "lookup_memory_window: window $i was open"
+      fi
+      home || return 1
+    else
+      note "lookup_memory_window: no window for question $i"
+    fi
+    sleep 15
+  done
+  lookup_memory_log
+  note "lookup_memory_window: $open of $i windows seen"
+  [ $open -ge 3 ]
+}
+lookup_memory_log() {
+  note "the phone's memory: $(A shell grep MemTotal /proc/meminfo | tr -s ' ')"
+  A logcat -d -v time SidekickLlm:I '*:S' 2>/dev/null | grep -a 'prefill' | tail -40 | cut -c1-170 | sed 's/^/  native: /'
+  tail -45 "$LOGS/memory.txt" | sed 's/^/  mem: /'
+  grep -aE '\[(decide|lookup|ask|start|web)\]|prefill|check prompt' "$LOGS/app.log" | tail -45 | cut -c1-200 | sed 's/^/  app: /'
 }
 
 # ---------- the video flows ----------
@@ -2493,6 +2630,10 @@ case "${1:-}" in
     applog=$!
     A logcat -v time '*:W' >"$LOGS/logcat.log" 2>&1 &
     syslog=$!
+    # Memory all through the job: a dead emulator, or an app that grew too large, tells itself apart.
+    : >"$LOGS/memory.txt"
+    python3 scripts/emu-mem.py log "$SERIAL" "$PKG" "$LOGS/memory.txt" &
+    memlog=$!
     : >"$LOGS/results.txt"
     for f in "$@"; do
       note "flow $f"
@@ -2513,8 +2654,10 @@ case "${1:-}" in
       { [ "$f" = first_run ] || [ "$f" = first_run_large ]; } && [ $r = FAIL ] && break # nothing else can run without it
       home >/dev/null 2>&1 || true
     done
-    kill "$applog" "$syslog" 2>/dev/null
+    kill "$applog" "$syslog" "$memlog" 2>/dev/null
     video_log_stop
+    python3 scripts/emu-mem.py report "$LOGS/memory.txt" "$LOGS/app.log" | tee -a "$LOGS/results.txt"
+    grep -aE 'lowmemorykiller|has died|Out of memory' "$LOGS/logcat.log" | tail -5 | cut -c1-200 | sed 's/^/  Android: /' | tee -a "$LOGS/results.txt"
     grep -aE '\[(ask|decide|flows|bench|interpret|interp-lat|download|setup|llm)\]' "$LOGS/app.log" \
       >"$LOGS/summary.log" || true
     fail=0
@@ -2528,7 +2671,7 @@ case "${1:-}" in
     cat "$LOGS/results.txt"
     exit $fail
     ;;
-  list) printf '%s\n' "${FLOWS[@]}" "${VIDEO_FLOWS[@]}" h2h ;;
+  list) printf '%s\n' "${FLOWS[@]}" "${VIDEO_FLOWS[@]}" h2h rows ;;
   *)
     sed -n '2,12p' "$0"
     exit 2

@@ -62,7 +62,6 @@ function plainChat(previous: boolean, listed: number) {
         undefined,
         false,
         undefined,
-        undefined,
         recent,
       ).length,
       written: 3,

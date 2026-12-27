@@ -146,7 +146,8 @@ function named(args: Args): Args {
  * A phone_setting call with nothing in it of another setting's. For a request read as from now
  * until an end ([now]), a page that stands for a switch is the switch, a page that is no switch
  * is asked about once (which setting), and a missing on or off once (that setting, by its name).
- * What the argument step did write, on or off or silent, stands.
+ * On or off as the argument step wrote it is read once too:
+ * at odds, neither is said. Silent stands.
  */
 export async function settledChange(
   question: string,
@@ -173,13 +174,17 @@ export async function settledChange(
   // A quiet time with an end is one that is on.
   if (setting === 'dnd') return { setting, on: true };
   if (setting in OWN && !OWN[setting].includes('on')) return { ...own, setting };
-  if (setting === 'volume' || typeof own.on === 'boolean') return { ...own, setting };
+  if (setting === 'volume') return { ...own, setting };
   const words = wordsOf(setting);
-  if (!words) return { setting };
+  if (!words) return { ...own, setting };
   const letter = letterOf(
     await ask(onPrompt(question, words), ON_SYSTEM, STATE_TOKENS).catch(() => ''),
   );
-  return { setting, ...(letter === 'A' || letter === 'B' ? { on: letter === 'A' } : {}) };
+  const read = letter === 'A' ? true : letter === 'B' ? false : undefined;
+  // Written and read at odds: the page opens and says neither ("Bluetooth off for half an hour"
+  // was filled as on; held-back set, 27 Dec).
+  const on = typeof own.on !== 'boolean' ? read : read === !own.on ? undefined : own.on;
+  return { setting, ...(on === undefined ? {} : { on }) };
 }
 
 /** Whether the call names a setting that can hold for a while, not only a page. */

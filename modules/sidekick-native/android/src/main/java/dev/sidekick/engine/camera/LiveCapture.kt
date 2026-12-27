@@ -397,9 +397,10 @@ object LiveCapture {
     prevSignature = sig
     // Every sample is in the ring, kept as a memory or not: a question is shown what was in view
     // when the wake word was heard, which is rarely a kept frame.
-    addToRing(bmp, at, sharp, sig)
+    val dark = Quality.dark(grid)
+    addToRing(bmp, at, sharp, dark, sig)
     addGlance(ctx, bmp, at, sig)
-    val step = sampler.offer(Sample(at, sharp, Quality.dark(grid), motion, sig, bmp))
+    val step = sampler.offer(Sample(at, sharp, dark, motion, sig, bmp))
     step.dropped.forEach { runCatching { it.payload.recycle() } }
     step.keep?.let { commit(ctx, it) }
     logSampler()
@@ -552,13 +553,13 @@ object LiveCapture {
     emit(mapOf("kind" to "storage", "reason" to "full", "shortBytes" to 0L, "video" to false))
   }
 
-  private fun addToRing(bmp: Bitmap, at: Long, sharp: Float, sig: FloatArray) {
+  private fun addToRing(bmp: Bitmap, at: Long, sharp: Float, dark: Float, sig: FloatArray) {
     val small = scaled(bmp, RING_EDGE)
     val out = ByteArrayOutputStream(64 * 1024)
     small.compress(Bitmap.CompressFormat.JPEG, 80, out)
     if (small !== bmp) small.recycle()
     val bytes = out.toByteArray()
-    ring.add(at, bytes.size, sharp, bytes, sig)
+    ring.add(at, bytes.size, sharp, bytes, sig, dark)
   }
 
   /**
@@ -1000,7 +1001,17 @@ object LiveCapture {
   fun latestFrames(ctx: Context, n: Int): List<Map<String, Any>> {
     // The sharpest of the last few seconds (a blurred frame made the model say "too blurry" every time).
     val fromRing = if (running) ring.sharpest(n, System.currentTimeMillis()) else emptyList()
-    if (fromRing.isNotEmpty()) return fromRing.map { mapOf("at" to it.at, "path" to materialize(ctx, it.at, it.payload)) }
+    if (fromRing.isNotEmpty()) {
+      // How sharp and dark each is, so the picture kept when the camera stops can be a clear one.
+      return fromRing.map {
+        buildMap<String, Any> {
+          put("at", it.at)
+          put("path", materialize(ctx, it.at, it.payload))
+          put("sharp", it.sharp.toDouble())
+          it.dark?.let { d -> put("dark", d.toDouble()) }
+        }
+      }
+    }
     val now = System.currentTimeMillis()
     val files = keyframes(ctx, now - 2 * HourBuckets.HOUR_MS, now)
     return FrameIndex.latest(files.keys.toList(), n).map { mapOf("at" to it, "path" to files.getValue(it)) }

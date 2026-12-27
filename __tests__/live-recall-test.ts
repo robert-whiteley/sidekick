@@ -38,7 +38,7 @@ describe('clock text', () => {
   test('always two digits, never "1:0"', () => {
     const at = new Date(2026, 11, 10, 1, 0).getTime();
     expect(clockText(at)).toBe('01:00');
-    expect(viewLine({ at, path: 'x', role: 'feed' })).toContain('from 01:00');
+    expect(viewLine({ at, path: 'x', role: 'feed' })).toContain('at 01:00');
   });
 });
 

@@ -28,7 +28,7 @@
  * same model with a bench-only prompt (A right, B wrong, C no answer). Every reply, its sources
  * and verdict are in result.json to read by hand.
  */
-import { decideRequest } from '@/engine/decide';
+import { claimOf, claimVerdict, decideRequest, type SideAsk } from '@/engine/decide';
 import { askLlm } from '@/engine/llm';
 import { lengthPart, questionPart, systemPrompt } from '@/engine/prompts';
 import { typedProductCode } from '@/engine/typed-code';
@@ -118,6 +118,8 @@ type Row = {
   looked: boolean;
   shouldLook?: boolean;
   reply: string;
+  /** The statement the question makes and what the sources showed of it; '-': none. */
+  premise: string;
   query?: string;
   sources: string[];
   verdict: Verdict;
@@ -248,10 +250,15 @@ test(
             : decision.kind;
       const sortSecs = rp.spent(`${c.id}:sort`).secs;
       const spent = (mode: Mode) =>
-        rp.spent(`${c.id}:${mode}:query`).secs + rp.spent(`${c.id}:${mode}:answer`).secs;
+        ['query', 'claim', 'verdict', 'answer'].reduce(
+          (n, pass) => n + rp.spent(`${c.id}:${mode}:${pass}`).secs,
+          0,
+        );
       for (const mode of ['off', 'on'] as Mode[]) {
         current = `${c.id}:${mode}`;
         rp.reset(`${current}:query`);
+        rp.reset(`${current}:claim`);
+        rp.reset(`${current}:verdict`);
         rp.reset(`${current}:answer`);
         webMs = 0;
         let reply = '';
@@ -259,6 +266,19 @@ test(
         let query: string | undefined;
         let looked = false;
         let stale = false;
+        /** What the premise check found, as the app runs it with every lookup (assistant.ts). */
+        let premise = '-';
+        const aside =
+          (pass: string): SideAsk =>
+          async (prompt, o) =>
+            ({
+              text: await step(
+                `${c.id}:${mode}:${pass}`,
+                prompt,
+                o?.system ?? '',
+                o?.maxTokens ?? 0,
+              ),
+            }) as Awaited<ReturnType<SideAsk>>;
         if (decision.kind === 'do') reply = '';
         else if (decision.kind === 'lookup' && mode === 'off') reply = LOOKUP_OFF_REPLY;
         else {
@@ -275,6 +295,18 @@ test(
             news: decision.kind === 'lookup' && !!decision.news,
             product: decision.kind === 'lookup' && !!decision.product,
             mayLookup: decision.kind === 'answer' && !decision.memory,
+            premise: {
+              claim: async () => {
+                const claim = await claimOf(c.q, aside('claim'));
+                if (claim) premise = claim;
+                return claim;
+              },
+              verdict: async (claim, evidence) => {
+                const v = await claimVerdict(claim, evidence, aside('verdict'));
+                premise = `${claim} -> ${v ?? 'unread'}`;
+                return v;
+              },
+            },
           });
           reply = r.text;
           src = r.web;
@@ -297,6 +329,7 @@ test(
           looked,
           shouldLook: c.lookup,
           reply: reply.slice(0, 600),
+          premise,
           query,
           sources: src.map((s) => `${s.name}: ${s.title} <${s.url}>`),
           verdict: v,
@@ -358,6 +391,7 @@ test(
           (r) =>
             `reply ${r.id} ${r.verdict}${r.stale ? ' stale' : ''} | ${r.query ?? '-'} | ` +
             `${r.sources.map((s) => s.replace(/ <.*$/, '')).join('; ') || '-'} | ` +
+            `${r.premise} | ` +
             r.reply.replace(/\s+/g, ' ').slice(0, 260),
         );
       return { line, result: { summary, rows, log } };
