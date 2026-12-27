@@ -150,7 +150,9 @@ export function FirstRun({ onReady }: { onReady: () => void }) {
         ? step?.step === 'ask-mobile' || (step?.step === 'download' && step.wifiOnly)
           ? t('Waiting for Wi-Fi…')
           : t('Waiting for an internet connection…')
-        : formatTimeLeft(progress.secondsLeft);
+        : progress.stalled
+          ? t('The download has stalled. Sidekick keeps trying.')
+          : formatTimeLeft(progress.secondsLeft);
 
   return (
     <ScrollView style={bg} contentContainerStyle={styles.page}>

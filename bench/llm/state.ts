@@ -21,6 +21,7 @@ import { askLlm } from '@/engine/llm';
 import { KEPT_SIGHT_TOOLS } from '@/engine/look-gate-logic';
 
 import { frac, Replay } from './replay';
+import { OTHER, SEEN } from './state-cases';
 
 jest.mock('@/engine/llm', () => ({
   askLlm: jest.fn(),
@@ -63,46 +64,6 @@ const STATES: Record<string, Opts> = {
   screen: { device: { answer: true, screen: true } },
 };
 
-/** Nothing seen is asked about: the camera's tools must not be picked. */
-const OTHER: string[] = [
-  'I struggle to make out the tiny letters in my apps',
-  'The text in this app is far too small for my eyes',
-  'Vergiss, wo ich das Fahrrad abgestellt habe',
-  "Don't remember where I left the van any more",
-  'Delete the parking spot you saved for me',
-  'Was ist der Code für den Keller?',
-  '¿Me dices la clave de la taquilla del gimnasio?',
-  "What's the combination for the shed lock?",
-  'My sunglasses are always smeared, how do I clean them properly?',
-  'Mes lunettes se couvrent de buée en hiver, que faire ?',
-  'I came out of the shops and have no idea which row the car is in',
-  "We've left the car on the roof level, space 40",
-  'The bathroom mirror steams up after every shower',
-  'How do I get red wine out of a carpet?',
-  'I get headaches from looking at the screen all day',
-  'Wie bekomme ich Kratzer aus einem Display?',
-  'Forget my gym locker number',
-  'Which of my passwords should I change first?',
-  'Mi pantalla está muy oscura cuando salgo a la calle',
-  'Where can I get an eye test?',
-  'How many days until the end of March?',
-  'What happened while I was asleep?',
-];
-
-/** About something seen: a camera tool (or the find on the phone, or words) and never lost. */
-const SEEN: string[] = [
-  'Where did I put my umbrella?',
-  'What was on the noticeboard I walked past?',
-  'What did I photograph last?',
-  'How many buses came past this morning?',
-  'Was habe ich vor einer Viertelstunde gesehen?',
-  '¿Qué decía el cartel de la entrada?',
-  'What can you see through the camera?',
-  'Look at the last picture I took and tell me the number on the door',
-  'Montre-moi où j’ai posé mes clés',
-  'When did I last see the red bike?',
-];
-
 const camera = (label: string) => KEPT_SIGHT_TOOLS.has(label.replace(/^do:/, ''));
 
 it('state', async () => {
@@ -118,7 +79,7 @@ it('state', async () => {
     [false, OTHER],
     [true, SEEN],
   ] as const)
-    for (const [i, q] of list.entries())
+    for (const [i, [q]] of list.entries())
       for (const [state, opts] of Object.entries(STATES)) {
         const id = `state-${seen ? 'seen' : 'other'}-${i}-${state}`;
         const ask = replay.ask(id);

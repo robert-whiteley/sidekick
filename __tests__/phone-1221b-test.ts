@@ -9,6 +9,7 @@ import { pickedLine } from '@/engine/decide-logic';
 import { parseScreenGrab } from '@/engine/entry-points';
 import { CARRIED_SYSTEM, TEXT_SYSTEM } from '@/engine/carried';
 import { fillCall } from '@/engine/fill-call';
+import { WHO_NAMED_SYSTEM } from '@/engine/who-named';
 import { languageSource } from '@/engine/written-language';
 import {
   ENTRY_GIVE_UP_MS,
@@ -66,6 +67,8 @@ describe('a message to someone the request only points at', () => {
         people,
         ask: async (_p, system) => {
           if (system === CARRIED_SYSTEM || system === TEXT_SYSTEM) return 'A';
+          // Whether it names anyone is its own short pass (who-named.ts), not the argument step's.
+          if (system === WHO_NAMED_SYSTEM) return 'A';
           asks++;
           return reply;
         },

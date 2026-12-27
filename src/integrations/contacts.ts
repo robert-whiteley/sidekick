@@ -87,6 +87,27 @@ export function topContacts(said: string, list: ContactMatch[]): ContactMatch[] 
   return best;
 }
 
+const nameWords = (s: string) =>
+  s
+    .normalize('NFKC')
+    .toLowerCase()
+    .match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+
+/**
+ * Whether [said] is a name of [c] in whole words, in any script: not only the start of one, as
+ * [topContacts] also takes ("her" finds Herbert).
+ */
+export function hasName(said: string, c: ContactMatch): boolean {
+  const wants = nameWords(said);
+  if (!wants.length) return false;
+  const all = [...nameWords(c.name), ...nameWords(c.nickname ?? '')];
+  return (
+    wants.every((w) => all.includes(w)) ||
+    // "Mother" for a contact saved as Mum.
+    aliases(said).some((a) => !!a && all.includes(a))
+  );
+}
+
 async function api() {
   return import('expo-contacts');
 }
