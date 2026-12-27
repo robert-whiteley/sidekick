@@ -73,8 +73,22 @@ describe('quiet actions (qol-quiet-actions)', () => {
     const a = source('src/engine/assistant.ts');
     expect(a).toMatch(/if \(o\.quiet\)[\s\S]{0,300}quiet: true/);
     expect(source('src/features/ask/AskScreen.tsx')).toMatch(
-      /else if \(r\.quiet\) \{[\s\S]{0,500}info: true[\s\S]{0,80}filter\(\(x\) => x\.id !== replyId\)/,
+      /else if \(r\.quiet\) \{[\s\S]{0,650}info: true[\s\S]{0,120}filter\(\(x\) => x\.id !== replyId\)/,
     );
+  });
+
+  it('the faint line comes once the status line has gone, and never after an Undo', () => {
+    jest.useFakeTimers();
+    const list = new Notices();
+    list.post({ key: 'w', kind: 'info', text: 'x' });
+    expect(list.fading()).toBeUndefined();
+    list.post({ key: 'k', kind: 'info', text: 'x', fadeMs: 500 });
+    expect(list.fading()).toBe('k');
+    jest.advanceTimersByTime(501);
+    expect(list.fading()).toBeUndefined();
+    jest.useRealTimers();
+    expect(source('src/features/ask/MessageBubble.tsx')).toContain('n.key === m.after');
+    expect(source('src/features/ask/AskScreen.tsx')).toContain('`${x.after}:done`');
   });
 
   it('an info line with fadeMs and an Undo action stays until its time is up', () => {
