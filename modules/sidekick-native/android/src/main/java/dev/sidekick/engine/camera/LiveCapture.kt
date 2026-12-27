@@ -393,13 +393,15 @@ object LiveCapture {
     val sig = FrameDedupe.signature(grid)
     val (small, sw, sh) = lumaSmall(bmp)
     val sharp = Quality.sharpness(small, sw, sh)
+    val cells = SceneCells.of(small, sw, sh)
     val motion = Quality.motion(prevSignature, sig)
     prevSignature = sig
     // Every sample is in the ring, kept as a memory or not: a question is shown what was in view
     // when the wake word was heard, which is rarely a kept frame.
-    addToRing(bmp, at, sharp, sig)
+    val dark = Quality.dark(grid)
+    addToRing(bmp, at, sharp, dark, cells)
     addGlance(ctx, bmp, at, sig)
-    val step = sampler.offer(Sample(at, sharp, Quality.dark(grid), motion, sig, bmp))
+    val step = sampler.offer(Sample(at, sharp, dark, motion, sig, bmp, cells = cells))
     step.dropped.forEach { runCatching { it.payload.recycle() } }
     step.keep?.let { commit(ctx, it) }
     logSampler()
@@ -475,12 +477,14 @@ object LiveCapture {
             .put("motion", kept.motion.toDouble())
             .put("wake", kept.pinned)
         )
-      indexNow(ctx, entry, kept.motion, kept.pinned)
+      indexNow(ctx, entry, kept.cells, kept.pinned)
     }
   }
 
   @Volatile private var lastVec: JSONArray? = null
   @Volatile private var lastVecAt = 0L
+  /** The block averages of the frame [lastVec] was made from. */
+  @Volatile private var lastVecCells: FloatArray? = null
 
   /**
    * One mechanism for all time: the kept frame is encoded now and written to the journal now, so it
@@ -489,7 +493,7 @@ object LiveCapture {
    * costs, so frames are never queued; without the small model the old waiting list still carries
    * the big model's turn.
    */
-  private fun indexNow(ctx: Context, entry: JSONObject, motion: Float, pinned: Boolean) {
+  private fun indexNow(ctx: Context, entry: JSONObject, cells: FloatArray?, pinned: Boolean) {
     val cfg = config
     val fast = cfg.fastVisionPath?.takeIf { File(it).exists() }
     if (fast == null) {
@@ -499,7 +503,7 @@ object LiveCapture {
     }
     val at = entry.getLong("at")
     val t0 = System.currentTimeMillis()
-    val reuse = lastVec?.takeIf { IndexPace.reuseVector(motion, t0 - lastVecAt, pinned) }
+    val reuse = lastVec?.takeIf { IndexPace.reuseVector(SceneCells.same(lastVecCells, cells), t0 - lastVecAt, pinned) }
     var v2: JSONArray? = reuse
     if (v2 == null) {
       val vec = runCatching { FastEmbedder.embedImageFile(fast, FAST_THREADS, entry.getString("path")) }
@@ -512,6 +516,7 @@ object LiveCapture {
       if (v2 != null) {
         lastVec = v2
         lastVecAt = t0
+        lastVecCells = cells
         val took = System.currentTimeMillis() - t0
         avgFastMs = (avgFastMs * 3 + took) / 4
         meter.encoded(took)
@@ -552,13 +557,13 @@ object LiveCapture {
     emit(mapOf("kind" to "storage", "reason" to "full", "shortBytes" to 0L, "video" to false))
   }
 
-  private fun addToRing(bmp: Bitmap, at: Long, sharp: Float, sig: FloatArray) {
+  private fun addToRing(bmp: Bitmap, at: Long, sharp: Float, dark: Float, cells: FloatArray) {
     val small = scaled(bmp, RING_EDGE)
     val out = ByteArrayOutputStream(64 * 1024)
     small.compress(Bitmap.CompressFormat.JPEG, 80, out)
     if (small !== bmp) small.recycle()
     val bytes = out.toByteArray()
-    ring.add(at, bytes.size, sharp, bytes, sig)
+    ring.add(at, bytes.size, sharp, bytes, cells, dark)
   }
 
   /**
@@ -567,7 +572,7 @@ object LiveCapture {
    * phone). Counted for the meter.
    */
   private fun oneOfEachScene(picked: List<FrameRing.Entry<ByteArray>>): List<FrameRing.Entry<ByteArray>> {
-    val out = SceneSkip.distinct(picked, { it.sig }, { it.sharp })
+    val out = SceneSkip.distinct(picked, { it.cells }, { it.sharp })
     meter.forModel(picked.size, picked.size - out.size)
     return out
   }
@@ -1000,7 +1005,17 @@ object LiveCapture {
   fun latestFrames(ctx: Context, n: Int): List<Map<String, Any>> {
     // The sharpest of the last few seconds (a blurred frame made the model say "too blurry" every time).
     val fromRing = if (running) ring.sharpest(n, System.currentTimeMillis()) else emptyList()
-    if (fromRing.isNotEmpty()) return fromRing.map { mapOf("at" to it.at, "path" to materialize(ctx, it.at, it.payload)) }
+    if (fromRing.isNotEmpty()) {
+      // How sharp and dark each is, so the picture kept when the camera stops can be a clear one.
+      return fromRing.map {
+        buildMap<String, Any> {
+          put("at", it.at)
+          put("path", materialize(ctx, it.at, it.payload))
+          put("sharp", it.sharp.toDouble())
+          it.dark?.let { d -> put("dark", d.toDouble()) }
+        }
+      }
+    }
     val now = System.currentTimeMillis()
     val files = keyframes(ctx, now - 2 * HourBuckets.HOUR_MS, now)
     return FrameIndex.latest(files.keys.toList(), n).map { mapOf("at" to it, "path" to files.getValue(it)) }

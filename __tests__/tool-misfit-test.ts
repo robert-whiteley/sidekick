@@ -183,8 +183,9 @@ describe('a setting of Sidekick picked as something it only sounds like (phone, 
     checks('C');
     const r = await decideRequest(q, {});
     expect(decisionLabel(r.decision)).toBe('do:app_setting');
-    // Its limits name the one tool: no second sort, no second check.
-    expect(mockSorter).toHaveBeenCalledTimes(1);
+    // Its limits name the one tool: no second sort, no second check. A watch to stop is also read
+    // for callers' names (caller-pick-logic.ts), one pass.
+    expect(mockSorter).toHaveBeenCalledTimes(picked === 'stop_watching' ? 2 : 1);
     expect(mockChecked).toHaveBeenCalledTimes(1);
   });
 

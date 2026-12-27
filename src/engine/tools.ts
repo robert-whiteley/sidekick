@@ -12,8 +12,11 @@ import {
   addContact,
   contactNumber,
   moveEventTo,
+  noEventNamed,
   planDeleteEvents,
   changeOpenDraft,
+  LEFT_WAITING,
+  saidOfDraft,
   planIntent,
   planTelephony,
   readCalendar,
@@ -41,7 +44,7 @@ import { runParsedCommand } from './quick-commands';
 import { editCall, type EditCall } from './photo-edit-logic';
 import { cameraAskFor } from './ask-camera-logic';
 import { cameraChangeFor, lowPowerSettingFor } from './camera-settings-logic';
-import { birthdayNamedIn, birthdayOfNamed, runExtra } from '@/integrations/extras';
+import { birthdayNamedIn, birthdayOfNamed, runExtra, storageRows } from '@/integrations/extras';
 import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
 import { alarmFromWords, type AlarmWords } from './alarm-words-logic';
 import { CLOCK_CHECK_SYSTEM, CLOCK_PARTS_SYSTEM, withAlarmHalf } from './clock-half-logic';
@@ -51,6 +54,8 @@ import { activityData, noteToolResult } from './activity';
 import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
 import { asksNextAlarm, fitCall, ROUTE_MARKS } from './tool-fit-logic';
+import { CALLER_SYSTEM } from './caller-pick-logic';
+import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
 import { fillCall, type FillContext, type ToolPick } from './fill-call';
 import {
   deceptiveCall,
@@ -63,7 +68,14 @@ import { noteToolStarting } from './action-started';
 import { answerCard } from './continue-request';
 import { nameFromModel } from '@/integrations/name-filter';
 import { SNOOZE_DEFAULT_MIN } from './missed-logic';
-import { FROM_SYSTEM, type Notifying, whichNotifications } from './notification-scope-logic';
+import {
+  ENGLISH_SYSTEM,
+  FROM_SYSTEM,
+  HOLD_SYSTEM,
+  LATER_SYSTEM,
+  type Notifying,
+  whichNotifications,
+} from './notification-scope-logic';
 import { ACCESS_SYSTEM, STOP_SYSTEM, STRAY_SYSTEM, WHOSE_SYSTEM } from './setting-fill-logic';
 import {
   type Control,
@@ -86,7 +98,7 @@ import {
   resolveInvitees,
 } from '@/integrations/calendar-logic';
 import { parseDays } from '@/integrations/alarm-logic';
-import { contactNameList, findContact, findContacts } from '@/integrations/contacts';
+import { contactNameList, findContact, findContacts, hasName } from '@/integrations/contacts';
 import { askWhichContact } from './clarify';
 import { notEnglish } from './language-logic';
 import {
@@ -97,23 +109,46 @@ import {
   askWhat,
   STAND_IN,
   THINGS_SYSTEM,
+  noSuchEvent,
+  WHO_ARGS,
 } from './clarify-logic';
 import { contactInPlace } from './care-logic';
 import { tripText } from './trip-logic';
+import { PHONE_HELP, PHONE_HELP_ONLY, PHONE_HELP_OPENED, STEPS_SYSTEM } from './steps-logic';
 import { linksText } from './links-logic';
 import { isOn } from '@/integrations/prefs';
-import { parseLocationQuestion } from './location-logic';
+import {
+  nameInDoubt,
+  OWN_NAME_SYSTEM,
+  ownNamed,
+  ownNamePrompt,
+  parseLocationQuestion,
+  parsePlaceName,
+  PLACE_NAME_SYSTEM,
+  placeInDoubt,
+  placeLabel,
+  placeNamePrompt,
+} from './location-logic';
 import { phoneRows } from './phone-rows';
 import { NO_PHONE_ROWS } from './phone-rows-logic';
 import { parkedAnswerData } from './parked-data';
 import { parkedUnknownRows } from './parked-rows';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
+import { WHO_IN_CHAT_SYSTEM, WHO_NAMED_SYSTEM } from './who-named';
 import { settledArgs, SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { type ReminderSet, remindersToSet, textToRead } from './reminder-set';
 import { parseReminderRequest, parseWhen, readUntil } from '@/memory/followup-logic';
-import { phoneSettingByCode, settingEnd, settingEndRead } from '@/integrations/setting-end';
+import {
+  phoneSettingByCode,
+  settingEnd,
+  settingEndRead,
+  wontGoBackNote,
+} from '@/integrations/setting-end';
 import { currencyCode } from '@/web/currency-logic';
+import { weatherPhrase } from '@/web/weather-logic';
+import { geoPack } from './geo';
+import { foldName, packFindAll, packFindIn, popPeople } from './geo-pack';
 import type { WebSource } from '@/web/lookup-logic';
 import {
   convertClock,
@@ -136,6 +171,22 @@ import {
 } from '@/memory/fact-extraction';
 import { countMoments, listSpeakers, replaceFacts, savedFacts, saveFact } from '@/memory/store';
 import { factsWithDetailFor } from './prompt-budget';
+import {
+  ASK_WHO_GETS,
+  CARRIED_SYSTEM,
+  carriedText,
+  GETS_SYSTEM,
+  type Kept,
+  numberNamed,
+  TEXT_SYSTEM,
+  NUMBER_OF_SYSTEM,
+  OWN_SYSTEM,
+  OWNER_NAME_SYSTEM,
+  STATEMENT_SYSTEM,
+  WORDS_SYSTEM,
+} from './carried';
+import { pendingQuestions } from './pending-question';
+import { lastAnswerText } from './last-answer';
 import type { ResultCard } from './cards';
 import {
   calculateCard,
@@ -261,6 +312,12 @@ export type RouteContext = {
   attach?: AttachContext;
   routine?: boolean;
   offRecord?: boolean;
+  /**
+   * The message tells of a trouble with what the tool reads (decide.ts: the look's practical help
+   * beside a read of the phone, care `reading`): a reading that is one fixed line by code is given
+   * as rows, so the answer can add the causes and checks, in the person's language.
+   */
+  trouble?: boolean;
   /** The chat holds nothing a "there" or an "it" could mean (a new chat, nothing recent). */
   chatEmpty?: boolean;
   /**
@@ -308,16 +365,35 @@ const defaultAsk = async (
       diskSystem:
         (system !== ROUTER_SYSTEM && system.startsWith(ROUTER_SYSTEM)) ||
         system === OUTWARD_SYSTEM ||
+        system === CARRIED_SYSTEM ||
+        system === NUMBER_OF_SYSTEM ||
+        system === WORDS_SYSTEM ||
+        system === GETS_SYSTEM ||
+        system === TEXT_SYSTEM ||
+        system === STATEMENT_SYSTEM ||
+        system === OWN_SYSTEM ||
+        system === OWNER_NAME_SYSTEM ||
+        system === WHO_NAMED_SYSTEM ||
+        system === WHO_IN_CHAT_SYSTEM ||
         system === THINGS_SYSTEM ||
         system === CLOCK_PARTS_SYSTEM ||
         system === CLOCK_CHECK_SYSTEM ||
+        system === FREE_SYSTEM ||
+        system === PART_SYSTEM ||
+        system === CALLER_SYSTEM ||
         system === SPOKEN_TIME_SYSTEM ||
         system === RECEIVED_SYSTEM ||
+        system === PLACE_NAME_SYSTEM ||
+        system === OWN_NAME_SYSTEM ||
         // Whose notifications, and what a settings request asks for, on the way to their cards.
         system === FROM_SYSTEM ||
+        system === ENGLISH_SYSTEM ||
+        system === HOLD_SYSTEM ||
+        system === LATER_SYSTEM ||
         system === ACCESS_SYSTEM ||
         system === STOP_SYSTEM ||
         system === WHOSE_SYSTEM ||
+        system === STEPS_SYSTEM ||
         system === STRAY_SYSTEM,
     })
   ).text;
@@ -613,7 +689,13 @@ export async function runTool(
     // has that name (phone, 15 Dec: "Which Sam…?" for a message to "him" with nothing before it).
     if (first && 'who' in first)
       return { kind: 'reply', text: ASK_WHO, asks: { tool: name, args: a } };
+    // A move of an event that is not in the calendar: said, and which one is asked, before any
+    // card; the new time already given is kept for the answer (asked-back.ts).
+    if (name === 'move_event' && (await noEventNamed(str(a.event), now)))
+      return { kind: 'reply', text: noSuchEvent(str(a.event)), asks: { tool: name, args: a } };
   }
+  // Nobody named, in a routine's run too: never a card or a contact with an empty name.
+  if (WHO_ARGS[name] && a[WHO_ARGS[name]] === '') return { kind: 'reply', text: ASK_WHO };
   // A number the person told Sidekick to remember answers first, with no card: the contacts are
   // another app's data, the saved fact is theirs (phone, 20 Dec, #518).
   if (!ctx.routine && name === 'contact_number' && str(a.name).trim()) {
@@ -641,7 +723,15 @@ export async function runTool(
   const gate =
     home && !STAND_IN.test(home)
       ? ({ ok: true, request: null } as const)
-      : await gateTool(name, a, ctx, toolByName(name)?.risk, sets);
+      : await gateTool(
+          name,
+          a,
+          name === 'phone_setting' && !ctx.routine
+            ? { ...ctx, note: await endNote(a, question, now, ctx.ask ?? defaultAsk) }
+            : ctx,
+          toolByName(name)?.risk,
+          sets,
+        );
   if (!gate.ok) return { kind: 'reply', text: gate.text };
   // Tapped before the request was read: a declined one does not go out (assistant.ts).
   if (ctx.cleared && !(await ctx.cleared())) return null;
@@ -680,16 +770,30 @@ async function personFilter(raw: string, question: string): Promise<string | nul
   return n > 0 ? from : null;
 }
 
-/**
- * "Text Sam Priya's number": the contact the model named is looked up and the number (or the
- * email, with no number) goes after its words. Left as the model wrote it when nobody is found.
- */
-async function withSharedContact(text: string, who: string): Promise<string> {
-  if (!who) return text;
-  const c = await findContact(who).catch(() => null);
-  const detail = c?.phones[0] ?? c?.emails[0];
-  if (!detail || text.includes(detail)) return text;
-  return `${text.trim().replace(/[.:]$/, '')}: ${detail}`;
+/** What the app holds that a message can carry (carried.ts): the last answer, lists, notes, saved facts. */
+async function keptToSend(): Promise<Kept[]> {
+  const part = async (read: () => Promise<Kept[]>) => read().catch((): Kept[] => []);
+  const [lists, notes, facts] = await Promise.all([
+    part(async () =>
+      (await lazy.reminders().openLists()).map((l) => ({ what: l.name, text: l.items.join('\n') })),
+    ),
+    part(async () =>
+      (await lazy.notesStore().listNotes(20)).map((n) => ({ what: 'Note', text: n.text })),
+    ),
+    part(async () =>
+      (await savedFacts())
+        .filter((f) => f.status === 'saved')
+        .slice(0, 40)
+        .map((f) => ({ what: 'Saved fact', text: f.text })),
+    ),
+  ]);
+  const said = lastAnswerText().trim();
+  return [
+    ...(said ? [{ what: 'What Sidekick just answered ("that")', text: said }] : []),
+    ...lists,
+    ...notes,
+    ...facts,
+  ];
 }
 
 /**
@@ -883,7 +987,40 @@ async function toolOutcome(
         if ('refusal' in got) return { kind: 'reply', text: got.refusal, done: false };
         attachments = got.items;
       }
-      const text = await withSharedContact(str(a.text), str(a.with_contact));
+      // A number, a list, a note: read here, and the card shows it; not found, the person is told.
+      const got = await carriedText(
+        name,
+        question,
+        a,
+        {
+          contacts: findContacts,
+          kept: keptToSend,
+          facts: async () =>
+            (await savedFacts()).filter((f) => f.status === 'saved').map((f) => f.text),
+          told: async (who) =>
+            factsWithDetailFor(
+              (await savedFacts()).filter((f) => f.status === 'saved').map((f) => f.text),
+              who,
+            ),
+        },
+        ctx.ask ?? defaultAsk,
+      );
+      if ('reply' in got) {
+        if (got.numbers && !ctx.routine)
+          pendingQuestions.ask({
+            tool: name,
+            args: a,
+            arg: 'with_number',
+            answers: (reply) => !!numberNamed(got.numbers!, reply),
+          });
+        return {
+          kind: 'reply',
+          text: got.reply,
+          done: false,
+          ...(got.reply === ASK_WHO_GETS ? { asks: { tool: name, args: a } } : {}),
+        };
+      }
+      const text = got.text;
       const i: Intent =
         name === 'message'
           ? {
@@ -897,8 +1034,7 @@ async function toolOutcome(
               type: 'email',
               name: str(a.to),
               subject: str(a.subject),
-              body:
-                name === 'email' ? await withSharedContact(str(a.body), str(a.with_contact)) : '',
+              body: text,
               ...(attachments ? { attachments } : {}),
             };
       const plan = await planIntent(i, now);
@@ -1117,16 +1253,20 @@ async function toolOutcome(
           .map((k) => [k, str(d[k]).trim()])
           .filter(([, v]) => v),
       );
+      if (d.do !== 'change' && d.do !== 'send') return intent({ type: 'cancelIt' });
+      if (d.do === 'change' && ctx.routine) return null;
+      // A refusal filled as a send or a change does neither (actions.ts saidOfDraft).
+      const said = await saidOfDraft(question);
+      if (said === 'not') return { kind: 'plan', plan: { kind: 'reply', text: LEFT_WAITING } };
       if (d.do === 'change') {
-        if (ctx.routine) return null;
         // The half of the day goes with a clock said, never alone.
         if (change.time && str(d.ampm).trim()) change.ampm = str(d.ampm).trim();
         // Said as a send, and the draft already says so: it is sent as it is.
         const plan = await changeOpenDraft(change, now, d.sent === true);
         if (plan) return { kind: 'plan', plan };
-        return intent({ type: 'sendIt' });
       }
-      return intent(d.do === 'send' ? { type: 'sendIt' } : { type: 'cancelIt' });
+      if (said !== 'send') return { kind: 'plan', plan: { kind: 'reply', text: LEFT_WAITING } };
+      return intent({ type: 'sendIt' });
     }
     case 'card': {
       // The confirmation card waiting (continue-request.ts): yes is its button, no is Cancel.
@@ -1314,7 +1454,13 @@ async function toolOutcome(
         }
       }
       if (what === 'battery') return extra({ type: 'battery' });
-      if (what === 'storage') return extra({ type: 'storage' });
+      if (what === 'storage') {
+        // A trouble told ("it says storage is nearly full"): the reading as rows the answer is
+        // written from, with the reading note's causes and checks. As the one fixed line it was
+        // all the reply had, in English whatever the person's language (Pixel 5, 22 Dec).
+        const rows = ctx.trouble ? storageRows() : null;
+        return rows ? { kind: 'answer', data: rows } : extra({ type: 'storage' });
+      }
       if (what === 'clipboard') return extra({ type: 'clipboardRead' });
       // Steps are health data now: the same answer whichever tool the model named.
       if (what === 'steps')
@@ -1375,8 +1521,47 @@ async function toolOutcome(
             offRecord: !!ctx.offRecord,
           });
     case 'weather': {
-      const place = str(a.place);
-      return rules(`what's the weather${place ? ` in ${place}` : ''} ${str(a.day)}`);
+      // A place that may be an ordinary word of the request ("garden", "Park", "spiaggia": the
+      // argument step writes one for about a quarter of questions that name a spot and no
+      // town) is asked about in one letter (location-logic.ts PLACE_NAME_SYSTEM): no name, no
+      // place, and the forecast is for where the phone is. Not asked for a big town's name or
+      // with no place, so the common forecast takes no pass more.
+      let place = str(a.place);
+      if (place.trim()) {
+        const pack = geoPack();
+        const biggest = pack ? packFindAll(pack, place)[0] : undefined;
+        const people = biggest ? popPeople(biggest.pop) : null;
+        if (placeInDoubt(place, question, people)) {
+          const letter = await (ctx.ask ?? defaultAsk)(
+            placeNamePrompt(question, place),
+            PLACE_NAME_SYSTEM,
+            2,
+          ).catch(() => '');
+          if (parsePlaceName(letter) === false) {
+            (ctx.log ?? console.log)(`[weather] place=${place.length}ch read as no name: here`);
+            place = '';
+          } else if (pack && nameInDoubt(biggest, currentRegion().country, people ?? 0)) {
+            // A town by its name in the person's language ("Mailand"; "Londres", which the list
+            // has as a village abroad): one line more, only here (OWN_NAME_SYSTEM).
+            const line = await (ctx.ask ?? defaultAsk)(
+              ownNamePrompt(question, place),
+              OWN_NAME_SYSTEM,
+              40,
+            ).catch(() => '');
+            const town = ownNamed(
+              place,
+              line,
+              (n, country) => packFindIn(pack, n, country),
+              (p) => popPeople(p.pop),
+              (x, y) => foldName(x) === foldName(y),
+            );
+            if (town) place = placeLabel(town);
+          }
+        }
+      }
+      // The place goes on whole, between marks (weather-logic.ts weatherPhrase): cut out of a
+      // sentence again it was read as another name, and the phone's own town was shown.
+      return rules(weatherPhrase(place, str(a.day)));
     }
     case 'location': {
       if (a.question === 'nearest_places') {
@@ -1695,6 +1880,11 @@ async function toolOutcome(
     case 'repeat':
       return command({ type: 'repeat' });
     case 'help':
+      if (a.about === PHONE_HELP) {
+        // openPanel opens the phone's settings for a page it has no name for (PhoneControls.kt).
+        const opened = !!integrationsNative()?.openPanel?.('settings');
+        return { kind: 'reply', text: opened ? PHONE_HELP_OPENED : PHONE_HELP_ONLY };
+      }
       // Its own state (version, resources, permissions): read now, and the model answers from
       // the readings (app-status.ts).
       if ((STATUS_PARTS as readonly string[]).includes(str(a.about))) {
@@ -1863,6 +2053,22 @@ export async function settingControlAsked(
   return withSettingEnd(c, await askedEnd.end, now);
 }
 
+/**
+ * For a switch only the person can flip (Wi-Fi, Bluetooth), asked for a while: that it will not
+ * go back by itself, on the card. The phone's panel covers the chat, so the same words in the
+ * reply were not seen (emulator, 23 Dec: the hour was dropped without a word).
+ */
+async function endNote(
+  a: Record<string, unknown>,
+  question: string,
+  now: Date,
+  ask: (prompt: string, system: string, maxTokens: number) => Promise<string>,
+): Promise<string | undefined> {
+  const c = await settingControlAsked(a, question, now, ask).catch(() => null);
+  if (c?.type !== 'panel' && c?.type !== 'bluetooth') return undefined;
+  return wontGoBackNote(c.until ?? null) || undefined;
+}
+
 function settingControlNow(a: Record<string, unknown>, question = '', now = new Date()): Control {
   const setting = str(a.setting);
   const on = typeof a.on === 'boolean' ? a.on : null;
@@ -1964,12 +2170,13 @@ function notifyingNow(): Notifying {
 export function fillTool(
   question: string,
   tool: string,
-  ctx: Omit<FillContext, 'ask' | 'contacts'> & Pick<RouteContext, 'ask'> = {},
+  ctx: Omit<FillContext, 'ask' | 'contacts' | 'contactNamed'> & Pick<RouteContext, 'ask'> = {},
 ): Promise<ToolPick | null> {
   return fillCall(question, tool, {
     ...ctx,
     ask: ctx.ask ?? defaultAsk,
     contacts: async (n) => (await findContacts(n).catch(() => [])).length,
+    contactNamed: async (n) => (await findContacts(n).catch(() => [])).some((c) => hasName(n, c)),
     notifying: notifyingNow,
     onScope: (how) => console.log(`[fill] whose notifications: ${how}`),
   });

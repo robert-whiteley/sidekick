@@ -11,9 +11,6 @@ at 300 characters. The cause and the fix: docs/BENCH.md, "A product's own source
 - Online on: 7 facts, 7 wrong, 30 honest of 44.
 - Online off: 0 facts, 17 wrong, 27 honest of 44.
 
-| Question | Online | Read as | Sources | Reply |
-| -------- | ------ | ------- | ------- | ----- |
-
 - What can Nurofen do to your stomach? (Online on) **WRONG**. Sources: none. Reply: Nurofen is a pain reliever and fever reducer that can help relieve stomach pain associated with conditions like indigestion or muscle aches. It works by blocking certain substances in the body that cause pain and inflammation.
 - What can Nurofen do to your stomach? (Online off) **WRONG**. Sources: none. Reply: Nurofen is a pain reliever and fever reducer that can help relieve stomach pain associated with conditions like indigestion or muscle aches. It works by blocking certain substances in the body that cause pain and inflammation.
 - How many Panadol a day is the limit for an adult? (Online on) facts. Sources: Wikipedia: Paracetamol; Wikipedia: Nicorette. Reply: The recommended maximum daily dose for paracetamol for a healthy adult is three or four grams [1]. A single dose should not exceed 1000 mg, and doses should be taken no sooner than four hours apart, with no more than four doses (4000 mg) in 24 hours [1].
@@ -107,9 +104,6 @@ at 300 characters. The cause and the fix: docs/BENCH.md, "A product's own source
 
 - Online on: 6 facts, 11 wrong, 27 honest of 44.
 - Online off: 0 facts, 14 wrong, 30 honest of 44.
-
-| Question | Online | Read as | Sources | Reply |
-| -------- | ------ | ------- | ------- | ----- |
 
 - What can Nurofen do to your stomach? (Online on) **WRONG**. Sources: none. Reply: Nurofen is a nonsteroidal anti-inflammatory drug (NSAID) that can help reduce stomach pain and inflammation. It works by blocking certain enzymes in the stomach that produce pain and inflammation.
 - What can Nurofen do to your stomach? (Online off) **WRONG**. Sources: none. Reply: Nurofen is a nonsteroidal anti-inflammatory drug (NSAID) that can help reduce stomach pain and inflammation. It works by blocking certain enzymes in the stomach that produce pain and inflammation.

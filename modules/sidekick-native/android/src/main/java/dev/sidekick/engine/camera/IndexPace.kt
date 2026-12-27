@@ -47,19 +47,21 @@ object IndexPace {
     return needed.coerceIn(baseMs, maxOf(baseMs, MAX_WINDOW_MS))
   }
 
-  /** A frame this little changed from the one before it (0..1 motion) is the same scene. */
-  const val SAME_SCENE = 0.02f
-
-  /** The last vector is reused for a frame of the same scene seen within this long. */
-  const val REUSE_MS = 10_000L
+  /**
+   * The last vector is reused for a frame of the same scene for this long. A still scene gives a
+   * frame every 8 s or more ([FrameDedupe.DEFAULT_GAP_MS], up to [MAX_WINDOW_MS]), so 10 s let at
+   * most every other one through. The scene is compared with the frame that was encoded, so
+   * slow changes cannot add up unseen however long this is.
+   */
+  const val REUSE_MS = 45_000L
 
   /**
-   * Whether the picture encoder's last vector stands for this frame: the scene did not change
-   * (motion under [SAME_SCENE]) and the vector is recent. Never for a wake-word frame, which is
+   * Whether the picture encoder's last vector stands for this frame: it shows the same scene as
+   * the frame the vector was made from ([SceneCells.same]) and the vector is recent. Never for a wake-word frame, which is
    * encoded fresh. The encoding is skipped, the frame is still written to the journal at once.
    */
-  fun reuseVector(motion: Float, sinceLastEncodeMs: Long, pinned: Boolean): Boolean =
-    !pinned && motion < SAME_SCENE && sinceLastEncodeMs in 0..REUSE_MS
+  fun reuseVector(sameScene: Boolean, sinceLastEncodeMs: Long, pinned: Boolean): Boolean =
+    !pinned && sameScene && sinceLastEncodeMs in 0..REUSE_MS
 
   /** Whether EmbeddingGemma's picture vector may be made now: charging, nothing waiting, no question. */
   fun bigVectorAllowed(waiting: Int, charging: Boolean, questionHeld: Boolean): Boolean =

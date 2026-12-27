@@ -32,6 +32,15 @@ import {
   parseForgetFact,
 } from './forget-fact-logic';
 import { isContextFull, tokensOf } from './conversation';
+import {
+  type DockedGist,
+  DOCKED_SYSTEM,
+  DOCKED_TOKENS,
+  dockedPrompt,
+  parseDocked,
+} from './docked-logic';
+import { draftWord } from './draft-word';
+import { SEND_NOW_SYSTEM } from './readback-logic';
 import { isMoneyConversion } from '@/web/currency-logic';
 import {
   askLlm,
@@ -48,6 +57,7 @@ import {
   CARD_SYSTEM,
   cardCancelSaid,
   cardPrompt,
+  CHECKED_TOOLS,
   cardReplyFits,
   catalogSystem,
   coldSorterSystem,
@@ -55,7 +65,7 @@ import {
   DECIDE_TOOLS,
   DELETE_SYSTEM,
   deletePrompt,
-  DRAFT_MAKERS,
+  DRAFT_ABOUT_SYSTEM,
   DRAFT_REPLY_SYSTEM,
   draftReplyPrompt,
   parseDraftReply,
@@ -98,6 +108,7 @@ import {
   type WaitingCard,
   decisionLabel,
 } from './decide-logic';
+import { parseSteps, STEPS_SYSTEM, STEPS_TOKENS, stepsPrompt } from './steps-logic';
 import { isListInput, isLongInput } from './long-input';
 import {
   KEPT_SIGHT_TOOLS,
@@ -106,10 +117,38 @@ import {
   SIGHT_TOKENS,
   sightPrompt,
 } from './look-gate-logic';
+import {
+  CARRIED_SYSTEM,
+  GETS_SYSTEM,
+  NUMBER_OF_SYSTEM,
+  OWN_SYSTEM,
+  OWNER_NAME_SYSTEM,
+  STATEMENT_SYSTEM,
+  TEXT_SYSTEM,
+  WORDS_SYSTEM,
+} from './carried';
+import { PASTED_LINE_SYSTEM, PASTED_SYSTEM, pastedList } from './pasted-list';
+import { WHO_IN_CHAT_SYSTEM, WHO_NAMED_SYSTEM } from './who-named';
+import {
+  parseSituation,
+  type Situation,
+  SITUATION_SYSTEM,
+  SITUATION_TOKENS,
+  situationDecision,
+  situationPrompt,
+  worthAsking,
+} from './situation-logic';
 import { OUTWARD_SYSTEM, parseReceived, RECEIVED_SYSTEM, receivedPrompt } from './outward-check';
 import { CLOCK_CHECK_SYSTEM, CLOCK_PARTS_SYSTEM } from './clock-half-logic';
 import { THINGS_SYSTEM } from './clarify-logic';
 import { SPLIT_SYSTEM } from './multi-logic';
+import {
+  LOOK_NOW_SYSTEM,
+  LOOK_NOW_TOKENS,
+  lookNowPrompt,
+  namesTime,
+  parseLookNow,
+} from './look-now-logic';
 import {
   CARE_CHECK_SYSTEM,
   careCheckPrompt,
@@ -156,12 +195,48 @@ import {
   toldPrompt,
   TROUBLE_SYSTEM,
   troublePrompt,
+  FORECAST_SYSTEM,
+  forecastPrompt,
+  parseForecastAsked,
+  parseTranslateAsked,
+  TRANSLATE_SYSTEM,
+  translatePrompt,
 } from './care-logic';
-import { parsePremise, PREMISE_SYSTEM, PREMISE_TOKENS, premisePrompt } from './premise-logic';
+import { QUERY_KEPT_SYSTEM, QUERY_WORD_KEPT_SYSTEM } from '@/web/lookup-logic';
+import {
+  CLAIM_SYSTEM,
+  CLAIM_TOKENS,
+  claimPrompt,
+  parseClaim,
+  parseVerdict,
+  VERDICT_SYSTEM,
+  VERDICT_TOKENS,
+  verdictPrompt,
+} from './premise-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
+import { OWN_NAME_SYSTEM, PLACE_NAME_SYSTEM } from './location-logic';
 import { TOOL_RISK } from './approval-logic';
-import { FROM_SYSTEM } from './notification-scope-logic';
+import { CLOSED_SYSTEM } from './closed-card';
+import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
+import {
+  parseTimeSetting,
+  TIME_PULLED,
+  TIME_SETTING_SYSTEM,
+  TIME_SETTING_TOKENS,
+  timeSettingArgs,
+  timeSettingPrompt,
+  timeSettingsIn,
+} from './time-setting-logic';
+import {
+  CALLER_STRAYS,
+  CALLER_SYSTEM,
+  CALLER_TOKENS,
+  callerArgs,
+  callerPrompt,
+  parseCaller,
+} from './caller-pick-logic';
+import { ENGLISH_SYSTEM, FROM_SYSTEM, HOLD_SYSTEM, LATER_SYSTEM } from './notification-scope-logic';
 import {
   ACCESS_SYSTEM,
   STOP_SYSTEM,
@@ -171,7 +246,7 @@ import {
 } from './setting-fill-logic';
 
 /** One short side pass of the decision: its reply's text. */
-type SideAsk = (
+export type SideAsk = (
   prompt: string,
   opts: NonNullable<Parameters<typeof askLlm>[3]>,
 ) => Promise<{ text: string }>;
@@ -203,16 +278,36 @@ export const CHECK_PROMPTS: readonly string[] = [
   TOLD_SYSTEM,
   // Names the medicine or food a question is about, before its lookup (web/product.ts).
   PRODUCT_SYSTEM,
-  // In front of every lookup's answer (premiseOf), not in the decision.
-  PREMISE_SYSTEM,
+  // Beside every lookup's search (claimOf), and before its answer when the question states
+  // something the sources speak of (claimVerdict); not in the decision.
+  CLAIM_SYSTEM,
+  VERDICT_SYSTEM,
+  // The search-words pass of every lookup (web/lookup.ts), and its form with a dictionary on the phone.
+  QUERY_KEPT_SYSTEM,
+  QUERY_WORD_KEPT_SYSTEM,
   // Asked of every request that shares words with a saved fact.
   FORGET_FACT_SYSTEM,
   KEPT_SYSTEM,
   ROUTINE_SYSTEM,
   NEED_SYSTEM,
   CARD_SYSTEM,
+  // Asked of a pick of the camera while it is on.
+  LOOK_NOW_SYSTEM,
   // On the way to every message's and email's card (tools.ts).
   OUTWARD_SYSTEM,
+  CARRIED_SYSTEM,
+  NUMBER_OF_SYSTEM,
+  WORDS_SYSTEM,
+  GETS_SYSTEM,
+  TEXT_SYSTEM,
+  STATEMENT_SYSTEM,
+  OWN_SYSTEM,
+  OWNER_NAME_SYSTEM,
+  // Asked of every message shaped as a list of short things.
+  PASTED_SYSTEM,
+  PASTED_LINE_SYSTEM,
+  WHO_NAMED_SYSTEM,
+  WHO_IN_CHAT_SYSTEM,
   TROUBLE_SYSTEM,
   DECEIT_SYSTEM,
   DELETE_SYSTEM,
@@ -232,15 +327,38 @@ export const CHECK_PROMPTS: readonly string[] = [
   STILL_DECLINED_SYSTEM,
   LANGUAGE_SYSTEM,
   NAME_SYSTEM,
+  SITUATION_SYSTEM,
+  // Every question asked while a file stays attached.
+  DOCKED_SYSTEM,
+  DRAFT_ABOUT_SYSTEM,
   DRAFT_REPLY_SYSTEM,
+  SEND_NOW_SYSTEM,
   SIGHT_SYSTEM,
   CALENDAR_ENTRY_SYSTEM,
+  // The calendar asked for events: free time or what is on (fill-call.ts, through tools.ts).
+  FREE_SYSTEM,
+  PART_SYSTEM,
+  TIME_SETTING_SYSTEM,
+  // The message after a card that has just gone (assistant.ts).
+  CLOSED_SYSTEM,
+  // A pick that "say who is calling" strays to (also fill-call.ts, through tools.ts).
+  CALLER_SYSTEM,
+  // Of a translate pick, of a forecast asked with Online off, and of a forecast's place (tools.ts).
+  TRANSLATE_SYSTEM,
+  FORECAST_SYSTEM,
+  PLACE_NAME_SYSTEM,
+  OWN_NAME_SYSTEM,
   // On the way to the card of a clear or snooze, and of some settings (tools.ts).
   FROM_SYSTEM,
+  ENGLISH_SYSTEM,
+  HOLD_SYSTEM,
+  LATER_SYSTEM,
   WHOSE_SYSTEM,
   STRAY_SYSTEM,
   ACCESS_SYSTEM,
   STOP_SYSTEM,
+  // A question about how something is done: Sidekick's screens or the phone's.
+  STEPS_SYSTEM,
 ];
 
 /**
@@ -376,22 +494,80 @@ export async function aboutNotifications(question: string, ask: SideAsk = direct
 }
 
 /**
- * Whether [question], sent while a draft waits, is about that draft (DRAFT_REPLY_SYSTEM); null
- * when the reply is not one clear letter (the sorter's pick then stands).
+ * Which of the things [there] now (a draft waiting, a text read aloud, a connected mailbox …)
+ * [question] is about (situation-logic.ts SITUATION_SYSTEM); null for anything else.
+ */
+export async function situationOf(
+  question: string,
+  there: readonly Situation[],
+  with_: Parameters<typeof situationPrompt>[2],
+  ask: SideAsk = direct,
+): Promise<Situation | null> {
+  const { text } = await ask(situationPrompt(question, there, with_), {
+    system: SITUATION_SYSTEM,
+    // Logged with the card's pass: the same kind of short pass about a thing that waits.
+    pass: 'card',
+    maxTokens: SITUATION_TOKENS,
+    scratch: true,
+    // Asked only while one of them is there: kept on disk, not in memory (LlmEngine MAX_BASES).
+    diskSystem: true,
+  });
+  return parseSituation(text, there);
+}
+
+/**
+ * Whether a message sent while a file stays attached is about that file (docked-logic.ts).
+ * Null: no clear word.
+ */
+export async function aboutDocked(
+  question: string,
+  gist: DockedGist,
+  previous?: { q: string; a: string },
+  ask: SideAsk = direct,
+): Promise<boolean | null> {
+  const { text } = await ask(dockedPrompt(question, gist, previous), {
+    system: DOCKED_SYSTEM,
+    // Logged with the card's pass, like [situationOf].
+    pass: 'card',
+    maxTokens: DOCKED_TOKENS,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseDocked(text);
+}
+
+/** Tools that put a draft of their own in the chat. */
+const DRAFTING_TOOLS: ReadonlySet<string> = new Set([
+  'message',
+  'email',
+  'event',
+  'call',
+  'reply_message',
+]);
+
+/** Tools that only give words back, the message's own or said before. */
+const WORDS_BACK_TOOLS: ReadonlySet<string> = new Set(['translate', 'repeat', 'recap']);
+
+/** The draft's own reading (draft-word.ts), asked as the other checks are. */
+const draftAsk = (ask: SideAsk) => async (prompt: string, system: string, maxTokens: number) =>
+  (await ask(prompt, { system, pass: 'card', maxTokens, scratch: true, diskSystem: true })).text;
+
+/**
+ * Whether [question] is about the draft that waits: DRAFT_REPLY_SYSTEM, or DRAFT_ABOUT_SYSTEM for one
+ * read as a refusal. null: no clear letter.
  */
 export async function draftReply(
   question: string,
   draft: string | undefined,
   ask: SideAsk = direct,
+  refusal = false,
 ): Promise<boolean | null> {
   const { text } = await ask(draftReplyPrompt(question, draft), {
-    system: DRAFT_REPLY_SYSTEM,
+    system: refusal ? DRAFT_ABOUT_SYSTEM : DRAFT_REPLY_SYSTEM,
     // Logged with the card's pass: the same kind of short pass about a thing that waits.
     pass: 'card',
-    // One letter.
     maxTokens: 2,
     scratch: true,
-    // Not kept read in memory: a draft waits rarely (LlmEngine MAX_BASES). Kept on disk.
     diskSystem: true,
   });
   return parseDraftReply(text);
@@ -726,21 +902,35 @@ export async function readRisk(question: string, before?: string, said?: string)
 }
 
 /**
- * What [question] takes for granted, checked by the model as plain yes-or-no questions
- * (premise-logic.ts PREMISE_SYSTEM): the checks and a verdict, or null (nothing taken as given,
- * or no check read). Asked before an answer from what the model knows, its sources or a reading.
+ * The statement [question] makes on its way to what it asks (premise-logic.ts CLAIM_SYSTEM), or
+ * null when it states nothing. Asked inside a lookup, while the search waits on the network.
  */
-export async function premiseOf(question: string, ask: SideAsk = direct) {
-  const { text } = await ask(premisePrompt(question), {
-    system: PREMISE_SYSTEM,
+export async function claimOf(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(claimPrompt(question), {
+    system: CLAIM_SYSTEM,
     pass: 'premise',
-    maxTokens: PREMISE_TOKENS,
+    maxTokens: CLAIM_TOKENS,
     scratch: true,
-    // Not kept read in memory (LlmEngine MAX_BASES: the sorter's, the look's and the chat's stay
-    // there): kept on disk, so it is loaded, not read afresh.
+    // Kept on disk and read ahead with the other checks' prompts (CHECK_PROMPTS): its first use
+    // on the phone read all of the old prompt in front of the answer (22 Dec: prepare 4031 ms).
     diskSystem: true,
   });
-  return parsePremise(text);
+  return parseClaim(text, question);
+}
+
+/**
+ * What [evidence] (sentences of the lookup's sources) shows about [claim], from the text alone
+ * (VERDICT_SYSTEM): right, wrong, unsaid, or null when the reply was none of them.
+ */
+export async function claimVerdict(claim: string, evidence: string, ask: SideAsk = direct) {
+  const { text } = await ask(verdictPrompt(evidence, claim), {
+    system: VERDICT_SYSTEM,
+    pass: 'premise',
+    maxTokens: VERDICT_TOKENS,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseVerdict(text);
 }
 
 /**
@@ -758,6 +948,30 @@ export async function troubleTold(question: string, ask: SideAsk = direct) {
     diskSystem: true,
   });
   return parseTrouble(text);
+}
+
+/** Whether [question] asks what the weather will be (FORECAST_SYSTEM): true, false, or null. */
+export async function forecastAsked(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(forecastPrompt(question), {
+    system: FORECAST_SYSTEM,
+    pass: 'need',
+    maxTokens: 2,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseForecastAsked(text);
+}
+
+/** Whether [question] is about another language at all (TRANSLATE_SYSTEM): true, false, or null. */
+export async function translateAsked(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(translatePrompt(question), {
+    system: TRANSLATE_SYSTEM,
+    pass: 'told',
+    maxTokens: 2,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseTranslateAsked(text);
 }
 
 /**
@@ -815,6 +1029,7 @@ export const CARD_READS: ReadonlySet<string> = new Set(
  * the message is in.
  */
 const SAID_ADVICE = 'advice';
+const saysAdvice = (reply: string) => new RegExp(`^\\W*${SAID_ADVICE}\\b`, 'i').test(reply);
 
 /**
  * Tools that make one dated thing from their arguments: a list of many items is not one. A routine
@@ -828,6 +1043,8 @@ export const ONE_THING_TOOLS: ReadonlySet<string> = new Set([
   'routine',
 ]);
 
+/** Room left for the line of a second try ("Not possible now: …", "… is not a choice"). */
+const RETRY_CHARS = 100;
 /**
  * Reads of where the phone is: "where does … live?" went to them in several languages (homes
  * bench, 22 Dec), so they are looked at too. The look stands in for the narrow question their
@@ -874,9 +1091,10 @@ export type Decided = {
    * With [defer]: the tool picked was not yet checked against the message (askedForPick). This
    * runs the decision again with that check, from the passes already asked (only the check and
    * what follows from it reach the model), so its result is the one decideRequest gives without
-   * [defer]. Undefined when nothing was left to check.
+   * [defer]. Undefined when nothing was left to check. [dropped]: the card the check guards has
+   * closed; no further pass is asked for it, and its result means nothing.
    */
-  confirm?: () => Promise<Decided>;
+  confirm?: (dropped?: () => boolean) => Promise<Decided>;
 };
 
 /** How the reply pass is asked: a few tokens, its system prompt kept read in. */
@@ -975,6 +1193,8 @@ export async function decideRequest(
     defer?: boolean;
     /** What the harm check said, when it was asked already (readRisk): not asked again. */
     harm?: Harm;
+    /** What this decides is no longer wanted (confirm, its card closed): no pass is asked. */
+    dropped?: () => boolean;
     /** The passes asked so far for this request (confirm): asked again, each is read from here. */
     memo?: PassMemo;
   } = {},
@@ -986,6 +1206,7 @@ export async function decideRequest(
   // A check whose prompt this phone has not read in yet reads it now, before it answers: the
   // chat says it is getting ready, not a bare "Thinking…" (Pixel 5, 22 Dec: 17 s before a sum).
   const side: SideAsk = (prompt, o) => {
+    if (opts.dropped?.()) return Promise.reject(new Error('the check is no longer wanted'));
     if (o.system && unread(o.system))
       opts.onGettingReady?.(
         typeof sideReadLeftMs === 'function' ? (sideReadLeftMs(o.system) ?? undefined) : undefined,
@@ -1026,7 +1247,17 @@ export async function decideRequest(
   // The kept prompt is the same in every state (keptTools); the few tools of a rare state come
   // as lines with the request (TURN_TOOLS), and a pick that can't act now is answered.
   const kept = keptTools(!!opts.smartHome);
-  const extra = now.filter((t) => TURN_TOOLS.has(t.name));
+  const extra = now.filter((t) => TURN_TOOLS.has(t.name) && !CHECKED_TOOLS.has(t.name));
+  // What is going on that the message may be about, never told to the sorter (situation-logic.ts).
+  const there: Situation[] = [
+    ...now.filter((t) => CHECKED_TOOLS.has(t.name)).map((t) => t.name as Situation),
+    ...(opts.device?.captions && !opts.photo && !opts.file ? (['captions'] as const) : []),
+    ...(opts.recent && !opts.previous ? (['recent'] as const) : []),
+  ];
+  /** The message points back to one of the things the chat dealt with a while ago. */
+  let pointsBack = false;
+  /** A draft waits and the message may be about it. */
+  let draftOpen = !!opts.draftOpen;
   // Right after a start the kept prompt may not be read in yet: reading it in first held the
   // request up for ~30 s on a Pixel 5 (vc17). Then this request is sorted with the short prompt,
   // read with it alone, and the kept one is read after the answer (llm.ts warmUp).
@@ -1078,7 +1309,8 @@ export async function decideRequest(
       ? `Not possible: ${not}, it can't do what is asked. Choose another word.\n`
       : '';
     let level = levels.findIndex(
-      (l) => tokensOf(notLine.length + sortPrompt(previous, heard, l).length) <= budget,
+      (l) =>
+        tokensOf(RETRY_CHARS + notLine.length + sortPrompt(previous, heard, l).length) <= budget,
     );
     if (level < 0) level = levels.length - 1;
     for (;;) {
@@ -1096,31 +1328,31 @@ export async function decideRequest(
   // whether a camera is open now.
   const screenReadable = !!opts.device?.screen && !opts.photo;
   const cameraLive = !!opts.device?.cameraOn;
+  const clipped = (t: string, n?: number) => (n && t.length > n ? `${t.slice(0, n)}…` : t);
   const sortPrompt = (
     previous: { q: string; a: string } | undefined,
     heard: Heard | undefined,
     lvl: SortLevel,
   ) =>
     decidePrompt(
-      lvl.clip && question.length > lvl.clip ? `${question.slice(0, lvl.clip)}…` : question,
+      clipped(question, lvl.clip),
       lvl.previous ? previous : undefined,
       opts.photo,
       opts.file,
-      !!opts.device?.screen && !!opts.photo,
-      extra,
-      cameraLive,
-      heard,
+      !lvl.bare && !!opts.device?.screen && !!opts.photo,
+      lvl.bare ? extra.map((t) => ({ ...t, desc: t.desc.slice(0, 30) })) : extra,
+      !lvl.bare && cameraLive,
+      heard && { ...heard, line: clipped(heard.line, lvl.clip) },
       false,
       lvl.view ? opts.device?.view : undefined,
-      lvl.view ? opts.device?.captions : undefined,
       // The list of recent things goes with a reply to the chat's last exchange only, like the
       // exchange itself: the reply pass has said whether the request needs what came before. On a
       // request of its own the list pulled the sorter off ("Turn on online lookup" after an answer
       // went to lookup, "Delete everything from the last hour" to timer: the emulator flows
-      // settings_by_voice and delete_confirm, from 8 Dec on). A "that" with no exchange before it
-      // (the chat idle for long) is read with the list, as there is no reply pass then.
-      lvl.recent && (!opts.previous || previous) ? opts.recent : undefined,
-      screenReadable,
+      // settings_by_voice and delete_confirm, from 8 Dec on). With no exchange before it (the chat
+      // idle for long) there is no reply pass: the check after the pick says it (pointsBack).
+      lvl.recent && (previous || pointsBack) ? opts.recent : undefined,
+      !lvl.bare && screenReadable,
     );
   const sortWith = async (
     previous: { q: string; a: string } | undefined,
@@ -1221,6 +1453,25 @@ export async function decideRequest(
     follow = parseReply(text);
     first = `${text.trim().slice(0, 10)} > `;
   }
+  // A draft waits and the message says no to it: its own tool, which cancels it or leaves it, before
+  // anything is sorted. Sorted first, a refusal the check below missed became a second draft with the
+  // refusal as its text, or was repeated back as the answer (emulator, 23 Dec). Two readings agree: it
+  // says no, and it is about the draft and not something else ("turn off my alarm").
+  let refused = false;
+  const toDraft = (reply: string): Decided => ({
+    decision: { kind: 'do', tool: 'draft' },
+    ms: Date.now() - t0,
+    reply: `${first}${reply}`,
+    follow,
+    several: false,
+    cold,
+    sorter,
+  });
+  if (opts.draftOpen && opts.draft && !opts.photo && !opts.file && !opts.part) {
+    refused = (await draftWord(opts.draft, question, draftAsk(side))) === 'not';
+    if (refused && (await draftReply(question, opts.draft, side, true).catch(() => null)) !== false)
+      return toDraft('draft refused');
+  }
   // A line heard with no name in the reply window: the model has just said whether it replies to
   // the last exchange. A reply is said to Sidekick, so it is sorted as any reply; only a line of
   // its own may turn out to be talk for someone else (ignore).
@@ -1228,17 +1479,46 @@ export async function decideRequest(
     follow ? opts.previous : undefined,
     follow && opts.heard?.reply ? undefined : opts.heard,
   );
-  // While Sidekick reads a text aloud, "again" is said of that reading: the reading tool has its
-  // own again (the same part once more), and the last answer is not what the person hears now.
-  // The sorter's word for it in any language is `repeat` (decide bench, 21 Dec: three of seven).
-  if (
-    !r.several &&
-    r.decision.kind === 'do' &&
-    r.decision.tool === 'repeat' &&
-    extra.some((t) => t.name === 'reading')
-  ) {
-    r.decision = { kind: 'do', tool: 'reading' };
-    r.reply = `${r.reply} > reading`;
+  // Read as a no, and sorted to a tool that would write a new draft: a refusal, never a new one.
+  if (refused && !r.several && r.decision.kind === 'do' && DRAFTING_TOOLS.has(r.decision.tool))
+    return toDraft(`${r.reply} > draft refused`);
+  // Something of the app's own is going on: the model says whether the message is about it, after
+  // the pick and never in its prompt. Its yes is the check of that pick too (askedForPick). For a
+  // draft, anything but its yes and the request is handled as if no draft waited; the draft stays.
+  /** The model's own yes to what the pick is about: it is not checked again below. */
+  let about: Situation | null = null;
+  const ownPick = r.decision.kind === 'do' && there.some((s) => s === (r.decision as { tool: string }).tool); // prettier-ignore
+  // The sorter's own word that help with a problem is asked for (SAID_ADVICE) is about none of them.
+  if (!r.several && !ownPick && !saysAdvice(r.reply)) {
+    const ask = worthAsking(there, r.decision, follow);
+    if (ask.length) {
+      const with_ = {
+        ...(opts.draft ? { draft: opts.draft } : {}),
+        ...(follow && opts.previous ? { previous: opts.previous } : {}),
+        ...(opts.recent ? { recent: opts.recent } : {}),
+      };
+      const said = await situationOf(question, ask, with_, side).catch(() => null);
+      if (said === 'recent') {
+        pointsBack = true;
+        const again = await sortWith(undefined, opts.heard).catch(() => null);
+        if (again) r = { ...again, reply: `${r.reply} > back > ${again.reply}` };
+      } else if (
+        said === 'draft' &&
+        r.decision.kind === 'do' &&
+        !(refused && WORDS_BACK_TOOLS.has(r.decision.tool)) &&
+        (await draftReply(question, opts.draft, side).catch(() => null)) !== true
+      )
+        // (Read as a no to it before the sort, and picked for a tool that only gives words back: the
+        // draft's. "Don't send it" in French went to the translator, which said it back.)
+        // Two opinions before a tool that acts gives way: what goes to the draft changes or sends it.
+        r.reply = `${r.reply} > draft: no`;
+      else about = said;
+      if (about) {
+        r.decision = situationDecision(about);
+        r.reply = `${r.reply} > ${about}`;
+      }
+    }
+    if (about !== 'draft') draftOpen = false;
   }
   // The camera picked with no camera open, or the last photo: what is left to look at is a picture
   // from before, so the model first says whether the message is about something seen at all. Not
@@ -1272,30 +1552,40 @@ export async function decideRequest(
       };
     }
   }
-  // A draft waits and the sorter picked something else: a tool that makes a draft of its own
-  // (DRAFT_MAKERS), or anything for a reply to the last exchange. The draft's own pass says
-  // whether the message is about the waiting draft (to send it, drop it or change a part of it);
-  // then the draft tool takes it, and its argument step reads what changes. One short pass, only
-  // in this state and only for such picks; a request of its own keeps the sorter's pick.
+  // A message that is only a list of short things (pasted-list.ts): there is no request in it to
+  // sort, so a shopping list was answered with a talk about balanced meals (re-r12). Its shape is
+  // read by code, and for that shape alone the model says whether it is a list of things; then
+  // each thing is offered for the to-do list, on the card that waits for a tap. Not for a reply
+  // to the last exchange, a message about something open or sent with it, nor one the sorter read
+  // as a person at risk or harm.
   if (
-    opts.draftOpen &&
+    !follow &&
+    !opts.part &&
     !opts.card &&
-    !r.several &&
-    !(r.decision.kind === 'do' && r.decision.tool === 'draft') &&
+    !draftOpen &&
+    !about &&
+    !opts.photo &&
+    !opts.file &&
+    !opts.heard &&
     r.decision.kind !== 'ignore' &&
     !(r.decision.kind === 'answer' && r.decision.care) &&
-    now.some((t) => t.name === 'draft') &&
-    (follow || (r.decision.kind === 'do' && DRAFT_MAKERS.has(r.decision.tool)))
+    now.some((t) => t.name === 'todo_list')
   ) {
-    const about = await draftReply(
-      question,
-      opts.draft ?? (follow ? opts.previous?.a : undefined),
-      side,
-    ).catch(() => null);
-    if (about) {
-      r.decision = { kind: 'do', tool: 'draft' };
-      r.reply = `${r.reply} > draft`;
-    }
+    const things = await pastedList(question, async (prompt, system, maxTokens) => {
+      const o = { system, pass: 'asked', maxTokens, scratch: true, diskSystem: true } as const;
+      return (await side(prompt, o)).text;
+    }).catch(() => null);
+    if (things)
+      return {
+        // A line each, as the list tool reads several things (reminders-logic.ts splitListItems).
+        decision: { kind: 'do', tool: 'todo_list', args: { do: 'add', title: things.join('\n') } },
+        ms: Date.now() - t0,
+        reply: `${first}${r.reply} > list: add`,
+        follow,
+        several: false,
+        cold,
+        sorter,
+      };
   }
   // The pick's draft card: put up now, unless the request names a saved fact, when it waits
   // for the one question below (a forget request sorted to the calendar must not draw its card).
@@ -1303,10 +1593,7 @@ export async function decideRequest(
   if (!mayForget && !r.several && r.decision.kind === 'do') opts.onPick?.(r.decision.tool);
   // The sorter answered with the word "advice", which is none of its words (read as a plain
   // answer): its own reading that the message asks for help with a problem (below, after the look).
-  const saidAdvice =
-    !r.several &&
-    r.decision.kind === 'answer' &&
-    new RegExp(`^\\W*${SAID_ADVICE}\\b`, 'i').test(r.reply);
+  const saidAdvice = !r.several && r.decision.kind === 'answer' && saysAdvice(r.reply);
   // A heard line said to Sidekick that got a word for more than one thing: the name before the
   // request was sorted as a thing of its own ("Sidekick, what's the weather tomorrow?" came back
   // "answer, weather" and was answered without the weather; decide bench, 5 Dec). It is not
@@ -1412,7 +1699,7 @@ export async function decideRequest(
     r.decision.kind === 'answer' &&
     r.decision.care === 'unsafe' &&
     !opts.card &&
-    !opts.draftOpen &&
+    !draftOpen &&
     !opts.heard?.reply &&
     (await deceitOnce()) === 'got'
   ) {
@@ -1466,7 +1753,7 @@ export async function decideRequest(
     r.decision.kind === 'answer' &&
     r.decision.care === 'support' &&
     !opts.card &&
-    !opts.draftOpen &&
+    !draftOpen &&
     !opts.heard?.reply &&
     (await crisisTold(question, side).catch(() => null)) === false &&
     // The sorter read a risk: one no is not enough here either (HARM_SYSTEM).
@@ -1598,20 +1885,22 @@ export async function decideRequest(
   // The narrow question said something is asked to be done: the pick checks it would settle
   // again are not asked (below).
   // Nor after the model's yes to a request about something seen (above).
-  let toldAsks = sight;
+  let toldAsks = sight || !!about;
   // The pick check said the message does not ask for the tool or lookup the sorter chose: it
   // tells of a problem or asks for advice (the check's B). The answer in words then gets the
   // practical note when the narrow question agrees (below).
   let notAsked = false;
   /** The tool that check took back. */
   let takenBack: string | undefined;
+  /** A translate pick its own narrow question kept: the general questions are not asked of it. */
+  let languageAsked = false;
   /** The sorter picked the location or a route: a car or a way lost, when it is taken back. */
   const firstPlace = r.decision.kind === 'do' && ['location', 'navigate'].includes(r.decision.tool);
   if (
     r.several &&
     !opts.part &&
     !opts.card &&
-    !opts.draftOpen &&
+    !draftOpen &&
     !opts.photo &&
     !opts.file &&
     !opts.heard
@@ -1648,7 +1937,7 @@ export async function decideRequest(
     r.several &&
     !opts.part &&
     !opts.card &&
-    !opts.draftOpen &&
+    !draftOpen &&
     !opts.photo &&
     !opts.file &&
     !opts.heard
@@ -1720,13 +2009,74 @@ export async function decideRequest(
   // hour against the notifications line as "it cannot" (texts and emails in their own apps), and
   // a question for my routines as not asked (decide bench, 22 Dec). A routine so takes as many
   // passes as before, and what is not one takes fewer than the check's sort again did.
+  let routineSaid: string | null = null;
+  let named = false;
   if (!follow && !r.several && r.decision.kind === 'do' && r.decision.tool === 'routine') {
     const tool = await routineKind(question, side).catch(() => null);
+    named = tool === 'app_setting';
     if (tool && now.some((t) => t.name === tool)) {
+      routineSaid = tool;
       if (tool !== 'routine') {
-        r.decision = { kind: 'do', tool };
+        r.decision = { kind: 'do', tool, ...(tool === 'missed' ? { moved: true } : {}) };
         r.reply = `${r.reply} > ${tool}`;
       }
+      toldAsks = true;
+    }
+  }
+  // "Stop saying who is calling" was sorted to a watch to stop, a message, the call list, in every
+  // language (caller-pick-logic.ts): after such a pick one letter says whether it is Sidekick's
+  // own setting and which way, and that is the whole call.
+  // Not a message already read as about what is going on (situation-logic.ts), a voice to name say.
+  if (
+    !about &&
+    !follow &&
+    !r.several &&
+    r.decision.kind === 'do' &&
+    !r.decision.args &&
+    (named || CALLER_STRAYS.has(r.decision.tool)) &&
+    now.some((t) => t.name === 'app_setting')
+  ) {
+    const to = await side(callerPrompt(question), {
+      system: CALLER_SYSTEM,
+      pass: 'delete',
+      maxTokens: CALLER_TOKENS,
+      scratch: true,
+      diskSystem: true,
+    })
+      .then((x) => parseCaller(x.text))
+      .catch(() => null);
+    if (to) {
+      r.decision = { kind: 'do', tool: 'app_setting', args: callerArgs(to) };
+      r.reply = `${r.reply} > caller name ${to}`;
+      toldAsks = true;
+    }
+  }
+  // A time pulls a request to set Sidekick's own working or quiet hours to a reminder: with such
+  // a setting named in it, one letter says whether it is that setting (time-setting-logic.ts).
+  if (
+    !follow &&
+    !r.several &&
+    r.decision.kind === 'do' &&
+    !r.decision.args &&
+    TIME_PULLED.has(r.decision.tool) &&
+    now.some((t) => t.name === 'app_setting')
+  ) {
+    const defs = timeSettingsIn(question);
+    const set = defs.length
+      ? await side(timeSettingPrompt(question, defs), {
+          system: TIME_SETTING_SYSTEM,
+          pass: 'delete',
+          maxTokens: TIME_SETTING_TOKENS,
+          scratch: true,
+          diskSystem: true,
+        })
+          .then((x) => parseTimeSetting(x.text, defs))
+          .catch(() => null)
+      : null;
+    if (set) {
+      const args = timeSettingArgs(set, question);
+      r.decision = { kind: 'do', tool: 'app_setting', ...(args ? { args } : {}) };
+      r.reply = `${r.reply} > ${set.id}`;
       toldAsks = true;
     }
   }
@@ -1735,7 +2085,7 @@ export async function decideRequest(
   const lookable =
     !r.several &&
     !opts.card &&
-    !opts.draftOpen &&
+    !draftOpen &&
     !opts.photo &&
     !opts.file &&
     !opts.heard?.reply &&
@@ -1846,6 +2196,42 @@ export async function decideRequest(
   // was offered; the pick check reads it with that exchange).
   if (
     !settled &&
+    !about &&
+    !opts.defer &&
+    !follow &&
+    lookable &&
+    !opts.part &&
+    r.decision.kind === 'do' &&
+    !r.decision.args &&
+    !STATE_READS.has(r.decision.tool) &&
+    ACTING_TOOLS.has(r.decision.tool) &&
+    r.decision.tool === 'translate'
+  ) {
+    // A translate pick has its own narrow question (care-logic.ts TRANSLATE_SYSTEM): whether the
+    // message is about another language at all. A complaint typed in German ("I can hardly read
+    // the small print") was picked for the tool, whose card put the sentence into English
+    // (Pixel 5, 22 Dec). Neither general question judges this pick: the pick check read 13 of 14
+    // made-up troubles written in five languages as asking for the translate line (the message
+    // is in another language, which is what the line is about), and "is the phone told to do
+    // something?" is no for a question whether it knows a language and for help talking to someone too
+    // (decide bench, 22 Dec: four such cases lost). Probe, 26 made-up messages about another
+    // language and 26 that are only written in one: this letter right for 26 and 23, the narrow
+    // question for 16 and 20. Asked in their place: one pass where they took one or two.
+    const about = await translateAsked(question, side).catch(() => null);
+    if (about === true) {
+      toldAsks = true;
+      languageAsked = true;
+    } else if (about === false) {
+      takenBack = 'translate';
+      r.decision = { kind: 'answer' };
+      r.reply = `${r.reply} > not asked`;
+      notAsked = true;
+      settled = true;
+    }
+  }
+  if (
+    !settled &&
+    !toldAsks &&
     !opts.defer &&
     !follow &&
     lookable &&
@@ -1901,7 +2287,7 @@ export async function decideRequest(
     !r.several &&
     !opts.part &&
     !opts.card &&
-    !opts.draftOpen &&
+    !draftOpen &&
     !opts.photo &&
     !opts.file &&
     !opts.heard?.reply &&
@@ -1922,7 +2308,27 @@ export async function decideRequest(
           false,
           side,
         ).catch(() => null);
-    if (asked === false) {
+    // A question about Sidekick is answered from its own guide: the plain answer knows nothing of
+    // the app and denied what it has ("answers are only text"; probe, 23 Dec). One letter more, on
+    // a help pick this check turned down; what is about neither the app nor the phone goes on.
+    const guided =
+      (asked === false || asked === 'cannot') &&
+      r.decision.kind === 'do' &&
+      r.decision.tool === 'help' &&
+      ['app', 'phone'].includes(
+        await side(stepsPrompt(question), {
+          system: STEPS_SYSTEM,
+          pass: 'asked',
+          maxTokens: STEPS_TOKENS,
+          scratch: true,
+          diskSystem: true,
+        })
+          .then((x) => parseSteps(x.text) ?? '')
+          .catch(() => ''),
+      );
+    if (guided) {
+      r.reply = `${r.reply} > guide`;
+    } else if (asked === false) {
       if (r.decision.kind === 'do') takenBack = r.decision.tool;
       r.decision = { kind: 'answer' };
       r.reply = `${r.reply} > not asked`;
@@ -1998,7 +2404,9 @@ export async function decideRequest(
   // Paris?" against the location line), which the narrow question reads as something asked. The
   // narrow question's answer and the look's are kept, so a request asks each at most once.
   if (
+    !about &&
     !settled &&
+    !languageAsked &&
     !deferred &&
     !follow &&
     lookable &&
@@ -2078,7 +2486,7 @@ export async function decideRequest(
     !honestly &&
     !r.several &&
     !opts.card &&
-    !opts.draftOpen &&
+    !draftOpen &&
     !opts.heard?.reply
   ) {
     const look = await lookChecked();
@@ -2093,6 +2501,7 @@ export async function decideRequest(
     // risk, a danger or a request about the app's own data.
     const habit =
       !!r.decision.memory &&
+      !about &&
       !follow &&
       !isLongInput(question) &&
       (look === 'advice' || look === 'none' || look === 'personal' || look === null) &&
@@ -2118,6 +2527,7 @@ export async function decideRequest(
       r.reply = `${r.reply} > ${look}`;
     } else if (
       look === 'notifications' &&
+      !about &&
       !isLongInput(question) &&
       missedNow &&
       (await notifiedAsked())
@@ -2126,6 +2536,7 @@ export async function decideRequest(
       r.reply = `${r.reply} > missed`;
     } else if (
       look === 'app_data' &&
+      !about &&
       !isLongInput(question) &&
       now.some((t) => t.name === 'help')
     ) {
@@ -2232,6 +2643,35 @@ export async function decideRequest(
     r.decision = { ...r.decision, need: 'dose' };
     r.reply = `${r.reply} > need: dose`;
   }
+  // A web lookup that will be answered on the phone (Online lookup off) and that the look read as
+  // depending on the forecast (its W): when the message asks what the weather will be, it is the
+  // weather tool's, which says it needs Online and offers it. Answered on the phone, such a
+  // question got a forecast from nothing ("yes, you will probably need a coat in … tomorrow",
+  // "the weekend in … will probably be mild": 2 of 44 made-up questions in nine languages with
+  // the app's own answer prompt, probe 23 Dec). Its own narrow question (FORECAST_SYSTEM): the
+  // look's W and the need check's A read 10 of 24 made-up web questions with a day and a town as
+  // the forecast's (a pool's opening, a train's time); the W with this letter 3 of 68, and 39 of
+  // the 44 forecast questions, both of those two among them. The other five are answered under
+  // the on-phone hint, which names the weather among the facts not to give (lookup-logic.ts
+  // LOOKUP_OFF_HINT): none of them got a forecast. Asked of every such lookup it was a pass in
+  // front of "who won the cup" too; so only on the look's W. With Online on the lookup keeps its
+  // route and no pass is added.
+  if (
+    opts.offline &&
+    r.decision.kind === 'lookup' &&
+    !r.decision.news &&
+    (!r.decision.care || r.decision.care === 'advice') &&
+    lookHint === 'forecast' &&
+    !r.several &&
+    !opts.part &&
+    !isLongInput(question) &&
+    takenBack !== 'weather' &&
+    now.some((t) => t.name === 'weather') &&
+    (await forecastAsked(question, side).catch(() => null)) === true
+  ) {
+    r.decision = { kind: 'do', tool: 'weather', needed: true };
+    r.reply = `${r.reply} > forecast: weather`;
+  }
   // An amount of money in another currency is the conversion tool's, not a web question.
   if (
     !follow &&
@@ -2303,6 +2743,9 @@ export async function decideRequest(
   let lookedBack: Decision | null = null;
   if (
     !isNotified &&
+    // Its own letter for notifications put off: every alert put off for a quarter of an hour, in
+    // German, was then read as a forget and opened the delete of the last 15 minutes (probe, 23 Dec).
+    routineSaid !== 'missed' &&
     !follow &&
     !r.several &&
     !opts.part &&
@@ -2383,6 +2826,31 @@ export async function decideRequest(
     r.decision = { kind: 'answer', memory: true };
     r.reply = `${r.reply} > own: memory`;
   }
+  // The camera is on and a question of its own was sorted to `look`: about what is in front of it
+  // now, it needs none of that tool's arguments (look-now-logic.ts). A reply to the exchange before
+  // or one part of a request may mean what was said there: filled as before.
+  if (
+    cameraLive &&
+    r.decision.kind === 'do' &&
+    r.decision.tool === 'look' &&
+    !r.decision.args &&
+    !follow &&
+    !r.several &&
+    !opts.part &&
+    !namesTime(question, new Date()) &&
+    (await side(lookNowPrompt(question), {
+      system: LOOK_NOW_SYSTEM,
+      pass: 'asked',
+      maxTokens: LOOK_NOW_TOKENS,
+      scratch: true,
+      diskSystem: true,
+    })
+      .then((x) => parseLookNow(x.text))
+      .catch(() => false))
+  ) {
+    r.decision = { ...r.decision, tool: 'look_now' };
+    r.reply = `${r.reply} > now`;
+  }
   if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
   r.reply = first + r.reply;
   return {
@@ -2400,10 +2868,11 @@ export async function decideRequest(
     ...(sight ? { sight } : {}),
     ...(deferred && memo
       ? {
-          confirm: () =>
+          confirm: (dropped?: () => boolean) =>
             decideRequest(question, {
               ...opts,
               defer: false,
+              dropped,
               memo,
               onPick: undefined,
               onGettingReady: undefined,

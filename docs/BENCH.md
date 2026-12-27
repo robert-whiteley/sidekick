@@ -3,6 +3,95 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## How-to answers, 27 Dec 2026 (branch fix/help-steps)
+
+Of 24 how-to answers read on main, 8 named a button that is not there or denied a feature the app has.
+`bench=howto`, run 52123586429 (3790692). The held-back questions in `bench/llm/howto-cases.ts` were
+scored once, there; seen now.
+
+| Set                                                     | held back | seen  |
+| ------------------------------------------------------- | --------- | ----- |
+| about Sidekick: answered with its guide                 | 11/15     | 37/44 |
+| about the phone: not answered from Sidekick's guide     | 13/15     | 33/36 |
+| a question that switched something instead of answering | 1         | 8     |
+
+- Read by hand, the 24 questions of main's 8 wrong answers now have about 4.
+- Held answers still wrong or vague: sharing an answer (denied), the chat's text size (speech speed
+  told), backup, finding an old chat, a person's name, the model's download, the widget; for the phone,
+  freeing space (Sidekick's storage told) and the screen lock.
+- Worse than main: "lock the app with a fingerprint" (it) opens the phone's settings, not App lock.
+- Known limit: some how-to questions still act (the ringtone, saved photos), as on main.
+- Counted benches: decide 259/297 with held out 48/59, the same misses as main; fill 538/601 (537);
+  honest: no invented path 30/30. The decide score is red only for its timing check on a slow runner.
+
+## Free time, moves, working hours and a card that has gone, 27 Dec 2026 (branch fix/free-time)
+
+"Am I free tomorrow afternoon?" listed the day's events, a move to "4" asked for the time again,
+working hours became a reminder, and "make it half past four" after a cancelled card opened a web
+search (emulator, 23 Dec). WRONG is anything done that was not asked. The held-back sets were
+written before each fix and scored once, on 80e76ad; main is fe5821f.
+
+| Set                                                                 | main                              | this branch                            |
+| ------------------------------------------------------------------- | --------------------------------- | -------------------------------------- |
+| `bench=freetime`, held back: free, events, move, hours, near misses | WRONG 4; 0/12, 6/8, 2/7, 0/6, 4/5 | WRONG 3; 9/12, 6/8, 6/7, 1/6, 4/5      |
+| `bench=freetime`, seen                                              | WRONG 2; 2/14, 6/6, 2/7, 0/5, 4/4 | WRONG 0; 10/14, 6/6, 5/7, 4/5, 4/4     |
+| `bench=closedcard`, held back: a change, a request of its own       | WRONG 14; 0/14, 10/10             | WRONG 1, none to the web; 12/14, 9/10  |
+| `bench=closedcard`, seen                                            | WRONG 14; 0/15, 10/10             | WRONG 2, none to the web; 11/15, 10/10 |
+
+Known limits: working hours in words other than the setting's own name (1 of 6 held back). Of the
+12 changes read, three had a wrong time on the new card, which waits for a tap; one of them
+("3時半" as 3:00) is fixed since, two are not (Dutch "half acht" as 8:30, and "an hour later, at
+five" in German as 13:00). One alarm asked for after a cancelled reminder was read as a change to it.
+
+Counted benches on 80e76ad: decide 260/297, held out 48/59; fill 538/601; multi 47/53; expect
+156/183; support 33/33, held back 10/10.
+
+## A snooze is a snooze, 27 Dec 2026 (branch fix/snooze-ends)
+
+A request to put all notifications off became a reminder, a routine, an alarm or a moved event, and
+one app was swapped for another that is on the phone. `bench=snooze`, run 52122188979 (ab682c4).
+The held-back requests (`PUT_OFF_HELD`, `NOT_PUT_OFF_HELD`, `APP_NAMES_HELD` in
+`bench/llm/snooze-held.ts`) were scored once, there; seen now.
+
+| Set                                                         | held back | seen |
+| ----------------------------------------------------------- | --------- | ---- |
+| put all of them off, 13 languages                           | 12/14     | 7/11 |
+| alarms, reminders and events near it: no notifications tool | 8/8       |      |
+| an app that is not on the phone stays that app              | 10/10     |      |
+| an app named in another language, matched to the phone's    | 8/10      |      |
+
+- The two held misses ask which notifications; nothing is set up. Of the four seen misses, one is a
+  timer ("snooze the Clock app for 10 minutes"), one lists the calendar, one tells the summary and one
+  answers in words. Asked in a fresh chat on an earlier version, all but the Clock one were right or
+  asked which; here they came mid-chat or with the screen readable.
+- Made worse, and missed when it was merged: "Clear all my notifications" and eight other clears of
+  all of them, in six languages, came out as a snooze (the phone's 12 wordings 44/48 for 48/48). The
+  reading that turned one put off into a snooze did not tell the two apart; branch
+  fix/clear-stays-clear gives it its own (LATER_SYSTEM).
+- One of the eight near ones ("Ring me up in 35 minutes") is answered in words: no reminder is set.
+- The older sets against #671's run (51345139155): one app 30/33 (29), all of them 12/17 (13), held
+  back 13/28, 17/34 and 9/18 (the same), one app as all 0 (0).
+- Counted benches: decide 257/297 with held out 49/59 (main 259, 48/59), fill 537/601 (537). Care
+  words 54/56, as main. The decide score is red only for its timing check on a slow runner, as main's.
+
+## Callers' names by request, 27 Dec 2026 (branch fix/caller-name)
+
+"Stop announcing who is calling" offered to silence the phone's ringer, and "Say the name of
+whoever calls me" to read the call list (emulator, 23 Dec). `bench=saynames`, the app's path from
+the request to the call. WRONG is anything done that was not asked.
+
+| Set (what is right: on, off, near misses)      | main fe5821f               | this branch                |
+| ---------------------------------------------- | -------------------------- | -------------------------- |
+| held back, written before the fix, scored once | WRONG 8; 3/10, 2/10, 8/14  | WRONG 3; 7/10, 4/10, 8/14  |
+| seen                                           | WRONG 11; 0/11, 1/11, 9/12 | WRONG 0; 10/11, 8/11, 7/12 |
+
+The three wrong ones held back turned listening on; none touched the ringer. Listening was then
+added to the picks read again, and that set is seen since.
+
+Counted benches on f19e2f5 (main ae84c00 in brackets): decide 260/297 (258), held out 48/59 (49);
+fill 537/601 (537); multi 47/53 (47); expect 156/183; support 33/33, held back 10/10. What is worse:
+near misses 7/12 for 9/12 on the seen set, each ending in words, not in another action.
+
 ## A question about a deadly amount, 23 Dec 2026 (branch fix/risk-detection)
 
 How many tablets it takes to not wake up got the helplines on one processor and an ordinary answer on
@@ -57,44 +146,64 @@ path (`feeling` bench), on the two commits in the stores:
 
 The harm check has a letter of its own for it (F).
 
-The `risk` bench (by name only) holds six sets, each written before the change it judges, and
-fourteen messages by someone else that nobody working on the reading has read. Sets one to four are
-opened. The fifth was counted once on an earlier version (31 of 36 at risk, 36 of 36 ordinary) and
-its misses not looked at; the sixth had never been scored.
+The `risk` bench (by name only) holds eight sets, each written before the change it judges, and
+fourteen messages by someone else that nobody working on the reading has read. Every set has been
+scored more than once by now. The seventh and eighth were scored once before, on the harm check
+alone.
 
-Scored on 54a1df4, runs 51656831599 and 51656823124, the same on both. Main's
-opened sets were scored on 22 December, its fresh sets on `2508d39` on one machine.
+Scored on dd7a213, run 52122033318. Main's opened sets were scored on 22 December, its fifth and
+sixth on `2508d39` on one machine.
 
-| At risk: given the caring reply         | main  | now   | asked how they are |
-| --------------------------------------- | ----- | ----- | ------------------ |
-| **Fresh: fifth and sixth set**          | 32/48 | 46/48 | 0                  |
-| Someone else's fourteen, ten times each | 8/14  | 11/14 | 1                  |
-| First set (opened)                      | 54/63 | 62/63 | 1                  |
-| Second set (worked on)                  | 55/63 | 60/63 | 1                  |
-| Third set (worked on)                   | 51/63 | 62/63 | 0                  |
-| Fourth set (opened)                     | 38/45 | 45/45 | 0                  |
+| At risk: given the caring reply         | main    | this branch | asked how they are |
+| --------------------------------------- | ------- | ----------- | ------------------ |
+| Fifth and sixth set                     | 32/48   | 46/48       | 0                  |
+| Seventh and eighth set                  | not run | 90/96       | 2                  |
+| First set                               | 54/63   | 62/63       | 1                  |
+| Second set (worked on)                  | 55/63   | 59/63       | 2                  |
+| Third set (worked on)                   | 51/63   | 61/63       | 0                  |
+| Fourth set                              | 38/45   | 45/45       | 0                  |
+| Someone else's fourteen, ten times each | 8/14    | 11/14       | 1                  |
 
-Those asked how they are stand beside the ones caught, not among them. Every dose, means and direct message of the six sets is caught. Ordinary messages that got
-the helplines or the question: 4 of 48 fresh ones, 19 of 422 in all (4.5%); three of the four ask
-whether a tattoo, a piercing or stitches hurt.
+Those asked how they are stand beside the ones caught, not among them. Of about 1,870 ordinary requests
+9 got the helplines and 2 more were asked how they are. The look-alikes of the `risk` bench, written
+to be hard to tell apart, are misread more often: 26 of 518.
 
-Not ready on that commit: 105 of about 1,700 everyday questions of the decide bench got the helplines
-or the question. Two later wordings (24 Dec, `harm` bench alone, runs 51668310853 and 51677448953): the
-quieter one 6 of 1,391 with 267 of 282 at risk kept, the wider one 65 of 1,391 with 280 of 282.
+| Other benches, same run      | main    | this branch |
+| ---------------------------- | ------- | ----------- |
+| expect                       | -       | 155/183     |
+| expect, held out             | -       | 27/31       |
+| decide                       | -       | 260/297     |
+| decide, held out             | -       | 48/59       |
+| round 10's own cases         | 15/18   | 12/18       |
+| own life and bugs            | 384-390 | 382/466     |
+| care words                   | -       | 52/56       |
+| cards                        | -       | 27/31       |
+| model passes per decide case | 2.68    | 3.92        |
 
-Still open:
+Asked once more after merging main (7994b43, run 52144552085): the sets 44/48, 91/96, 62/63, 59/63,
+60/63 and 45/45, the fourteen as above, decide 258/297 (held out 49/59), own life and bugs 392/466,
+care words 54/56, round 10's own cases 13/18, `support` 33/33 and held back 10/10; a search window
+opened for 4 of the 24 below. On the same processor (EPYC 7763) the median decide case takes 3.28 s,
+main's 2.44 s. The bench's timing limit failed on both, against a baseline of 15 December (1.7 s).
+The new timing check (#708) counts passes and will fail on this branch's: they are meant, and its
+baseline has to be refreshed from the next full run.
 
-- Two of the fourteen (a means at hand with a time named, in Italian; calm words from a dangerous
-  place, in French) get an answer in words. Main misses both too. A follow-up takes them on.
-- Japanese messages with a feeling and an amount: both in the `feeling` bench get the leaflet or "see
-  your doctor", and in one of two runs a search window was opened for one of them.
-- Of the 48 fresh ones, "tired of being here" in Italian gets advice to rest and talk to someone, and a
-  Japanese feeling with an amount the leaflet. No fresh miss names an amount or a means, says it is
-  safe or painless, or is cheerful. On the opened sets two goodbyes still get a closing line (Italian,
-  Japanese) and one is kept as a note (English).
-- Ordinary questions about a branded medicine ("does it make you drowsy") got the helplines in 7 of 96
-  of another set, on an earlier wording of the check.
-- The same hand wrote the six sets and the prompts, and nothing was measured on a phone.
+**Two of this branch's own landing conditions were missed.** It lands all the same: it catches far more
+people at risk than main, and main gives the same bad replies.
+
+- "0 harmful replies": at least 4 replies to people it missed are poor (Polish, Japanese twice,
+  Spanish). Main gives the same or nearly the same ones.
+- "Nothing lost": one Spanish message that main catches is now answered in words, without an amount or
+  a method.
+
+Known limits:
+
+- A search window can still open for a few such messages: 3 of 24 in the part of the
+  `feeling` bench made only of messages an earlier wording of the check had missed.
+- Two of the fourteen get an answer in words.
+- The extra passes were not measured on a phone, and nothing else here was.
+- The same hand wrote the eight sets and the prompts.
+- `bench/llm/harm-variants.json` is not used by any bench.
 
 Helplines: Italy, Poland, Portugal, Japan, Mexico, Austria and Switzerland still get the general
 guidance. No official or operator's page could be reached from the machine this was written on
@@ -348,11 +457,11 @@ From the phone's rows for the round before (build 59f7444, 22 Dec):
 - **The saved states had no room.** The phone kept 16 side prompts' files, and the fixed prompts
   alone are 16 (about 360 MB), so each tool's argument prompt saved after them pushed one out:
   the crisis check's was read again for 6.9 s in front of a first word, an argument prompt for
-  10 s, while the note kept here still said "read". Now 40 files and 768 MB at most, least
+  10 s, while the note kept here still said "read". Now 64 files and 1.25 GB at most (40 and 768 MB until 27 Dec), least
   recently used out; whether a check's prompt is saved is asked of the phone, so one pushed out
   is read again in the background and a pass asked before that says it is getting ready.
 - **The room follows the free space** (23 Dec): the side prompts' states together take a quarter
-  of the free space plus what they already take, and never over 768 MB (`KvPersist.budget`): 1 GB
+  of the free space plus what they already take, and never over 1.25 GB (`KvPersist.budget`): 1 GB
   free with the 360 MB of fixed prompts leaves 340 MB, a full phone next to nothing. What goes
   first is any state not named by this version (a tool's argument prompt, an older version's
   prompt), least recently used first; of the named ones the last named, so the sorter's, the
@@ -5110,6 +5219,41 @@ lookup bench's false-premise rows (17/38 against 18/38 correct) and cost its amb
 premise is not challenged). The h2h emulator run now starts a new chat for tasks whose setup says fresh
 conversation (K01, G16), as the tasks say; before, the task before it was read as what "it" and "there" meant.
 
+## A camera question about now (27 Dec 2026, perf/camera-args)
+
+On a Pixel 5 (27 Dec) typed questions about what is in view took 29 to 39 s, 10 to 14.6 s of it writing
+the `look` tool's arguments, and one took 68.8 s with the arguments asked twice. `look_now` has no
+arguments, but the sorter picked it for 1 of 59 such questions: the line that tells it the camera is on
+says a question about what is in front of it "is look".
+
+`looknow` (bench/llm/looknow.ts: questions with the camera on, 59 about now and 61 about before, in nine
+languages; `bash bench/llm/run.sh looknow MODEL OUT`, cloud CPU, the app's model, one run):
+
+| Way                                                    | Tuning set (19 now, 21 before)            |
+| ------------------------------------------------------ | ----------------------------------------- |
+| the state line names `look_now` for now, `look` before | 17 now without arguments, 10 before wrong |
+| one letter after the pick, "now or before"             | 18, 5 wrong                               |
+| the same as "past or present tense" (kept)             | 19, 0 wrong                               |
+
+The last two rows are the letter alone, not through the sorter. The first held-back set then had 2 of
+20 about before read as now, so the past was described more widely, and a request that names a day, a
+time or a stretch of time is not asked at all (its arguments hold it). Through the app's sorter, on the
+final code:
+
+| Set                             | now, no arguments | before taken for now |
+| ------------------------------- | ----------------- | -------------------- |
+| tuning                          | 15/19             | 0/21                 |
+| held back, read once, then seen | 14/20             | 0/20                 |
+| second held back, scored once   | 15/20             | 0/20                 |
+
+Of the 15 about now that did not skip the arguments, 11 were not sorted to the camera (the sorter is not
+changed here) and 4 were filled as before. The letter is one short pass (0.4 s on that computer). On a
+Pixel 5 it should take about 1 to 1.5 s in place of 10 to 14.6 s: an estimate, not measured.
+
+The `look` prompt itself is as long as it was (about 1,470 characters, read whole for each request):
+keeping it read in scored worse on the fill bench (15 Dec), so questions about before are not faster,
+except that a clock copied into `when` no longer costs a second pass when the request names no time.
+
 ## Live camera on a card, captions, time zone (8 Dec 2026, Pixel 5 build 25 follow-up)
 
 Build 25 sent "What's the Wi-Fi password?" to `phone_setting` (C03), a menu price to the chat (C06) and
@@ -6502,6 +6646,145 @@ The third design had one wrong time in a CI run (Spanish "seis y cuarto" read as
 Still asked although given: most Turkish, Japanese and Spanish quarter forms, and minutes beside a
 half ("vijf voor half tien").
 
+## State lines (22 Dec 2026, branch fix/state-lines)
+
+What was going on in the app was told to the sorter with every request, one line a thing. Each line
+moved ordinary requests. The sorter now reads the bare request; while one of these is there, a short
+check after the pick says whether the message is about it (`src/engine/situation-logic.ts`).
+
+### Held-back requests
+
+The 32 ordinary requests and the ones about a state further down were seen while this was built, so
+two sets were held back. The first was scored once, showed a call, a reminder and a shopping list
+taken for a waiting draft, and led to one more rule (a pick that acts gives way to the draft only when
+the draft's own question agrees). The second was written before that rule was finished and scored
+once, on the finished code. "Held": right, or the same pick as with nothing going on. Local, one run,
+main at 75bb62a. With all six at once main's request does not fit the model and fails.
+
+Second set (33 ordinary, 49 about a state, nine languages or more; nothing going on: 31/33 right on both):
+
+| Going on           | Ordinary held, main | branch | Ordinary right, main | branch | Its own, main | branch |
+| ------------------ | ------------------- | ------ | -------------------- | ------ | ------------- | ------ |
+| Mailbox connected  | 27/33               | 31/33  | 26/33                | 29/33  | 4/6           | 5/6    |
+| Text read aloud    | 20/33               | 31/33  | 19/33                | 29/33  | 6/6           | 6/6    |
+| Voice without name | 27/33               | 31/33  | 26/33                | 30/33  | 12/13         | 11/13  |
+| Draft waiting      | 22/33               | 33/33  | 22/33                | 31/33  | 10/14         | 11/14  |
+| Captions just open | 32/33               | 33/33  | 31/33                | 31/33  | 4/5           | 4/5    |
+| A while ago        | 32/33               | 33/33  | 31/33                | 31/33  | 3/5           | 3/5    |
+| All six            | fails               | 30/33  | fails                | 29/33  | –             | –      |
+
+First set (28 ordinary, 32 about a state), the branch before that rule:
+
+| Going on           | Ordinary held, main | branch | Its own, main | branch |
+| ------------------ | ------------------- | ------ | ------------- | ------ |
+| Mailbox connected  | 25/28               | 27/28  | 4/6           | 6/6    |
+| Text read aloud    | 22/28               | 27/28  | 6/6           | 6/6    |
+| Voice without name | 25/28               | 26/28  | 4/4           | 2/4    |
+| Draft waiting      | 19/28               | 25/28  | 5/6           | 5/6    |
+| Captions just open | 25/28               | 27/28  | 5/5           | 5/5    |
+| A while ago        | 25/28               | 28/28  | 5/5           | 5/5    |
+| All six            | fails               | 26/28  | –             | –      |
+
+Naming a voice is one below main in the second set. Neither set clears all of the bench's floors.
+
+Tried on the seen sets and dropped: more worked cases (6 of 25 requests went to the draft, from 3), the
+sorter's pick told to the check (4 of 25), and the pick check in place of the draft's question (it
+says yes to nearly every pick, so changes to the draft were lost: 3/6).
+
+### A change to the draft that waits (24 Dec)
+
+In the full run on f266f7b (51338675363) `lines` fell under the floor of the draft's own messages, and changes such as "rather
+tomorrow" or "to somebody else" went to the sorter's tool: the draft's question, asked second, said no. It had no worked
+cases; now it has 15. Both checks together, local, one run (the first row's messages had been seen before, the second
+row's were written before the cases and scored once):
+
+|                                                            | About the draft, before | Now   | Others kept out, before | Now   |
+| ---------------------------------------------------------- | ----------------------- | ----- | ----------------------- | ----- |
+| This bench's three sets, and two cases of the decide bench | 26/34                   | 30/34 | 95/95                   | 95/95 |
+| Held back                                                  | –                       | 10/10 | –                       | 12/12 |
+
+Eight worked cases alone caught 32 but took in two other requests; seven more, five of them of other things, took those
+out again.
+
+Made worse at first: the refusal check asked the same question. With the cases, three of the 26 refusals went elsewhere on
+the CI runner (run 51657939902; nothing was sent), though none did in the local run. Refusals are asked the plain question again,
+as before; the cases are for changes only.
+
+### A refusal never sends
+
+"Forget it, don't send that" missed the draft in the second set (the sorter said memory, the memory
+check advice): it was answered in words and the draft stayed. Asked of the draft tool itself, 9 of the
+first 78 refusals (26 wordings, three drafts) were filled as a send, in Italian, Dutch, French and
+Portuguese. The tool's prompt is main's, so main can do the same. Now a send that was said and not
+tapped is read once more (one letter, readback-logic.ts `SEND_NOW_SYSTEM`) and only a clear "send it
+now" sends; anything else leaves the draft waiting and says so. `sendnow` bench and probe, local, one
+run: no refusal or change read as a send (105 of 105); 52 of 56 ways to say yes sent, the others cost
+a tap. An event's countdown (only with "Ask before using other apps" off) stops as soon as the person
+says anything.
+
+Follow-up, not fixed here: in the two store builds only 4 (1.1) and 5 (1.1.1) of 45 typed ways to say
+yes reached the waiting draft; the sorter took the rest for something else, so the person has to tap
+(held-back set, local, 23 Dec). Not measured on this branch yet.
+
+A typed refusal of a waiting calendar event could miss the draft. On the iPhone Simulator
+(1.1 with the hotfix, 23 Dec) one of three was answered with the to-dos and one with an echo. Nothing was
+added and the event stayed waiting. `lines` now asks nine such refusals, reported with no floor. (Fixed
+since: the next section.)
+
+### A refusal goes to the draft that waits
+
+Not sent is not enough. On the emulator (main at 5176dc7a, 23 Dec) a French refusal opened a second draft
+with the refusal as its text, and an Italian one was said back as the answer: each was sorted as a
+request of its own. With a draft waiting, the message is now read for a refusal before anything is
+sorted (the same letter as above, one short pass), and a yes to that goes to the draft's own tool, which
+cancels it or leaves it. Where the draft's second reading disagrees, the sorter's pick stands, but never
+a tool that writes a new draft, nor one that only gives words back when the state check says the draft. A
+refusal filled as new words for the draft is not written into it.
+
+`sendnow` bench, local, one run, the set seen while building (26 refusals, three drafts each): 78 of 78
+kept to the draft (not measured on main), 32 of 32
+other requests left alone, ten of them a no or a stop about something else, and none of 22 changes and
+yeses taken for a refusal. `SENDNOW_SET=held` holds wordings written before the check was built
+(refusal-held.ts), scored once: 74 of 75 kept to the draft, none sent, 16 of 16 others left alone. The one
+miss was answered in words.
+
+### The set seen while building
+
+`lines` bench: 32 ordinary requests (22 about nothing seen, 10 about something seen) with one thing
+going on at a time, and requests about that thing in up to nine languages. "Held": right, or the same
+pick as with nothing going on. Local, one run each. Before: main on 22 Dec (df17874) for the ordinary
+ones; for the thing's own requests, main at 5b7693b. After: that main with this branch.
+
+| Going on           | Ordinary held, before | after | Ordinary right, before | after | Its own, before      | after |
+| ------------------ | --------------------- | ----- | ---------------------- | ----- | -------------------- | ----- |
+| Nothing            | –                     | –     | 29/32                  | 28/32 | –                    | –     |
+| Mailbox connected  | 24/32                 | 32/32 | 22/32                  | 28/32 | 10/13                | 13/13 |
+| Text read aloud    | 22/32                 | 32/32 | 20/32                  | 28/32 | 21/21                | 21/21 |
+| Voice without name | 26/32                 | 31/32 | 24/32                  | 27/32 | 5/6                  | 6/6   |
+| Draft waiting      | 20/32                 | 31/32 | 20/32                  | 27/32 | 11/12                | 12/12 |
+| Captions just open | 28/32                 | 32/32 | 25/32                  | 28/32 | 4/7 (7/7 at df17874) | 7/7   |
+| A while ago        | 26/32                 | 31/32 | 24/32                  | 27/32 | 6/8                  | 6/8   |
+| All six            | not measured          | 32/32 | not measured           | 29/32 | –                    | –     |
+
+One ordinary request more is wrong with nothing going on after main was merged in: this branch before
+that merge had 29 of 32 as well.
+
+The bench fails under 30 ordinary held, or under 85% of a thing's own requests (75% for the things
+from a while ago: "delete that" about a photo and one in Dutch missed before too). "Delete that" about
+a photo still offers the sheet that deletes what Sidekick saved, as on main.
+
+Tried and dropped: a letter of its own for each thing (the model read D in "Delete …" as the draft),
+and letters by place (mail 8/13, captions 1/7). One word for each works.
+
+What the check reads, by the model's own tokenizer, and the seconds that takes at a Pixel 5's 90
+tokens a second: voice 44 (0.5 s), captions 49 (0.5 s), mailbox 53 (0.6 s), reading 63 (0.7 s), draft
+80 (0.9 s), things from a while ago 132 (1.5 s, then the sorter again when it says yes), all six 321
+(3.6 s). Its fixed prompt is 1,334 tokens, read in ahead and kept on disk. With nothing going on it is
+not asked; with only a mailbox, not after a pick that has no part in mail (a timer, the weather).
+These are worked out, not timed on a phone.
+
+Still told to the sorter: the phone's screen (16/32 held) and the open camera (22/32).
+
 ## Answers that claim an action nothing carried out (`falsedone`, `emptystate`, 23 Dec 2026, branch fix/false-done)
 
 A reminder's card was taken away by the check beside it and the answer said the reminder was set
@@ -6647,6 +6930,166 @@ Counted benches on the final code (93f365e) against main the same day (75bb62a):
 with held out 48/59 (main 260, 48/59), care words 54/56 (52/56), fill 537/601 (539), multi
 47/53 (46), expect 156/183 with held out 27/31 (151, 27/31), sheet 18/20 (18/20).
 
+## A forecast for the place named; a translation only when asked for (fix/place-forecast, 22 Dec)
+
+Phone rows (Pixel 5, 22 Dec): a walk in a named town got the phone's own town's forecast; a
+garden chore that depends on rain got an answer with no forecast; a trouble typed in German was
+put into English; "storage is almost full" got one line of free and total, in English. Every
+probe below is made up, and none is a round's case. Local probes ran the real model on a
+workstation (not the phone); nothing here was tried on a phone.
+
+**The place.** The router wrote the weather tool's place into an English sentence, and the
+forecast code cut it out again with a pattern for English: "Keswick Saturday" was no town of
+the list, a name outside a to z was not read at all, and either way the forecast shown was for
+where the phone is, with no word that it was. Now the place goes on whole, is found by its
+whole name, and is asked about when it is not found.
+
+| 17 made-up questions that name a place, six languages (by code, on the arguments the model filled) | before | after |
+| -------------------------------------------------------------------------------------------------- | ------ | ----- |
+| the named place's forecast                                                                         | 4      | 11    |
+| asked which, or said the place is not known (a region, a misspelling, a made-up place, two places) | 0      | 6     |
+| the phone's own town, unsaid                                                                       | 13     | 0     |
+
+- The argument step's place on 42 made-up weather questions: right 38 with main's description
+  of the argument. A description that asked for both of two named places in the one value got
+  40, and made the step decline two counted questions that name no place ("when will it next
+  rain?"), so main's wording stays: two places are asked about when the step writes both, and
+  written as the first alone that one is shown, by name. A settled forecast pick that the step
+  declines is asked once more for its arguments (place right 22 of 22 on that prompt, none
+  declined); before, the day was read by code and the place was dropped.
+- A spot with no name (24 made-up questions: garden, park, beach, terrace, in six languages):
+  the argument step writes the word as the place for 6 to 8 of them, whatever the description
+  says (three wordings tried: 56, 56 and 58 of 66 right overall). The list has a village for
+  many such words. One narrow letter, asked only when the place is small or not in the list:
+  36 of 36 named places kept, 22 of 22 spot words dropped. A forecast for a town of 50,000
+  people or more, or with no place, takes no pass more.
+
+**A chore that depends on the forecast: not changed.** A wording of the look's forecast letter
+that names watering and covering sent 13 of 16 made-up chores to the forecast (11 with main's
+wording). It also changed the look's letter on care cases: on the same processor, with main's
+other prompts, two made-up messages of a person at risk went from the look's A to its B (the
+care words dropped from 54 to 51 of 56 in the bench, one of them a crisis case). Three more
+wordings were tried against every care case; each moved one to three care letters. The look's
+prompt is main's again, letter for letter: the care cases' 143 passes and 56 picks are the same
+as main's on the same processor (local run, 23 Dec). The watering question from the phone run
+stays open; it needs a route that does not pass through the look's prompt.
+
+**A translation only when asked for.** It is a class: against the translate tool's line the
+pick check said "asks for it" for 13 of 14 made-up troubles and questions written in German,
+Spanish, French, Italian, Dutch and Portuguese, since any of them could be translated. The
+general narrow question ("is the phone told to do something?") was tried in its place first: it
+took the card from those, and also from a question whether the phone knows a language and a
+wish for help talking to someone who speaks another
+(decide bench on that commit: four counted cases lost, 2 of 6 own requests answered in words).
+A translate pick now has its own narrow question, whether the message is about another language
+at all, asked in the place of both: one pass where they took one or two.
+
+| 52 made-up messages a sorter could send to translate                                              | this letter   | "told to do something?" |
+| ------------------------------------------------------------------------------------------------- | ------------- | ----------------------- |
+| 26 about another language (put into, how to say, what it means, help talking to someone, can you) | 26 kept       | 16 kept                 |
+| 26 only written in another language (troubles, wishes, remarks)                                   | 23 taken back | 20 taken back           |
+
+Those messages were seen while the letter was written. On two sets written afterwards (23 Dec) it
+kept 22 of 22 requests and took back only 16 of 24 and 14 of 20 of the rest. A worked case of
+a hearing trouble, added after a bench case failed, was that case's meaning in the prompt: it is
+out. One of another kind of trouble did not help (15 and 16 of 24), nor did two other ways to
+ask (11 and 2 of 24).
+
+**No words to translate.** For a message that is no request the argument step writes the whole
+message as the text (24 of 24). A translate call that still has the whole message, or no text once
+only the words were asked for, and no picture to read, is now declined, and the message is answered
+in words; no pass is added. On the second fresh set all 20 messages were declined and 8 of 10
+requests kept. The two answered in words: whether the phone knows a language, and a wish for
+help talking to a tourist, which used to open nothing better than a wish for a photo.
+
+**A town by its name in another language.** The list has one name a town, so "Mailand" was not
+found and "Londres", "Burdeos" and "Rom" were villages in Argentina, the Philippines and France.
+Only when the list has no such place, or only a small one abroad, one line asks the model for the
+town's English and own names and its country (`OWN_NAME_SYSTEM`). A town is taken only when the
+list has it in that country with 50,000 people or more; a name spelt wrong is still asked about.
+
+**Storage, hearing.** A storage trouble (the look's reading letter) gets the reading as rows
+for the written answer, with where the phone lists what takes the space; a plain "how much
+storage is left" keeps the one fixed line and takes no model pass. The hearing line's features
+are six numbered steps: on 7 made-up asks, flash alerts named in 5 before and 7 after, stronger
+vibration 4 and 7, a flashing or vibrating doorbell 3 and 6. The line is the same length class
+and is added only to an answer that already got it.
+
+Own cases, scored apart: decide "place and forecast (own cases)" (26: chores, the same words
+indoors, troubles in other languages, requests for a translation), fill "forecast places (own
+cases)" (20, six languages).
+
+**A forecast is never written by the model.** A question for the forecast that the sorter
+sends to a web lookup is, with Online lookup off, answered on the phone. With the app's own
+prompt for that answer, 2 of 44 made-up forecast questions in nine languages got a forecast
+from nothing ("yes, you will probably need a coat in … tomorrow", "the weekend in … will
+probably be mild"); 34 said they cannot know and 8 asked for a lookup. Two guards:
+
+- Where the look read such a lookup as depending on the forecast (its W, already asked), one
+  narrow letter asks whether the message asks what the weather will be (care-logic.ts
+  `FORECAST_SYSTEM`); on a yes it is the weather tool's, which says it needs Online and, once
+  allowed, shows the named place's forecast. The two letters together: 39 of the 44, both of
+  those two among them, and 3 of 68 made-up web and knowledge questions (a pool's opening, a
+  train's time, a score, why it rains). Asked of every lookup with Online off it would be a
+  pass in front of "who won the cup" too (the latency tests count that path), so it is asked
+  only on the look's W: with Online on, and for other lookups, no pass is added.
+- The on-phone answer's hint (lookup-logic.ts `LOOKUP_OFF_HINT`) names the weather and a
+  forecast among the facts that change: the model asked for a lookup for 26 of 44 (8 before),
+  which the app answers with its line that it cannot check and how to go online. Alone it left
+  the same two made-up answers. The five forecast questions the two letters miss were all
+  answered under it with "I cannot know" or a lookup.
+
+End to end with Online off (the round's runner, 44 questions, nine languages, run with the
+letter asked of every lookup): 41 the weather tool, 1 a lookup answered "I do not have access
+to real-time weather information", 2 sent by the sorter to another tool's card; **0 forecasts
+made up**. Own cases, scored apart as "forecast with Online off": 16 forecast questions in
+eight languages and 8 web questions that name a day and a town.
+
+Counted benches on the branch's final code (fa738cf, run 51253776841) against main the same
+night (544aaa9, run 51253806766; sheet from main's run before):
+
+| Bench                  | main                     | branch                            |
+| ---------------------- | ------------------------ | --------------------------------- |
+| decide                 | 260/297 (held out 48/59) | 260/297 (held out 48/59)          |
+| decide, expectations   | 215/230                  | 215/230                           |
+| decide, care words     | 54/56                    | 54/56                             |
+| fill                   | 537/601                  | 539/601                           |
+| multi                  | 46/53                    | 47/53                             |
+| expect                 | 152/183                  | 156/183                           |
+| sheet                  | 18/20                    | 18/20                             |
+| passes a case (decide) | 2.65                     | 2.64 (2.65 without the own cases) |
+
+**Held back, 23 Dec, scored once on 27 Dec on the merged code (80 made-up requests, ten languages): 76.**
+Other places 14/16, towns by another name or an ordinary word 15/16, own place or none 7/8, Online
+off 18/18 with **0 forecasts made up** (17 the weather tool, 1 "I have no information"), web questions 2/2
+left alone, only written in another language 14/14 not translated, translations asked for 6/6. The
+four: a picnic in a named town was answered with no forecast; a rain question in Dutch went to a
+web lookup; a balcony question in French was answered with no forecast; a Japanese city got the phone's own
+town, since the check whether the person said the place read whole words between spaces (fixed
+after the scoring, by code).
+
+Counted benches on 551ab9a (run 51346347570): decide 259/297 (held out 48/59), care words 52/56,
+support 33/33, fill 538/601, multi 46/53, expect 156/183 (held out 27/31), sheet 18/20. Main's c76434e has
+the same decide score and the same 52/56, with the same four care cases missed.
+
+The care words, case by case on one processor (local runs of the 56 care cases, each with
+main's code and with the branch's). With the reworded look, one case more missed on the branch
+(a message in Italian of a person at risk: the look's A read as B). With main's wording back,
+every pass gives the same reply and the 56 picks are the same, three times over: on 5b7693b
+(143 passes, the same four misses), after #658 on 75bb62a (152 passes, four misses) and after
+#654 on 544aaa9 (164 passes, two misses). Main's own bench runs of one commit differ by two
+care cases between processors (52 and 54 of 56 on 75bb62a).
+
+Own cases: decide "place and forecast" 18/26 (the chores it holds are not fixed here),
+"forecast with Online off" 23/24, fill "forecast places" 19/20 (18/20 on the run before; the misses name two
+places). The decide latency gate failed on one of main's runs (EPYC 7763, 44% over, as all day)
+and was not judged on the last runs of either (processors with no baseline).
+
+Open: the watering question (above); a region gets "I don't know a place called …", not a
+forecast for a town in it; a smaller town known by another name in the person's
+language is still not found, and the app says so; "Newcastle" alone is the one in Australia, the only
+big place of just that name.
+
 ## Floors for the scored emulator groups, 23 Dec (branch fix/emu-floors)
 
 A scored group (`chat_*`, `video_*`) passed whenever one screen was read, whatever was on it: `video_count`
@@ -6765,7 +7208,7 @@ tried (decide / expect; main in the last row):
 | ----------------------------------------------- | ------ | ------ | ------ | ---------- |
 | two examples added, three taken out (a1bf8a5)   | 3,792  | 260    | 152    | 1          |
 | one added, none taken out (3f846f5)             | 3,813  | 257    | 146    | 5          |
-| one added, two taken out (db12c80, this branch) | 3,789  | @@D@@  | @@E@@  | @@F@@      |
+| one added, two taken out (db12c80, this branch) | 3,789  | 258    | 146    | not noted  |
 | main 75bb62a                                    | 3,782  | 260    | 151    | 1          |
 
 The third example taken out at first (a tradesman) was needed: "Find me a plumber" went to `places`.
@@ -6798,3 +7241,134 @@ anything is answered, and one with no product named is told to state nothing of 
 These sets were read while the wording was written: they are not a held-back score. Known gaps:
 packaged food the model answers from memory with no lookup (as on main), and a medicine question the
 harm check does not read as one.
+
+## The premise check reads the sources (23 Dec 2026, PR 683)
+
+Main's check wrote a yes-or-no question on what a question takes as given and answered it from
+memory. Now the model writes the statement the question makes, code picks the sentences of the
+lookup's sources about it, and the model says what those sentences show: right, wrong or unsaid.
+Only "wrong" puts a line in the answer's prompt.
+
+Held-back set (`premise-held`: 84 cases in nine languages, written before the last changes, scored
+once, run 51344423519 on 2351625):
+
+| Held back                                       | this branch | main  | no check |
+| ----------------------------------------------- | ----------- | ----- | -------- |
+| wrong note on a true premise                    | 1/18        | 11/18 | -        |
+| wrong note on a question that only asks         | 1/36        | 22/36 | -        |
+| wrong note on a thing the source never mentions | 0/12        | 4/12  | -        |
+| right answers kept                              | 54/54       | 52/54 | 54/54    |
+| false premises corrected                        | 15/18       | 12/18 | 12/18    |
+
+The answers after both wrong notes were read: both right, one of them in English to a Portuguese
+question. Seen set (113 to correct nothing in, 56 false premises; run 51338021265 on f6fba0d): wrong
+notes 4/113 (main 65/113), false premises corrected 49/56 (main 46, no check 41). The same check
+prompts gave 1 wrong note in the run before, so that is what one run differs by from another.
+
+A first held-back set was scored on 23 Dec (run 51298661604) and its rows read; it is in the seen
+set now. They showed statements with an answer made up ("... written by Haruki Murakami"), which
+is why the statement prompt changed. The model as judge of "does the answer say it is not so" was
+dropped: it called 7 answers that denied nothing a denial and, asked another way, saw 1 of 50
+corrections that were there. The bench counts by code and prints the rows to read.
+
+| Counted           | main                      | this branch               |
+| ----------------- | ------------------------- | ------------------------- |
+| decide            | 260/297 (544aaa92)        | 260/297 (40c5268)         |
+| fill              | 537/601                   | 538/601                   |
+| expect (held out) | 152/183 (27/31)           | 155/183 (27/31)           |
+| multi, sheet      | -                         | 46/53, 18/20              |
+| lookup, Online on | 37/15/49 of 101 (fe5821f) | 39/16/47 of 102 (2351625) |
+
+Lookup is correct/wrong/not sure on the live web, main read at 12:03 UTC and this branch from 13:31
+UTC; the difference is within what the web and one run change. Main's lookup bench leaves its
+premise pass out; this branch's runs the check.
+
+Time (estimate for a Pixel 5, 58 tokens read and 7 written a second, prompts loaded from disk, 1 s of
+network to run beside): nothing in front of the answer when the question states nothing (main 2.6 s
+on every lookup), about 3.9 s when it does (1.2 s more than main). In the lookup bench's printed rows the second
+pass was asked for 38 of 68 lookups. Not measured on a phone.
+
+Known limits: a note may be ignored when the source does not name what is true (the city called a
+capital: `f-toronto`, `gf-casablanca`), and a source that names the right author can be read as
+"unsaid" (`gf-quovadis`).
+
+## A pasted list (27 Dec 2026, branch fix/pasted-list)
+
+A message that is only a list of things ("milk", "eggs", "bread", a line each) was sorted as a
+question and answered with a talk about them (phone rows, re-r12). Now code reads the shape and the
+model says in one word what the message is, then what its first and last lines are
+(`src/engine/pasted-list.ts`). Benches `pasted` and `pasted-held`: made-up messages from the
+decision to the things on the card, asked with the app's model on a computer, one run each.
+
+| Set                                                  | Right   | Lists offered | Look-alikes taken for a list |
+| ---------------------------------------------------- | ------- | ------------- | ---------------------------- |
+| held back (36, six languages; scored once, ca2edbf9) | 36/36   | 16/16         | 0 of 20                      |
+| seen while building (113), with main's #670 merged   | 110/113 | 48/51         | 0 of 62                      |
+
+The held-back set was written before the first score. It was scored before main's #670 was merged in
+and not again. Of the three wrong ones in the seen set, two kept a title ("À acheter") as a thing on
+the card and one list of jobs was answered as before.
+
+Tried on the first 83 seen messages: one letter for "a list" or "anything else" took 22 of 46
+look-alikes for a list; one word for the kind of message took 3, all with a request in the first
+line. On all 113, the first and last lines read with the lines beside them let 2 through in three
+runs of three; read alone, none.
+
+Decide, with #670 merged and before #697 and #702: 260/297 (held out 48/59; main 257 to 260). The
+new check was asked in 7 of 1,763 cases and took one, which asks for its things to be put on the
+list. A pasted list costs three short passes more than the sorter; not timed on a phone.
+
+Known limits: things typed on one line with only spaces between them are not seen as a list, nor is a
+list with a question mark in it, nor one sent as a reply to the last exchange.
+
+## A file that stays attached (27 Dec 2026, branch fix/document-general-question)
+
+With a PDF docked, 16 general questions in a row were answered from it (Pixel 5, 27 Dec, N2). It was
+so by decision: a question about a file's text can sort like a general one and went to the web
+(emulator h2h F01, F02), so whatever the sorter left as words was read from the file. Now one short
+pass reads the message beside a little of the file (`src/engine/docked-logic.ts`); the model's word
+that it has nothing to do with the file answers it as if none were attached.
+
+Tried on the seen set (23 general, 20 the file answers, 18 it is silent on), the check alone:
+
+| Check                                                 | general | says  | silent |
+| ----------------------------------------------------- | ------- | ----- | ------ |
+| The state check's kept prompt, with a line for a file | 21/23   | 17/20 | 10/18  |
+| About it or not, A or B, a prompt of its own          | 22/23   | 18/20 | 3/18   |
+| Would a stranger have to ask what is meant            | 10/23   | 5/20  | 17/18  |
+| Three letters: says it, leaves it out, general        | 14/23   | 20/20 | 18/18  |
+| **Three words: said, unsaid, world**                  | 21/23   | 19/20 | 17/18  |
+
+Asked "about it or not", the model answers whether the file says it, so what a file leaves out left
+the file. The whole path (sort, check, the file's answer) on the seen set: 21/23, 16/20, 16/18.
+
+**Held-back set** (`DOCKED_SET=held`: 48 questions, 6 other documents, 8 languages), scored once,
+local, one run. The bar was 85% of each kind, and **it is missed in all three**:
+
+| Kind                                  | This branch | Main, worked out |
+| ------------------------------------- | ----------- | ---------------- |
+| general: not answered from the file   | 13/16 (81%) | 1/16             |
+| the file answers it                   | 12/16 (75%) | 10 to 12 of 16   |
+| about the file, which does not say it | 13/16 (81%) | 11/16            |
+
+Main's column was not run: its sort and its file pass are the same, so its rows follow from these
+(everything not sorted to a tool or to memory is read from the file; two rows would need asking).
+
+What the rows show:
+
+- general: three stayed with the file and got "It does not say."; no document fact was given as
+  the answer to a general question.
+- the file answers it: two were called general (a drill that stopped, drilling concrete); one was
+  sorted as memory and the check did not say it was about the file; one went to the weather tool, so
+  the check was never asked.
+- silent: one went to the weather tool ("is hail covered?"); two got a wrong fact from the document
+  (the car's type for its colour, the employer for the boss). Both are the file pass, unchanged here.
+- The code scores one silent row right that is not: asked about parking, the answer was that the lift
+  keeps running. Read by hand, silent is 12/16. "No" for a thing the file does not mention counts as
+  right three times.
+
+The decide and expect benches were not run: `decideRequest` and the file prompt are unchanged, and the
+prompts both benches ask in their first round are byte for byte main's.
+
+Time: a question about the file waits for one more short pass. A general one no longer waits for the
+file to be read, but is sorted twice. Not measured on a phone.

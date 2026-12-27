@@ -107,11 +107,7 @@ class SidekickNotificationListener : NotificationListenerService() {
         n.visibility,
         dev.sidekick.engine.integrations.NotificationFilter.ongoing(sbn.isOngoing, n.flags, n.category, n.extras?.getInt(Notification.EXTRA_PROGRESS_MAX, 0) ?: 0),
         n.flags and Notification.FLAG_GROUP_SUMMARY != 0,
-        dev.sidekick.engine.integrations.NotificationFilter.ownDownload(
-          sbn.packageName,
-          n.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
-          dev.sidekick.engine.Downloads.ownTitles(ctx),
-        ),
+        dev.sidekick.engine.integrations.NotificationRules.ownDownload(ctx, sbn),
       )
     ) return
     if (NotificationFilter.systemNotice(sbn.packageName, n.category)) return
@@ -121,6 +117,8 @@ class SidekickNotificationListener : NotificationListenerService() {
       (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))
         ?.toString()
     if (title.isNullOrBlank() && text.isNullOrBlank()) return
+    // The phone's own words in place of a text it hides: nothing to remember.
+    if (text != null && text.trim() == dev.sidekick.engine.integrations.NotificationHub.hiddenText()) return
     val app =
       try {
         val pm = ctx.packageManager

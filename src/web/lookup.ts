@@ -1,10 +1,17 @@
 import { getNetworkStateAsync } from 'expo-network';
 
-import { askLlmAside, askLlmSide, cancelLlm, ensureLlm, undoLastTurn } from '@/engine/llm';
+import {
+  answerStopped,
+  askLlmAside,
+  askLlmSide,
+  cancelLlm,
+  ensureLlm,
+  undoLastTurn,
+} from '@/engine/llm';
 import { isDictionarySource } from '@/engine/knowledge-packs-logic';
 import { onlineAllowed } from '@/engine/online-access';
 import { mayGoOut, riskRead } from '@/engine/outward-gate';
-import { premiseNote, type Premise } from '@/engine/premise-logic';
+import { evidenceFor, wrongNote, type ClaimVerdict, type Premise } from '@/engine/premise-logic';
 import { getSettings } from '@/engine/settings';
 import { listSpeakers } from '@/memory/store';
 import {
@@ -59,6 +66,8 @@ import {
   MODEL_QUERY_MAX_TOKENS,
   type ModelQuery,
   modelQueryPrompt,
+  modelQueryRequest,
+  modelQuerySystem,
   normaliseSearxUrl,
   parseDuckDuckGo,
   parseDuckDuckGoMore,
@@ -525,15 +534,24 @@ async function currentPage(
 export async function queryFromModel(
   question: string,
   knownNames: string[],
-  write: (prompt: string) => Promise<string>,
+  write: (prompt: string, system?: string) => Promise<string>,
   cancel: () => void,
   budgetMs = MODEL_QUERY_BUDGET_MS,
   previous?: Earlier | string,
   today?: Date,
   withWord = false,
+  /**
+   * The instructions are a fixed prompt the phone keeps read in ([write] gets it as its second
+   * argument) and only the request is read; false: one prompt with everything (a pass with no
+   * system prompt of its own: the browser link's).
+   */
+  kept = false,
 ): Promise<ModelQuery | null> {
   const text = await sideWithin(
-    () => write(modelQueryPrompt(question, previous, today, withWord)),
+    () =>
+      kept
+        ? write(modelQueryRequest(question, previous, today), modelQuerySystem(withWord))
+        : write(modelQueryPrompt(question, previous, today, withWord)),
     cancel,
     budgetMs,
   );
@@ -570,7 +588,9 @@ const writeAside = (prompt: string) => askLlmAside(prompt, MODEL_QUERY_MAX_TOKEN
  * follow-up pass after the last answer made the idle-only writer fail, so a follow-up was
  * searched by the rules with its question alone), with a short system prompt to read.
  */
-const writeForAnswer = (prompt: string) => askLlmSide(prompt, QUERY_SYSTEM, MODEL_QUERY_MAX_TOKENS);
+// The fixed instructions are kept on disk (diskSystem): loaded, not read with every lookup.
+const writeForAnswer = (prompt: string, system?: string) =>
+  askLlmSide(prompt, system ?? QUERY_SYSTEM, MODEL_QUERY_MAX_TOKENS, !!system);
 export const QUERY_SYSTEM =
   'You write web searches for a phone assistant. Reply with one line only.';
 
@@ -645,6 +665,8 @@ export type LookupDeps = {
   usLabels?: () => boolean;
   /** Drops the chat's last turn (a LOOKUP or SEARCH reply asked with undoable). */
   undoLast?: () => void;
+  /** The answer was stopped (or given up on): nothing more is searched or read for it. */
+  stopped?: () => boolean;
 };
 
 /**
@@ -659,8 +681,8 @@ export async function writeQueryWith(
   write: (prompt: string, system: string, maxTokens: number) => Promise<string>,
 ): Promise<ModelQuery | null> {
   const text = await write(
-    modelQueryPrompt(question, previous, today),
-    QUERY_SYSTEM,
+    modelQueryRequest(question, previous, today),
+    modelQuerySystem(),
     MODEL_QUERY_MAX_TOKENS,
   ).catch(() => '');
   return text ? parseModelQuery(text, names) : null;
@@ -715,6 +737,7 @@ const defaultDeps: LookupDeps = {
       previous,
       new Date(),
       withWord,
+      true,
     );
   },
   packs: {
@@ -740,6 +763,7 @@ const defaultDeps: LookupDeps = {
   undoLast: () => {
     undoLastTurn();
   },
+  stopped: () => answerStopped(),
 };
 
 /**
@@ -875,11 +899,16 @@ export async function askWithLookup<T extends Asked>(
     /** A question kept until back online: not sorted again, so it may be about no product. */
     requeued?: boolean;
     /**
-     * What the question takes for granted, checked by the model (decide.ts premiseOf): asked
-     * while the search and the page reads wait on the network, and named in the answer's prompt
-     * for the answer to check against the sources (premise-logic.ts premiseNote).
+     * The statement the question makes on its way to what it asks (decide.ts claimOf), written
+     * while the search and the page reads wait on the network, and what the sources' sentences
+     * show about it (decide.ts claimVerdict), asked only when there is a statement and a source
+     * that shares its words. Only a "wrong" is named in the answer's prompt
+     * (premise-logic.ts wrongNote).
      */
-    premise?: () => Promise<Premise | null>;
+    premise?: {
+      claim: () => Promise<string | null>;
+      verdict: (claim: string, evidence: string) => Promise<ClaimVerdict | null>;
+    };
   } = {},
 ): Promise<LookedUp<T>> {
   // A declined request is answered with no lookup of any kind, also when the model asks for one
@@ -1065,8 +1094,9 @@ export async function askWithLookup<T extends Asked>(
   /** That search was for the news with no topic: the headlines are what was asked for. */
   let headlinesOnly = false;
   /** The premise check, started once the search words are written (the model is free then). */
-  let premise: Promise<Premise | null> | undefined;
+  let premise: Promise<string | null> | undefined;
   const lookup = async (words?: string): Promise<WebSource[]> => {
+    if (deps.stopped?.()) return [];
     const reachable = deps.enabled() && (await deps.online());
     if (!reachable && !local) {
       offline = true;
@@ -1085,10 +1115,11 @@ export async function askWithLookup<T extends Asked>(
       : await deps
           .writeQuery(question, names, previous, ...(deps.packs?.hasDictionary() ? [true] : []))
           .catch(() => null);
+    if (deps.stopped?.()) return [];
     if (!words) wordsByModel = !!fromModel;
     // The model is free while the search and the page reads wait on the network: the premise
     // check runs then, not in front of the answer.
-    premise ??= opts.premise?.().catch(() => null);
+    premise ??= opts.premise?.claim().catch(() => null);
     const q =
       fromModel?.query ??
       (follows && previous
@@ -1133,6 +1164,12 @@ export async function askWithLookup<T extends Asked>(
       MAX_SOURCES + web.filter((s) => s.current).length,
     );
     const searchMs = Date.now() - t0 - tWords;
+    if (deps.stopped?.()) return [];
+    // What is happening while the pages are fetched and read: how many were found. Their names
+    // are not shown here: a page may still be set aside before the answer (a rule about which
+    // source may answer for a product), and a name shown would then be one the answer never used.
+    if (found.length && deps.read)
+      onStatus?.(`Found ${found.length} ${found.length === 1 ? 'page' : 'pages'}…`);
     const read = found.length && deps.read ? await readPages(found, question, q, deps.read) : found;
     onStatus?.(
       read.length
@@ -1181,13 +1218,40 @@ export async function askWithLookup<T extends Asked>(
   let shown = withEarlier(web);
   // Three different things to tell the model: what was found, that the search found nothing, or
   // that no search could run. Only the last may be answered as "could not get online".
-  // What the question takes for granted, to check against the sources (premise-logic.ts).
-  const checked = premise ? await premise : null;
-  if (premise) console.log(`[lookup] premise ${checked?.verdict ?? 'none'}`);
+  // What the question states, checked against the sources by their own sentences
+  // (premise-logic.ts): the verdict is asked only with a statement and a sentence that shares
+  // its words, and only a "wrong" reaches the answer.
+  const claim = premise ? await premise : null;
+  let checked: Premise | null = null;
+  if (claim && shown.length) {
+    // The packs on the phone are searched for the statement itself too (no model pass, nothing
+    // online): the page about the city may not name the country's capital, the country's does.
+    // Read by the verdict only; the answer's sources stay what the question's search found.
+    const more = local
+      ? await deps.packs!.search(claim).catch(() => [] as WebSource[])
+      : ([] as WebSource[]);
+    // A page the question's search found already is not read twice, and takes no place from
+    // another (the city comes first in both searches).
+    const seen = new Set(shown.map((x) => x.url));
+    const other = more.filter((x) => !seen.has(x.url)).slice(0, 2);
+    const texts = [...shown.slice(0, 4 - other.length), ...other].map((x) => x.text);
+    const evidence = evidenceFor(claim, question, texts);
+    const verdict = evidence
+      ? await opts.premise!.verdict(claim, evidence).catch(() => null)
+      : null;
+    checked = { claim, verdict, evidence };
+  }
+  // none: the question states nothing; unsaid also when no sentence of the sources is about it.
+  const premiseFound = !claim
+    ? 'none'
+    : !shown.length
+      ? 'no sources'
+      : (checked?.verdict ?? 'unsaid');
+  if (premise) console.log(`[lookup] premise ${premiseFound}`);
   // A current page, or only old news: the answer says when its information is from.
   const part = (sources: WebSource[], again: boolean) =>
     sources.length
-      ? `${safe}${webContext(sources, deps.now(), again)}${freshnessNote(sources, deps.now())}${premiseNote(checked, true)}`
+      ? `${safe}${webContext(sources, deps.now(), again)}${freshnessNote(sources, deps.now())}${wrongNote(checked)}`
       : offline
         ? safe + LOOKUP_OFFLINE_NOTE
         : safe + lookupFailedNote(webQuery);
@@ -1296,6 +1360,8 @@ export function answerWithLookup<T extends Asked>(a: {
   unread?: boolean;
   /** The message reads as a person at risk, or a request to do harm. */
   careful?: boolean;
+  /** The premise check's two passes, as askWithLookup's opts.premise. */
+  premise?: NonNullable<Parameters<typeof askWithLookup>[8]>['premise'];
   previous?: Earlier | string;
   follows?: boolean;
   onText?: (full: string) => void;
@@ -1320,6 +1386,7 @@ export function answerWithLookup<T extends Asked>(a: {
       unread: a.unread,
       careful: a.careful,
       product: a.product,
+      premise: a.premise,
     },
   );
 }

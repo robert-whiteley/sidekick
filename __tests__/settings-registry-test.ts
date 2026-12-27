@@ -7,6 +7,7 @@ import { join } from 'path';
 
 import { INTEGRATIONS } from '@/integrations/registry';
 import type { Settings } from '@/engine/settings';
+import { CALLER_SYSTEM } from '@/engine/caller-pick-logic';
 import {
   cannotRemove,
   changeRisk,
@@ -253,6 +254,7 @@ describe('every setting is in the registry', () => {
     deletePlace: 'item',
     renamePlace: 'item',
     askToDeleteDownload: 'item',
+    callLogMissing: 'read',
   };
   const READ_ONLY =
     /^([A-Z_]+|get|on|is|has|list|count|format|read|recommended|saved|phone|speed|picture|exact|stills|measure|check|catalog|available|bytes|chat|active|update(State)?$|lock|law|current|kind|parse|describe|named|track|folder|notification|google|drive|captionMode|platformText|integration|normalise|wake|speakerLabel|watch|cancel|confirm|pending|typed|friendly)/;
@@ -779,9 +781,10 @@ describe('a delete of the phone’s data that ended at an unrelated act', () => 
       });
       return [g?.tool, passes];
     };
-    expect(await help('D', true)).toEqual(['app_setting', 3]);
-    expect(await help('C', true)).toEqual(['help', 3]);
-    expect(await help('D')).toEqual(['help', 1]);
+    expect(await help('D', true)).toEqual(['app_setting', 4]);
+    expect(await help('C', true)).toEqual(['help', 4]);
+    // One of them is whose screens the question is about (steps-logic.ts).
+    expect(await help('D')).toEqual(['help', 2]);
   });
   it('only a clear of every notification is read, never a snooze, a summary or one app’s', () => {
     expect(actsUnnamed('missed', { do: 'clear' })).toBe(true);
@@ -1073,7 +1076,8 @@ describe('a switch named with nothing to do is asked once more: on, off or only 
   ])('takes what the second reading says: %s', async (q) => {
     const on = await settle(q, { fill: SWITCH, turn: 'A' });
     expect(on.args).toEqual({ setting: 'speak_answers', do: 'on' });
-    expect(on.asked.map((a) => a.system).slice(1)).toEqual([SWITCH_SYSTEM]);
+    // The answers' own switch is also read for callers' names (caller-pick-logic.ts).
+    expect(on.asked.map((a) => a.system).slice(1)).toEqual([SWITCH_SYSTEM, CALLER_SYSTEM]);
     expect((await settle(q, { fill: SWITCH, turn: 'b.' })).args).toMatchObject({ do: 'off' });
     expect((await settle(q, { fill: SWITCH, turn: 'C' })).args).toMatchObject({ do: 'get' });
     // Still none: the call goes on with no `do`, and the tool asks which (app-settings.ts).
