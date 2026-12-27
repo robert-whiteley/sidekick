@@ -12,6 +12,7 @@ import {
   addContact,
   contactNumber,
   moveEventTo,
+  noEventNamed,
   planDeleteEvents,
   changeOpenDraft,
   LEFT_WAITING,
@@ -54,6 +55,7 @@ import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
 import { asksNextAlarm, fitCall, ROUTE_MARKS } from './tool-fit-logic';
 import { CALLER_SYSTEM } from './caller-pick-logic';
+import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
 import { fillCall, type FillContext, type ToolPick } from './fill-call';
 import {
   deceptiveCall,
@@ -106,10 +108,12 @@ import {
   askWhat,
   STAND_IN,
   THINGS_SYSTEM,
+  noSuchEvent,
   WHO_ARGS,
 } from './clarify-logic';
 import { contactInPlace } from './care-logic';
 import { tripText } from './trip-logic';
+import { PHONE_HELP, PHONE_HELP_ONLY, PHONE_HELP_OPENED, STEPS_SYSTEM } from './steps-logic';
 import { linksText } from './links-logic';
 import { isOn } from '@/integrations/prefs';
 import {
@@ -373,6 +377,8 @@ const defaultAsk = async (
         system === THINGS_SYSTEM ||
         system === CLOCK_PARTS_SYSTEM ||
         system === CLOCK_CHECK_SYSTEM ||
+        system === FREE_SYSTEM ||
+        system === PART_SYSTEM ||
         system === CALLER_SYSTEM ||
         system === SPOKEN_TIME_SYSTEM ||
         system === RECEIVED_SYSTEM ||
@@ -385,6 +391,7 @@ const defaultAsk = async (
         system === ACCESS_SYSTEM ||
         system === STOP_SYSTEM ||
         system === WHOSE_SYSTEM ||
+        system === STEPS_SYSTEM ||
         system === STRAY_SYSTEM,
     })
   ).text;
@@ -680,6 +687,10 @@ export async function runTool(
     // has that name (phone, 15 Dec: "Which Sam…?" for a message to "him" with nothing before it).
     if (first && 'who' in first)
       return { kind: 'reply', text: ASK_WHO, asks: { tool: name, args: a } };
+    // A move of an event that is not in the calendar: said, and which one is asked, before any
+    // card; the new time already given is kept for the answer (asked-back.ts).
+    if (name === 'move_event' && (await noEventNamed(str(a.event), now)))
+      return { kind: 'reply', text: noSuchEvent(str(a.event)), asks: { tool: name, args: a } };
   }
   // Nobody named, in a routine's run too: never a card or a contact with an empty name.
   if (WHO_ARGS[name] && a[WHO_ARGS[name]] === '') return { kind: 'reply', text: ASK_WHO };
@@ -1867,6 +1878,11 @@ async function toolOutcome(
     case 'repeat':
       return command({ type: 'repeat' });
     case 'help':
+      if (a.about === PHONE_HELP) {
+        // openPanel opens the phone's settings for a page it has no name for (PhoneControls.kt).
+        const opened = !!integrationsNative()?.openPanel?.('settings');
+        return { kind: 'reply', text: opened ? PHONE_HELP_OPENED : PHONE_HELP_ONLY };
+      }
       // Its own state (version, resources, permissions): read now, and the model answers from
       // the readings (app-status.ts).
       if ((STATUS_PARTS as readonly string[]).includes(str(a.about))) {

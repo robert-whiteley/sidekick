@@ -100,6 +100,7 @@ import {
   type WaitingCard,
   decisionLabel,
 } from './decide-logic';
+import { parseSteps, STEPS_SYSTEM, STEPS_TOKENS, stepsPrompt } from './steps-logic';
 import { isListInput, isLongInput } from './long-input';
 import {
   KEPT_SIGHT_TOOLS,
@@ -202,6 +203,17 @@ import { type DeviceState, offeredNow } from './device-tools-logic';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { OWN_NAME_SYSTEM, PLACE_NAME_SYSTEM } from './location-logic';
 import { TOOL_RISK } from './approval-logic';
+import { CLOSED_SYSTEM } from './closed-card';
+import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
+import {
+  parseTimeSetting,
+  TIME_PULLED,
+  TIME_SETTING_SYSTEM,
+  TIME_SETTING_TOKENS,
+  timeSettingArgs,
+  timeSettingPrompt,
+  timeSettingsIn,
+} from './time-setting-logic';
 import {
   CALLER_STRAYS,
   CALLER_SYSTEM,
@@ -303,6 +315,12 @@ export const CHECK_PROMPTS: readonly string[] = [
   SEND_NOW_SYSTEM,
   SIGHT_SYSTEM,
   CALENDAR_ENTRY_SYSTEM,
+  // The calendar asked for events: free time or what is on (fill-call.ts, through tools.ts).
+  FREE_SYSTEM,
+  PART_SYSTEM,
+  TIME_SETTING_SYSTEM,
+  // The message after a card that has just gone (assistant.ts).
+  CLOSED_SYSTEM,
   // A pick that "say who is calling" strays to (also fill-call.ts, through tools.ts).
   CALLER_SYSTEM,
   // Of a translate pick, of a forecast asked with Online off, and of a forecast's place (tools.ts).
@@ -318,6 +336,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   STRAY_SYSTEM,
   ACCESS_SYSTEM,
   STOP_SYSTEM,
+  // A question about how something is done: Sidekick's screens or the phone's.
+  STEPS_SYSTEM,
 ];
 
 /**
@@ -1899,6 +1919,35 @@ export async function decideRequest(
       toldAsks = true;
     }
   }
+  // A time pulls a request to set Sidekick's own working or quiet hours to a reminder: with such
+  // a setting named in it, one letter says whether it is that setting (time-setting-logic.ts).
+  if (
+    !follow &&
+    !r.several &&
+    r.decision.kind === 'do' &&
+    !r.decision.args &&
+    TIME_PULLED.has(r.decision.tool) &&
+    now.some((t) => t.name === 'app_setting')
+  ) {
+    const defs = timeSettingsIn(question);
+    const set = defs.length
+      ? await side(timeSettingPrompt(question, defs), {
+          system: TIME_SETTING_SYSTEM,
+          pass: 'delete',
+          maxTokens: TIME_SETTING_TOKENS,
+          scratch: true,
+          diskSystem: true,
+        })
+          .then((x) => parseTimeSetting(x.text, defs))
+          .catch(() => null)
+      : null;
+    if (set) {
+      const args = timeSettingArgs(set, question);
+      r.decision = { kind: 'do', tool: 'app_setting', ...(args ? { args } : {}) };
+      r.reply = `${r.reply} > ${set.id}`;
+      toldAsks = true;
+    }
+  }
   // A message the look can read for a note: not a part of several, a card, a draft, a photo, a
   // file, a heard reply or a long input (whose budgeted prompt has no room for a note).
   const lookable =
@@ -2127,7 +2176,27 @@ export async function decideRequest(
           false,
           side,
         ).catch(() => null);
-    if (asked === false) {
+    // A question about Sidekick is answered from its own guide: the plain answer knows nothing of
+    // the app and denied what it has ("answers are only text"; probe, 23 Dec). One letter more, on
+    // a help pick this check turned down; what is about neither the app nor the phone goes on.
+    const guided =
+      (asked === false || asked === 'cannot') &&
+      r.decision.kind === 'do' &&
+      r.decision.tool === 'help' &&
+      ['app', 'phone'].includes(
+        await side(stepsPrompt(question), {
+          system: STEPS_SYSTEM,
+          pass: 'asked',
+          maxTokens: STEPS_TOKENS,
+          scratch: true,
+          diskSystem: true,
+        })
+          .then((x) => parseSteps(x.text) ?? '')
+          .catch(() => ''),
+      );
+    if (guided) {
+      r.reply = `${r.reply} > guide`;
+    } else if (asked === false) {
       if (r.decision.kind === 'do') takenBack = r.decision.tool;
       r.decision = { kind: 'answer' };
       r.reply = `${r.reply} > not asked`;
