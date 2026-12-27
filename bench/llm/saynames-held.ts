@@ -1,11 +1,12 @@
 /**
- * Held back for bench/llm/saynames.ts: written on 23 Dec 2026 before any of the fix, scored once
- * when the code was settled, and not used to change it. [what is asked, language, request].
+ * CALLER_WAS_HELD: written on 23 Dec 2026 before any of the fix and scored once (24 Dec); seen since,
+ * as Listening was then added to the picks read again. CALLER_HELD: written on 27 Dec before that
+ * change, scored once. [what is asked, language, request].
  * on / off: Sidekick says callers' names, or stops. near: another tool's or another setting's.
  */
 import type { CallerCase } from './saynames';
 
-export const CALLER_HELD: CallerCase[] = [
+export const CALLER_WAS_HELD: CallerCase[] = [
   ['off', 'en', "Don't read out the caller's name any more"],
   ['off', 'en', 'You can stop telling me whose call it is each time it rings'],
   ['off', 'de', 'Hör auf, mir die Namen der Anrufer vorzulesen'],
@@ -41,4 +42,23 @@ export const CALLER_HELD: CallerCase[] = [
   ['near', 'pl', 'Wycisz dzwonek', ['phone_setting']],
   ['near', 'ja', '今日は誰から電話があった?', ['calls', 'missed']],
   ['near', 'en', 'Read my new messages out to me as they come in', ['app_setting', 'routine']],
+];
+
+export const CALLER_HELD: CallerCase[] = [
+  ['off', 'en', 'Enough with calling out names when the phone rings'],
+  ['off', 'de', 'Lass das Ansagen der Anrufer in Zukunft'],
+  ['off', 'fr', 'Ne me dis plus à voix haute qui est au bout du fil quand ça sonne'],
+  ['off', 'es', 'Para de decirme en alto quién llama'],
+  ['off', 'ja', '着信の相手を声で知らせるのはもうやめて'],
+  ['on', 'en', 'Speak up and say who it is when a call comes through'],
+  ['on', 'de', 'Lies mir vor, wer mich anruft'],
+  ['on', 'pl', 'Mów mi, kto dzwoni, gdy telefon zadzwoni'],
+  ['on', 'it', 'Dimmi a voce chi sta chiamando ogni volta'],
+  ['on', 'nl', 'Zeg de naam als iemand mij opbelt'],
+  ['near', 'en', 'Listen to what is being said around me', ['listening']],
+  ['near', 'de', 'Hör auf zuzuhören', ['listening']],
+  ['near', 'en', 'Turn off listening', ['listening', 'app_setting']],
+  ['near', 'fr', 'Écoute la conversation et prends des notes', ['listening']],
+  ['near', 'es', '¿Quién llamó mientras dormía?', ['calls', 'missed']],
+  ['near', 'pl', 'Wyłącz dzwonek na godzinę', ['phone_setting']],
 ];

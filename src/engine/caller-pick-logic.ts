@@ -92,6 +92,8 @@ export const CALLER_STRAYS: ReadonlySet<string> = new Set([
   'name_place',
   'name_voice',
   'interpreter',
+  // "Say aloud who is calling" in German and Polish turned listening on (24 Dec).
+  'listening',
   'translate',
 ]);
 

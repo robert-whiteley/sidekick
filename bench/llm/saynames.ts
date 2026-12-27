@@ -19,7 +19,7 @@ import { fillCall } from '@/engine/fill-call';
 import { askLlm } from '@/engine/llm';
 import { toolByName } from '@/engine/tools-logic';
 
-import { CALLER_HELD } from './saynames-held';
+import { CALLER_HELD, CALLER_WAS_HELD } from './saynames-held';
 import { frac, Replay } from './replay';
 
 jest.mock('../../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
@@ -145,6 +145,7 @@ test('saynames', async () => {
   const rows: Row[] = [];
   const all = [
     ...CASES.map((c) => ({ c, held: false })),
+    ...CALLER_WAS_HELD.map((c) => ({ c, held: false })),
     ...(process.env.HELD_BACK ? CALLER_HELD : []).map((c) => ({ c, held: true })),
   ];
   for (const [n, { c, held }] of all.entries()) {
