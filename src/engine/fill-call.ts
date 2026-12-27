@@ -50,6 +50,7 @@ import {
   withAlarmHalf,
   withoutClock,
 } from './clock-half-logic';
+import { handedTo, settledCarried, textKey } from './carried';
 import {
   ASK_WHICH,
   HOLD_SYSTEM,
@@ -83,6 +84,7 @@ import {
   mayBeCallerCall,
   parseCaller,
 } from './caller-pick-logic';
+import { parseSteps, PHONE_HELP, STEPS_SYSTEM, STEPS_TOKENS, stepsPrompt } from './steps-logic';
 import { settledSetting, settledWhose, strayDelete } from './setting-fill-logic';
 import { whoInChat, whoNamed } from './who-named';
 import { settledWhen } from './spoken-when';
@@ -213,6 +215,8 @@ export type FillContext = {
    * a recipient that is no contact is asked for once more with this name (unknownWhoReason).
    */
   people?: string[];
+  /** A photo or a file goes with the request: what "this" is to a message (carried.ts). */
+  sentFile?: boolean;
   /** Whether a contact has this as a name, in whole words; [contacts] also takes the start of one. */
   contactNamed?: (name: string) => Promise<boolean>;
   /** The exchange just before, for who a request that only points at someone means (who-named.ts). */
@@ -690,6 +694,26 @@ async function filledCall(
   // (setting-fill-logic.ts). Any other settings call goes on as it is, with no pass.
   if (tool === 'app_setting' && r.args && !r.error && !r.none && !r.asksCan)
     r = { reply: r.reply, args: await settledSetting(question, r.args, ask, ctx.erase) };
+  // What a message or email is to carry: words, a number, a photo or something kept here
+  // (carried.ts). With no words written even after the retry, the request stands in for them:
+  // it is never sent, only told apart.
+  const words = textKey(tool);
+  if (words && r.none && question.length <= 400) {
+    const to = await handedTo(question, ask);
+    const v = to ? validateCall({ tool, args: { to, [words]: question } }, [spec]) : null;
+    if (v?.ok) r = { reply: r.reply, args: v.args };
+  }
+  if (words && r.args && !r.none && !r.asksCan) {
+    if (r.error === `${words} missing`) {
+      const v = validateCall({ tool, args: { ...r.args, [words]: question } }, [spec]);
+      if (v.ok) r = { reply: r.reply, args: v.args };
+    }
+    if (!r.error && r.args)
+      r = {
+        reply: r.reply,
+        args: await settledCarried(tool, question, r.args, !!ctx.sentFile, ask),
+      };
+  }
   // A clear or snooze of notifications with no app or person is every one waiting: the request
   // is read twice more before that stands, and an app it names is asked for once more
   // (notification-scope-logic.ts). A call that names one goes on as it is, with no pass.
@@ -812,6 +836,21 @@ async function filledCall(
     const said = await settledWhose(question, { setting: r.args.setting }, ask);
     if (typeof said.value === 'string')
       return { offered: [tool, 'app_setting'], tool: 'app_setting', args: said, ms, ...again };
+    // About the phone, not Sidekick: its own page opens, and no steps are made up (steps-logic.ts).
+    const part = r.args.setting ? 'settings' : r.args.about;
+    if (part === 'settings' || part === 'features') {
+      const about = parseSteps(
+        await ask(stepsPrompt(question), STEPS_SYSTEM, STEPS_TOKENS).catch(() => ''),
+      );
+      if (about === 'phone') {
+        const p = await fillCall(question, 'phone_setting', { ...ctx, onArgs: undefined });
+        const page = p?.tool === 'phone_setting' && !p.error ? p.args.setting : undefined;
+        // How it is done was asked: the page only, nothing switched.
+        if (typeof page === 'string')
+          return { offered: [tool, 'phone_setting'], tool: 'phone_setting', args: { setting: page }, ms, ...again }; // prettier-ignore
+        return { offered: [tool], tool, args: { about: PHONE_HELP }, ms, ...again };
+      }
+    }
   }
   if (!r.error) return { offered: [tool], tool, args: r.args ?? {}, ms, ...again };
   return {

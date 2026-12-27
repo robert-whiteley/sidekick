@@ -5,7 +5,8 @@ import { readDeviceProfile } from '@/engine/device-profile';
 import { connectGoogleResult, forgetGoogle, googleAvailable } from '@/integrations/google';
 import { isOn, onPrefsChange, setSwitch } from '@/integrations/prefs';
 import { integration } from '@/integrations/registry';
-import { integrationAvailability } from '@/features/settings/connections-logic';
+import { callLogMissing } from '@/integrations/sms';
+import { integrationAvailability, shownIntegration } from '@/features/settings/connections-logic';
 import { AccessRow } from '@/features/settings/AccessRow';
 import { NotificationApps } from '@/features/settings/NotificationApps';
 import { Page } from '@/features/settings/Page';
@@ -17,7 +18,8 @@ import { t } from '@/i18n';
 
 export default function ConnectionSettings() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const item = integration(id);
+  const found = integration(id);
+  const item = found && shownIntegration(found, callLogMissing());
   const [, bump] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
   useOnScreen('status:connection-error', problem && `Error: ${problem}`);

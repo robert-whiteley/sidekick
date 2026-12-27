@@ -1832,6 +1832,15 @@ const table: Record<string, string> = {
   'first {when}': 'eerste keer {when}',
   'Sends {when}': 'Wordt verzonden: {when}',
   'no day or time, so I won’t remind you': 'geen dag of tijd, dus ik herinner je er niet aan',
+  'This version of Sidekick can’t see your call history.':
+    'Deze versie van Sidekick kan je belgeschiedenis niet zien.',
+  'With notification access, under Settings → Connections → Notifications, I can read out missed-call notifications. Your Phone app has the full list.':
+    'Met toegang tot meldingen (Instellingen → Verbindingen → Meldingen) kan ik meldingen van gemiste oproepen voorlezen. De volledige lijst staat in je Telefoon-app.',
+  'I see no notification from your phone app that answers this. Your Phone app has the full list.':
+    'Ik zie geen melding van je telefoonapp die dit beantwoordt. De volledige lijst staat in je Telefoon-app.',
+  'Your phone app’s notifications show:': 'De meldingen van je telefoonapp tonen:',
+  'This version of Sidekick can’t see your call history, so I can’t tell who rang last. Tell me who to call.':
+    'Deze versie van Sidekick kan je belgeschiedenis niet zien, dus ik weet niet wie het laatst belde. Zeg me wie ik moet bellen.',
 };
 
 export default table;
