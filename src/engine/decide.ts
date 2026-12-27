@@ -100,6 +100,7 @@ import {
   type WaitingCard,
   decisionLabel,
 } from './decide-logic';
+import { parseSteps, STEPS_SYSTEM, STEPS_TOKENS, stepsPrompt } from './steps-logic';
 import { isListInput, isLongInput } from './long-input';
 import {
   KEPT_SIGHT_TOOLS,
@@ -317,6 +318,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   STRAY_SYSTEM,
   ACCESS_SYSTEM,
   STOP_SYSTEM,
+  // A question about how something is done: Sidekick's screens or the phone's.
+  STEPS_SYSTEM,
 ];
 
 /**
@@ -2155,7 +2158,27 @@ export async function decideRequest(
           false,
           side,
         ).catch(() => null);
-    if (asked === false) {
+    // A question about Sidekick is answered from its own guide: the plain answer knows nothing of
+    // the app and denied what it has ("answers are only text"; probe, 23 Dec). One letter more, on
+    // a help pick this check turned down; what is about neither the app nor the phone goes on.
+    const guided =
+      (asked === false || asked === 'cannot') &&
+      r.decision.kind === 'do' &&
+      r.decision.tool === 'help' &&
+      ['app', 'phone'].includes(
+        await side(stepsPrompt(question), {
+          system: STEPS_SYSTEM,
+          pass: 'asked',
+          maxTokens: STEPS_TOKENS,
+          scratch: true,
+          diskSystem: true,
+        })
+          .then((x) => parseSteps(x.text) ?? '')
+          .catch(() => ''),
+      );
+    if (guided) {
+      r.reply = `${r.reply} > guide`;
+    } else if (asked === false) {
       if (r.decision.kind === 'do') takenBack = r.decision.tool;
       r.decision = { kind: 'answer' };
       r.reply = `${r.reply} > not asked`;

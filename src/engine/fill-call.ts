@@ -83,6 +83,7 @@ import {
   mayBeCallerCall,
   parseCaller,
 } from './caller-pick-logic';
+import { parseSteps, PHONE_HELP, STEPS_SYSTEM, STEPS_TOKENS, stepsPrompt } from './steps-logic';
 import { settledSetting, settledWhose, strayDelete } from './setting-fill-logic';
 import { whoInChat, whoNamed } from './who-named';
 import { settledWhen } from './spoken-when';
@@ -812,6 +813,21 @@ async function filledCall(
     const said = await settledWhose(question, { setting: r.args.setting }, ask);
     if (typeof said.value === 'string')
       return { offered: [tool, 'app_setting'], tool: 'app_setting', args: said, ms, ...again };
+    // About the phone, not Sidekick: its own page opens, and no steps are made up (steps-logic.ts).
+    const part = r.args.setting ? 'settings' : r.args.about;
+    if (part === 'settings' || part === 'features') {
+      const about = parseSteps(
+        await ask(stepsPrompt(question), STEPS_SYSTEM, STEPS_TOKENS).catch(() => ''),
+      );
+      if (about === 'phone') {
+        const p = await fillCall(question, 'phone_setting', { ...ctx, onArgs: undefined });
+        const page = p?.tool === 'phone_setting' && !p.error ? p.args.setting : undefined;
+        // How it is done was asked: the page only, nothing switched.
+        if (typeof page === 'string')
+          return { offered: [tool, 'phone_setting'], tool: 'phone_setting', args: { setting: page }, ms, ...again }; // prettier-ignore
+        return { offered: [tool], tool, args: { about: PHONE_HELP }, ms, ...again };
+      }
+    }
   }
   if (!r.error) return { offered: [tool], tool, args: r.args ?? {}, ms, ...again };
   return {

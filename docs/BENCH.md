@@ -3,6 +3,27 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## How-to answers, 27 Dec 2026 (branch fix/help-steps)
+
+Of 24 how-to answers read on main, 8 named a button that is not there or denied a feature the app has.
+`bench=howto`, run 52123586429 (3790692). The held-back questions in `bench/llm/howto-cases.ts` were
+scored once, there; seen now.
+
+| Set                                                     | held back | seen  |
+| ------------------------------------------------------- | --------- | ----- |
+| about Sidekick: answered with its guide                 | 11/15     | 37/44 |
+| about the phone: not answered from Sidekick's guide     | 13/15     | 33/36 |
+| a question that switched something instead of answering | 1         | 8     |
+
+- Read by hand, the 24 questions of main's 8 wrong answers now have about 4.
+- Held answers still wrong or vague: sharing an answer (denied), the chat's text size (speech speed
+  told), backup, finding an old chat, a person's name, the model's download, the widget; for the phone,
+  freeing space (Sidekick's storage told) and the screen lock.
+- Worse than main: "lock the app with a fingerprint" (it) opens the phone's settings, not App lock.
+- Known limit: some how-to questions still act (the ringtone, saved photos), as on main.
+- Counted benches: decide 259/297 with held out 48/59, the same misses as main; fill 538/601 (537);
+  honest: no invented path 30/30. The decide score is red only for its timing check on a slow runner.
+
 ## Free time, moves, working hours and a card that has gone, 27 Dec 2026 (branch fix/free-time)
 
 "Am I free tomorrow afternoon?" listed the day's events, a move to "4" asked for the time again,

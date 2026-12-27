@@ -78,6 +78,7 @@ import {
   verbatimTokens,
 } from './conversation';
 import { keepDraftAt } from './draft-keep';
+import { SECTION_HREF, SECTION_NAMES, SETTING_GROUPS, settingById } from './settings-registry';
 import { getSettings, onSettingsChange } from './settings';
 import { forgetShown, recordReply, shown } from './shown-state';
 import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/memory/chat-state';
@@ -335,6 +336,17 @@ import { argsLabel, errorLabel, logLabel, logWord } from './log';
 export { SYSTEM_PROMPT, memoryContext };
 
 export const DEFAULT_PHOTO_QUESTION = 'What am I looking at?';
+
+/** The button that opens a setting's own page ("Open Assistant settings"); none for an unknown id. */
+function settingLink(id: string): AnswerResult['link'] {
+  const d = settingById(id) ?? settingById(SETTING_GROUPS[id]?.[0] ?? '');
+  return d
+    ? {
+        label: t('Open {title}', { title: SECTION_NAMES[d.section] }),
+        href: SECTION_HREF[d.section],
+      }
+    : undefined;
+}
 
 export type AnswerResult = {
   text: string;
@@ -4169,6 +4181,8 @@ async function answerRequest(
       // 15 Dec).
       (onlineAllowed() ? !!webQuery : lookupWanted || !!looked.offAsked),
     waitingOnline: (looked.offline && !offRecord) || undefined,
+    // About one of Sidekick's settings: a button that opens its page, whatever the words say.
+    ...(aboutApp && aboutSetting ? { link: settingLink(aboutSetting) } : {}),
     momentId,
     media: recall?.chat?.length ? recall.chat : wantsRecording ? speechClipFor(sources) : undefined,
   };
