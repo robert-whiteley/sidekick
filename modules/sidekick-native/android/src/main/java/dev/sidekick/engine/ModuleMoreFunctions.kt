@@ -17,6 +17,18 @@ fun ModuleDefinitionBuilder.moreFunctions(context: () -> Context, activity: () -
 
   Function("llmHasSavedState") { system: String -> Engines.llm(context()).hasSavedState(system) }
 
+  // A check's prompt read in and saved on disk, nothing kept in memory; on a thread of its own, as
+  // llmPrepareAside is (the shared one would hold up every other module's async call).
+  AsyncFunction("llmReadToDisk") { system: String, promise: Promise ->
+    Thread({
+      try {
+        promise.resolve(Engines.llm(context()).readToDisk(system))
+      } catch (t: Throwable) {
+        promise.reject(expo.modules.kotlin.exception.CodedException("ERR_LLM", t.message ?: "Read failed", t))
+      }
+    }, "llm-read-to-disk").apply { isDaemon = true }.start()
+  }
+
   // The saved states: which are kept longest when room runs short, one to delete (an older
   // version's sorter prompt), and what they take on disk (the storage screen counts it).
   Function("llmKeepSavedFirst") { systems: List<String> -> Engines.llm(context()).keepSavedFirst(systems) }

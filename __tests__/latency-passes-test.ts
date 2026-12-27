@@ -7,7 +7,9 @@
 import { Platform } from 'react-native';
 
 import { answer, setTasksOn, startNewChat } from '@/engine/assistant';
+import * as approvals from '@/engine/approvals';
 import { notices } from '@/engine/notices';
+import native from '../modules/sidekick-native';
 
 type Call = {
   prompt: string;
@@ -21,6 +23,9 @@ const mockCalls: Call[] = [];
 let mockReplies: (system: string, prompt: string) => string = () => 'x';
 /** A card is tapped OK as soon as it shows (off: it waits). */
 let mockTap = true;
+/** What the engine did, in order, and a pass held open until it is let go (by its system). */
+const mockDone: string[] = [];
+let mockHold: (system: string) => Promise<void> | undefined = () => undefined;
 
 jest.mock('../modules/sidekick-native', () => ({
   __esModule: true,
@@ -29,7 +34,7 @@ jest.mock('../modules/sidekick-native', () => ({
     llmIsLoaded: () => true,
     llmCancel: jest.fn(),
     llmUndoLast: () => true,
-    llmPrepare: async () => true,
+    llmPrepare: async () => !!mockDone.push('read'),
     llmLoad: async () => ({ backend: 'cpu' }),
     addListener: (_n: string, f: (e: { requestId: string; text: string }) => void) => {
       mockListener = f;
@@ -55,6 +60,8 @@ jest.mock('../modules/sidekick-native', () => ({
         cache: !!o?.cacheSystem,
         disk: !!o?.diskSystem,
       });
+      await mockHold(o?.system ?? '');
+      mockDone.push(o?.system ?? '');
       const text = mockReplies(o?.system ?? '', prompt);
       mockListener?.({ requestId: id, text });
       return {
@@ -771,5 +778,57 @@ describe('memory work nobody waits for', () => {
     expect(bb.memoryWorkAllowed(true)).toBe(true);
     expect(bb.memoryWorkAllowed(false)).toBe(false);
     (AppState as { currentState: unknown }).currentState = was;
+  });
+});
+
+describe('a card waits and the check beside it still runs (Pixel 5, 27 Dec)', () => {
+  // The alarm's card is up and its check (told) is being asked; its reply asks for more passes.
+  const cardUp = async () => {
+    let letGo = () => {};
+    const held = new Promise<void>((r) => (letGo = r));
+    mockHold = (s) => (s === care.TOLD_SYSTEM ? held : undefined);
+    const m = model('alarm', '{"tool":"alarm","args":{"time":"07:00","do":"set"}}');
+    mockReplies = (s) => (s === care.TOLD_SYSTEM ? 'B' : m(s));
+    llm.holdBackground();
+    const done = answer('Wake me at 7', null, () => {});
+    const turns = async () => {
+      for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 5));
+    };
+    for (let i = 0; i < 20 && !approvals.approvalWaiting(); i++) await turns();
+    expect(approvals.approvalWaiting()).toBe(true);
+    await turns();
+    expect(label(mockCalls.at(-1)!)).toBe('told');
+    mockDone.length = 0;
+    return { letGo, done, turns };
+  };
+  afterEach(() => {
+    mockHold = () => undefined;
+    llm.releaseBackground();
+  });
+
+  test('no prompt is read in between its passes; the chat’s start is, once they are done', async () => {
+    const { letGo, done, turns } = await cardUp();
+    llm.prepareChat({ system: 'NEW CHAT', turns: [] });
+    await turns();
+    letGo();
+    await turns();
+    expect(mockDone.length).toBeGreaterThan(2);
+    expect(mockDone.at(-1)).toBe('read');
+    expect(mockDone.slice(0, -1)).not.toContain('read');
+    const card = notices.all.find((n) => n.approval && !n.draft)!;
+    notices.act(card.key, 'deny', Date.now() + 10 * 60_000);
+    await done;
+  });
+
+  test('the person writes again: the check is stopped and asks nothing more', async () => {
+    const { letGo, done } = await cardUp();
+    const cancel = native.llmCancel as jest.Mock;
+    cancel.mockClear();
+    expect(approvals.lapseApproval()).toBe(true);
+    expect(cancel).toHaveBeenCalled();
+    letGo();
+    await done;
+    // The next message's own passes come right after: none of the closed card's stands between.
+    expect(label(mockCalls.at(-1)!)).toBe('told');
   });
 });

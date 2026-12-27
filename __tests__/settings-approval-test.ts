@@ -520,7 +520,9 @@ describe('the AI knows every setting (for questions about the app)', () => {
     for (const d of REGISTRY) {
       const part = settingsGuide(undefined, d.id);
       expect(part.split('\n')).toHaveLength(1);
-      expect(part).toContain(`${d.name} (Settings → ${SECTION_NAMES[d.section]}): ${d.desc}.`);
+      expect(part).toContain(
+        `${d.name} (More, top right → Settings → ${SECTION_NAMES[d.section]}): ${d.desc}.`,
+      );
       if (d.detail !== undefined) {
         expect(d.detail.trim().length).toBeGreaterThan(40);
         expect(part).toContain(d.detail);
