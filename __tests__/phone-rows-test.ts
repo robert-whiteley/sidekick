@@ -19,6 +19,14 @@ test('texts: received ones only, newest first, long bodies cut', () => {
   expect(rows[1]).toContain('Text from 1,');
 });
 
+test('notifications: a hidden text is said to be hidden, not given as its words', () => {
+  const [row] = notificationRows([
+    { key: 'h', pkg: 'p', app: 'Bank', conversation: '', sender: '', text: 'Sensitive content', at, canReply: false, hidden: true }, // prettier-ignore
+  ]);
+  expect(row).toContain('hides its text');
+  expect(row).not.toContain('Sensitive');
+});
+
 test('notifications: the app and who, with the time', () => {
   const rows = notificationRows([
     {
