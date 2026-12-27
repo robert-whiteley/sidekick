@@ -187,7 +187,7 @@ import { cameraViewLine } from './camera-view';
 import { aboutAppNow, feedbackNow, guideState } from './about-app';
 import { needNotes } from './app-guide';
 import { askFramePath } from './live-context';
-import { latestFramePaths } from '@/memory/frames';
+import { anyFramesBetween, latestFramePaths } from '@/memory/frames';
 import type { ChatMedia } from '@/features/media/answer-media';
 import { previewFrame, previewOpen } from './camera-preview';
 import { askWithCloserLooks, askWithoutLooks } from './closer-look';
@@ -276,6 +276,7 @@ import {
   underReading,
 } from './care-logic';
 import { correction, plainClaim, settledAnswer } from './done-claim';
+import { leavesUnanswered, picturesKept } from './sight-claim';
 import { keptState } from './kept-state';
 import { currentRegion } from './region';
 import { onlyGivenNumbers } from './given-numbers';
@@ -895,6 +896,15 @@ export async function forgetExchange(
     })
     .catch(() => {});
   return 'rebuilt';
+}
+
+/** Whether the camera's memory holds any picture. */
+async function picturesInMemory(): Promise<boolean> {
+  try {
+    return await anyFramesBetween(0, Date.now());
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -1983,6 +1993,10 @@ async function answerRequest(
   // sort where the sorter picked the camera; asked here, once, for a pick made elsewhere (a task's
   // step, the phone search's fallback). No clear yes: none is opened.
   let sight: boolean | undefined;
+  /** The camera's memory holds pictures (set before the sort). */
+  let picturesStored = false;
+  /** The question was read as about something seen, and answered without the pictures. */
+  let askedSeen = false;
   const sightMeant = async () =>
     (continuesChat && !!chatPicture(offRecord)) ||
     (sight ??= await aboutSight(question).catch(() => false));
@@ -2704,6 +2718,7 @@ async function answerRequest(
         (!readClear(question) && (await seeksPrivateHome(question, opts.part?.previous?.q))))
     )
       return declineHome();
+    picturesStored = !opts?.routine && (await picturesInMemory());
     const sorted: Decided = opts?.agentStep
       ? {
           decision: { kind: 'do', tool: opts.agentStep.tool } as Decision,
@@ -2764,6 +2779,8 @@ async function answerRequest(
             // Open now, never a picture kept from it: told of the camera for the two hours a view
             // is kept, the sorter sent ordinary requests to it (look-gate-logic.ts; phone, 22 Dec).
             cameraOn: !opts?.routine && (liveCameraOn() || previewOpen()),
+            // The camera's memory holds pictures to look through.
+            seen: picturesStored,
             // The chat's last exchange was about a picture that is still kept.
             pictureChat: !opts?.routine && !opts?.part && !!chatPicture(offRecord),
             ...(view ? { view } : {}),
@@ -2813,6 +2830,7 @@ async function answerRequest(
     let own = !!sorted.own;
     wasRead = !!sorted.looked;
     if ('sight' in sorted && sorted.sight) sight = true;
+    if ('askedSeen' in sorted && sorted.askedSeen) askedSeen = true;
     continuesChat = follow;
     // A product code typed in the request is looked up, not scanned: the camera scanner is for a
     // code in front of the camera ("what's in barcode 3017624010701?" asked to point the camera:
@@ -2971,6 +2989,7 @@ async function answerRequest(
       chatPicture(offRecord) && 'about a picture',
       follow && 'reply',
       photoNow && 'photo sent',
+      picturesStored && 'pictures stored',
       (!!screenNow() || screenServiceReady()) && 'screen readable',
     ].filter(Boolean);
     console.log(`[decide] state: ${told.join(', ') || 'none'}`);
@@ -4352,6 +4371,44 @@ async function answerRequest(
           from: { text: said, momentId },
           to,
           shown: 'same',
+        });
+      })
+      .catch(() => {});
+  }
+
+  // Pictures are stored and none was looked at: an answer that says the app cannot see is read for
+  // it in the background, and the app's own words take its place (sight-claim.ts).
+  if (
+    opts?.onCorrected &&
+    picturesStored &&
+    askedSeen &&
+    !ranToolName &&
+    !toolData &&
+    !aboutApp &&
+    // (The chat's own picture, given again to a reply, is no look for what was asked.)
+    (!image || image === chatShot?.path) &&
+    !web.length &&
+    !opts.agentStep &&
+    !opts.inTask &&
+    text.trim() &&
+    text !== NO_ANSWER &&
+    !answerStopped()
+  ) {
+    const said = text;
+    const corrected = opts.onCorrected;
+    void leavesUnanswered(question, said, (p, system, maxTokens) =>
+      askLlmInBackground(p, null, { system, maxTokens, pass: 'claim' }).then((r) => r.text),
+    )
+      .then(async (unanswered) => {
+        if (!unanswered) return;
+        console.log('[ask] the answer said there are no pictures and there are: put right');
+        const to = picturesKept();
+        corrected(to);
+        await chooseAnswerVersion({
+          question,
+          at: Date.now(),
+          from: { text: said, momentId },
+          to,
         });
       })
       .catch(() => {});

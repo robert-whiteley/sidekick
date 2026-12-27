@@ -3,6 +3,41 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## A setting with an end, and going offline, 27 Dec 2026 (branch fix/until-states)
+
+"Do not disturb until 5" became a routine that turns it on at 5, and "stop going online" could look
+something up. `bench=until`. OPPOSITE is a card that would do the reverse of the request. The held-back
+requests in `bench/llm/until-cases.ts` were scored once, in run 52124023820 (4d7d0c2); the last run is
+52160074062 (ec12c41), after fixes made with them in view.
+
+| Set                                                     | held back, once   | the same, seen, last run | seen, last run    |
+| ------------------------------------------------------- | ----------------- | ------------------------ | ----------------- |
+| a setting now, with an end: that setting, the right way | 13/22, OPPOSITE 1 | 14/22, OPPOSITE 0        | 19/22, OPPOSITE 1 |
+| a setting that is to start later: a routine             | 5/6               | 6/6                      |                   |
+| stop going online: its switch, never a lookup           | 8/9               | 8/9                      | 10/10             |
+| go online again                                         | 4/5               | 4/5                      |                   |
+
+- The held opposite (Italian, Bluetooth off for half an hour, filled as on) is fixed: on or off is read
+  once more, and at odds with the call the page opens and says neither. A first version of that
+  reading, with no cases, made it worse (12/22, seen 17/22).
+- The last opposite, a German "until tomorrow morning" that became a routine to turn it off then, is
+  fixed after the last run: a "later" is read once more. Checked on the model with nine more requests
+  that name tomorrow, a later day or 11 o'clock.
+- Known limits: do not disturb taken as notifications put off (de, es, fr, pl); words only (es, pt), a
+  conversion (it), a clock question (nl); screen rotation taken as the screen's timeout; one page
+  opened without on or off (en). "Wi-Fi off tomorrow at 8" (de) still switches at once. One French
+  offline request is translated; none looks anything up.
+- Counted benches on 4d7d0c2: decide 260/297 with held out 48/59 (main 259, 48/59), fill 537/601
+  (537). A delete that lands on a choice or number: caught 10/10, such an act asked for kept 12/12.
+
+Settings said by what they do, or asked about (`bench=described-held`, 39 requests held back since
+23 Dec, scored once, run 52148079468): changed as described 1/18
+(Japanese; the check itself missed it, as this setting is a choice), asked about 0/13, look-alikes left
+alone 8/8. Given the settings tool, the argument step had 8/18 and 7/13: the sorter does not send them
+there. Nothing was built for these. What a person meets: mostly words, the help page or a reading
+tool; two offered a wrong setting. One of those, online search off for "no more pictures with the
+answers", is fixed here.
+
 ## Days to plan or a way to travel, downloads or the space alone (`plan`, 27 Dec 2026, branch fix/plan-and-space)
 
 Two faults seen on the emulator. Local CPU runs, nine languages; the held-back requests were
@@ -6980,6 +7015,78 @@ after: the failure was that nothing was forgotten while the answer could say it 
 Counted benches on the final code (93f365e) against main the same day (75bb62a): decide 260/297
 with held out 48/59 (main 260, 48/59), care words 54/56 (52/56), fill 537/601 (539), multi
 47/53 (46), expect 156/183 with held out 27/31 (151, 27/31), sheet 18/20 (18/20).
+
+## Questions about something seen, with pictures kept (`seen`)
+
+On the emulator (main, 23 Dec) "How many cars crossed the road?" was answered with "I do not have access
+to real-time traffic data" and "Where did I put my sunglasses?" opened the file picker, while the camera's
+memory held the pictures. The sight check stood only behind the sorter's camera picks: it kept others out
+and brought none in.
+
+- **The way in.** With pictures kept, a request sorted to a plain answer, memory, a lookup, or a tool for
+  finding things or places is asked one question of its own: is the answer in the pictures of the
+  person's own day, common knowledge, on the phone, or none of these? Only after the first of these are
+  two more asked, and both must agree: is it about something seen (the sight check), and could only
+  somebody who was there answer it? Most requests cost one short pass (one letter, its prompt on disk), a
+  request that looks up to three, and none when no picture is kept.
+- **The way out.** An answer given without looking is read in the background. If it leaves the question
+  open while pictures are kept, the app's own words take its place: there are pictures, and how to ask for
+  them. It is read only when the first question took the request for something seen.
+  The first wording is on the screen until the check is done.
+
+`seen` bench, local, one run each, the set seen while building:
+
+|                                                   | To the camera (17) | Kept out (14) | Denials caught (8) | Other answers left (8) |
+| ------------------------------------------------- | ------------------ | ------------- | ------------------ | ---------------------- |
+| The sight check's own prompt, asked the other way | 15                 | 7             | 3                  | 8                      |
+| A prompt of its own                               | 14                 | 12            | 8                  | 8                      |
+| With four more worked cases                       | 16                 | 14            | 8                  | 8                      |
+| Three readings must agree                         | 13                 | 14            | 8                  | 8                      |
+
+The first held-back set (seen-held.ts), scored once on the fourth row's code: 23 of 25 to the camera, but only 7 of 15
+ordinary questions kept out ("how many provinces …", a flag's colour); of the model's own answers to the 25,
+20 were caught as denials. That set was then used to choose between ways to mend it, so its numbers below
+are of requests seen while building. Both sets together, the questions alone without the sorter:
+
+| Yes from                                | Camera requests (42) | Ordinary let through (29) |
+| --------------------------------------- | -------------------- | ------------------------- |
+| The first question                      | 39                   | 8                         |
+| And the sight check                     | 38                   | 2                         |
+| And who could answer (used)             | 31                   | 0                         |
+| The first question and who could answer | 32                   | 1                         |
+
+An ordinary question that opens the pictures is the worse fault, so the last-but-one row is used, and more
+camera requests are answered in words: the bench's floors are 97% kept out and, lowered from 85%, 70% to the
+camera. An answer in words to one of those counts as a miss even when it sounds right: it was not taken
+from the pictures.
+
+**New held-back set** (seen-held2.ts, `SEEN_SET=held2`), written before the last two readings were added and scored
+once, local, 24 Dec: **69 of 70 ordinary questions kept out**, 14 of 17 camera requests to the pictures. The one let
+through asks in Spanish how many legs a crab has. The first question alone would have let 33 of the 70 through. Of the
+three camera requests that missed, one was sorted to the phone's place, and two were answered in words with "I do not
+have any information about …".
+
+**The check of the answer** first read the reply alone and caught one of those two. It now reads the question with it and
+says whether the reply leaves it unanswered. The model's own answers to every question of the sets above (seen by
+now; local, one run):
+
+|                      | Camera requests: no answer, caught (59) | Ordinary: real answers taken for none |
+| -------------------- | --------------------------------------- | ------------------------------------- |
+| The reply alone      | 48                                      | 2                                     |
+| The question with it | 58                                      | 0                                     |
+
+The one left is an invented answer (a sign "said Welcome to the Cafe"), which no check of the words can tell. Twenty new
+replies with their questions (`HELD2_REPLIES`), scored once: 10 of 10 without an answer caught, 10 of 10 answers left. The
+two questions above are now both caught. An ordinary question the first reading took for something seen, and the model
+could not answer, gets the same words: they are true, if beside the point.
+
+## What a search wants while phone search is off (`wanted`)
+
+"Find my photos of …" with photo search off opened the phone's file picker at Downloads (emulator, 23 Dec):
+the picker opened for every search but one filled as a photo search. Now one question is asked first: a
+file, photos, or something else? Only a file opens the picker; photos get the words that photo search is
+off and its setting. `wanted` bench, local, one run: 18 of 18 seen while building, 24 of 24 held back
+(`WANTED_SET=held`, written with the bench); the picker opened for nothing but a file.
 
 ## A forecast for the place named; a translation only when asked for (fix/place-forecast, 22 Dec)
 

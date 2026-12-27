@@ -116,6 +116,10 @@ import { isListInput, isLongInput } from './long-input';
 import {
   KEPT_SIGHT_TOOLS,
   parseSight,
+  SEEN_OWN_SYSTEM,
+  SEEN_MISSED,
+  SEEN_SYSTEM,
+  seenPrompt,
   SIGHT_SYSTEM,
   SIGHT_TOKENS,
   sightPrompt,
@@ -241,6 +245,16 @@ import {
 } from './caller-pick-logic';
 import { ENGLISH_SYSTEM, FROM_SYSTEM, HOLD_SYSTEM, LATER_SYSTEM } from './notification-scope-logic';
 import {
+  mayBeOffline,
+  OFFLINE_SYSTEM,
+  OFFLINE_TOKENS,
+  offlineArgs,
+  offlinePrompt,
+  parseOffline,
+  straysOffline,
+} from './offline-logic';
+import { END_SYSTEM, ON_SYSTEM, STATE_SYSTEM, SWITCH_SYSTEM } from './phone-state-logic';
+import {
   ACCESS_SYSTEM,
   STOP_SYSTEM,
   STRAY_SYSTEM,
@@ -335,6 +349,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   DRAFT_REPLY_SYSTEM,
   SEND_NOW_SYSTEM,
   SIGHT_SYSTEM,
+  SEEN_SYSTEM,
+  SEEN_OWN_SYSTEM,
   CALENDAR_ENTRY_SYSTEM,
   // The calendar asked for events: free time or what is on (fill-call.ts, through tools.ts).
   FREE_SYSTEM,
@@ -359,6 +375,12 @@ export const CHECK_PROMPTS: readonly string[] = [
   STRAY_SYSTEM,
   ACCESS_SYSTEM,
   STOP_SYSTEM,
+  STATE_SYSTEM,
+  END_SYSTEM,
+  SWITCH_SYSTEM,
+  ON_SYSTEM,
+  // A request to stop going online (offline-logic.ts).
+  OFFLINE_SYSTEM,
   // A question about how something is done: Sidekick's screens or the phone's.
   STEPS_SYSTEM,
   // After a pick of the travel links, and after a question about storage was filled.
@@ -448,6 +470,19 @@ export async function cardAnswer(
     diskSystem: true,
   });
   return parseCardAnswer(text);
+}
+
+/** One reading of whether [question] is about something seen: SEEN_SYSTEM's, or SEEN_OWN_SYSTEM's. */
+async function readSeen(question: string, system: string, ask: SideAsk): Promise<boolean> {
+  const { text } = await ask(seenPrompt(question), {
+    system,
+    pass: 'asked',
+    maxTokens: SIGHT_TOKENS,
+    scratch: true,
+    // Asked only while the camera's memory holds pictures: kept on disk, not in memory.
+    diskSystem: true,
+  });
+  return parseSight(text);
 }
 
 /**
@@ -1114,6 +1149,11 @@ export type Decided = {
   /** The model read the request as about something seen (aboutSight): a kept picture may be opened. */
   sight?: boolean;
   /**
+   * With pictures kept, a first reading took it for something seen (SEEN_SYSTEM). Without [sight]
+   * it was answered another way, and that answer must not say there are no pictures.
+   */
+  askedSeen?: boolean;
+  /**
    * With [defer]: the tool picked was not yet checked against the message (askedForPick). This
    * runs the decision again with that check, from the passes already asked (only the check and
    * what follows from it reach the model), so its result is the one decideRequest gives without
@@ -1553,6 +1593,8 @@ export async function decideRequest(
   // camera tool is taken (phone, 22 Dec: "the small writing on my phone is hard to read" opened
   // and described a picture from an hour before).
   let sight = false;
+  /** Read as about something seen, whether or not the pictures are then looked through. */
+  let askedSeen = false;
   if (
     !r.several &&
     r.decision.kind === 'do' &&
@@ -1576,6 +1618,38 @@ export async function decideRequest(
         reply: `${r.reply} > not seen${again ? ` > ${again.reply}` : ''}`,
         several: !!again?.several,
       };
+    }
+  }
+  // The other way round: the camera has kept pictures and the request went elsewhere. The model
+  // says whether the answer is in them (look-gate-logic.ts).
+  if (
+    opts.device?.seen &&
+    !sight &&
+    !r.several &&
+    !about &&
+    !opts.photo &&
+    !opts.file &&
+    !opts.card &&
+    !draftOpen &&
+    !saysAdvice(r.reply) &&
+    now.some((t) => t.name === 'look') &&
+    (r.decision.kind === 'lookup' ||
+      (r.decision.kind === 'answer' && !r.decision.care && !r.decision.cannot) ||
+      (r.decision.kind === 'do' && !r.decision.args && SEEN_MISSED.has(r.decision.tool)))
+  ) {
+    askedSeen = await readSeen(question, SEEN_SYSTEM, side).catch(() => false);
+    // An ordinary question must not open the pictures, so two more readings have to agree. Each is
+    // asked only after a yes: most requests cost one pass.
+    // A reply to an exchange about a picture keeps that picture: only an answer that leaves it open is
+    // put right (assistant.ts). "I don't have any information" stood there (emulator, 27 Dec).
+    sight =
+      askedSeen &&
+      !(follow && opts.device.pictureChat) &&
+      (await aboutSight(question, side).catch(() => false)) &&
+      (await readSeen(question, SEEN_OWN_SYSTEM, side).catch(() => false));
+    if (sight) {
+      r.decision = { kind: 'do', tool: 'look' };
+      r.reply = `${r.reply} > seen: look`;
     }
   }
   // A message that is only a list of short things (pasted-list.ts): there is no request in it to
@@ -2046,6 +2120,33 @@ export async function decideRequest(
         r.decision = { kind: 'do', tool, ...(tool === 'missed' ? { moved: true } : {}) };
         r.reply = `${r.reply} > ${tool}`;
       }
+      toldAsks = true;
+    }
+  }
+  // "Stop going online" must not go online itself (offline-logic.ts): one letter, only where the
+  // request has the app's own word for it and the pick is one such requests stray to.
+  if (
+    !r.several &&
+    !keptDeleted &&
+    !opts.card &&
+    !opts.photo &&
+    !opts.file &&
+    straysOffline(r.decision) &&
+    now.some((t) => t.name === 'app_setting') &&
+    mayBeOffline(question)
+  ) {
+    const to = await side(offlinePrompt(question), {
+      system: OFFLINE_SYSTEM,
+      pass: 'delete',
+      maxTokens: OFFLINE_TOKENS,
+      scratch: true,
+      diskSystem: true,
+    })
+      .then((x) => parseOffline(x.text))
+      .catch(() => null);
+    if (to) {
+      r.decision = { kind: 'do', tool: 'app_setting', args: offlineArgs(to) };
+      r.reply = `${r.reply} > online ${to}`;
       toldAsks = true;
     }
   }
@@ -2972,6 +3073,7 @@ export async function decideRequest(
     ...(own && !r.several ? { own: true } : {}),
     ...(apart === undefined ? {} : { apart }),
     ...(sight ? { sight } : {}),
+    ...(askedSeen ? { askedSeen } : {}),
     ...(deferred && memo
       ? {
           confirm: (dropped?: () => boolean) =>
