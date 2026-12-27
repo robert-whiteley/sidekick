@@ -315,3 +315,23 @@ down: the phone is warm" (battery 34 C), so those totals may be longer than on a
 Also: after V8 above, the chat showed "William Shakespeare wrote Hamlet. Correction: I didn't do that. Nothing
 was set, sent or changed.", and "Make it shorter" was answered by asking for the text to shorten. V8's PASS
 is for its times only.
+
+## #685, new build (run 52172309815, fix/export-all-data 41410859), 27 December, 21:38 onwards
+
+Installed over f83bc6e with data kept (`[db] opened ... schema made`). Silent.
+
+### 1. Export to a new folder
+
+| Check          | Result             | Seen                                                                                                                                                                                                     |
+| -------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| time and files | PASS               | `[export] made: 6453 files, 0 unread` in 12,553 ms, then 5,951, 6,172 ms on repeats. One zip of 521 MB, "Sidekick export 2026-12-27 2141.zip". The build before took over 1 h 44 min and did not finish. |
+| progress       | PASS (partly seen) | "Exporting: 0 of 6,453 files." with "Keep Sidekick open until it is done..." and "Stop the export". One earlier frame said "0 of 1,023". No frame caught the count going up: it is over in seconds.      |
+| Stop           | PASS               | `[export] ended after 2804 ms: stopped`; no new file and no `.part` in the folder; "Export stopped. Nothing was saved." (below the fold of the Privacy page).                                            |
+| zip opens      | PASS               | Copied to the laptop: `testzip` clean, 6,453 entries: `memory.json`, 2,394 frames, 2,394 thumbs, 755 stills, 658 video, 165 audio, 81 photos, 5 edits.                                                   |
+
+`memory.json`: activity 598, frames 2178, moments 3391, facts 10, people 4, tasks 40, followups 65,
+photoDescriptions 148, scenes 22, locationTrack 762, settings 87; namedPlaces, routines, waitingToSend,
+videos and videoSegments are empty lists.
+
+In the test, one tap after the screen rotated back from the folder picker opened "Delete today"; nothing
+was typed or deleted (it was cancelled).
