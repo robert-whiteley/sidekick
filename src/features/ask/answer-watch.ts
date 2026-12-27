@@ -65,11 +65,13 @@ export function woundDown(work: Promise<unknown>, life: () => number): Promise<b
   });
 }
 
-/** "Reading the picture · 12 s" once a step is slow (3 s); the plain line before that. */
+/** "Reading the picture · 12 s" once a step is slow (3 s); the plain line before that. In the
+ * person's language where the step's line has a translation. */
 export function progressLine(status: string, stepMs: number): string {
-  if (!status || stepMs < SHOW_SECONDS_AFTER_MS) return status;
+  const line = status && t(status);
+  if (!line || stepMs < SHOW_SECONDS_AFTER_MS) return line;
   return t('{status} · {n} s', {
-    status: status.replace(/[….]+$/, ''),
+    status: line.replace(/[….]+$/, ''),
     n: Math.floor(stepMs / 1000),
   });
 }

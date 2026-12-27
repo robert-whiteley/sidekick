@@ -81,11 +81,12 @@ import { answerFailure, friendlyMessage } from '@/engine/friendly-error';
 import {
   AnswerWatch,
   endsWithin,
+  progressLine,
   STALL_MS,
   STALLED_PHOTO_TEXT,
   STALLED_TEXT,
-  woundDown,
   STOP_WAIT_MS,
+  woundDown,
 } from './answer-watch';
 import { takeIntroMessage } from '@/features/onboarding/after-setup';
 import { offerAssistant } from '@/features/onboarding/assistant-offer';
@@ -136,7 +137,7 @@ import {
   releaseSideReads,
   stopAnswer,
 } from '@/engine/llm';
-import { GETTING_READY } from '@/engine/progress';
+import { GETTING_READY, THINKING } from '@/engine/progress';
 import { stopResearch } from '@/web/research';
 import { stopPicture } from '@/engine/picture';
 import { readBackDone } from '@/engine/actions';
@@ -2539,9 +2540,9 @@ export function AskScreen({
       const showStep = (line: string) => {
         if (answered || gaveUp) return;
         watch.step(line, Date.now());
-        setProgress(line);
+        setProgress(progressLine(line, 0));
       };
-      showStep(imagePath ? 'Looking…' : 'Thinking…');
+      showStep(imagePath ? 'Looking…' : THINKING);
       let giveUp: (r: 'stalled') => void = () => {};
       const stalled = new Promise<'stalled'>((res) => (giveUp = res));
       tick = setInterval(() => {
@@ -2552,7 +2553,7 @@ export function AskScreen({
         if (watch.stalled(now, approvalWaiting(), lastSignOfLife(now))) giveUp('stalled');
         else if (!answered && !gaveUp) {
           // A bare "Thinking…" while a prompt is read in: it says what it waits for.
-          if (reading && watch.status === 'Thinking…') watch.step(GETTING_READY, now);
+          if (reading && watch.status === THINKING) watch.step(GETTING_READY, now);
           setProgress(watch.line(now));
         }
       }, 1000);
@@ -2622,7 +2623,7 @@ export function AskScreen({
           bubbleId = id;
           const part = { index: i, of, question };
           answered = false;
-          showStep('Thinking…');
+          showStep(THINKING);
           setPhase('thinking');
           setMessages((m) =>
             i

@@ -1,5 +1,6 @@
 import { AppState, Platform } from 'react-native';
 
+import { t } from '@/i18n';
 import SidekickNative from '../../modules/sidekick-native';
 import {
   type BackgroundKind,
@@ -816,7 +817,7 @@ async function load(onStatus?: (s: string) => void): Promise<LlmLoadResult> {
   const raw = SidekickNative.kvGet(SAVED_KEY);
   const saved = parseChoice(raw, soc, cands);
   if (saved) {
-    onStatus?.('Loading model…');
+    onStatus?.(t('Loading model…'));
     const speeds = saved.tried.map((t) => `${t.backend} ${t.read}/${t.write}`).join(' ');
     console.log(`[llm] saved choice ${saved.backend} (read/s write/s: ${speeds})`);
     return SidekickNative.llmLoad(orderBySaved(cands, saved.backend));
@@ -825,7 +826,7 @@ async function load(onStatus?: (s: string) => void): Promise<LlmLoadResult> {
   const results: Measurement[] = [];
   for (const c of cands) {
     if (!SidekickNative.fileExists(c.modelPath)) continue;
-    onStatus?.(`Testing ${c.backend.toUpperCase()} (first run only)…`);
+    onStatus?.(t('Testing {chip} (first run only)…', { chip: c.backend.toUpperCase() }));
     try {
       await SidekickNative.llmLoad([c]);
       const stats = await SidekickNative.llmGenerate('calibrate', CALIBRATION_PROMPT, null, {
@@ -845,7 +846,7 @@ async function load(onStatus?: (s: string) => void): Promise<LlmLoadResult> {
   SidekickNative.kvSet(SAVED_KEY, JSON.stringify(choiceFrom(results, best, soc, Date.now())));
   const tried = results.map((r) => r.candidate.backend).join(' ');
   console.log(`[llm] chosen ${best.candidate.backend} of ${tried}`);
-  onStatus?.('Loading model…');
+  onStatus?.(t('Loading model…'));
   return SidekickNative.llmLoad(orderBySaved(cands, best.candidate.backend));
 }
 
