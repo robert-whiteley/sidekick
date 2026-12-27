@@ -54,7 +54,7 @@ import { activityData, noteToolResult } from './activity';
 import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
 import { asksNextAlarm, fitCall, ROUTE_MARKS } from './tool-fit-logic';
-import { CALLER_SYSTEM } from './caller-pick-logic';
+import { CALLER_SYSTEM, PAST_SYSTEM } from './caller-pick-logic';
 import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
 import { fillCall, type FillContext, type ToolPick } from './fill-call';
 import {
@@ -76,6 +76,7 @@ import {
   type Notifying,
   whichNotifications,
 } from './notification-scope-logic';
+import { STORAGE_PART_SYSTEM } from './storage-part-logic';
 import { ACCESS_SYSTEM, STOP_SYSTEM, STRAY_SYSTEM, WHOSE_SYSTEM } from './setting-fill-logic';
 import {
   type Control,
@@ -273,6 +274,11 @@ export type RouteOutcome =
        * put in the answer prompt for this one answer, and the model answers from them.
        */
       data?: string;
+      /**
+       * The rows are Sidekick's own records (its downloads): only the reading, with no warning or
+       * checks from the second look.
+       */
+      own?: boolean;
       /** Source links shown under the answer (a live-info tool's sources). */
       web?: WebSource[];
       /** Memory notes go in after the data, a few of them, and the model chooses (a calendar miss). */
@@ -382,6 +388,7 @@ const defaultAsk = async (
         system === FREE_SYSTEM ||
         system === PART_SYSTEM ||
         system === CALLER_SYSTEM ||
+        system === PAST_SYSTEM ||
         system === SPOKEN_TIME_SYSTEM ||
         system === RECEIVED_SYSTEM ||
         system === PLACE_NAME_SYSTEM ||
@@ -394,6 +401,7 @@ const defaultAsk = async (
         system === ACCESS_SYSTEM ||
         system === STOP_SYSTEM ||
         system === WHOSE_SYSTEM ||
+        system === STORAGE_PART_SYSTEM ||
         system === STEPS_SYSTEM ||
         system === STRAY_SYSTEM,
     })
@@ -1465,6 +1473,14 @@ async function toolOutcome(
         // all the reply had, in English whatever the person's language (Pixel 5, 22 Dec).
         const rows = ctx.trouble ? storageRows() : null;
         return rows ? { kind: 'answer', data: rows } : extra({ type: 'storage' });
+      }
+      // What Sidekick has downloaded, with the phone's free space, in the person's language;
+      // switched off or not readable, the free space's one-line reply.
+      if (what === 'downloads') {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { downloadsData } = require('./app-status') as typeof import('./app-status');
+        const data = isOn('phoneInfo', 'battery') ? await downloadsData() : undefined;
+        return data ? { kind: 'answer', data, own: true } : extra({ type: 'storage' });
       }
       if (what === 'clipboard') return extra({ type: 'clipboardRead' });
       // Steps are health data now: the same answer whichever tool the model named.

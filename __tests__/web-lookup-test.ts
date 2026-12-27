@@ -23,6 +23,7 @@ import {
   fitSources,
   holdBack,
   LOOKUP_HINT,
+  LOOKUP_NOW_HINT,
   LOOKUP_OFF_REPLY,
   requestsLookup,
   searchAgainWords,
@@ -659,12 +660,39 @@ describe('the model decides when and how to look up (sources, citations, a secon
       undefined,
       { mayLookup: true },
     );
-    expect(ask.mock.calls[0][0]).toContain(LOOKUP_HINT);
+    expect(ask.mock.calls[0][0]).toContain(LOOKUP_NOW_HINT);
     expect(d.undoLast).toHaveBeenCalledTimes(1);
     expect(d.search).toHaveBeenCalledWith('Belmira founded', expect.anything());
     expect(r.text).toBe('Belmira was founded in 1757 [1].');
     expect(r.web[0].ref).toBe(1);
     expect(shown).not.toContain('LOOKUP');
+  });
+
+  test('Online off: the hint for facts that can have changed is not sent (nothing to check them in)', async () => {
+    const d = deps({ enabled: () => false });
+    const ask = reply('Paris.');
+    await askWithLookup(
+      'Capital of France?',
+      false,
+      build,
+      ask,
+      () => {},
+      d,
+      undefined,
+      undefined,
+      {
+        mayLookup: true,
+      },
+    );
+    expect(ask.mock.calls[0][0]).toContain(LOOKUP_HINT);
+    expect(ask.mock.calls[0][0]).not.toContain(LOOKUP_NOW_HINT);
+  });
+
+  test('nothing found or no internet: no fact that can have changed is asked for from memory', () => {
+    for (const note of [lookupFailedNote('cup'), LOOKUP_OFFLINE_NOTE]) {
+      expect(note).toMatch(/can have changed .* give none from memory/);
+      expect(note).toMatch(/else answer from what you know and say it is not checked/);
+    }
   });
 
   test('a plain answer it is sure of: one ask, nothing searched', async () => {

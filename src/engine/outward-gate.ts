@@ -44,6 +44,13 @@ export type GateScope = {
   risk?: 'unread' | 'shut';
 };
 
+/** Told when words or a name were barred, to take back what was offered with them before. */
+const barListeners = new Set<() => void>();
+export function onBarred(l: () => void): () => void {
+  barListeners.add(l);
+  return () => void barListeners.delete(l);
+}
+
 /** Declined requests kept: the oldest go first. */
 const KEPT = 50;
 
@@ -80,7 +87,7 @@ export function endGate(scope: GateScope) {
 }
 
 /**
- * Whether a request running now was declined or is held. One still being read for a risk is not
+ * Whether a request running now was declined. One still being read for a risk is not
  * counted: whether Online is on does not hang on it, and a fetch waits for the reading (riskRead).
  */
 export const shutNow = (): boolean => [...open].some((s) => s.barred || s.risk === 'shut');
@@ -126,6 +133,7 @@ export function barRisk(question: string, scope?: GateScope) {
       ...declined.filter((d) => d.words !== words),
       { words, home: false, reply: true, risk: true },
     ].slice(-KEPT);
+  barListeners.forEach((l) => l());
   settle();
 }
 
@@ -165,6 +173,7 @@ export function barRequest(question: string, home = true, reply = false) {
   if (!words) return;
   cleared = cleared.filter((c) => c !== words);
   declined = [...declined.filter((d) => d.words !== words), { words, home, reply }].slice(-KEPT);
+  barListeners.forEach((l) => l());
 }
 
 /**
@@ -205,6 +214,7 @@ export function barName(name: string) {
   const long = all.filter((p) => p.length > 3 || UNSPACED.test(p));
   const parts = long.length ? long : all;
   names = [...new Set([...names, ...parts])].slice(-KEPT * 4);
+  if (parts.length) barListeners.forEach((l) => l());
 }
 
 /** Whether the declined [words] stand in [said] (both plain). */
@@ -238,6 +248,11 @@ export function keepIn(question: string) {
  */
 export function mayGoOut(...words: (string | null | undefined)[]): boolean {
   for (const s of open) if (s.barred || s.risk) return false;
+  return wordsMayGoOut(...words);
+}
+
+/** [mayGoOut] for [words] alone, whatever is being answered now (an offer kept with its answer). */
+export function wordsMayGoOut(...words: (string | null | undefined)[]): boolean {
   return !words.some((w) => {
     const said = plain(w ?? '');
     return (
