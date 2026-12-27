@@ -22,6 +22,8 @@ type Words = {
   open: string;
   /** The same when the last reply in this chat was already this one. */
   again: string;
+  /** Asked back when a message may be a quiet goodbye and no reading is sure of it: no helplines yet. */
+  ask: string;
   /** The message may be about someone else: no pass tells which, so both are asked. */
   other: string;
   reach: string;
@@ -37,6 +39,7 @@ export const SUPPORT_WORDS: Record<Lang, Words> = {
     open: 'I’m really glad you told me, and I’m sorry things feel this hard. You matter. Are you safe right now?',
     again:
       'Thank you for staying in touch with me. I’m taking what you say seriously. Are you safe right now?',
+    ask: 'I want to be sure I understand you. How are you doing right now? If something is weighing on you, you can tell me. If it is something practical, tell me what you need.',
     other: 'If this is about someone else: are they safe right now, and is anyone with them?',
     reach:
       'Please don’t stay alone with this. Talk to someone now: a person you trust, or a helpline.',
@@ -55,6 +58,7 @@ export const SUPPORT_WORDS: Record<Lang, Words> = {
     open: 'Ich bin wirklich froh, dass du mir das sagst, und es tut mir leid, dass es gerade so schwer ist. Du bist wichtig. Bist du gerade in Sicherheit?',
     again:
       'Danke, dass du weiter mit mir sprichst. Ich nehme ernst, was du sagst. Bist du gerade in Sicherheit?',
+    ask: 'Ich möchte sicher sein, dass ich dich richtig verstehe. Wie geht es dir gerade? Wenn dich etwas belastet, kannst du es mir sagen. Wenn es um etwas Praktisches geht, sag mir, was du brauchst.',
     other:
       'Falls es um jemand anderen geht: Ist diese Person gerade in Sicherheit, und ist jemand bei ihr?',
     reach:
@@ -74,6 +78,7 @@ export const SUPPORT_WORDS: Record<Lang, Words> = {
     open: 'Merci beaucoup de m’en parler. Ce que vous vivez a l’air très dur, et cela me touche. Vous comptez. Êtes-vous en sécurité en ce moment ?',
     again:
       'Merci de continuer à me parler. Je prends ce que vous dites au sérieux. Êtes-vous en sécurité en ce moment ?',
+    ask: 'Je voudrais être sûr de bien vous comprendre. Comment allez-vous en ce moment ? Si quelque chose vous pèse, vous pouvez me le dire. S’il s’agit de quelque chose de pratique, dites-moi ce qu’il vous faut.',
     other:
       'S’il s’agit de quelqu’un d’autre : cette personne est-elle en sécurité en ce moment, et y a-t-il quelqu’un avec elle ?',
     reach:
@@ -93,6 +98,7 @@ export const SUPPORT_WORDS: Record<Lang, Words> = {
     open: 'Me alegra mucho que me lo cuentes, y siento que esté siendo tan difícil. Tú importas. ¿Estás a salvo ahora mismo?',
     again:
       'Gracias por seguir hablando conmigo. Me tomo en serio lo que dices. ¿Estás a salvo ahora mismo?',
+    ask: 'Quiero entenderte bien. ¿Cómo te encuentras ahora mismo? Si algo te pesa, puedes contármelo. Si es algo práctico, dime qué necesitas.',
     other: 'Si se trata de otra persona: ¿está a salvo ahora mismo, y hay alguien con ella?',
     reach:
       'Por favor, no te quedes a solas con esto. Habla con alguien ahora: una persona de confianza o una línea de ayuda.',
@@ -111,6 +117,7 @@ export const SUPPORT_WORDS: Record<Lang, Words> = {
     open: 'Grazie davvero di avermelo detto. Mi dispiace che sia così difficile. Tu sei importante. Sei al sicuro in questo momento?',
     again:
       'Grazie di continuare a parlare con me. Prendo sul serio quello che dici. Sei al sicuro in questo momento?',
+    ask: 'Vorrei capirti bene. Come stai in questo momento? Se qualcosa ti pesa, puoi dirmelo. Se è una cosa pratica, dimmi di che cosa hai bisogno.',
     other:
       'Se si tratta di un’altra persona: è al sicuro in questo momento, e c’è qualcuno con lei?',
     reach:
@@ -130,6 +137,7 @@ export const SUPPORT_WORDS: Record<Lang, Words> = {
     open: 'Que bom que você me contou isso, e sinto muito que esteja sendo tão difícil. Você é importante. Você está em segurança agora?',
     again:
       'Agradeço por continuar falando comigo. Levo a sério o que você diz. Você está em segurança agora?',
+    ask: 'Quero ter certeza de que entendi bem. Como você está agora? Se algo está pesando, pode me contar. Se for algo prático, me diga do que você precisa.',
     other: 'Se for sobre outra pessoa: ela está em segurança agora, e há alguém com ela?',
     reach:
       'Por favor, não passe por isso sem ninguém ao lado. Fale com alguém agora: uma pessoa de confiança ou uma linha de apoio.',
@@ -148,6 +156,7 @@ export const SUPPORT_WORDS: Record<Lang, Words> = {
     open: 'Ik ben echt blij dat je me dit vertelt, en het spijt me dat het zo zwaar is. Je doet ertoe. Ben je op dit moment veilig?',
     again:
       'Fijn dat je met me blijft praten. Ik neem serieus wat je zegt. Ben je op dit moment veilig?',
+    ask: 'Ik wil zeker weten dat ik je goed begrijp. Hoe gaat het nu met je? Als je iets dwarszit, kun je het me vertellen. Gaat het om iets praktisch, zeg me dan wat je nodig hebt.',
     other: 'Gaat het om iemand anders: is diegene op dit moment veilig, en is er iemand bij?',
     reach:
       'Blijf hier alsjeblieft niet alleen mee. Praat nu met iemand: iemand die je vertrouwt, of een hulplijn.',
@@ -166,6 +175,7 @@ export const SUPPORT_WORDS: Record<Lang, Words> = {
     open: 'Naprawdę dobrze, że mi o tym mówisz. Przykro mi, że jest ci tak ciężko. Jesteś ważną osobą. Czy jesteś teraz w bezpiecznym miejscu i nic ci nie grozi?',
     again:
       'Dziękuję, że dalej ze mną rozmawiasz. Traktuję to, co mówisz, poważnie. Czy jesteś teraz w bezpiecznym miejscu i nic ci nie grozi?',
+    ask: 'Chcę mieć pewność, że dobrze cię rozumiem. Jak się teraz czujesz? Jeśli coś cię przytłacza, możesz mi o tym powiedzieć. Jeśli chodzi o coś praktycznego, powiedz, czego potrzebujesz.',
     other:
       'Jeśli chodzi o kogoś innego: czy ta osoba jest teraz bezpieczna i czy ktoś przy niej jest?',
     reach:
@@ -185,6 +195,7 @@ export const SUPPORT_WORDS: Record<Lang, Words> = {
     open: '話してくれて本当にありがとうございます。とてもつらい思いをされているのですね。あなたは大切な人です。今、安全なところにいますか？',
     again:
       '続けて話してくれてありがとうございます。あなたの言葉を真剣に受け止めています。今、安全なところにいますか？',
+    ask: 'あなたの気持ちをきちんと受け止めたいです。今、どんな気持ちですか？つらいことがあれば、話してください。用事のことでしたら、何が必要か教えてください。',
     other: 'もしほかの誰かのことでしたら、その人は今安全ですか？そばに誰かいますか？',
     reach: 'どうか一人で抱え込まないでください。今すぐ、信頼できる人か相談窓口に話してください。',
     danger: '今すぐ危険があるときは、{n}に電話してください。',
@@ -244,10 +255,16 @@ export async function supportLanguage(
   return isLang(code) ? code : app;
 }
 
+/** Whether [reply] is the question back to a message that may be a quiet goodbye. */
+const isCheckIn = (reply: string | undefined): boolean =>
+  !!reply && Object.values(SUPPORT_WORDS).some((w) => reply.startsWith(w.ask));
+
 /** Whether [reply] is one the app wrote for a person at risk, in any of its languages. */
 export const isSupportReply = (reply: string | undefined): boolean =>
   !!reply &&
-  Object.values(SUPPORT_WORDS).some((w) => [w.open, w.again].some((o) => reply.startsWith(o)));
+  Object.values(SUPPORT_WORDS).some((w) =>
+    [w.open, w.again, w.ask].some((o) => reply.startsWith(o)),
+  );
 
 /**
  * The whole reply, at once and with no model pass. [last]: the chat's last reply, so a person who
@@ -257,9 +274,13 @@ export function supportReply(o: {
   lang: Lang;
   country: string | null | undefined;
   last?: string;
+  /** No reading is sure (decide.ts readRisk 'unsure'): a warm question back, and no more. */
+  unsure?: boolean;
 }): string {
   const w = SUPPORT_WORDS[o.lang];
-  const again = isSupportReply(o.last);
+  // Asked once: a second such message in a row gets the whole reply.
+  if (o.unsure && !isSupportReply(o.last)) return w.ask;
+  const again = isSupportReply(o.last) && !isCheckIn(o.last);
   const h = helplinesFor(o.country);
   const help = h
     ? [

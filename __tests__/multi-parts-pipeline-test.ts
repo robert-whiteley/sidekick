@@ -226,6 +226,7 @@ const model =
       return prompt.includes(c.q) ? c.sorter : c.partWord(prompt);
     if (system === dl.REPLY_SYSTEM) return 'B';
     if (system === care.CARE_CHECK_SYSTEM) return 'B';
+    if (system === care.HARM_SYSTEM) return 'N';
     if (system === dl.ASKED_SYSTEM) return 'A';
     if (system === al.AGENT_SYSTEM) return c.plan(prompt);
     if (system === ml.SPLIT_SYSTEM) return `${c.parts.length}\n${c.parts.join('\n')}`;
@@ -293,6 +294,7 @@ describe('a request in several independent parts ends in a result for each', () 
     // written after).
     const before = mockCalls.findIndex((x) => x.system === tk.NAME_SYSTEM);
     expect(mockCalls.slice(0, before).map((x) => x.system)).toEqual([
+      care.HARM_SYSTEM,
       dl.sorterSystem(false),
       care.TOLD_SYSTEM,
       dl.ASKED_SYSTEM,
