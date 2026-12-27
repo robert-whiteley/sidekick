@@ -205,6 +205,7 @@ const run = async (
     product?: boolean;
     mayLookup?: boolean;
     onText?: (t: string) => void;
+    mayAsk?: (words: string) => Promise<boolean>;
   } = {},
 ) => {
   asked = [];
@@ -219,13 +220,34 @@ const run = async (
       o.onText?.(text);
       return { text, stats };
     },
-    deps: deps(line, o.on ?? true),
+    deps: { ...deps(line, o.on ?? true), mayAsk: o.mayAsk },
     lookup: (o.product ?? true) && (o.on ?? true),
     product: (o.product ?? true) && !o.general,
     mayLookup: o.mayLookup,
   });
   return { r, prompts, sides };
 };
+
+describe('the names are read before they leave the phone (query-check.ts)', () => {
+  test('nothing is fetched and nothing answered for names that may not go out', async () => {
+    const words: string[] = [];
+    const { r, prompts } = await run('side effects of Nurofen', 'MEDICINE Nurofen', 'x [1].', {
+      mayAsk: async (w) => {
+        words.push(w);
+        return false;
+      },
+    });
+    expect(words).toEqual(['Nurofen']);
+    expect(asked).toEqual([]);
+    expect(prompts).toEqual([]);
+    expect(r.web).toEqual([]);
+  });
+  test('with Online off nothing would leave, so nothing is asked', async () => {
+    const mayAsk = jest.fn(async () => true);
+    await run('side effects of Nurofen', 'MEDICINE Nurofen', 'x [1].', { on: false, product: true, mayAsk }); // prettier-ignore
+    expect(mayAsk).not.toHaveBeenCalled();
+  });
+});
 
 describe('the two failures seen on a phone', () => {
   test('side effects of a brand come from its own page and its one ingredient, not a variant’s or a song', async () => {

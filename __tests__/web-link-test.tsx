@@ -1,9 +1,17 @@
+// The words of a search are read by the model before they leave (query-check-test.ts): not here.
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import * as settings from '@/engine/settings';
 import { LIGHT } from '@/features/ask/theme';
 import { sourceMeta, SourcesChip } from '@/features/ask/SourcesChip';
 import { OnlineBadge, onlineLabel, WebSearchLink } from '@/features/ask/WebLookupUi';
+
+jest.mock('@/engine/query-check', () => ({
+  mayAsk: async () => true,
+  mayOffer: async () => true,
+  mayFind: async () => true,
+  stoppedReply: () => '',
+}));
 
 jest.mock('../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
 jest.mock('expo-network', () => ({ useNetworkState: () => ({}), getNetworkStateAsync: jest.fn() }));

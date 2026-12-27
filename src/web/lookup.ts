@@ -11,6 +11,7 @@ import {
 import { isDictionarySource } from '@/engine/knowledge-packs-logic';
 import { onlineAllowed } from '@/engine/online-access';
 import { mayGoOut, riskRead } from '@/engine/outward-gate';
+import { mayAsk, stoppedReply } from '@/engine/query-check';
 import { evidenceFor, wrongNote, type ClaimVerdict, type Premise } from '@/engine/premise-logic';
 import { getSettings } from '@/engine/settings';
 import { listSpeakers } from '@/memory/store';
@@ -323,6 +324,9 @@ export async function searchWeb(
   opts: SearchOptions,
   get: Getters = defaultGetters,
 ): Promise<WebSource[]> {
+  // Every web search of the app is made here: its words are read before the first byte of them
+  // leaves (engine/query-check.ts).
+  if (!(await mayAsk(query, opts.question))) return [];
   const base = normaliseSearxUrl(opts.searx);
   // A search the plan wrote for a place's own Wikipedia ("de: words"): that language's articles.
   const { filters } = searchFilters(query);
@@ -624,6 +628,8 @@ export type LookupDeps = {
   knownNames: () => Promise<string[]>;
   online: () => Promise<boolean>;
   search: (query: string, opts: SearchOptions) => Promise<WebSource[]>;
+  /** Whether the search words may leave the phone (engine/query-check.ts; searchWeb asks too). */
+  mayAsk?: (query: string, question?: string) => Promise<boolean>;
   /**
    * The last search reached no server at all: Android said online but Sidekick's requests can't
    * get out (a firewall or VPN app, Data Saver, a dead Wi-Fi). Treated like being offline.
@@ -714,6 +720,7 @@ const defaultDeps: LookupDeps = {
   feeds: () => getSettings().newsFeeds,
   knownNames,
   online: isOnline,
+  mayAsk: (query, question) => mayAsk(query, question),
   search: async (query, opts) => {
     // Never the last search's verdict: a search that throws says nothing about the network.
     lastUnreachable = false;
@@ -955,6 +962,8 @@ export async function askWithLookup<T extends Asked>(
             : deps.side
               ? deps.side(p, s, n).catch(() => null)
               : null,
+        mayAsk: deps.mayAsk && ((words) => deps.mayAsk!(words, question)),
+        stopped: () => stoppedReply(question),
         news: (query) =>
           deps.search(query, {
             searx: deps.searxUrl(),
@@ -1092,6 +1101,8 @@ export async function askWithLookup<T extends Asked>(
   /** A lookup was wanted but there was no internet (the question can wait for it). */
   let offline = false;
   let wordsByModel: boolean | undefined;
+  /** The words that were stopped before they left: the request is declined. */
+  let stoppedAt: string | undefined;
   /** A search ran for the news (the sorter's reading, or the search pass's). */
   let newsLookup = false;
   /** That search was for the news with no topic: the headlines are what was asked for. */
@@ -1129,6 +1140,10 @@ export async function askWithLookup<T extends Asked>(
         ? followUpQuery(question, names, previous)
         : buildQuery(question, names));
     if (!q) return [];
+    if (reachable && deps.mayAsk && !(await deps.mayAsk(q, question))) {
+      stoppedAt = q;
+      return [];
+    }
     webQuery = webQuery ? `${webQuery}; ${q}` : q;
     const tWords = Date.now() - t0;
     const searchOpts: SearchOptions = {
@@ -1192,6 +1207,11 @@ export async function askWithLookup<T extends Asked>(
   // after the new ones, in what room is left.
   const earlier = follows ? earlierSources(deps.now()) : [];
   let web = await lookup();
+  if (stoppedAt) {
+    const text = await stoppedReply(question);
+    onText(text);
+    return { ...(unsure ?? ({ stats: { totalMs: 0, ttftMs: 0 } } as T)), text, web: [] };
+  }
   // The sorter took the question for a general lookup, and no article found is titled by anything
   // it names: found for an ingredient, a mention in passing or another brand. Asked then, and
   // only then, whether a medicine or a food is named.

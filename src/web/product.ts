@@ -249,6 +249,10 @@ export type ProductDeps = {
   read: Read;
   /** A short pass of the model with its own system prompt; null when late or failed. */
   side: (prompt: string, system: string, maxTokens: number) => Promise<string | null>;
+  /** Whether the names may leave the phone (engine/query-check.ts), asked before the first read. */
+  mayAsk?: (words: string) => Promise<boolean>;
+  /** What is said when they may not. */
+  stopped?: () => Promise<string>;
   /** The ordinary search with the news (a recall). */
   news: (query: string) => Promise<WebSource[]>;
   /** The offline packs' articles for some words. */
@@ -318,6 +322,13 @@ export async function answerProduct<T extends Asked>(
 
   if (!names.length) return plain('none');
   const reachable = deps.enabled() && (await deps.online());
+  if (reachable && deps.mayAsk && !(await deps.mayAsk(names.join(' ')))) {
+    const text = deps.stopped ? await deps.stopped() : plainReply(kind, names, 'none');
+    onText(text);
+    const spent = Date.now() - t0;
+    const stats = { totalMs: spent, ttftMs: spent };
+    return { ...({} as T), stats, text, web: [], product: true };
+  }
   onStatus?.(reachable ? 'Looking it up online…' : 'Looking it up on this phone…');
   let answered = 0;
   const read: Read = async (url, ms) => {

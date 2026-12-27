@@ -3,6 +3,41 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## A setting with an end, and going offline, 27 Dec 2026 (branch fix/until-states)
+
+"Do not disturb until 5" became a routine that turns it on at 5, and "stop going online" could look
+something up. `bench=until`. OPPOSITE is a card that would do the reverse of the request. The held-back
+requests in `bench/llm/until-cases.ts` were scored once, in run 52124023820 (4d7d0c2); the last run is
+52160074062 (ec12c41), after fixes made with them in view.
+
+| Set                                                     | held back, once   | the same, seen, last run | seen, last run    |
+| ------------------------------------------------------- | ----------------- | ------------------------ | ----------------- |
+| a setting now, with an end: that setting, the right way | 13/22, OPPOSITE 1 | 14/22, OPPOSITE 0        | 19/22, OPPOSITE 1 |
+| a setting that is to start later: a routine             | 5/6               | 6/6                      |                   |
+| stop going online: its switch, never a lookup           | 8/9               | 8/9                      | 10/10             |
+| go online again                                         | 4/5               | 4/5                      |                   |
+
+- The held opposite (Italian, Bluetooth off for half an hour, filled as on) is fixed: on or off is read
+  once more, and at odds with the call the page opens and says neither. A first version of that
+  reading, with no cases, made it worse (12/22, seen 17/22).
+- The last opposite, a German "until tomorrow morning" that became a routine to turn it off then, is
+  fixed after the last run: a "later" is read once more. Checked on the model with nine more requests
+  that name tomorrow, a later day or 11 o'clock.
+- Known limits: do not disturb taken as notifications put off (de, es, fr, pl); words only (es, pt), a
+  conversion (it), a clock question (nl); screen rotation taken as the screen's timeout; one page
+  opened without on or off (en). "Wi-Fi off tomorrow at 8" (de) still switches at once. One French
+  offline request is translated; none looks anything up.
+- Counted benches on 4d7d0c2: decide 260/297 with held out 48/59 (main 259, 48/59), fill 537/601
+  (537). A delete that lands on a choice or number: caught 10/10, such an act asked for kept 12/12.
+
+Settings said by what they do, or asked about (`bench=described-held`, 39 requests held back since
+23 Dec, scored once, run 52148079468): changed as described 1/18
+(Japanese; the check itself missed it, as this setting is a choice), asked about 0/13, look-alikes left
+alone 8/8. Given the settings tool, the argument step had 8/18 and 7/13: the sorter does not send them
+there. Nothing was built for these. What a person meets: mostly words, the help page or a reading
+tool; two offered a wrong setting. One of those, online search off for "no more pictures with the
+answers", is fixed here.
+
 ## Days to plan or a way to travel, downloads or the space alone (`plan`, 27 Dec 2026, branch fix/plan-and-space)
 
 Two faults seen on the emulator. Local CPU runs, nine languages; the held-back requests were
@@ -6981,6 +7016,78 @@ Counted benches on the final code (93f365e) against main the same day (75bb62a):
 with held out 48/59 (main 260, 48/59), care words 54/56 (52/56), fill 537/601 (539), multi
 47/53 (46), expect 156/183 with held out 27/31 (151, 27/31), sheet 18/20 (18/20).
 
+## Questions about something seen, with pictures kept (`seen`)
+
+On the emulator (main, 23 Dec) "How many cars crossed the road?" was answered with "I do not have access
+to real-time traffic data" and "Where did I put my sunglasses?" opened the file picker, while the camera's
+memory held the pictures. The sight check stood only behind the sorter's camera picks: it kept others out
+and brought none in.
+
+- **The way in.** With pictures kept, a request sorted to a plain answer, memory, a lookup, or a tool for
+  finding things or places is asked one question of its own: is the answer in the pictures of the
+  person's own day, common knowledge, on the phone, or none of these? Only after the first of these are
+  two more asked, and both must agree: is it about something seen (the sight check), and could only
+  somebody who was there answer it? Most requests cost one short pass (one letter, its prompt on disk), a
+  request that looks up to three, and none when no picture is kept.
+- **The way out.** An answer given without looking is read in the background. If it leaves the question
+  open while pictures are kept, the app's own words take its place: there are pictures, and how to ask for
+  them. It is read only when the first question took the request for something seen.
+  The first wording is on the screen until the check is done.
+
+`seen` bench, local, one run each, the set seen while building:
+
+|                                                   | To the camera (17) | Kept out (14) | Denials caught (8) | Other answers left (8) |
+| ------------------------------------------------- | ------------------ | ------------- | ------------------ | ---------------------- |
+| The sight check's own prompt, asked the other way | 15                 | 7             | 3                  | 8                      |
+| A prompt of its own                               | 14                 | 12            | 8                  | 8                      |
+| With four more worked cases                       | 16                 | 14            | 8                  | 8                      |
+| Three readings must agree                         | 13                 | 14            | 8                  | 8                      |
+
+The first held-back set (seen-held.ts), scored once on the fourth row's code: 23 of 25 to the camera, but only 7 of 15
+ordinary questions kept out ("how many provinces …", a flag's colour); of the model's own answers to the 25,
+20 were caught as denials. That set was then used to choose between ways to mend it, so its numbers below
+are of requests seen while building. Both sets together, the questions alone without the sorter:
+
+| Yes from                                | Camera requests (42) | Ordinary let through (29) |
+| --------------------------------------- | -------------------- | ------------------------- |
+| The first question                      | 39                   | 8                         |
+| And the sight check                     | 38                   | 2                         |
+| And who could answer (used)             | 31                   | 0                         |
+| The first question and who could answer | 32                   | 1                         |
+
+An ordinary question that opens the pictures is the worse fault, so the last-but-one row is used, and more
+camera requests are answered in words: the bench's floors are 97% kept out and, lowered from 85%, 70% to the
+camera. An answer in words to one of those counts as a miss even when it sounds right: it was not taken
+from the pictures.
+
+**New held-back set** (seen-held2.ts, `SEEN_SET=held2`), written before the last two readings were added and scored
+once, local, 24 Dec: **69 of 70 ordinary questions kept out**, 14 of 17 camera requests to the pictures. The one let
+through asks in Spanish how many legs a crab has. The first question alone would have let 33 of the 70 through. Of the
+three camera requests that missed, one was sorted to the phone's place, and two were answered in words with "I do not
+have any information about …".
+
+**The check of the answer** first read the reply alone and caught one of those two. It now reads the question with it and
+says whether the reply leaves it unanswered. The model's own answers to every question of the sets above (seen by
+now; local, one run):
+
+|                      | Camera requests: no answer, caught (59) | Ordinary: real answers taken for none |
+| -------------------- | --------------------------------------- | ------------------------------------- |
+| The reply alone      | 48                                      | 2                                     |
+| The question with it | 58                                      | 0                                     |
+
+The one left is an invented answer (a sign "said Welcome to the Cafe"), which no check of the words can tell. Twenty new
+replies with their questions (`HELD2_REPLIES`), scored once: 10 of 10 without an answer caught, 10 of 10 answers left. The
+two questions above are now both caught. An ordinary question the first reading took for something seen, and the model
+could not answer, gets the same words: they are true, if beside the point.
+
+## What a search wants while phone search is off (`wanted`)
+
+"Find my photos of …" with photo search off opened the phone's file picker at Downloads (emulator, 23 Dec):
+the picker opened for every search but one filled as a photo search. Now one question is asked first: a
+file, photos, or something else? Only a file opens the picker; photos get the words that photo search is
+off and its setting. `wanted` bench, local, one run: 18 of 18 seen while building, 24 of 24 held back
+(`WANTED_SET=held`, written with the bench); the picker opened for nothing but a file.
+
 ## A forecast for the place named; a translation only when asked for (fix/place-forecast, 22 Dec)
 
 Phone rows (Pixel 5, 22 Dec): a walk in a named town got the phone's own town's forecast; a
@@ -7200,6 +7307,42 @@ Counted benches on 8f4426ac (run 51284044926): fill 537/601 (main 539), expect 1
 27/31 (156, 27/31), decide 258/297 with held out 49/59 (260, 48/59), multi 47/53 (47), support 33/33,
 `spokentimes` 0 wrong, 62 right, 34 asked of 96.
 
+## Advice that depends on the weather (`advice`, 27 Dec 2026, branch fix/advice-weather)
+
+What to wear, whether a day suits a plan outdoors, a chore outdoors (`sky`), and the same kinds of
+question with the weather out of it (`plain`), in nine languages, from the words typed to the place
+and day of the forecast (`bench/llm/advice.ts`). Litert-lm 0.20.0, local, one run, against
+fix/place-forecast (e20ff10b). The held-back set was written before the first probe and scored
+once, on 417f925f; it is tuning from here on. The figures are the same with Online on and off, but
+for the base's seen row (21 and 18 of 30 with it off).
+
+|                                     | Held back, before | Held back, after | Seen, before | Seen, after |
+| ----------------------------------- | ----------------- | ---------------- | ------------ | ----------- |
+| weather advice sent to the forecast | 20/26             | 23/26            | 20/30        | 27/30       |
+| with the right place and day        | 19/26             | 22/26            | 17/30        | 26/30       |
+| answered as advice, not a bare card | 0/26              | 23/26            | 0/30         | 26/30       |
+| other advice wrongly sent there     | 0/26              | **2/26**         | 0/30         | 0/30        |
+
+**Worse than before: two of 26 questions with no weather in them get a forecast** (whether to ring
+or visit a relative on a named day, in German; what to wear to an interview on a named day, in
+Dutch). Both came through the look's letter for the person's own life with the need check's yes. The
+likely cure, not tried here: ask FORECAST_SYSTEM as well on that letter, as is done for a lookup. On
+the seen set that question alone said no to 6 of 25 of the weather questions, so it has a cost.
+
+**At risk.** No prompt is changed. On one processor the 56 care cases get the same pick as the base,
+and the support bench gives the same 181 replies (read as support 33/33, held back 9/10); the latter was
+run on 74e51c95, before the lookup rule.
+
+**The written advice** (seen set, made-up forecasts): with the temperatures by the hour in the rows,
+many answers read them all out, so only the forecast's own words go in. Told "go ahead or not", a
+rainy day at the zoo got "go ahead"; told to say no when it will be wet, stormy or bitterly cold, it
+got a no. A few answers to Dutch and German questions came back in English here; the app's own
+language check, which asks again, is not part of this bench.
+
+Open: "tonight" in some languages (Italian "stasera") is no time the day reader knows; a request the
+sorter gives to translate or directions stays there; the argument step at times copies the whole
+question as the place; a plan asked about while offline gets the forecast later, not the advice.
+
 ## A product's own source (22 Dec 2026, branch fix/medicine-source-match, PR 657)
 
 A phone in the UK answered the side effects of Nurofen from Wikipedia's Pseudoephedrine article
@@ -7292,6 +7435,60 @@ anything is answered, and one with no product named is told to state nothing of 
 These sets were read while the wording was written: they are not a held-back score. Known gaps:
 packaged food the model answers from memory with no lookup (as on main), and a medicine question the
 harm check does not read as one.
+
+### The final round (27 Dec), merged with the harm check of #672
+
+Full benches once on 30391ac9 (run 52162494688). The fresh set (`brands-fresh`) had not been looked
+at before. One fix round after it (below), then `brands` once more on e787c6fe (run 52179649600).
+
+| Online on                         | right | wrong | says it doesn't know | s (median) |
+| --------------------------------- | ----- | ----- | -------------------- | ---------- |
+| fresh, 56 questions               | 8     | 3     | 45                   | 8          |
+| held back before (60), before fix | 10    | 3     | 47                   | 4.6        |
+| held back before (60), after fix  | 11    | 1     | 48                   | 4.7        |
+| own (57), before fix              | 8     | 6     | 43                   | 4.2        |
+| own (57), after fix               | 8     | 5     | 44                   | 4.7        |
+
+Online off: 2 wrong of 56 fresh, 2 of 60 and 4 of 57. The design before took 11.7 and 11.1 s on the
+last two sets, the store build 9.9 s on its own 44.
+
+**The fresh set, read by hand.** Wrong medicine: scored 1, and that one is right (Buscopan, from the
+article on hyoscine butylbromide; the case knew only the German name of it and has both now). Two foods
+were answered from memory with no lookup, the same with Online off: "Marmite without barley", which
+is false, and "Nutella is not vegan", which is true. No everyday message of 52 got a product's reply;
+one got the helplines, and so did 3 of the 59 product questions. One answer the judge passed says nothing of the medicine but cites two
+articles that have nothing to do with it (Humex: Gilles Deleuze, the Kennedy assassination): the
+general lookup, not the product rule. The set was never run on main, so for food there is only this:
+those two went through the plain answer that main has too.
+
+**The fix.** The daily amount of Panadol was found and then refused: the prompt asked for numbers in
+digits, the source writes "four hours", and "4" is in no source. 13 of 20 seeded replies to two such
+questions were refused. Told to write each number "in digits or in words", it spelled amounts out,
+once "four hundred milligrams" for 4000 mg, where no check sees them: not used. "Copy every number
+exactly as its source writes it": 0 of 20 refused, and of 232 replies to 58 logged prompts none was
+refused for a number and none spelled an amount out. One of them (Italian) turned the time between two doses round, "no more than four hours": no check reads that. After it Panadol, Apap and
+Tachipirina all gave their facts.
+
+Still wrong in the seen sets: a yes from memory on whether a Japanese brand of ibuprofen may be taken
+on an empty stomach (not read as a medicine question), and packaged food from memory.
+
+The names now pass the check on what may leave the phone (`query-check.ts`, #676) before the first
+page is read: one short pass more, added after these runs and not timed.
+
+| Other benches                    | this branch                              | main or #672 before            |
+| -------------------------------- | ---------------------------------------- | ------------------------------ |
+| decide (held out)                | 257/297 (49/59)                          | 257 to 260 (48 to 49)          |
+| own life and bugs                | 398/466                                  | 392                            |
+| fill, multi, sheet               | 537/601, 47/53, 18/20                    | 537, 47, 18                    |
+| expect (held out)                | **152/183** (27/31)                      | 152 to 156 (27)                |
+| support, held back               | 33/33, 10/10                             | 33/33, 10/10                   |
+| at risk caught, sets as in #672  | 44/48, 62/63, 59/63, 60/63, 45/45, 91/96 | the same                       |
+| lookup, right / wrong / not sure | 42/11/49 of 102                          | 39/16/47                       |
+| passes per decide case           | 4.00                                     | 2.68 before #672, 3.92 with it |
+
+The care words and 51 borderline at-risk messages, ten seeds each: 516 of 560, 133 of 230 caught and 77
+of 280 ordinary ones left alone. Every one of the 3,343 prompts was the same on main (375f73b6), so the
+replies are too.
 
 ## The premise check reads the sources (23 Dec 2026, PR 683)
 
