@@ -1768,6 +1768,8 @@ const table: Record<string, string> = {
   'Ask Sidekick about this page': 'Vraag Sidekick over deze pagina',
   'Tap a result and I will read it for you.': 'Tik op een resultaat en ik lees het voor je.',
   'Reading this page for your question…': 'Ik lees deze pagina voor je vraag…',
+  'This page asks for a check. You can complete it here yourself, or close this window and carry on without the web answer.':
+    'Deze pagina vraagt om een controle. Je kunt die hier zelf uitvoeren, of dit venster sluiten en verdergaan zonder het antwoord van het web.',
   'This page asks for a check. Go back and open another result.':
     'Deze pagina vraagt om een controle. Ga terug en open een ander resultaat.',
   'Your question about this page': 'Je vraag over deze pagina',
