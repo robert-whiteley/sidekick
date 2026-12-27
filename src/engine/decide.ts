@@ -207,10 +207,9 @@ import {
 import {
   CALLER_STRAYS,
   CALLER_SYSTEM,
-  CALLER_TOKENS,
   callerArgs,
-  callerPrompt,
-  parseCaller,
+  PAST_SYSTEM,
+  readCaller,
 } from './caller-pick-logic';
 import { ENGLISH_SYSTEM, FROM_SYSTEM, HOLD_SYSTEM } from './notification-scope-logic';
 import {
@@ -305,6 +304,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   CLOSED_SYSTEM,
   // A pick that "say who is calling" strays to (also fill-call.ts, through tools.ts).
   CALLER_SYSTEM,
+  PAST_SYSTEM,
   // Of a translate pick, of a forecast asked with Online off, and of a forecast's place (tools.ts).
   TRANSLATE_SYSTEM,
   FORECAST_SYSTEM,
@@ -1886,15 +1886,15 @@ export async function decideRequest(
     (named || CALLER_STRAYS.has(r.decision.tool)) &&
     now.some((t) => t.name === 'app_setting')
   ) {
-    const to = await side(callerPrompt(question), {
-      system: CALLER_SYSTEM,
-      pass: 'delete',
-      maxTokens: CALLER_TOKENS,
-      scratch: true,
-      diskSystem: true,
-    })
-      .then((x) => parseCaller(x.text))
-      .catch(() => null);
+    const to = await readCaller(question, (prompt, system, maxTokens) =>
+      side(prompt, {
+        system,
+        pass: 'delete',
+        maxTokens,
+        scratch: true,
+        diskSystem: true,
+      }).then((x) => x.text),
+    );
     if (to) {
       r.decision = { kind: 'do', tool: 'app_setting', args: callerArgs(to) };
       r.reply = `${r.reply} > caller name ${to}`;
