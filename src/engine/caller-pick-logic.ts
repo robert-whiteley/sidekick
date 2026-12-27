@@ -74,6 +74,49 @@ export function parseCaller(reply: string): CallerDo | false | null {
   return letter === 'A' ? 'on' : letter === 'B' ? 'off' : false;
 }
 
+const pastCase = (request: string) => `Request: ${JSON.stringify(request.slice(0, 300))}\nLetter:`;
+
+/** Made up, none of them a bench line. */
+const PAST_CASES: [string, string][] = [
+  ['Read me the name when a call comes in', 'B'],
+  ['Tell me whose call I got at lunch', 'A'],
+  ['Wer war das eben am Telefon?', 'A'],
+  ['Bei jedem Anruf den Namen nennen', 'B'],
+  ['Dímelo en voz alta cuando entre una llamada: quién es', 'B'],
+  ['Dime quién llamó antes', 'A'],
+  ['Le nom de celui qui a téléphoné', 'A'],
+  ['Dis qui sonne', 'B'],
+  ['電話に出る前に誰からか声に出して', 'B'],
+  ['さっき誰が電話してきた?', 'A'],
+  ['Read me the calls I got', 'A'],
+  ['Mów mi, kto telefonuje', 'B'],
+  ['Leggi chi ha telefonato', 'A'],
+  ['Nomina chi telefona', 'B'],
+];
+
+/**
+ * Asked only of an "on": the letters above read a question about a call that came, or about what
+ * was just said, as one (12 of 35 such questions, 9 languages; probe, 27 Dec). This one told all
+ * 35 from the 25 requests that do want it.
+ */
+export const PAST_SYSTEM =
+  'You read whether a request to a phone assistant is about what has happened, or about what is to come. In any language. One letter.\n' +
+  'A: what has already happened: a call that came, who it was from, something just said or heard\n' +
+  'B: what is to be done each time from now on, whenever a call comes in\n\n' +
+  PAST_CASES.map(([q, x]) => `${pastCase(q)} ${x}`).join('\n\n');
+
+/** The setting on or off as [question] asks, or null when it asks for neither. */
+export async function readCaller(
+  question: string,
+  ask: (prompt: string, system: string, tokens: number) => Promise<string>,
+): Promise<CallerDo | null> {
+  const letter = (prompt: string, system: string) =>
+    ask(prompt, system, CALLER_TOKENS).catch(() => '');
+  const to = parseCaller(await letter(callerPrompt(question), CALLER_SYSTEM)) || null;
+  if (to !== 'on') return to;
+  return /^[\s"'`*([]*A(?![a-z])/i.test(await letter(pastCase(question), PAST_SYSTEM)) ? null : to;
+}
+
 /** The whole settings call the letter stands for. */
 export const callerArgs = (to: CallerDo): Record<string, unknown> => ({
   do: to,
