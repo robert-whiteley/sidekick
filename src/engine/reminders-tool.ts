@@ -384,6 +384,11 @@ export async function remindersTool(
   return reply(deleteAsk(chosen, store.where), [store.link]);
 }
 
+/** The titles on the user's list, each without its list's mark: what a request may name (decide.ts). */
+export async function openTitles(): Promise<string[]> {
+  return (await openLists()).flatMap((l) => l.items);
+}
+
 /** The open to-dos by the list they are on, each title without its list's mark (carried.ts). */
 export async function openLists(): Promise<{ name: string; items: string[] }[]> {
   const store = remindersInApple() ? appleStore : sidekickStore;

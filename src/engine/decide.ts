@@ -32,6 +32,12 @@ import {
   forgetFactPrompt,
   parseForgetFact,
 } from './forget-fact-logic';
+import {
+  DROP_REMINDER_SYSTEM,
+  DROP_REMINDER_TOKENS,
+  dropReminderPrompt,
+  parseDropReminder,
+} from './drop-reminder-logic';
 import { STORAGE_PART_SYSTEM } from './storage-part-logic';
 import { isContextFull, tokensOf } from './conversation';
 import {
@@ -312,6 +318,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   QUERY_KEPT_SYSTEM,
   QUERY_WORD_KEPT_SYSTEM,
   // Asked of every request that shares words with a saved fact.
+  // A request that names a reminder on the list.
+  DROP_REMINDER_SYSTEM,
   FORGET_FACT_SYSTEM,
   KEPT_SYSTEM,
   ROUTINE_SYSTEM,
@@ -1289,6 +1297,11 @@ export async function decideRequest(
      */
     facts?: string[];
     /**
+     * The titles of the reminders and to-dos not done yet: a request that shares the words of one
+     * is asked once whether it is to go (drop-reminder-logic.ts); none given, nothing asked.
+     */
+    reminders?: string[];
+    /**
      * A file was just found on the phone, the chat has an answer, a screenshot of the screen is
      * attached: file_action, save_as and screen_text are offered only then.
      */
@@ -1757,7 +1770,10 @@ export async function decideRequest(
   // The pick's draft card: put up now, unless the request names a saved fact, when it waits
   // for the one question below (a forget request sorted to the calendar must not draw its card).
   const mayForget = !!opts.facts?.length && factsNamed(question, opts.facts).length > 0;
-  if (!mayForget && !r.several && r.decision.kind === 'do') opts.onPick?.(r.decision.tool);
+  /** The reminders on the list the request may be about: no other tool's card is begun meanwhile. */
+  const listed = opts.reminders?.length ? factsNamed(question, opts.reminders) : [];
+  if (!mayForget && !listed.length && !r.several && r.decision.kind === 'do')
+    opts.onPick?.(r.decision.tool);
   // The sorter answered with the word "advice", which is none of its words (read as a plain
   // answer): its own reading that the message asks for help with a problem (below, after the look).
   const saidAdvice = !r.several && r.decision.kind === 'answer' && saysAdvice(r.reply);
@@ -1841,7 +1857,8 @@ export async function decideRequest(
       if (!entry) r.reply = `${r.reply} > fact kept`;
     }
   }
-  if (mayForget && !r.several && r.decision.kind === 'do') opts.onPick?.(r.decision.tool);
+  if (mayForget && !listed.length && !r.several && r.decision.kind === 'do')
+    opts.onPick?.(r.decision.tool);
   // The sorter's `support` for a message that tells only of a difficulty with the body or an
   // ability (failing sight, stiff hands, a poor memory, told with frustration): helplines in place
   // of the accessibility help asked for. A narrow two-way question (CRISIS_SYSTEM) says whether it
@@ -3111,6 +3128,47 @@ export async function decideRequest(
   ) {
     r.decision = { ...r.decision, tool: 'look_now' };
     r.reply = `${r.reply} > now`;
+  }
+  // A request that names a reminder on the list, whatever became of it above: one letter says
+  // whether that reminder is to go (drop-reminder-logic.ts), and its card then says which. After
+  // every reading for a person at risk, and never over one that found something.
+  if (
+    listed.length &&
+    !r.several &&
+    !opts.card &&
+    !opts.draftOpen &&
+    !opts.photo &&
+    !opts.file &&
+    r.decision.kind !== 'ignore' &&
+    !(r.decision.kind === 'answer' && r.decision.care && !shapesOnly(r.decision.care)) &&
+    now.some((t) => t.name === 'todo_list')
+  ) {
+    const title = opts.reminders![listed[0].index];
+    const drop = await side(dropReminderPrompt(question, title), {
+      system: DROP_REMINDER_SYSTEM,
+      pass: 'delete',
+      maxTokens: DROP_REMINDER_TOKENS,
+      scratch: true,
+      diskSystem: true,
+    })
+      .then((x) => parseDropReminder(x.text))
+      .catch(() => false);
+    // Reminders given up may be the person giving up ("no need for my pills any more"): the crisis
+    // check first (all of the made-up ones in nine languages that came this far, no ordinary one),
+    // and the look where the harm check does not clear it (its A came for 4 of 13 plain cancels).
+    const atRisk =
+      drop &&
+      ((await crisisTold(question, side).catch(() => null)) !== false ||
+        ((await lookChecked()) === 'support' && (await harmOnce()) !== 'other'));
+    if (atRisk) {
+      r.decision = { kind: 'answer', care: 'support' };
+      r.reply = `${r.reply} > support`;
+    } else if (drop) {
+      // Two that fit as well as each other: the list's own pick says which.
+      const args = { do: 'delete', title: listed.length === 1 ? title : '' };
+      r.decision = { kind: 'do', tool: 'todo_list', args };
+      r.reply = `${r.reply} > drop reminder`;
+    } else if (r.decision.kind === 'do') opts.onPick?.(r.decision.tool);
   }
   if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
   r.reply = first + r.reply;

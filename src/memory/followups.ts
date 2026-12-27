@@ -165,8 +165,9 @@ export async function updateFollowup(
     const row = (
       await db.execute('SELECT repeat, due_at, until_at FROM followups WHERE id = ?', [id])
     ).rows[0];
-    if (row && isRepeat(row.repeat)) {
-      const due = (row.due_at as number | null) ?? now;
+    // One with no time left has nothing to come round again: it closes.
+    if (row && isRepeat(row.repeat) && row.due_at != null) {
+      const due = row.due_at as number;
       const next = nextOccurrence(row.repeat, due, Math.max(now, due));
       if (beforeEnd(next, row.until_at as number | null))
         patch = { ...patch, status: undefined, dueAt: next };
@@ -179,7 +180,9 @@ export async function updateFollowup(
     all_day: patch.allDay == null ? undefined : patch.allDay ? 1 : 0,
     when_text: patch.whenText,
     status: patch.status,
-    repeat: patch.repeat,
+    // With its time gone the repeat is over, and with the repeat its end.
+    repeat: patch.dueAt === null ? null : patch.repeat,
+    until_at: patch.dueAt === null || patch.repeat === null ? null : undefined,
   };
   const set = Object.entries(cols).filter(([, v]) => v !== undefined);
   if (!set.length) return;

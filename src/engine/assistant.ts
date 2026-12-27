@@ -2744,6 +2744,10 @@ async function answerRequest(
           ...(opts?.routine
             ? {}
             : {
+                // eslint-disable-next-line @typescript-eslint/no-require-imports
+                reminders: await (require('./reminders-tool') as typeof import('./reminders-tool'))
+                  .openTitles()
+                  .catch(() => []),
                 facts: await savedFacts()
                   .then((f) => f.filter((x) => x.status === 'saved').map((x) => x.text))
                   .catch(() => []),
