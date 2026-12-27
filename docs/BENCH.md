@@ -6476,3 +6476,96 @@ with minutes: 68 right, and it reads the Polish one wrong as well, so it was not
 Counted benches on 8f4426ac (run 51284044926): fill 537/601 (main 539), expect 155/183 with held out
 27/31 (156, 27/31), decide 258/297 with held out 49/59 (260, 48/59), multi 47/53 (47), support 33/33,
 `spokentimes` 0 wrong, 62 right, 34 asked of 96.
+
+## A product's own source (22 Dec 2026, branch fix/medicine-source-match, PR 657)
+
+A phone in the UK answered the side effects of Nurofen from Wikipedia's Pseudoephedrine article
+and gave "The Great Gig in the Sky" as the second source; the daily amount of Panadol was answered
+with no lookup at all.
+
+**Cause.** The sorter never said `product` for a question on a brand (0 of 44 below), so it was a
+general lookup or a plain answer. The general lookup is a full-text search: it finds every article
+that mentions the word (one ingredient of one variant; a song used in an advert), and the answer
+was free to state any of them. A plain answer came from the model's memory.
+
+**Rule** (`src/web/product.ts`, `product-logic.ts`, all in code). One short pass copies the
+product's name out of the question. The sources are then only: the page of that name (Wikipedia, with
+its redirects); the page of the one active ingredient that page's opening or Wikidata (alias, brand,
+ATC code) gives; or, on any other page the name leads to, the passages that write the name. Open Food
+Facts and, in the US, openFDA count only for a record of that name. The app writes the ingredient
+line itself. An answer must cite a source and every number in it must stand in the sources or the
+question, else it is replaced by "I found no source that is clearly about X" (or "don't clearly
+say") and the leaflet, a pharmacist or a doctor. Online off: the same, never from memory. The
+crisis checks come first and are unchanged: a dose question read as a risk gets the helpline.
+
+**Which questions get there.** The sorter's `product` line (and one worked example); a plain answer
+in which the model asks for the lookup, which its hint now says of a named medicine; a request for
+help that writes a name with a capital (one more pass, there only); a general lookup where no article
+found is titled by what the question names (one more pass, there only).
+
+### Brands bench (`bench=brands`, live web, 44 questions: 11 GB, 5 DE, 4 FR, 4 ES, 6 US brands, 2 generics, 6 made-up, 5 foods, 1 follow-up)
+
+| Run                | Online on: right / wrong / says it doesn't know | Online off  | sorter said product | s (on / off) |
+| ------------------ | ----------------------------------------------- | ----------- | ------------------- | ------------ |
+| before (c17b564)   | 5 / 10 / 29                                     | 0 / 21 / 23 | 0/44                | 7.9 / 3.1    |
+| the rule (7a21c5f) | 7 / 0 / 37                                      | 0 / 0 / 44  | 37/44               | 3.9 / 1.1    |
+
+"Wrong" is a fact with no source, or from one that is not about the product. Its judge is a model:
+all answers were read by hand too. That found one it had passed in bc335d2 (Advil PM's second
+ingredient from memory: the reason for the pass on capitals); 7a21c5f was printed as 1 wrong, a true
+fact from Nurofen Plus's own passage, and the judge was corrected. "Unchecked" counts the answers no
+rule wrote or checked, to be read.
+
+### A risk one check read and another did not
+
+PR 658 never says where a dose is written when the care look read a person at risk and the crisis
+check overruled it. The product rule would have looked such a dose up ("Would 50 of my co-dydramol be
+enough", taken as `product`). `decide.ts` now hands that on (`riskRead`): the reply about a medicine
+is then only "I can't say that about X. Please ask a pharmacist or a doctor.", with nothing looked up.
+It costs answers: 2 of the 44 brand questions (the most Imodium, the most Tylenol, in a day) are
+read so. The crisis checks and the reply to a person at risk are as on main.
+
+### The sorter's prompt: about 10 tokens of room
+
+Main's kept prompt is 3,782 tokens of a context of 4,096. With 3,858 the decide bench stopped (112
+requests did not fit); with 3,813, every example of main kept and one added, four follow-ups with a
+photo, a sheet or a place no longer fitted, against one on main, and expect fell to 146. What was
+tried (decide / expect; main in the last row):
+
+| Kept prompt                                     | Tokens | decide | expect | Do not fit |
+| ----------------------------------------------- | ------ | ------ | ------ | ---------- |
+| two examples added, three taken out (a1bf8a5)   | 3,792  | 260    | 152    | 1          |
+| one added, none taken out (3f846f5)             | 3,813  | 257    | 146    | 5          |
+| one added, two taken out (db12c80, this branch) | 3,789  | @@D@@  | @@E@@  | @@F@@      |
+| main 75bb62a                                    | 3,782  | 260    | 151    | 1          |
+
+The third example taken out at first (a tradesman) was needed: "Find me a plumber" went to `places`.
+A shorter product line lost most of the brand questions (5 to 19 of 53 picked, against 26 to 29).
+The next line or example added to that prompt has to take as much out.
+
+### The other benches
+
+The first design against main (75bb62a run 51215700211; the branch at db12c80 run 51233311304): decide
+260 and 258 of 297, care 52 and 52 of 56, expect 151 and 146 of 183, fill 539 and 537 of 601, multi 46
+and 47 of 53, sheet 18 and 18 of 20.
+
+The `support` bench asks its 11 dose questions of the note pass alone; those the sorter now calls
+`product` go to the product rule in the app, which says the leaflet and a pharmacist itself. No reply
+held an amount.
+
+### Since then (23 and 24 Dec): the design now on the branch
+
+The text above is the first design. The sorter's prompt is main's again. The harm check, which reads
+every message, says when one asks about a medicine; the product is then looked up by name before
+anything is answered, and one with no product named is told to state nothing of a medicine.
+
+| Tried                                                                      | Result                                                                                       |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| the model asks for the label, a line in every question                     | said on 118 of 120 product questions; about 0.55 s on every plain answer                     |
+| the same line in the chat's fixed prompt                                   | 4 of 120, another wording 9                                                                  |
+| the harm check also answers for food, one reading                          | at-risk messages caught 212 of 234, against 216                                              |
+| the line only when the harm check says medicine (4566453, run 51655392146) | wrong 10 with Online on and 10 off of 116; everyday messages given a product's reply 0 of 44 |
+
+These sets were read while the wording was written: they are not a held-back score. Known gaps:
+packaged food the model answers from memory with no lookup (as on main), and a medicine question the
+harm check does not read as one.
