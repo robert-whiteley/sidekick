@@ -19,6 +19,9 @@
  * recording (`sk-test/sk-test-heard.wav` in the app's external files folder, put there by adb),
  * so the chat can be asked about it and must show that recording's play button. Bench data:
  * `run=recall-clear` removes it and its recording.
+ *
+ * Also only by name: `only=roundtrip` makes something of every kind the app keeps (roundtrip-bench.ts)
+ * and `only=prints` logs its fingerprint (scripts/android-emu.sh flow data_roundtrip).
  */
 import { deleteAllData } from './data-export';
 import SidekickNative from '../../modules/sidekick-native';
@@ -320,6 +323,16 @@ export async function runFlowsBench(log: Log, photo: string | null, only?: strin
       line(log, name, { ok: true, ...(await fn()) });
     } catch (e) {
       line(log, name, { ok: false, details: errorLabel(e) });
+    }
+  }
+  if (only?.split(',').some((x) => x === 'roundtrip' || x === 'prints')) {
+    const { fingerprints, makeEverything } = await import('./roundtrip-bench');
+    try {
+      if (only.includes('roundtrip')) await makeEverything();
+      await fingerprints((table, print) => line(log, 'print', { table, ...print }));
+      line(log, 'prints', { ok: true });
+    } catch (e) {
+      line(log, 'prints', { ok: false, details: errorLabel(e) });
     }
   }
   // "Delete everything" as Settings runs it (scripts/ios-sim.sh wipe looks at what is left after).
