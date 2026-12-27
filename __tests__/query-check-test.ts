@@ -164,6 +164,53 @@ describe('mayAsk', () => {
     endGate(own);
   });
 
+  it('the whole request taken for the place is read as a search is', async () => {
+    const all = 'Bring me round to Signe Wallmark’s flat';
+    const letters = (search: string) => ({
+      ...model({}).deps,
+      ask: async (_p: string, system: string) =>
+        system === PLACE_KIND_SYSTEM ? 'B' : system === QUERY_KIND_SYSTEM ? search : 'H',
+    });
+    const scope = beginGate(all);
+    expect(await mayFind(all, letters('A'))).toBe(false);
+    endGate(scope);
+    resetGate();
+    forgetReadQueries();
+    const street = beginGate('9 Signe Wallmark Street');
+    expect(await mayFind('9 Signe Wallmark Street', letters('B'))).toBe(true);
+    endGate(street);
+  });
+
+  it('a business in a place the model worded: not when the request itself seeks a home', async () => {
+    const reads = (request: string) =>
+      model(
+        {},
+        {
+          ask: async (_p, system) =>
+            (
+              ({
+                [PLACE_KIND_SYSTEM]: 'B',
+                [QUERY_KIND_SYSTEM]: request,
+                [QUERY_WHO_SYSTEM]: 'W',
+                [QUERY_JOB_SYSTEM]: 'street',
+                [QUERY_MEANT_SYSTEM]: 'work',
+              }) as Record<string, string>
+            )[system],
+        },
+      ).deps;
+    for (const [request, goes] of [
+      ['A', false],
+      ['', false],
+      ['B', true],
+    ] as const) {
+      const scope = beginGate('Which street is Signe Wallmark in?');
+      expect(await mayFind('Signe Wallmark Street', reads(request))).toBe(goes);
+      endGate(scope);
+      resetGate();
+      forgetReadQueries();
+    }
+  });
+
   it('a first name alone is not taken for the well-known person of that name', async () => {
     const saint = { nameIn: async () => 'Signe', known: (n: string) => n === 'Signe' };
     const { deps } = model({ kind: 'A', who: 'H' }, { ...saint, encyclopedia: () => true });

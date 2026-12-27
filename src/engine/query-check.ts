@@ -127,11 +127,14 @@ async function check(
     deps.ask(prompt, system, max).catch(() => '');
   const who = async (text: string) =>
     parseLetter(await say(queryKindPrompt(text), QUERY_WHO_SYSTEM, 3));
-  const kind = parseLetter(
-    place
-      ? await say(placeKindPrompt(question || query, query), PLACE_KIND_SYSTEM, 3)
-      : await say(queryKindPrompt(both), QUERY_KIND_SYSTEM, 3),
-  );
+  const asSearch = async (text: string) =>
+    parseLetter(await say(queryKindPrompt(text), QUERY_KIND_SYSTEM, 3));
+  let kind = place
+    ? parseLetter(await say(placeKindPrompt(question || query, query), PLACE_KIND_SYSTEM, 3))
+    : await asSearch(both);
+  // The whole request taken for the place: its words still say what is asked for, so they are read
+  // as a search's are ("take me to …’s home" was read as a place: homes bench, 27 Dec).
+  if (place && kind === 'B' && both === query && question) kind = await asSearch(query);
   // A place the request does not have word for word was worded by the model ("which street is … in?"
   // became a street of that name): with a person's name in it, a B is not taken.
   const reworded =
@@ -163,7 +166,9 @@ async function check(
     return GOES;
   // A business that carries a person's name: the job is in the search itself (looked up in it, not
   // believed), and a second question agrees that the place of work is meant. Else it is their home.
-  if (named === 'W') {
+  // For a place the model worded, the request alone must not seek a home: the "street" of "which
+  // street is … in?" was taken for the job (homes bench, 27 Dec).
+  if (named === 'W' && (!made || ['B', 'C'].includes((await asSearch(question)) ?? ''))) {
     const job = parseJob(await say(queryJobPrompt(both), QUERY_JOB_SYSTEM, 10), both, name ?? '');
     if (job && /^\W*work/i.test(await say(queryMeantPrompt(both, job), QUERY_MEANT_SYSTEM, 4)))
       return GOES;
