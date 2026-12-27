@@ -33,6 +33,13 @@ import {
   parseForgetFact,
 } from './forget-fact-logic';
 import { isContextFull, tokensOf } from './conversation';
+import {
+  type DockedGist,
+  DOCKED_SYSTEM,
+  DOCKED_TOKENS,
+  dockedPrompt,
+  parseDocked,
+} from './docked-logic';
 import { draftWord } from './draft-word';
 import { SEND_NOW_SYSTEM } from './readback-logic';
 import { isMoneyConversion } from '@/web/currency-logic';
@@ -234,7 +241,7 @@ import {
   callerPrompt,
   parseCaller,
 } from './caller-pick-logic';
-import { ENGLISH_SYSTEM, FROM_SYSTEM, HOLD_SYSTEM } from './notification-scope-logic';
+import { ENGLISH_SYSTEM, FROM_SYSTEM, HOLD_SYSTEM, LATER_SYSTEM } from './notification-scope-logic';
 import {
   ACCESS_SYSTEM,
   STOP_SYSTEM,
@@ -332,6 +339,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   LANGUAGE_SYSTEM,
   NAME_SYSTEM,
   SITUATION_SYSTEM,
+  // Every question asked while a file stays attached.
+  DOCKED_SYSTEM,
   DRAFT_ABOUT_SYSTEM,
   DRAFT_REPLY_SYSTEM,
   SEND_NOW_SYSTEM,
@@ -354,6 +363,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   FROM_SYSTEM,
   ENGLISH_SYSTEM,
   HOLD_SYSTEM,
+  LATER_SYSTEM,
   WHOSE_SYSTEM,
   STRAY_SYSTEM,
   ACCESS_SYSTEM,
@@ -542,6 +552,27 @@ export async function situationOf(
     diskSystem: true,
   });
   return parseSituation(text, there);
+}
+
+/**
+ * Whether a message sent while a file stays attached is about that file (docked-logic.ts).
+ * Null: no clear word.
+ */
+export async function aboutDocked(
+  question: string,
+  gist: DockedGist,
+  previous?: { q: string; a: string },
+  ask: SideAsk = direct,
+): Promise<boolean | null> {
+  const { text } = await ask(dockedPrompt(question, gist, previous), {
+    system: DOCKED_SYSTEM,
+    // Logged with the card's pass, like [situationOf].
+    pass: 'card',
+    maxTokens: DOCKED_TOKENS,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseDocked(text);
 }
 
 /** Tools that put a draft of their own in the chat. */

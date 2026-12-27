@@ -120,6 +120,13 @@ fun ModuleDefinitionBuilder.moreFunctions(context: () -> Context, activity: () -
     ModelImage.region(path, x, y, w, h, maxEdge, outPath)
   }
 
+  // The phone's words for tomorrow, the parts of the day, the units, the currencies and the
+  // countries in a language (LocaleWords.kt), which the JavaScript engine does not have.
+  Function("localeWords") { tag: String -> LocaleWords.json(tag) }
+  Function("measureWords") { tag: String -> LocaleWords.measures(tag) }
+  Function("currencyCodes") { LocaleWords.currencies() }
+  Function("countryWords") { tag: String -> LocaleWords.countries(tag) }
+
   // --- "Read the screen text" (screen/): the opt-in, read-only accessibility service ---
   // In this build's manifest at all (release builds leave it out until Play's declaration is filed).
   Function("screenServiceBuilt") { dev.sidekick.engine.screen.ScreenSupport.declared(context()) }
