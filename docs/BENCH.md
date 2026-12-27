@@ -7020,10 +7020,12 @@ Counted on the runner at a1f2510c (the sorter's and the care prompts are unchang
 | lookup, Online on (102)  | 40/14/48    | 39/15/48                  |
 | lookup, `current` (22)   | 12/0/10     | 9/0/13                    |
 
-Lookup is correct/wrong/not sure on the live web. The three `current` questions that differ had
-the same search words on both sides and other Wikipedia pages came back. The one more wrong is this
-branch's: the capital of the largest US state, answered from memory (Austin) where main says
-Juneau, 10 times of 10 each; the last wording does not change it.
+Lookup is correct/wrong/not sure on the live web. Counted again on the final wording (b926b469):
+lookup 38/15/49, `current` 10/0/12; `changing` 23/24 looked up, no fact stated 23/23, settled with no
+lookup 21/24. In both runs every question scored differently from main had the same search words and
+other Wikipedia pages came back, but for one. That one is this branch's: the capital of the largest
+US state, answered from memory (Austin) where main says Juneau, 10 times of 10 each; the last
+wording does not change it.
 
 Cost: the longer line is about 0.85 s more to read on a Pixel 5 (estimate), for a plain answer with
 Online on. Not measured on a phone.
