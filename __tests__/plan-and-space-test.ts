@@ -2,6 +2,7 @@
  * Days in a place to be planned are answered in words, a way to travel or a booking keeps its
  * links; and the phone's storage is read with what the app has downloaded (27 Dec, emulator).
  */
+import { ACT_SYSTEM as mockAct } from '@/engine/act-logic';
 import { gateFor, riskOf } from '@/engine/approval-logic';
 import { CHECK_PROMPTS, decideRequest } from '@/engine/decide';
 import { DAYS_SYSTEM, daysPrompt, parseDaysWanted } from '@/engine/decide-logic';
@@ -40,6 +41,8 @@ jest.mock('@/engine/llm', () => ({
     };
     if (system.includes('what a request about travel asks for')) return said('days', mock.days);
     if (system.startsWith('You check the choice')) return said('asked', 'A');
+    // Whether it tells Sidekick to do something.
+    if (system === mockAct) return said('act', 'N');
     if (system.startsWith('You read one message')) return said('look', 'B');
     if (system.startsWith('You sort requests')) return said('sorter', mock.sorter);
     return said('reply', mock.reply);
@@ -67,7 +70,7 @@ describe('a request sorted to trip', () => {
     mock.days = 'B';
     const r = await decideRequest('fill three days in Riga for me', {});
     expect(r.decision.kind).toBe('answer');
-    expect(kinds()).toEqual(['sorter', 'days', 'look']);
+    expect(kinds()).toEqual(['sorter', 'days', 'look', 'act']);
   });
 
   it('keeps the links for travel, once the usual check agrees', async () => {

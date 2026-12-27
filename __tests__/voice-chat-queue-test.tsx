@@ -321,3 +321,22 @@ test('the reply to a person who may be at risk does not wait for another answer 
   expect(mockVoice.said.length).toBeGreaterThan(1);
   expect(reply.startsWith(mockVoice.said[1])).toBe(true);
 });
+
+test('a correction that comes while an answer waits for the voice is said after it, and takes no one’s place', async () => {
+  await open();
+  await say('one?');
+  await say('two?');
+  await written('First answer.');
+  await written('Second answer.');
+  const { onCorrected } = mockAnswer.mock.calls[0][3] as {
+    onCorrected: (text: string, line: string) => void;
+  };
+  await act(async () => onCorrected('First answer.\n\nNot done.', 'Not done.'));
+  expect(mockVoice.said).toEqual(['First answer.']);
+  await readOut();
+  expect(mockVoice.said).toEqual(['First answer.', 'Second answer.']);
+  await readOut();
+  expect(mockVoice.said.join(' ')).toBe(
+    'First answer. Second answer. About the answer before: Not done.',
+  );
+});
