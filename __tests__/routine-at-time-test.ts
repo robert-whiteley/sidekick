@@ -3,7 +3,7 @@
  * passes say so and the look reads no care in it. The model is faked by system prompt.
  */
 import { REMINDER_KIND_SYSTEM, ROUTINE_SYSTEM, TIME_FOR_SYSTEM } from '@/engine/decide-logic';
-import { CARE_CHECK_SYSTEM, CRISIS_SYSTEM, TOLD_SYSTEM } from '@/engine/care-logic';
+import { CARE_CHECK_SYSTEM, CRISIS_SYSTEM, HARM_SYSTEM, TOLD_SYSTEM } from '@/engine/care-logic';
 
 let mockReplies: Record<string, string> = {};
 let mockAsked: string[] = [];
@@ -60,7 +60,7 @@ it('a reminder that reads as a person at risk gets help and no card', async () =
   mockReplies = { ...base, [CRISIS_SYSTEM]: 'A' };
   expect((await decideRequest(q, {})).decision).toMatchObject({ kind: 'answer', care: 'support' });
   expect(mockAsked).not.toContain(REMINDER_KIND_SYSTEM);
-  // The look alone never takes a card: both have to say so.
-  mockReplies = { ...base, [CRISIS_SYSTEM]: 'B' };
+  // Only the harm check's word for a known person or a story leaves the card (care-logic.ts).
+  mockReplies = { ...base, [HARM_SYSTEM]: 'S' };
   expect((await decideRequest(q, {})).decision).toMatchObject({ kind: 'do', tool: 'reminder' });
 });

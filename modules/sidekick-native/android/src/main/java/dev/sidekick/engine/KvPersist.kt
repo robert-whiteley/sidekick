@@ -44,11 +44,12 @@ object KvPersist {
    * same came back once there were 34 checks: every start read the last three of them again (4 to
    * 8 s each, a question waiting behind) and each pushed another out, with every tool's argument
    * prompt (Pixel 5, 27 Dec). 1,280 MB was too little the same evening, with 69 checks about to be
-   * listed (some 1,435 MB, estimated). The fixed prompts and a dozen tools' argument prompts must fit:
+   * listed (some 1,435 MB, estimated), and 1,536 MB once a repeat's own checks were (some 1,665 MB,
+   * estimated). The fixed prompts and a dozen tools' argument prompts must fit:
    * `__tests__/read-ahead-test.ts` fails when the list outgrows this. Past it the least
    * recently used go.
    */
-  const val MAX_SIDE_BYTES = 1536L * 1024 * 1024
+  const val MAX_SIDE_BYTES = 1792L * 1024 * 1024
 
   /**
    * Saved states of the chat's system prompt kept at once: it changes with the chat's summary, so
