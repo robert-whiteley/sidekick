@@ -7,6 +7,7 @@ const table: Record<string, string> = {
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'No lo he hecho: no se ha configurado, enviado ni cambiado nada. Prueba a decirlo de otra manera.',
   'Nothing was set, sent or changed.': 'No se ha configurado, enviado ni cambiado nada.',
+  'About the answer before:': 'Sobre la respuesta anterior:',
   'Correction: your camera’s memory has pictures, and I didn’t look at them for this answer. Ask what the camera saw and I will.':
     'Corrección: la memoria de la cámara tiene imágenes y no las he mirado para esta respuesta. Pregunta qué vio la cámara y las miraré.',
   'Correction: I didn’t do that. Nothing was set, sent or changed.':
@@ -1820,6 +1821,11 @@ const table: Record<string, string> = {
     'Este iPhone tiene muy poca memoria para vigilar con la cámara mientras respondo. Pregunta qué veo, con «Vista» activado en «Contexto».',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     'No ayudo a averiguar dónde vive una persona particular ni otros datos privados de nadie. No he buscado nada.',
+  'I couldn’t check that search, so I haven’t sent it. Please ask again.':
+    'No he podido comprobar esa búsqueda, así que no la he enviado. Pregúntamelo otra vez.',
+  'I won’t search for that.': 'No voy a buscar eso.',
+  'For well-known people, I could answer with the Wikipedia download in Settings → Offline knowledge.':
+    'Sobre personas conocidas, podría responder con la descarga de Wikipedia en Ajustes → Conocimiento sin conexión.',
   '{name} is in your contacts, with no address saved.':
     '{name} está en tus contactos, pero sin dirección guardada.',
   'It won’t go back by itself at {time}. Switch it back yourself, or ask me for a reminder.':

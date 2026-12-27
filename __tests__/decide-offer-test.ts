@@ -33,14 +33,19 @@ const mockChecked = jest.fn(async (..._a: unknown[]) => ({ text: 'A' }));
 const mockLooked = jest.fn(async (..._a: unknown[]) => ({ text: 'B' }));
 jest.mock('@/engine/llm', () => ({
   askLlm: (...a: unknown[]) =>
-    (a[3] as { system?: string } | undefined)?.system?.startsWith('You check the choice')
-      ? mockChecked(...a)
-      : (a[3] as { system?: string } | undefined)?.system?.startsWith('You read one message')
-        ? mockLooked(...a)
-        : // The narrow question whether anything is asked to be done (care-logic.ts TOLD_SYSTEM).
-          (a[3] as { system?: string } | undefined)?.system?.startsWith('You tell whether')
-          ? Promise.resolve({ text: 'A' })
-          : mockAsk(...a),
+    // What the message tells Sidekick to do (act-logic.ts), before an answer in words: nothing.
+    (a[3] as { system?: string } | undefined)?.system?.includes(
+      'A: it tells the assistant to forget',
+    )
+      ? Promise.resolve({ text: 'N' })
+      : (a[3] as { system?: string } | undefined)?.system?.startsWith('You check the choice')
+        ? mockChecked(...a)
+        : (a[3] as { system?: string } | undefined)?.system?.startsWith('You read one message')
+          ? mockLooked(...a)
+          : // The narrow question whether anything is asked to be done (care-logic.ts TOLD_SYSTEM).
+            (a[3] as { system?: string } | undefined)?.system?.startsWith('You tell whether')
+            ? Promise.resolve({ text: 'A' })
+            : mockAsk(...a),
   sidePromptCold: () => mockCold.on,
   sidePromptState: () => (mockCold.on ? 'none' : 'kept'),
 }));

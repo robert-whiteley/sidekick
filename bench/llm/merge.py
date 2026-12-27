@@ -42,4 +42,9 @@ for d in parts:
 if times:
     with open(os.path.join(out, 'times.json'), 'w') as f:
         json.dump(times, f)
+# The homes bench: each part's scored rows (homes.ts says why the cases are not run again).
+rows = [r for d in parts for r in read(d, 'rows.json') or []]
+if rows:
+    with open(os.path.join(out, 'rows.json'), 'w') as f:
+        json.dump(rows, f, ensure_ascii=False)
 print(f'{len(merged)} replies from {len(parts)} parts')
