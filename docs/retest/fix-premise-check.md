@@ -42,3 +42,8 @@ Keep `adb logcat` open for the `[lookup]` and `pass=premise` lines.
    Note both and the time from the sources being read to the first word.
 9. **[DEVICE] [ONLINE]** A question whose premise is a matter of opinion or of the future
    ("why is X the best …", "when will …"). Pass: no "that is not so" unless a source says so.
+10. **[DEVICE] [ONLINE]** Ask the price or the opening time of an everyday thing the sources are
+    unlikely to mention (a day ticket, a gift shop, a cloakroom), three times with different
+    things. Pass: the price, or that it was not found; never "it is not so that there is ...";
+    the log never says `premise wrong` (on the emulator, 23 Dec, main told a person there was no
+    such day ticket).
