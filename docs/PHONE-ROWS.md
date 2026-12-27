@@ -95,6 +95,7 @@ not measurements. Stop after any block; each stands alone.
 | fix-comparison-bugs       | 7              | 2       | seconds                                      |
 | fix-english-only-audit    | 7              | 3       | seconds                                      |
 | fix-blind-round9          | R22            | 2       | seconds; the answers passed                  |
+| perf-phone-1227           | V1-9           | 30      | seconds, after force-stops                   |
 | perf-phone-1221b          | Q1 Q2 Q3 Q5 Q6 | 15      | seconds                                      |
 | perf-passes-round9        | P15            | 2       | seconds                                      |
 | fix-phone-1221b           | F7             | 3       | three parts within 30 s                      |
@@ -217,6 +218,7 @@ not measurements. Stop after any block; each stands alone.
 | fix-blind-round8          | 1        | `rows:advice`                                                         | -           | -                  |
 | fix-blind-round9          | 0        | -                                                                     | -           | R22; R15           |
 | feat-scam-check           | 1        | `rows:drafts`                                                         | -           | -                  |
+| perf-phone-1227           | 0        | -                                                                     | -           | V1-9               |
 | perf-phone-1221b          | 0        | -                                                                     | -           | Q1 Q2 Q3 Q5 Q6     |
 | perf-passes-round9        | 0        | -                                                                     | -           | P15; P8 P20        |
 | fix-phone-1221b           | 0        | -                                                                     | -           | F7; F9 F9b F9d     |

@@ -13,3 +13,4 @@ examples: use your own too.
 | N5  | **[DEVICE]** Near misses: snooze a ringing alarm, set a timer, a reminder in half an hour | each as before                                                                    |
 | N6  | **[DEVICE]** Turn a setting off by request and watch for half a minute                    | first only the status line with Undo, then one faint line in the chat; never both |
 | N7  | **[DEVICE]** N6, then tap Undo                                                            | the setting is back; no line in the chat says it is off                           |
+| N8  | **[DEVICE]** Clear all notifications, in English and two more languages                   | the card says they are cleared, never snoozed                                     |
