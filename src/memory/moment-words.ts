@@ -951,3 +951,28 @@ export function pastDaysNamed(
   }
   return out;
 }
+
+/** The days a forecast reaches: a later day named is no question for one. */
+const FORECAST_DAYS = 9;
+
+/**
+ * Whether [text] names a time from today on that a forecast could be for, in any language: a day
+ * from today to FORECAST_DAYS ahead, or a part of the day.
+ */
+export function namesDayAhead(text: string, ref: Date): boolean {
+  const today = new Date(ref).setHours(0, 0, 0, 0);
+  const ahead = (day: number) => Math.round((day - today) / 86_400_000);
+  return (
+    momentsIn(text, ref).some(
+      (m) => m.day !== null && ahead(m.day) >= 0 && ahead(m.day) <= FORECAST_DAYS,
+    ) || marksIn(text).some((m) => m.kind === 'period')
+  );
+}
+
+/** Whether [words] are a day or a part of the day and nothing else, in any language ("zondag"). */
+export const onlyTime = (words: string): boolean => {
+  let rest = plainText(words);
+  for (const m of marksIn(words).sort((x, y) => y.a - x.a))
+    rest = rest.slice(0, m.a) + rest.slice(m.b);
+  return !!words.trim() && !/[\p{L}\p{N}]/u.test(rest);
+};

@@ -33,6 +33,7 @@ import { namesInEveryLanguage } from '@/i18n/names';
 import {
   ACCESS_SYSTEM,
   WHOSE_SYSTEM,
+  confirmedSpan,
   settledSetting,
   STOP_SYSTEM,
   STRAY_SYSTEM,
@@ -121,6 +122,8 @@ describe('every setting is in the registry', () => {
    * registry (or listed as read-only / one item of the user's data).
    */
   const SCREEN_IMPORTS: Record<string, string> = {
+    // Words a repeat's rule for the to-do list's row.
+    repeatShown: 'read',
     // Changes a registry setting.
     updateSettings: 'settings',
     setSwitch: 'prefs',
@@ -810,15 +813,12 @@ describe('a delete of what Sidekick does not keep opens and changes nothing', ()
     ['G', 'other'],
   ])('read as %s: said, with where it is deleted', async (whose, kind) => {
     const { args } = await settle('q', { fill: HOUR_CALL, whose });
-    expect(args).toEqual({
-      setting: 'delete_last_hour',
-      do: 'remove',
-      value: `${ELSEWHERE}${kind}`,
-    });
+    expect(args).toMatchObject({ do: 'remove', value: `${ELSEWHERE}${kind}` });
     expect(deleteElsewhere(kind)).toMatch(/can’t delete .* changed nothing\. You can do it in /);
   });
   it('Sidekick’s own: the delete stands', async () => {
-    expect((await settle('q', { fill: HOUR_CALL, whose: 'A' })).args).toEqual({
+    const own = { fill: HOUR_CALL, whose: 'A', time: 'the last hour', kind: 'B', minutes: '60' };
+    expect((await settle('Forget the last hour', own)).args).toEqual({
       setting: 'delete_last_hour',
     });
   });
@@ -1023,12 +1023,12 @@ describe('a delete of everything is proposed only when the readings of the reque
       expect(p).not.toMatch(/delete_everything|app_setting/);
     }
   });
-  it('a stretch of time the argument pass wrote itself needs no second reading', async () => {
+  it('a stretch of time the argument pass wrote itself is read again too', async () => {
     const r = await settle('Delete everything', {
       fill: '{"setting":"delete_everything","minutes":30}',
     });
-    expect(r.args).toEqual({ setting: 'delete_range', minutes: 30 });
-    expect(r.asked).toHaveLength(1);
+    // No time in the request: asked how far back, never the half hour.
+    expect(r.args).toEqual({ setting: 'delete_range' });
     expect(settingSpanArgs({ setting: 'delete_everything', from: 'yesterday' })).toMatchObject({
       setting: 'delete_range',
     });
@@ -1040,11 +1040,9 @@ describe('a delete of everything is proposed only when the readings of the reque
       setting: 'delete_everything',
     });
   });
-  it('only a delete of all there is gets the readings: no other request is slower', async () => {
+  it('only a delete gets the readings: no other request is slower', async () => {
     for (const fill of [
-      '{"setting":"delete_last_hour"}',
-      '{"setting":"delete_today"}',
-      '{"do":"delete_today"}',
+      '{"setting":"keep_memories"}',
       '{"do":"get","setting":"delete_everything"}',
     ])
       expect((await settle('…', { fill })).asked).toHaveLength(1);
@@ -1137,5 +1135,46 @@ describe('a switch named with nothing to do is asked once more: on, off or only 
   it('the fill gets both from a reply with no setting and no do', async () => {
     const r = await settle('Turn on online lookup', { fill: '{}', access: 'A' });
     expect(r.args).toMatchObject({ setting: 'online_lookup', do: 'on' });
+  });
+});
+
+// Wipe bench, 24 Dec: "the last 5 minutes" and "the last half hour" opened the sheet on an hour.
+describe('a delete of a stretch of time never opens on more than was said', () => {
+  const far = { setting: 'delete_range' };
+  const run = (
+    q: string,
+    args: Record<string, unknown>,
+    words: string,
+    kind: string,
+    minutes = '',
+  ) =>
+    confirmedSpan(args, q, async (_p, system) =>
+      system === TIME_WORDS_SYSTEM ? words : system === DELETE_KIND_SYSTEM ? kind : minutes,
+    );
+  const hour = { setting: 'delete_last_hour' };
+
+  test('digits said are checked; a length in words needs both readings to agree', async () => {
+    const five = 'Borra los últimos 5 minutos';
+    expect(await run(five, hour, 'últimos 5 minutos', 'B', '5')).toEqual({ ...far, minutes: 5 });
+    // Longer than the call's own: not sure.
+    expect(await run(five, { ...far, minutes: 5 }, 'últimos 5 minutos', 'B', '300')).toEqual(far);
+    const half = 'Oublie la dernière demi-heure';
+    expect(await run(half, hour, 'dernière demi-heure', 'B', '30')).toEqual(far);
+    expect(await run(half, { ...far, minutes: 30 }, 'dernière demi-heure', 'B', '30')).toEqual({
+      ...far,
+      minutes: 30,
+    });
+    expect(await run('Vergeet het laatste uur', hour, 'laatste uur', 'B', '60')).toEqual(hour);
+  });
+
+  test('no time said, or another stretch than the call’s: asked how far back', async () => {
+    const range = { ...far, from: 1, to: 2 };
+    expect(await run('Lösch die alten Bilder', { ...far, from: 1 }, 'NONE', 'E')).toEqual(far);
+    expect(await run('Forget the last hour', hour, 'last hour', 'A')).toEqual(far);
+    expect(await run('Forget 2 to 3 pm', range, '2 to 3 pm', 'C')).toEqual(range);
+    expect(await run('Forget 2 to 3 pm', hour, '2 to 3 pm', 'C')).toEqual(far);
+    expect(await run('Forget today', { setting: 'delete_today' }, 'today', 'A')).toEqual({
+      setting: 'delete_today',
+    });
   });
 });

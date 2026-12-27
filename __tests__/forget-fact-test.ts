@@ -4,6 +4,7 @@
  * end: exactly the fact named on the card, a card each when several fit, and nothing offered when
  * the request names none. The sentences are this file's own.
  */
+import { ACT_SYSTEM } from '@/engine/act-logic';
 import { decideRequest } from '@/engine/decide';
 import {
   CALENDAR_ENTRY_SYSTEM,
@@ -15,8 +16,12 @@ import {
 } from '@/engine/forget-fact-logic';
 import { forgetTool } from '@/engine/forget-tool';
 import { askLlm } from '@/engine/llm';
-import { forgetCard, forgetWhich, NOTHING_NAMED } from '@/integrations/forget-logic';
+import { FORGET_WHICH, forgetCard, forgetWhich, NOTHING_NAMED } from '@/integrations/forget-logic';
 
+const mockSetting = jest.fn(async (..._a: unknown[]) => 'sheet');
+jest.mock('@/engine/app-settings', () => ({
+  appSettingTool: (...a: unknown[]) => mockSetting(...a),
+}));
 jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 jest.mock('@/integrations/open-item', () => ({
   screenLink: (label: string, href: string) => ({ label, href }),
@@ -127,7 +132,14 @@ describe('the sorter’s step (decideRequest)', () => {
     jest.mocked(askLlm).mockImplementation(async (prompt, _image, _onText, opts) => {
       const system = opts?.system ?? '';
       asked.push(system === FORGET_FACT_SYSTEM ? `forget? ${prompt}` : 'other');
-      const text = system === FORGET_FACT_SYSTEM ? forgets : asked.length === 1 ? sorted : 'B';
+      const text =
+        system === FORGET_FACT_SYSTEM
+          ? forgets
+          : system === ACT_SYSTEM
+            ? 'N'
+            : asked.length === 1
+              ? sorted
+              : 'B';
       return { text } as Awaited<ReturnType<typeof askLlm>>;
     });
     return asked;
@@ -207,7 +219,7 @@ describe('the forget tool', () => {
 
   test('judged by the sorter’s step: the one fact named goes on the card, with no pass', async () => {
     const a = ask('no');
-    const out = await forgetTool('Forget my ring size', 'Forget my ring size', a, true);
+    const out = await forgetTool('Forget my ring size', 'Forget my ring size', a, { judged: true });
     expect(out).toMatchObject({ text: expect.stringContaining('“My ring size is 17”') });
     expect(a).not.toHaveBeenCalled();
     expect(cards()).toHaveLength(1);
@@ -230,14 +242,18 @@ describe('the forget tool', () => {
   });
 
   test('several fit: the model’s one pick, or a card each and nothing removed', async () => {
-    const out = await forgetTool('', 'Forget the alarm code', ask('yes', '{"items":[2]}'), true);
+    const out = await forgetTool('', 'Forget the alarm code', ask('yes', '{"items":[2]}'), {
+      judged: true,
+    });
     expect(out).toMatchObject({ text: expect.stringContaining('“The alarm code for the office is 2209”') }); // prettier-ignore
     expect(cards().map((c) => c.text)).toEqual([forgetCard([FACTS[4]]).card]);
     mockContinue.mockClear();
     // No one pick (both, none, unread): asked which, each fact on a card of its own.
     for (const pick of ['{"items":[1,2]}', '{"items":[]}', 'hm']) {
       mockContinue.mockClear();
-      const which = await forgetTool('', 'Forget the alarm code', ask('yes', pick), true);
+      const which = await forgetTool('', 'Forget the alarm code', ask('yes', pick), {
+        judged: true,
+      });
       expect(which).toMatchObject({ text: forgetWhich([FACTS[0], FACTS[4]]) });
       expect(cards().map((c) => c.text)).toEqual([forgetCard([FACTS[0]]).card, forgetCard([FACTS[4]]).card]); // prettier-ignore
       // Each under its own key (one does not replace the other), and none answered by voice.
@@ -255,11 +271,45 @@ describe('the forget tool', () => {
     const a = ask('yes');
     const out = await forgetTool('What is my ring size?', 'Oh forget it, never mind', a);
     expect(out).toMatchObject({ kind: 'reply', text: NOTHING_NAMED });
-    expect(a).not.toHaveBeenCalled();
+    // Asked once whether it means all of it, or the fact just told (act-logic.ts): neither.
+    expect(a).toHaveBeenCalledTimes(1);
     expect(cards()).toHaveLength(0);
     // A thing never saved, named in the request: said by its name.
     const none = await forgetTool('my blood type', 'Forget my blood type', a);
     expect(none).toMatchObject({ text: expect.stringMatching(/^I have no saved fact about “my blood type”, so nothing was forgotten/) }); // prettier-ignore
+    expect(cards()).toHaveLength(0);
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+
+  test('"forget that" right after an answer from a saved fact: that fact, on a card', async () => {
+    const last = { q: 'What is my ring size?', a: 'It is 17.' };
+    const out = await forgetTool('', 'Forget that', ask('yes', 'B'), { last });
+    expect(out).toMatchObject({ text: expect.stringContaining('“My ring size is 17”') });
+    expect(cards()).toHaveLength(1);
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+
+  test('"forget that" with nothing it can mean: asked which, nothing offered', async () => {
+    const last = { q: 'How far is the moon?', a: 'About 384,000 km.' };
+    for (const o of [{ last }, {}]) {
+      const out = await forgetTool('', 'Forget that', ask('yes', 'B'), o);
+      expect(out).toMatchObject({ text: FORGET_WHICH });
+    }
+    expect(cards()).toHaveLength(0);
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+
+  test('"never mind" after it: nothing is offered', async () => {
+    const last = { q: 'What is my ring size?', a: 'It is 17.' };
+    const out = await forgetTool('', 'Forget it', ask('yes', 'N'), { last });
+    expect(out).toMatchObject({ text: NOTHING_NAMED });
+    expect(cards()).toHaveLength(0);
+  });
+
+  test('everything: the Delete everything sheet, and nothing deleted', async () => {
+    const out = await forgetTool('', 'Forget it all', ask('yes', 'A'));
+    expect(mockSetting).toHaveBeenCalledWith({ setting: 'delete_everything', do: 'set' });
+    expect(out).toMatchObject({ text: 'sheet' });
     expect(cards()).toHaveLength(0);
     expect(mockDelete).not.toHaveBeenCalled();
   });

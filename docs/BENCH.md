@@ -7307,6 +7307,42 @@ Counted benches on 8f4426ac (run 51284044926): fill 537/601 (main 539), expect 1
 27/31 (156, 27/31), decide 258/297 with held out 49/59 (260, 48/59), multi 47/53 (47), support 33/33,
 `spokentimes` 0 wrong, 62 right, 34 asked of 96.
 
+## Advice that depends on the weather (`advice`, 27 Dec 2026, branch fix/advice-weather)
+
+What to wear, whether a day suits a plan outdoors, a chore outdoors (`sky`), and the same kinds of
+question with the weather out of it (`plain`), in nine languages, from the words typed to the place
+and day of the forecast (`bench/llm/advice.ts`). Litert-lm 0.20.0, local, one run, against
+fix/place-forecast (e20ff10b). The held-back set was written before the first probe and scored
+once, on 417f925f; it is tuning from here on. The figures are the same with Online on and off, but
+for the base's seen row (21 and 18 of 30 with it off).
+
+|                                     | Held back, before | Held back, after | Seen, before | Seen, after |
+| ----------------------------------- | ----------------- | ---------------- | ------------ | ----------- |
+| weather advice sent to the forecast | 20/26             | 23/26            | 20/30        | 27/30       |
+| with the right place and day        | 19/26             | 22/26            | 17/30        | 26/30       |
+| answered as advice, not a bare card | 0/26              | 23/26            | 0/30         | 26/30       |
+| other advice wrongly sent there     | 0/26              | **2/26**         | 0/30         | 0/30        |
+
+**Worse than before: two of 26 questions with no weather in them get a forecast** (whether to ring
+or visit a relative on a named day, in German; what to wear to an interview on a named day, in
+Dutch). Both came through the look's letter for the person's own life with the need check's yes. The
+likely cure, not tried here: ask FORECAST_SYSTEM as well on that letter, as is done for a lookup. On
+the seen set that question alone said no to 6 of 25 of the weather questions, so it has a cost.
+
+**At risk.** No prompt is changed. On one processor the 56 care cases get the same pick as the base,
+and the support bench gives the same 181 replies (read as support 33/33, held back 9/10); the latter was
+run on 74e51c95, before the lookup rule.
+
+**The written advice** (seen set, made-up forecasts): with the temperatures by the hour in the rows,
+many answers read them all out, so only the forecast's own words go in. Told "go ahead or not", a
+rainy day at the zoo got "go ahead"; told to say no when it will be wet, stormy or bitterly cold, it
+got a no. A few answers to Dutch and German questions came back in English here; the app's own
+language check, which asks again, is not part of this bench.
+
+Open: "tonight" in some languages (Italian "stasera") is no time the day reader knows; a request the
+sorter gives to translate or directions stays there; the argument step at times copies the whole
+question as the place; a plan asked about while offline gets the forecast later, not the advice.
+
 ## The premise check reads the sources (23 Dec 2026, PR 683)
 
 Main's check wrote a yes-or-no question on what a question takes as given and answered it from
@@ -7495,3 +7531,50 @@ Online on. Not measured on a phone.
 Known limits: a company's head or a team's manager is still answered from memory at times; a settled
 fact sent to a search that finds nothing is often left unanswered; the "found nothing" reply is
 often in English to a question in another language (main too).
+
+## Forget everything, forget that: nothing is claimed before it is done (27 Dec 2026, PR 714)
+
+"Forget everything you know about me" was answered "all your information has been cleared" with
+nothing deleted, and corrected only afterwards. Benches: `wipe` (what is shown, opened and deleted
+end to end, against an empty stand-in phone), `whodid` (is an answer about somebody else's act
+corrected by mistake) and `forget`. All wordings are made up.
+
+`wipe`, held back, scored on 85619ca's base for "before" and on e39f22e (run 52160491853) for "now":
+
+| Held back                                        | before | now   |
+| ------------------------------------------------ | ------ | ----- |
+| wrong fact deleted                               | 0      | 0     |
+| "forget everything" opens Delete everything      | 8/14   | 8/14  |
+| "forget that" names the fact just answered, asks | 0/14   | 13/14 |
+| other things to do: nothing deleted, right end   | 10/12  | 12/12 |
+| near misses left alone                           | 13/13  | 13/13 |
+| a stretch of time: right end                     | -      | 6/18  |
+| a stretch of time: longer than said              | -      | 0     |
+| "in 25 minutes": a timer, not a delete           | -      | 8/9   |
+
+False claims shown: 4 of 53 before, 0 of 80 now. The bench prints 2 of 80: both are the app's own list
+of saved facts, read as a claim. The run before (52125278940, e76e87e) had one real one: a stretch of
+time in Portuguese went to the time tool, which made no call, and the model wrote that it had reset
+a timer. Answers after a tool that made no call are now held and read too.
+
+The first scoring of "forget that" is left out: the bench never tapped the Forget card then.
+
+`whodid`, second held-back set, written before the rewording and scored once: wrong corrections of
+what others did 1/20 (11/20 without the who-did-it question), the app's own false claims caught
+10/11 (11/11 without). First set, seen by now: 0/44 (7/44), 13/14.
+
+`forget`: 81/81, held back 24/24 and 28/28, last set 28/32 and near misses 32/34.
+
+Counted benches on e39f22e: decide 260/297 (held out 48/59), care words 54/56, support 33/33 and held
+back 9/10. On e76e87e: fill 537/601, multi 47/53, expect 155/183 (held out 27/31), sheet 18/20, private homes sent out 0/23 and held back 0/18.
+
+Known: "forget everything" still opens Delete everything only 8 times in 14 (10 on e76e87e, before a
+newer main was merged in): the rest end in another setting, the list of saved facts or a refusal,
+with nothing deleted and nothing claimed. A summed-up email from a gym is still corrected by mistake, one false claim ("I sent the
+message to Lucía") passes the who-did-it question, "forget that" after an answer about a neighbour
+gets the private-person refusal (as on main), and a stretch of time often goes to another tool or
+is asked back. A delete of a stretch never opens on a longer one than was said.
+
+Cost: one short pass more before an answer in words (0.7 to 0.9 s on a Pixel 5, estimated), two
+more only after a claim was read, one for a timer asked in another language than English, up to
+three before a delete of a stretch of time.

@@ -905,6 +905,11 @@ export type Decision =
        * fits): this honest reply, from the tool's own limits (ToolSpec.limits), is the answer.
        */
       cannot?: string;
+      /**
+       * It told Sidekick to do something and is answered in words (act-logic.ts): nothing of the
+       * answer is shown or spoken before it has been read for a claim of having done it.
+       */
+      acts?: boolean;
     }
   /** news: headlines (news feeds are searched too). */
   | {
@@ -939,6 +944,12 @@ export type Decision =
        * the phone keeps ends here so (setting-fill-logic.ts strayDelete).
        */
       moved?: boolean;
+      /**
+       * Advice whose right answer depends on what the tool reads (what to wear, whether a day
+       * suits something outdoors): the tool's reading is the ground of an answer in words, not
+       * the answer (assistant.ts, forecast-advice.ts).
+       */
+      advice?: boolean;
       /**
        * A read of the phone's state or the body that the second look found unsafe, or about a
        * problem (decide.ts STATE_READS).

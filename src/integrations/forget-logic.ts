@@ -33,9 +33,17 @@ export function forgetWhich(facts: string[]): string {
   return `${facts.length} saved facts match that: ${quoted(facts)}. Nothing is forgotten yet: tap Forget on the one you mean.`;
 }
 
+/** Asked to forget everything, where the settings tool's sheet is not at hand: said, with the way. */
+export const FORGET_ALL_WHERE =
+  'Nothing was deleted. To delete all that Sidekick keeps, open Settings, Data, Delete everything.';
+
 /** The request names no saved fact (a "forget it", or a thing never saved): said plainly. */
 export const NOTHING_NAMED =
   'Nothing was forgotten: no saved fact matches that. To forget one, say what it is about, or remove it in Memory.';
+
+/** Told to forget "that" with nothing it can mean: asked, and nothing is removed. */
+export const FORGET_WHICH =
+  'Which saved fact should I forget? Nothing is forgotten yet. Say what it is about, or remove it in Memory.';
 
 /** Nothing saved matches: said plainly, never "forgotten". */
 export function nothingToForget(what: string): string {

@@ -191,6 +191,65 @@ export async function confirmedDelete(
   return minutes === 60 ? { setting: 'delete_last_hour' } : { setting: 'delete_range', minutes };
 }
 
+/** The settings that delete a stretch of time and no more. */
+const SPAN_DELETES: ReadonlySet<unknown> = new Set([
+  'delete_last_hour',
+  'delete_today',
+  'delete_range',
+]);
+
+const spanDelete = (args: Record<string, unknown>): boolean =>
+  SPAN_DELETES.has(args.setting) && args.do !== 'get' && args.do !== 'list';
+
+/**
+ * A delete of a stretch of time never opens on a longer one than was said. The argument pass wrote
+ * the last hour for "the last 5 minutes" and for "the last half hour" (wipe bench, 24 Dec), and a
+ * stretch for old photos. The request is read again as for a delete of everything, and the stretch
+ * stands only when the readings agree: a length with no digits to check it against, or one longer
+ * than the call's own, needs the call to say the same. Else the tool asks how far back, with
+ * nothing chosen.
+ */
+export async function confirmedSpan(
+  args: Record<string, unknown>,
+  question: string,
+  ask: SettingAsk,
+): Promise<Record<string, unknown>> {
+  const read = async (prompt: string, system: string, tokens: number) =>
+    ask(prompt, system, tokens).catch(() => '');
+  const time = parseTimeWords(
+    await read(timeWordsPrompt(question), TIME_WORDS_SYSTEM, TIME_WORDS_TOKENS),
+    question,
+  );
+  if (!time || time === 'none') return ASK_HOW_FAR;
+  const kind = parseDeleteKind(
+    await read(deleteKindPrompt(question), DELETE_KIND_SYSTEM, DELETE_KIND_TOKENS),
+  );
+  if (kind === 'today')
+    return args.setting === 'delete_today' ? { setting: 'delete_today' } : ASK_HOW_FAR;
+  // From when to when: only as the call says both.
+  if (kind === 'stretch')
+    return args.setting === 'delete_range' && args.from !== undefined && args.to !== undefined
+      ? args
+      : ASK_HOW_FAR;
+  if (kind !== 'length') return ASK_HOW_FAR;
+  const called =
+    args.setting === 'delete_last_hour'
+      ? 60
+      : typeof args.minutes === 'number'
+        ? args.minutes
+        : undefined;
+  const minutes = parseDeleteMinutes(
+    await read(deleteMinutesPrompt(question), DELETE_MINUTES_SYSTEM, DELETE_MINUTES_TOKENS),
+    question,
+  );
+  if (!minutes) return ASK_HOW_FAR;
+  const sure =
+    minutes === called ||
+    (numbersSaid(question).length > 0 && (called === undefined || minutes < called));
+  if (!sure) return ASK_HOW_FAR;
+  return minutes === 60 ? { setting: 'delete_last_hour' } : { setting: 'delete_range', minutes };
+}
+
 // --- On or off, for a switch named with nothing to do ---
 
 export type SwitchDo = 'on' | 'off' | 'get';
@@ -612,7 +671,7 @@ export async function strayDelete(
 
 /**
  * A checked app_setting call, with what the request is asked once more settled: how much a delete
- * of everything deletes, what a switch named with no operation is to do, and whether a switch
+ * of everything or of a stretch of time deletes, what a switch named with no operation is to do, and whether a switch
  * that gives access is to change. Every other call comes back as it is, with no model call.
  * [erase]: the request was read as a delete already (deleteOnly).
  */
@@ -634,6 +693,7 @@ async function settledCall(
   const args = erase ? deleteOnly(question, call) : call;
   const whole = wholeDelete(args);
   if (whole) return confirmedDelete(whole, question, ask);
+  if (spanDelete(args)) return confirmedSpan(args, question, ask);
   const sw = switchWithoutDo(args);
   if (sw) {
     // One that gives access is read without its name, which leaned to on (ACCESS_SYSTEM): "stop"

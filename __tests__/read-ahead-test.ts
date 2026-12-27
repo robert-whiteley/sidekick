@@ -61,6 +61,21 @@ const NOT_READ_AHEAD: Record<string, string> = {
   SET_PHOTOS_SYSTEM: 'a set of photos shared from another app',
 };
 
+/**
+ * Taken out of the list for room (KvPersist.kt MAX_SIDE_BYTES), each for a request few people make
+ * often and none a safety check. Read when first needed, then kept on disk like the listed ones.
+ */
+const FOR_ROOM: Record<string, string> = {
+  CALENDAR_ENTRY_SYSTEM: 'only when a delete may mean a calendar entry or a kept fact',
+  CALLER_SYSTEM: 'only after a pick few requests go to (CALLER_STRAYS)',
+  PAST_SYSTEM: 'only after that one says yes',
+  DROP_REMINDER_SYSTEM: 'only for a request that names a reminder on the list',
+  EVERY_DAY_SYSTEM: 'only for a calendar event on a weekday named in words no reader here reads',
+  OFFLINE_SYSTEM: 'only for a request with the app’s word for going online',
+  REPEAT_END_SYSTEM: 'only for a repeat with words left over that may say when it ends',
+  STRAY_SYSTEM: 'only for a clear or delete that names nothing',
+};
+
 type Ask = { name: string; at: string; kept: boolean };
 const asks: Ask[] = [];
 for (const f of files) {
@@ -87,7 +102,11 @@ describe('every fixed prompt of a side pass is read ahead, or says why not', () 
 
   it('a prompt asked with `system:` is in the list, read at the start, or an exception', () => {
     const cold = asks.filter(
-      (a) => !listed.has(a.name) && !AT_START.has(a.name) && !(a.name in NOT_READ_AHEAD),
+      (a) =>
+        !listed.has(a.name) &&
+        !AT_START.has(a.name) &&
+        !(a.name in NOT_READ_AHEAD) &&
+        !(a.name in FOR_ROOM),
     );
     expect(cold.map((a) => `${a.name} (${a.at}): add it to CHECK_PROMPTS in decide.ts`)).toEqual(
       [],
@@ -103,7 +122,7 @@ describe('every fixed prompt of a side pass is read ahead, or says why not', () 
     const kept = /diskSystem:\s*\n?([\s\S]*?),\n\s*\}\)/.exec(source('engine/tools.ts'))![1];
     const names = [...kept.matchAll(/system === ([A-Z_]+_SYSTEM)\b/g)].map((m) => m[1]);
     expect(names.length).toBeGreaterThan(3);
-    expect(names.filter((n) => !listed.has(n))).toEqual([]);
+    expect(names.filter((n) => !listed.has(n) && !(n in FOR_ROOM))).toEqual([]);
   });
 
   it('the phone has room for the saved state of every one, and a dozen tools’ beside them', () => {
@@ -130,6 +149,15 @@ describe('every fixed prompt of a side pass is read ahead, or says why not', () 
     const all = [...fixed, ...tools];
     expect(all.length).toBeLessThanOrEqual(maxFiles);
     expect(all.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(maxBytes);
+  });
+
+  it('one taken out for room is still kept on disk once read, and still asked', () => {
+    const src = files.map((f) => readFileSync(f, 'utf8')).join('\n');
+    for (const n of Object.keys(FOR_ROOM)) {
+      expect(listed.has(n)).toBe(false);
+      expect(src).toContain(`export const ${n} =`);
+      expect(asks.filter((a) => a.name === n && !a.kept)).toEqual([]);
+    }
   });
 
   it('no exception is also listed, and every exception still exists', () => {

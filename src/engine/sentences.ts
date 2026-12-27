@@ -53,10 +53,14 @@ export function forSpeech(text: string): string {
  * voice back for seconds after the answer had begun (wake word to voice 7–12 s, Pixel 5, vc13).
  * Once [FIRST_PART_MIN_CHARS] are written with no sentence end, the text up to its last clause
  * mark (, ; : or a dash, then a space) goes first, if that part is at least
- * [FIRST_PART_MIN_PART] long; the rest follows sentence by sentence. Null: keep waiting.
+ * [FIRST_PART_MIN_PART] long; the rest follows sentence by sentence. With no clause mark in
+ * [FIRST_PART_WORDS_CHARS], the whole words so far go: about 7 tokens a second are written, near
+ * 28 characters, and about 15 are said, so the rest is there before the voice needs it. Null:
+ * keep waiting.
  */
-export const FIRST_PART_MIN_CHARS = 50;
+export const FIRST_PART_MIN_CHARS = 26;
 export const FIRST_PART_MIN_PART = 18;
+export const FIRST_PART_WORDS_CHARS = 60;
 
 export function takeFirstPart(buffer: string): { part: string; rest: string } | null {
   if (buffer.length < FIRST_PART_MIN_CHARS || takeSentences(buffer).done.length) return null;
@@ -64,8 +68,14 @@ export function takeFirstPart(buffer: string): { part: string; rest: string } | 
   let cut = -1;
   let m: RegExpExecArray | null;
   while ((m = mark.exec(buffer))) cut = m.index + m[0].length;
-  if (cut < FIRST_PART_MIN_PART) return null;
+  if (cut < FIRST_PART_MIN_PART) {
+    if (buffer.length < FIRST_PART_WORDS_CHARS) return null;
+    cut = buffer.search(/\s\S*$/);
+    if (cut < FIRST_PART_MIN_PART) return null;
+  }
   const part = buffer.slice(0, cut).trim();
+  // Not inside a link: its address would be read out.
+  if (part.lastIndexOf('[') > part.lastIndexOf(')')) return null;
   // A list or a table is left whole: its lines end the parts.
   if (/\n|\|/.test(part)) return null;
   return { part, rest: buffer.slice(cut) };
