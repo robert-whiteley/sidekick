@@ -150,3 +150,20 @@ request for silence and its log was not saved.
   chunk scoring 0.5 or more from the speech check while the window is open (`MicLoop.kt:683-689`). So
   neither that check nor the main VAD took anything after the wake word as speech, although in the
   missed-wake try the same voice and sentence did make a line.
+
+## Spoken rows with sound
+
+**Not run (27 December, about 17:50).** The coordinating session relayed that the owner had allowed
+sound for R24 and V1-V4. The laptop session's auto mode blocked the command that unmutes the laptop
+speaker and restores the speech helper, so nothing was played. It needs the owner to allow it directly
+on the laptop (in that session, or a permission rule). The laptop stays muted, the phone on Do Not
+Disturb, Listen and voice chat off.
+
+| Row                   | Result                                    |
+| --------------------- | ----------------------------------------- |
+| R24                   | waiting: needs sound (blocked, see above) |
+| V1-V4                 | waiting: needs sound (blocked, see above) |
+| All other spoken rows | skipped: sound, not essential             |
+
+Checked for when it runs: the installed build is #685's (ab16272); its mic and voice code is identical to
+main e0f2c32. Microphone permission is allowed.
