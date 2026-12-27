@@ -1796,6 +1796,15 @@ const table: Record<string, string> = {
   'first {when}': '初回 {when}',
   'Sends {when}': '送信日時: {when}',
   'no day or time, so I won’t remind you': '日時がないため、お知らせはしません',
+  'This version of Sidekick can’t see your call history.':
+    'このバージョンのSidekickは通話履歴を見ることができません。',
+  'With notification access, under Settings → Connections → Notifications, I can read out missed-call notifications. Your Phone app has the full list.':
+    '通知へのアクセス（設定 → 連携 → 通知）があれば、不在着信の通知を読み上げられます。すべての一覧は電話アプリにあります。',
+  'I see no notification from your phone app that answers this. Your Phone app has the full list.':
+    'この質問に答えられる電話アプリの通知はありません。すべての一覧は電話アプリにあります。',
+  'Your phone app’s notifications show:': '電話アプリの通知の内容:',
+  'This version of Sidekick can’t see your call history, so I can’t tell who rang last. Tell me who to call.':
+    'このバージョンのSidekickは通話履歴を見られないため、最後に誰からかかってきたかわかりません。誰にかけるか教えてください。',
 };
 
 export default table;
