@@ -381,6 +381,44 @@ export const routinePrompt = (request: string) =>
   routineCase(request.length > 300 ? `${request.slice(0, 300)}…` : request);
 
 /**
+ * What a request sorted to `trip` asks for, asked after that pick (DAYS_SYSTEM): ways to travel,
+ * or the days in a place planned. The tool's line ("links to plan a trip") took both, and so did
+ * the pick check that reads it: a plan for some days in a city came back as links to flights and
+ * maps (14 of 14 such requests in nine languages; docs/BENCH.md, 27 Dec). B is answered in
+ * words; any other letter leaves the links to the usual check.
+ */
+const DAYS_QUESTION = 'Which does it ask for? Answer with one letter, A, B or C.';
+
+const daysCase = (request: string) => `Request: "${request}"\n${DAYS_QUESTION}`;
+
+export const DAYS_SYSTEM =
+  'You do not answer requests. You only say what a request about travel asks for, with one ' +
+  'letter. The request may be in any language.\n' +
+  'A: a way to get somewhere, or something to find or book for it: a route or a journey between ' +
+  'places, a flight, a train, tickets, a hotel, also a whole trip to be booked\n' +
+  'B: a plan for the time in a place: what to do or see there over a day, some days or a stay\n' +
+  'C: something else\n\n' +
+  [
+    ['Get me to Oslo by Tuesday evening', 'A'],
+    ['Two days in Marrakesh, make a plan', 'B'],
+    ['Plan the drive from Cardiff to Skye', 'A'],
+    ['Draw up a programme for our week in Malta', 'B'],
+    ['Book us five nights in Malta, with the flights', 'A'],
+  ]
+    .map(([q, x]) => `${daysCase(q)}\n${x}`)
+    .join('\n\n');
+
+/** [earlier]: the exchange the request replies to, when it does. */
+export const daysPrompt = (request: string, earlier?: { q: string; a: string }) =>
+  `${earlier ? `Earlier: "${earlier.q.slice(0, 120)}" answered "${earlier.a.slice(0, 160)}"\n` : ''}${daysCase(request.length > 300 ? `${request.slice(0, 300)}…` : request)}`;
+
+/** The pass's letter: true for days to plan (B), false for travel (A), null for neither. */
+export const parseDaysWanted = (text: string): boolean | null => {
+  const m = /^\W*([AB])\b/.exec(text.trim());
+  return m ? m[1] === 'B' : null;
+};
+
+/**
  * Whether a request is about the phone's notifications (all, or one app's or person's), asked only
  * when the sorter picked their tool or another pass hinted at them (decide.ts notifiedAsked). The
  * pick check read such a request against the tool's line and said "it cannot" to 40 of 70 (it

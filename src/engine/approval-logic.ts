@@ -216,6 +216,7 @@ export const TOOL_RISK: Record<string, ToolRisk> = {
           'battery_health',
           'memory',
           'storage',
+          'downloads',
           'connections',
           'sound',
           'display',

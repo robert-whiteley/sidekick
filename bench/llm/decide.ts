@@ -18,6 +18,7 @@ import {
   ASKED_SYSTEM,
   CARD_SYSTEM,
   DRAFT_REPLY_SYSTEM,
+  DAYS_SYSTEM,
   ROUTINE_SYSTEM,
   DECIDE_TOOLS,
   DELETE_SYSTEM,
@@ -2271,6 +2272,7 @@ function passKind(system: string): string {
     [DRAFT_REPLY_SYSTEM, 'draft'],
     [ROUTINE_SYSTEM, 'routine'],
     [REPLY_SYSTEM, 'reply'],
+    [DAYS_SYSTEM, 'days'],
   ];
   // Any other is the sorter's (kept or cold, with the tools offered then).
   return known.find(([s]) => s === system)?.[1] ?? 'sorter';

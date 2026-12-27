@@ -52,6 +52,7 @@ import {
 import { type Notifying, type ScopeNote, settledNotifications } from './notification-scope-logic';
 import { settledSetting, settledWhose, strayDelete } from './setting-fill-logic';
 import { settledWhen } from './spoken-when';
+import { settledStoragePart } from './storage-part-logic';
 import { settingNamedIn } from './settings-registry';
 import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import {
@@ -600,6 +601,9 @@ async function filledCall(
     if (typeof said.value === 'string')
       return { offered: [tool, 'app_setting'], tool: 'app_setting', args: said, ms, ...again };
   }
+  // The phone's space, or the downloads with it: one letter (storage-part-logic.ts).
+  if (tool === 'phone_info' && !r.error && r.args)
+    r.args = await settledStoragePart(question, r.args, ask);
   if (!r.error) return { offered: [tool], tool, args: r.args ?? {}, ms, ...again };
   return {
     offered: [tool],

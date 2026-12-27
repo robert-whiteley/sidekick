@@ -64,6 +64,7 @@ import { answerCard } from './continue-request';
 import { nameFromModel } from '@/integrations/name-filter';
 import { SNOOZE_DEFAULT_MIN } from './missed-logic';
 import { FROM_SYSTEM, type Notifying, whichNotifications } from './notification-scope-logic';
+import { STORAGE_PART_SYSTEM } from './storage-part-logic';
 import { ACCESS_SYSTEM, STOP_SYSTEM, STRAY_SYSTEM, WHOSE_SYSTEM } from './setting-fill-logic';
 import {
   type Control,
@@ -318,6 +319,7 @@ const defaultAsk = async (
         system === ACCESS_SYSTEM ||
         system === STOP_SYSTEM ||
         system === WHOSE_SYSTEM ||
+        system === STORAGE_PART_SYSTEM ||
         system === STRAY_SYSTEM,
     })
   ).text;
@@ -1315,6 +1317,14 @@ async function toolOutcome(
       }
       if (what === 'battery') return extra({ type: 'battery' });
       if (what === 'storage') return extra({ type: 'storage' });
+      // What Sidekick has downloaded, with the phone's free space, in the person's language;
+      // switched off or not readable, the free space's one-line reply.
+      if (what === 'downloads') {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { downloadsData } = require('./app-status') as typeof import('./app-status');
+        const data = isOn('phoneInfo', 'battery') ? await downloadsData() : undefined;
+        return data ? { kind: 'answer', data } : extra({ type: 'storage' });
+      }
       if (what === 'clipboard') return extra({ type: 'clipboardRead' });
       // Steps are health data now: the same answer whichever tool the model named.
       if (what === 'steps')
