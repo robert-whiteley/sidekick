@@ -179,8 +179,8 @@ const table: Record<string, string> = {
   'Next version': 'Próxima versão',
   'No encrypted backups in Google Drive yet. Backups made before a passphrase was set can’t be restored in the app.':
     'Ainda não há backups criptografados no Google Drive. Backups feitos antes de definir a frase secreta não podem ser restaurados no app.',
-  'Not in it: the AI models (they download again), video, pictures you edited, receipt sheets, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
-    'Não inclui: os modelos de IA (são baixados de novo), vídeo, imagens que você editou, planilhas de recibos, logins, o histórico de localização e os lugares que você nomeou (uma memória ainda diz onde foi criada), e as pastas escolhidas para a busca no telefone (escolha-as de novo após restaurar).',
+  'Not in it: the AI models (they download again), video, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
+    'Não inclui: os modelos de IA (são baixados de novo), vídeo, logins, o histórico de localização e os lugares que você nomeou (uma memória ainda diz onde foi criada), e as pastas escolhidas para a busca no telefone (escolha-as de novo após restaurar).',
   'Not now': 'Agora não',
   'Not on iPhone yet.': 'Ainda não no iPhone.',
   Note: 'Nota',

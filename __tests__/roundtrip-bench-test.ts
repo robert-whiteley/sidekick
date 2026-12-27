@@ -117,7 +117,8 @@ test('what is made is in every table, and only a loss changes its fingerprint', 
     .filter(Boolean)
     .map((l) => JSON.parse(l) as { table?: string; rows?: number });
   expect(tables.find((t) => t.table === 'moments')?.rows).toBe(PICTURES);
-  for (const t of tables) if (t.table && t.table !== 'settings') expect(t.rows).toBeGreaterThan(0);
+  for (const t of tables)
+    if (t.table && !['settings', 'files'].includes(t.table)) expect(t.rows).toBeGreaterThan(0);
   expect(compare(before, await prints('again'), 'all')).not.toContain('DIFFERENT');
 
   // The export of it: whole, and with one picture missing.

@@ -38,11 +38,21 @@ jest.mock('expo-file-system', () => {
   const local = (u: string) => decodeURI(u.replace(/^file:\/\//, ''));
   class Directory {
     uri: string;
-    constructor(u: string) {
-      this.uri = u;
+    constructor(u: string | { uri: string }, name?: string) {
+      const base = typeof u === 'string' ? u : u.uri;
+      this.uri = name ? `${base.replace(/\/$/, '')}/${name}` : base;
     }
     create() {
       nodeFs.mkdirSync(local(this.uri), { recursive: true });
+    }
+    get exists() {
+      return nodeFs.existsSync(local(this.uri));
+    }
+    list(): (Directory | File)[] {
+      return nodeFs.readdirSync(local(this.uri), { withFileTypes: true }).map((e) => {
+        const at = `file://${encodeURI(nodePath.join(local(this.uri), e.name))}`;
+        return e.isDirectory() ? new Directory(at) : new File(at);
+      });
     }
   }
   class File {
@@ -74,6 +84,9 @@ jest.mock('expo-file-system', () => {
     File,
     Directory,
     Paths: {
+      get document() {
+        return { uri: `file://${encodeURI(`${mockState.root}/Documents`)}/` };
+      },
       get availableDiskSpace() {
         return mockState.free;
       },
@@ -336,6 +349,29 @@ describe('a backup with thousands of files', () => {
     expect(mockMoves).toEqual([5500]);
     expect(Date.now() - t0).toBeLessThan(20_000);
     expect(fs.readFileSync(`${fresh.root}/data/photos/4321.jpg`, 'utf8')).toBe('photo 4321');
+  });
+
+  test('edited pictures and receipt sheets come back too, though no memory points at them', async () => {
+    const old = phone();
+    fillOld(old);
+    fs.mkdirSync(`${old.root}/edits/more`, { recursive: true });
+    fs.mkdirSync(`${old.root}/Documents/sheets`, { recursive: true });
+    fs.writeFileSync(`${old.root}/edits/edit 1.jpg`, 'cropped');
+    fs.writeFileSync(`${old.root}/edits/more/2.png`, 'turned');
+    // Where an iPhone keeps them: beside the app's files, and there they must land again.
+    fs.writeFileSync(`${old.root}/Documents/sheets/Expenses 2026.xlsx`, 'rows');
+    use(old);
+    const made = await makeBackup('horse battery');
+    expect(made.files).toBe(5);
+    const fresh = phone();
+    const copy = `${fresh.root}/in.sidekick`;
+    fs.copyFileSync(made.path, copy);
+    use(fresh);
+    expect((await restoreBackup(copy, 'horse battery')).files).toBe(5);
+    const read = (p: string) => fs.readFileSync(`${fresh.root}/${p}`, 'utf8');
+    expect(read('edits/edit 1.jpg')).toBe('cropped');
+    expect(read('edits/more/2.png')).toBe('turned');
+    expect(read('Documents/sheets/Expenses 2026.xlsx')).toBe('rows');
   });
 
   test('Stop ends it and says so; the next one runs', async () => {

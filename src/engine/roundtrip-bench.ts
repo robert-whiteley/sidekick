@@ -166,5 +166,8 @@ export async function fingerprints(line: (table: string, print: object) => void)
     );
     line(table, fingerprint(rows as Row[], read));
   }
+  // No row points at these; a backup takes them along by their folder.
+  const loose = (rel: string) => hash(read(`${root()}/${rel}`) ?? 'no file');
+  line('files', { edit: loose('edits/rt-1.jpg'), sheet: loose('sheets/rt-1.xlsx') });
   line('settings', { wakePhrase: hash(getSettings().wakePhrase) });
 }

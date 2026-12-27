@@ -1667,7 +1667,12 @@ async function deletePhotos(where: string, params: (number | string)[]) {
     params,
   );
   for (const x of r.rows) {
-    if (x.photo_path) SidekickNative.deleteFile(x.photo_path as string);
+    if (x.photo_path) {
+      SidekickNative.deleteFile(x.photo_path as string);
+      // A frame kept at full size has its smaller copy too, under the same name (LiveCapture.kt).
+      const copy = (x.photo_path as string).replace('/camera/stills/', '/camera/frames/');
+      if (copy !== x.photo_path) SidekickNative.deleteFile(copy);
+    }
     if (x.audio_path) SidekickNative.deleteFile(x.audio_path as string);
   }
 }
