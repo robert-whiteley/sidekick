@@ -72,6 +72,7 @@ import {
   ENGLISH_SYSTEM,
   FROM_SYSTEM,
   HOLD_SYSTEM,
+  LATER_SYSTEM,
   type Notifying,
   whichNotifications,
 } from './notification-scope-logic';
@@ -392,6 +393,7 @@ const defaultAsk = async (
         system === FROM_SYSTEM ||
         system === ENGLISH_SYSTEM ||
         system === HOLD_SYSTEM ||
+        system === LATER_SYSTEM ||
         system === ACCESS_SYSTEM ||
         system === STOP_SYSTEM ||
         system === WHOSE_SYSTEM ||
