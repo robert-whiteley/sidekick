@@ -19,8 +19,8 @@ The held-back requests (`PUT_OFF_HELD`, `NOT_PUT_OFF_HELD`, `APP_NAMES_HELD` in
 
 - The two held misses ask which notifications; nothing is set up. Of the four seen misses, one is a
   timer ("snooze the Clock app for 10 minutes"), one lists the calendar, one tells the summary and one
-  answers in words. They pass or fail with the state of the chat: asked in a fresh one, two of the
-  four were right.
+  answers in words. Asked in a fresh chat on an earlier version, all but the Clock one were right or
+  asked which; here they came mid-chat or with the screen readable.
 - One of the eight near ones ("Ring me up in 35 minutes") is answered in words: no reminder is set.
 - The older sets against #671's run (51345139155): one app 30/33 (29), all of them 12/17 (13), held
   back 13/28, 17/34 and 9/18 (the same), one app as all 0 (0).
