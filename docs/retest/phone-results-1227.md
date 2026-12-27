@@ -357,3 +357,8 @@ made-up one.
 - Files on disk before the backup but not after the restore: 1,853. No row of the export's memory.json points to any of them: 658 video (left out by design), 776 frames, 216 thumbnails, 195 stills, 5 pictures in `files/edits`, 3 others. The backup screen does not list edited pictures among what is left out.
 - Set-up screen: the progress line stayed at "100% · Checking file…" while the app read its check prompts, and still said so once "Sidekick is ready: choose above" showed.
 - Set-up asks for the app's permissions again after "Delete everything" (they were no longer granted).
+
+**Tidy-up, part 1** (before the new build).
+
+- Looked at, then deleted: the partial folder export (4,130 files) and three export zips on the phone, the test screenshot and empty folder, and the two export zips on the laptop. Kept: the encrypted backup (phone and laptop). Also kept on the laptop: the two app-data safety copies taken before installs (unencrypted), and the models and replay videos pulled before "Delete everything".
+- The restore brought back the daily test reminder "Water the test fern" (07:00). Found: typing "Cancel my reminder to water the test fern" drew a "Change your to-do list" card with the whole sentence as its title (tapped Cancel). The To-dos screen offers only Edit on it, no delete; its title had a stray "Every"; "Done" moves it to the next day, and emptying the time field did not end the repeat. It is now a plain to-do with no alarm set (alarm list checked).
