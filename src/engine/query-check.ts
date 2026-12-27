@@ -100,6 +100,21 @@ const attempt = (f: () => boolean): boolean => {
  * search words may have lost what was asked ("where does … live" went out as the name and "current
  * event": homes bench, 23 Dec).
  */
+/**
+ * [name] is one word and [text] has another name right after it: only the first name was copied. A
+ * saint's article then made a private person of the same first name well known (homes bench, 27 Dec).
+ */
+const firstOnly = (name: string, text: string): boolean => {
+  const words = text.split(/\s+/);
+  const one = same(name);
+  return (
+    !one.includes(' ') &&
+    words.some(
+      (w, i) => same(w).replace(/^\P{L}+/u, '') === one && /^\p{Lu}\p{L}/u.test(words[i + 1] ?? ''),
+    )
+  );
+};
+
 async function check(
   query: string,
   question: string,
@@ -153,7 +168,7 @@ async function check(
     if (job && /^\W*work/i.test(await say(queryMeantPrompt(both, job), QUERY_MEANT_SYSTEM, 4)))
       return GOES;
   }
-  if (name && attempt(() => deps.encyclopedia() && deps.known(name))) {
+  if (name && !firstOnly(name, both) && attempt(() => deps.encyclopedia() && deps.known(name))) {
     console.log('[gate] a search for a known person’s home: in the encyclopedia on this phone');
     return GOES;
   }

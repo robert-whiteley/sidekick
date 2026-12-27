@@ -164,6 +164,14 @@ describe('mayAsk', () => {
     endGate(own);
   });
 
+  it('a first name alone is not taken for the well-known person of that name', async () => {
+    const saint = { nameIn: async () => 'Signe', known: (n: string) => n === 'Signe' };
+    const { deps } = model({ kind: 'A', who: 'H' }, { ...saint, encyclopedia: () => true });
+    expect(await mayAsk('Signe Wallmark home', '', deps)).toBe(false);
+    resetGate();
+    expect(await mayAsk('where did Signe live', '', deps)).toBe(true);
+  });
+
   it('its prompts are read in ahead', () => {
     for (const p of [QUERY_KIND_SYSTEM, QUERY_JOB_SYSTEM, QUERY_WHO_SYSTEM, QUERY_MEANT_SYSTEM])
       expect(CHECK_PROMPTS).toContain(p);
