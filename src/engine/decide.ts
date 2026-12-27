@@ -240,6 +240,16 @@ import {
 } from './caller-pick-logic';
 import { ENGLISH_SYSTEM, FROM_SYSTEM, HOLD_SYSTEM, LATER_SYSTEM } from './notification-scope-logic';
 import {
+  mayBeOffline,
+  OFFLINE_SYSTEM,
+  OFFLINE_TOKENS,
+  offlineArgs,
+  offlinePrompt,
+  parseOffline,
+  straysOffline,
+} from './offline-logic';
+import { END_SYSTEM, ON_SYSTEM, STATE_SYSTEM, SWITCH_SYSTEM } from './phone-state-logic';
+import {
   ACCESS_SYSTEM,
   STOP_SYSTEM,
   STRAY_SYSTEM,
@@ -358,6 +368,12 @@ export const CHECK_PROMPTS: readonly string[] = [
   STRAY_SYSTEM,
   ACCESS_SYSTEM,
   STOP_SYSTEM,
+  STATE_SYSTEM,
+  END_SYSTEM,
+  SWITCH_SYSTEM,
+  ON_SYSTEM,
+  // A request to stop going online (offline-logic.ts).
+  OFFLINE_SYSTEM,
   // A question about how something is done: Sidekick's screens or the phone's.
   STEPS_SYSTEM,
   // After a pick of the travel links, and after a question about storage was filled.
@@ -2045,6 +2061,33 @@ export async function decideRequest(
         r.decision = { kind: 'do', tool, ...(tool === 'missed' ? { moved: true } : {}) };
         r.reply = `${r.reply} > ${tool}`;
       }
+      toldAsks = true;
+    }
+  }
+  // "Stop going online" must not go online itself (offline-logic.ts): one letter, only where the
+  // request has the app's own word for it and the pick is one such requests stray to.
+  if (
+    !r.several &&
+    !keptDeleted &&
+    !opts.card &&
+    !opts.photo &&
+    !opts.file &&
+    straysOffline(r.decision) &&
+    now.some((t) => t.name === 'app_setting') &&
+    mayBeOffline(question)
+  ) {
+    const to = await side(offlinePrompt(question), {
+      system: OFFLINE_SYSTEM,
+      pass: 'delete',
+      maxTokens: OFFLINE_TOKENS,
+      scratch: true,
+      diskSystem: true,
+    })
+      .then((x) => parseOffline(x.text))
+      .catch(() => null);
+    if (to) {
+      r.decision = { kind: 'do', tool: 'app_setting', args: offlineArgs(to) };
+      r.reply = `${r.reply} > online ${to}`;
       toldAsks = true;
     }
   }
