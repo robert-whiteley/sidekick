@@ -5,6 +5,8 @@
  */
 import { Platform } from 'react-native';
 
+import { t } from '@/i18n';
+
 import {
   integrationsNative,
   messageThreads,
@@ -59,16 +61,37 @@ export function chooseApp(app: MessageApp, name: string, threads: MessageThread[
   return (t && appForPackage(t.pkg)) || 'sms';
 }
 
+/**
+ * [threads] that can be read, and what is said of those whose text the phone hides from Sidekick
+ * (Android 15 and later put their own words in its place): one line, in the person's language.
+ */
+export function withoutHidden(threads: MessageThread[]): { shown: MessageThread[]; note: string } {
+  const apps = [...new Set(threads.filter((t) => t.hidden).map((t) => t.app))].join(', ');
+  return {
+    shown: threads.filter((t) => !t.hidden),
+    note: apps
+      ? t(
+          'Your phone hides what some notifications say from me ({apps}). Open the app to read them.',
+          { apps },
+        )
+      : '',
+  };
+}
+
 /** "Sam on WhatsApp: see you at 6." for up to [max] chats, newest first. */
 export function describeThreads(threads: MessageThread[], rawName: string | null, max = 5): string {
   // Never a sentence as a name, in the filter or in the words of the reply.
   const name = looksLikeName(rawName) ? rawName : null;
-  const list = [...threads]
+  // Words the phone put in place of a text are no text, and there is nobody to name: said once,
+  // whoever was asked about, since who wrote is hidden too.
+  const { shown, note } = withoutHidden(threads);
+  const list = shown
     .sort((a, b) => b.at - a.at)
     .filter((t) => !name || nameMatches(t, name))
     .slice(0, max);
+  if (!list.length && note) return note;
   if (!list.length) return name ? `Nothing new from ${name}.` : 'No new messages.';
-  return list
+  const lines = list
     .map((t) => {
       const who =
         t.conversation && t.conversation !== t.sender
@@ -77,6 +100,7 @@ export function describeThreads(threads: MessageThread[], rawName: string | null
       return `${who} on ${t.app}: ${t.text.replace(/\s+/g, ' ').slice(0, 300)}`;
     })
     .join('\n');
+  return note ? `${lines}\n${note}` : lines;
 }
 
 export function readThreads(): MessageThread[] {

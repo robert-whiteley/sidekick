@@ -522,6 +522,95 @@ describe('the checks’ prompts, asked from their saved state on disk (Pixel 5, 
     }
   });
 
+  test('they never go through the prompts kept in memory: the chat’s start stays read in', async () => {
+    // Pixel 5, 27 Dec: three checks read at a start pushed the chat's history out of memory, and
+    // the next answer read it again (`pass=answer kept=miss prepare=3661ms`).
+    Platform.OS = 'android';
+    const native = mockNative as unknown as {
+      llmReadToDisk?: (s: string) => Promise<boolean>;
+    };
+    const toDisk: string[] = [];
+    native.llmReadToDisk = async (s) => !!toDisk.push(s);
+    // The phone's kept prompts, least recently used out (LlmEngine.bases).
+    let bases: string[] = [];
+    const keep = async (s: unknown) => {
+      bases = [...bases.filter((b) => b !== s), String(s)].slice(-4);
+      return true;
+    };
+    asideMock.mockImplementation(keep);
+    mockNative.llmPrepare.mockImplementation(keep);
+    try {
+      llm.setChatStartSource(() => ({ system: 'CHAT', turns: [] }));
+      llm.setKeptPromptsSource(
+        () => ['SORTER', 'LOOK', 'REPLY'],
+        () => ['K1', 'K2', 'K3', 'K4', 'K5'],
+      );
+      await llm.ensureLlm();
+      for (let i = 0; i < 4; i++) await more();
+      expect(toDisk).toEqual(['K1', 'K2', 'K3', 'K4', 'K5']);
+      expect(bases).toEqual(['SORTER', 'LOOK', 'REPLY', 'CHAT']);
+    } finally {
+      delete native.llmReadToDisk;
+      asideMock.mockImplementation(async () => true);
+      mockNative.llmPrepare.mockImplementation(async () => true);
+    }
+  });
+
+  test('none starts while a message is typed or a card waits; the chat’s start does', async () => {
+    Platform.OS = 'android';
+    let waiting = true;
+    llm.setWaitingOnTap(() => waiting);
+    llm.setChatStartSource(() => ({ system: 'CHAT', turns: [] }));
+    llm.setKeptPromptsSource(
+      () => ['SORTER'],
+      () => ['R1', 'R2'],
+    );
+    llm.holdBackground();
+    await llm.ensureLlm();
+    await more();
+    expect(prepared()).toEqual(['SORTER', 'CHAT']);
+    // Answered; the next message is being typed: still none (each holds a question 4 to 8 s).
+    llm.holdSideReads();
+    waiting = false;
+    llm.releaseBackground();
+    await more();
+    expect(prepared()).toEqual(['SORTER', 'CHAT']);
+    llm.releaseSideReads();
+    await more();
+    expect(prepared()).toEqual(expect.arrayContaining(['R1', 'R2']));
+    llm.setWaitingOnTap(() => false);
+  });
+
+  test('one the phone has no room for is read ahead once more, not at every start', async () => {
+    Platform.OS = 'android';
+    const native = mockNative as unknown as { llmHasSavedState?: (s: string) => boolean };
+    // Its saved state is always pushed out again (Pixel 5, 27 Dec: the last three of the list).
+    native.llmHasSavedState = (s) => s !== 'LAST' && s !== 'FIRST';
+    const reads: number[] = [];
+    try {
+      for (let start = 0; start < 4; start++) {
+        mockNative.llmIsLoaded.mockReturnValue(false);
+        await llm.unloadLlm();
+        mockNative.llmIsLoaded.mockReturnValue(true);
+        asideMock.mockClear();
+        llm.setKeptPromptsSource(
+          () => ['SORTER'],
+          () => ['FIRST', 'LAST'],
+        );
+        await llm.ensureLlm();
+        await more();
+        reads.push(asideMock.mock.calls.filter((c) => c[0] === 'LAST').length);
+        // The crisis check's is read ahead at every start it is not saved.
+        expect(asideMock.mock.calls.map((c) => c[0])).toContain('FIRST');
+      }
+      expect(reads).toEqual([1, 1, 0, 0]);
+      // The pass that needs it still says it is getting ready.
+      expect(llm.checkPromptUnread('LAST')).toBe(true);
+    } finally {
+      delete native.llmHasSavedState;
+    }
+  });
+
   test('a check that failed to read in stays unread; the iPhone and the GPU read none', async () => {
     Platform.OS = 'android';
     asideMock.mockImplementation(async (s: unknown) => s !== 'CRISIS');
@@ -711,5 +800,87 @@ describe('after an app update: the sorter prompt of the version before sorts unt
     expect(llm.sideReadLeftMs('S'.repeat(12_000))).toBeNull();
     // Not read: its size at a Pixel 5's reading speed (3,000 tokens at 75 a second).
     expect(llm.sideReadLeftMs('T'.repeat(12_000))).toBe(40_000);
+  });
+});
+
+describe('a question while prompts are read in (emulator, 23 Dec 2026)', () => {
+  const start = async (kept: string[]) => {
+    Platform.OS = 'android';
+    llm.setChatStartSource(() => ({ system: 'CHAT', turns: [] }));
+    llm.setKeptPromptsSource(() => kept);
+    await llm.ensureLlm();
+    await flush();
+  };
+
+  test('a read queued before the question does not go in between two of its passes', async () => {
+    const sorter = deferred<boolean>();
+    const order: string[] = [];
+    asideMock.mockImplementation((s: string) => {
+      order.push(s);
+      return s === 'SORTER' ? sorter.promise : Promise.resolve(true);
+    });
+    mockNative.llmPrepare.mockImplementation(async () => {
+      order.push('CHAT');
+      return true;
+    });
+    mockNative.llmGenerate.mockImplementation(async () => {
+      order.push('ask');
+      return STATS;
+    });
+    await start(['SORTER']);
+    // Queued behind the running read while nobody asks: it has had its turn from the gate.
+    llm.prepareChat({ system: 'CHAT', turns: [] });
+    await flush();
+    llm.holdBackground();
+    const asked = (async () => {
+      await llm.askLlm('sort', null, () => {}, { system: 'SORTER', scratch: true });
+      await flush();
+      await llm.askLlm('answer', null, () => {}, { system: 'S', scratch: true });
+    })();
+    await flush();
+    sorter.resolve(true);
+    await asked;
+    expect(order).toEqual(['SORTER', 'ask', 'ask']);
+    llm.releaseBackground();
+    for (let i = 0; i < 10; i++) await flush();
+    // Put off, not dropped.
+    expect(order).toContain('CHAT');
+    asideMock.mockImplementation(async () => true);
+    mockNative.llmPrepare.mockImplementation(async () => true);
+    mockNative.llmGenerate.mockReset();
+  });
+
+  test('a prompt being read in is a sign of life, though not for ever; its end is one too', async () => {
+    const sorter = deferred<boolean>();
+    asideMock.mockImplementationOnce(() => sorter.promise);
+    const t0 = Date.now();
+    await start(['SORTER']);
+    expect(llm.readingPromptIn(t0 + 100_000)).toBe(true);
+    expect(llm.lastSignOfLife(t0 + 100_000)).toBe(t0 + 100_000);
+    // A read that never ends is a hang: the chat may give up on it.
+    const late = t0 + llm.READ_MAX_MS + 10_000;
+    expect(llm.readingPromptIn(late)).toBe(false);
+    expect(llm.lastSignOfLife(late)).toBeLessThan(late - 5_000);
+    sorter.resolve(true);
+    for (let i = 0; i < 5; i++) await flush();
+    expect(llm.readingPromptIn(Date.now())).toBe(false);
+    expect(llm.lastSignOfLife(Date.now() + 60_000)).toBeLessThanOrEqual(Date.now());
+    expect(llm.lastSignOfLife(Date.now())).toBeGreaterThanOrEqual(t0);
+  });
+
+  test('a pass that ends is a sign of life; one that hangs is not', async () => {
+    await start([]);
+    for (let i = 0; i < 5; i++) await flush();
+    const pass = deferred<typeof STATS>();
+    mockNative.llmGenerate.mockImplementationOnce(() => pass.promise);
+    const asked = llm.askLlm('q', null, () => {}, { system: 'S', scratch: true });
+    await flush();
+    const begun = Date.now();
+    expect(llm.lastSignOfLife(begun + 90_000)).toBeLessThanOrEqual(begun);
+    await new Promise((r) => setTimeout(r, 20));
+    pass.resolve(STATS);
+    await asked;
+    expect(llm.lastSignOfLife(begun + 90_000)).toBeGreaterThanOrEqual(begun + 15);
+    mockNative.llmGenerate.mockReset();
   });
 });

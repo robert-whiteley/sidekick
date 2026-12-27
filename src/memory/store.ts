@@ -23,7 +23,7 @@ import {
 import { EMBED_DIMS, getDb, vecParam } from './db';
 import { deleteActivity } from './activity';
 import { containsExact, likeOf, needlesOf } from './forget-scope-logic';
-import { collectExport } from './export-json';
+import { type ExportPhoto, writeExport } from './export-json';
 import { afterMomentsDeleted, beforeMomentsDeleted, clearTimeline } from './timeline';
 import { appendSeen, captureText } from './photo-text';
 import { OCR_FOUND, OCR_NO_TEXT, readPendingPhotoText, readTextOf } from './photo-ocr';
@@ -1740,22 +1740,30 @@ export async function applyRetention(now = Date.now()) {
 }
 
 /**
- * Everything as JSON + original photos in one zip; returns the file path. What is in it, and what
- * is not and why: kept-data.ts.
+ * Gives the words of "Export everything" (memory.json) to [write], a piece at a time, and returns the
+ * photos that go with it. What is in it, and what is not and why: kept-data.ts. [folders]: where the
+ * exported folders are on this phone.
  */
-export async function exportEverything(): Promise<string> {
+export async function writeMemoryJson(
+  write: (text: string) => void,
+  folders: Record<string, string>,
+  check: () => void = () => {},
+): Promise<ExportPhoto[]> {
   const db = await getDb();
-  const filesDir = SidekickNative.getDeviceInfo().filesDir;
-  const { data, photos } = await collectExport({
-    rows: async (sql) => (await db.execute(sql)).rows as Record<string, unknown>[],
-    kv: (k) => SidekickNative.kvGet(k),
-    settings: getSettings(),
-    filesDir,
-    withScreen: getSettings().screenInBackup,
-    appsNotRead: appsNotRead(),
-  });
-  const dest = `${filesDir}/exports/sidekick-export-${Date.now()}.zip`;
-  return SidekickNative.exportZip(JSON.stringify(data, null, 2), photos, dest);
+  return writeExport(
+    {
+      rows: async (sql, params) => {
+        check();
+        return (await db.execute(sql, params)).rows as Record<string, unknown>[];
+      },
+      kv: (k) => SidekickNative.kvGet(k),
+      settings: getSettings(),
+      folders,
+      withScreen: getSettings().screenInBackup,
+      appsNotRead: appsNotRead(),
+    },
+    write,
+  );
 }
 
 /** The apps whose notifications the person told Sidekick not to read. */

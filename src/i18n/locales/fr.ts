@@ -1,6 +1,8 @@
 /** French. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
   'No alarm is set.': 'Aucune alarme n’est réglée.',
+  'The download has stalled. Sidekick keeps trying.':
+    'Le téléchargement est bloqué. Sidekick continue d’essayer.',
   'To set one, say the time.': 'Pour en régler une, dites l’heure.',
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'Je ne l’ai pas fait : rien n’a été réglé, envoyé ni modifié. Essayez de le dire autrement.',
@@ -685,7 +687,23 @@ const table: Record<string, string> = {
   'Everything works with no internet, even in airplane mode. Only web search goes online, and only if you turn it on.':
     'Tout fonctionne sans internet, même en mode avion. Seule la recherche web passe par internet, et seulement si vous l’activez.',
   'Export everything first': 'Tout exporter d’abord',
-  'Export failed.': 'Échec de l’export.',
+  '1 file could not be read and is not in it.': '1 fichier n’a pas pu être lu et n’y figure pas.',
+  '{n} files could not be read and are not in it.':
+    '{n} fichiers n’ont pas pu être lus et n’y figurent pas.',
+  'Export stopped. Nothing was saved.': 'Export arrêté. Rien n’a été enregistré.',
+  'There is not enough free storage for the export, so nothing was saved. Free some space or pick another folder, then try again.':
+    'Il n’y a pas assez d’espace libre pour l’export, rien n’a donc été enregistré. Libérez de l’espace ou choisissez un autre dossier, puis réessayez.',
+  'The export could not be written, so nothing was saved. Try again, or pick another folder.':
+    'L’export n’a pas pu être écrit, rien n’a donc été enregistré. Réessayez ou choisissez un autre dossier.',
+  'Stopping the export…': 'Arrêt de l’export…',
+  'Exporting: {done} of {total} files.': 'Export : {done} fichiers sur {total}.',
+  'Keep Sidekick open until it is done: in the background the phone may pause or end the export.':
+    'Gardez Sidekick ouvert jusqu’à la fin : en arrière-plan, le téléphone peut suspendre ou interrompre l’export.',
+  'Stop the export': 'Arrêter l’export',
+  'The last export was cut off because Sidekick was closed. Export again. If its folder has a file that ends in “.part”, delete that file.':
+    'Le dernier export a été interrompu parce que Sidekick a été fermé. Relancez l’export. Si le dossier contient un fichier qui se termine par « .part », supprimez-le.',
+  'Stopped. Nothing was changed.': 'Arrêté. Rien n’a été modifié.',
+  'Saving the backup in the folder…': 'Enregistrement de la sauvegarde dans le dossier…',
   'Exported {n} files to “{folder}”.': '{n} fichiers exportés vers « {folder} ».',
   'Exported 1 file to “{folder}”.': '1 fichier exporté vers « {folder} ».',
   'Filling it in…': 'Remplissage…',
@@ -1111,6 +1129,7 @@ const table: Record<string, string> = {
     'Un message peut contenir jusqu’à {n} photos et fichiers.',
   'About “{subject}”': 'À propos de « {subject} »',
   'Adding in {n} s': 'Ajout dans {n} s',
+  'Saving in {n} s': 'Enregistrement dans {n} s',
   'Allow the camera to capture.': 'Autorise l’appareil photo à capturer.',
   'Answer ready': 'Réponse prête',
   'Answer: {text}': 'Réponse : {text}',
@@ -1173,6 +1192,12 @@ const table: Record<string, string> = {
   'From your memory · {label}': 'De ta mémoire · {label}',
   'Front camera': 'Caméra avant',
   'Getting ready, sends by itself': 'En préparation, part tout seul',
+  'Getting ready…': 'En préparation…',
+  'Getting ready, about {n} s…': 'En préparation, environ {n} s…',
+  'Thinking…': 'Réflexion…',
+  'Loading the model…': 'Chargement du modèle…',
+  'Loading model…': 'Chargement du modèle…',
+  'Testing {chip} (first run only)…': 'Test de {chip} (au premier lancement seulement)…',
   'How can I help?': 'Comment puis-je t’aider ?',
   'I couldn’t make the file.': 'Je n’ai pas pu créer le fichier.',
   'I couldn’t read that to answer. Try sending it again.':
@@ -1288,6 +1313,8 @@ const table: Record<string, string> = {
   'Something went wrong answering that. Try again.':
     'Un problème est survenu pendant la réponse. Réessaie.',
   'Something went wrong. Try again.': 'Un problème est survenu. Réessaie.',
+  'A file Sidekick needs arrived damaged or changed, so it was deleted. Try again, on Wi-Fi if you can.':
+    'Un fichier dont Sidekick a besoin est arrivé endommagé ou modifié et a été supprimé. Réessaie, en Wi-Fi si possible.',
   'Sorry, looking at the picture took too long on this phone, so I stopped. Please try again, or ask about the text in it.':
     'Désolé, regarder l’image a pris trop de temps sur ce téléphone, alors je me suis arrêté. Réessaie, ou pose une question sur le texte qu’elle contient.',
   'Sorry, that took too long on this phone, so I stopped. Please try again.':
@@ -1569,7 +1596,7 @@ const table: Record<string, string> = {
   'Lets Sidekick switch Do Not Disturb on and off when you ask.':
     'Permet à Sidekick d’activer et de désactiver « Ne pas déranger » quand tu le demandes.',
   'Listen is on: it keeps what it usually keeps. These captions are not saved unless you tap Keep.':
-    'Écoute activée : elle conserve ce qu’elle conserve d’habitude. Ces sous-titres ne sont pas enregistrés sauf si tu touches Garder.',
+    'Écoute activée : elle conserve ce qu’elle conserve d’habitude. Ces sous-titres ne sont pas enregistrés sauf si tu touches Conserver.',
   'Listening pauses every day between the start and end times.':
     'L’écoute se met en pause chaque jour entre l’heure de début et l’heure de fin.',
   'Location track, named places and parking, kept on the phone.':
@@ -1668,7 +1695,7 @@ const table: Record<string, string> = {
   'Read, search and draft mail in your own mailbox (IMAP and SMTP); Android only.':
     'Lire, chercher et rédiger du courrier dans ta propre boîte (IMAP et SMTP) ; Android uniquement.',
   'Reads what this phone plays, on the phone; nothing is saved unless you tap Keep. Calls, and apps that block capture (most paid video and music apps), stay silent here. Use split screen to watch while you read.':
-    'Lit ce que ce téléphone joue, sur le téléphone ; rien n’est enregistré sauf si tu touches Garder. Les appels et les applis qui bloquent la capture (la plupart des applis vidéo et musique payantes) restent muets ici. Utilise l’écran partagé pour regarder pendant que tu lis.',
+    'Lit ce que ce téléphone joue, sur le téléphone ; rien n’est enregistré sauf si tu touches Conserver. Les appels et les applis qui bloquent la capture (la plupart des applis vidéo et musique payantes) restent muets ici. Utilise l’écran partagé pour regarder pendant que tu lis.',
   'Recent frames looked at for a question.': 'Images récentes regardées pour une question.',
   'Recommended for this phone, or a fixed model.':
     'Recommandé pour ce téléphone, ou un modèle fixe.',
@@ -1700,7 +1727,7 @@ const table: Record<string, string> = {
   'Show what is said on the main screen while listening (display only).':
     'Afficher ce qui est dit sur l’écran principal pendant l’écoute (affichage seulement).',
   'Shown here only. Nothing is saved unless you tap Keep.':
-    'Affiché ici seulement. Rien n’est enregistré sauf si tu touches Garder.',
+    'Affiché ici seulement. Rien n’est enregistré sauf si tu touches Conserver.',
   'Sign in with Google': 'Se connecter avec Google',
   'Sign in with Google the first time you send': 'Se connecter avec Google au premier envoi',
   'Small app fixes on Wi-Fi, without an App Store update.':
@@ -1795,6 +1822,8 @@ const table: Record<string, string> = {
   'Ask Sidekick about this page': 'Demander à Sidekick à propos de cette page',
   'Tap a result and I will read it for you.': 'Touche un résultat et je le lirai pour toi.',
   'Reading this page for your question…': 'Je lis cette page pour ta question…',
+  'This page asks for a check. You can complete it here yourself, or close this window and carry on without the web answer.':
+    'Cette page demande une vérification. Tu peux la faire toi-même ici, ou fermer cette fenêtre et continuer sans la réponse du web.',
   'This page asks for a check. Go back and open another result.':
     'Cette page demande une vérification. Reviens en arrière et ouvre un autre résultat.',
   'Your question about this page': 'Ta question sur cette page',
@@ -1829,10 +1858,24 @@ const table: Record<string, string> = {
   'Pictures in answers': 'Images dans les réponses',
   'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
     'Affiche l’image de l’article Wikipédia utilisé par une réponse, avec son auteur et sa licence (recherche en ligne activée ; désactivé, économise les données).',
+  'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Seeing on in Context (top right), then ask again.':
+    'La caméra en direct est désactivée, donc je ne vois rien pour l’instant. Touchez le bouton de l’appareil photo pour prendre une photo, ou activez « Vue » dans « Contexte » (en haut à droite), puis reposez votre question.',
+  'Switch Seeing on in Context (top right) to turn the camera on.':
+    'Activez « Vue » dans « Contexte » (en haut à droite) pour allumer la caméra.',
+  'Switch Seeing on in Context (top right) so I can see.':
+    'Activez « Vue » dans « Contexte » (en haut à droite) pour que je puisse voir.',
+  'On iPhone the live camera works while Sidekick is open: switch Seeing on in Context (top right), then ask what it sees or ask it to watch for something. iPhone apps can’t film in the background, so nothing is recorded while it is closed and there is no video; what the camera saw while open is kept as pictures in your memory (not while Off the record). A photo you take is kept if Remember photos is on.':
+    'Sur iPhone, la caméra en direct fonctionne tant que Sidekick est ouvert : activez « Vue » dans « Contexte » (en haut à droite), puis demandez ce qu’elle voit ou demandez-lui de guetter quelque chose. Les apps iPhone ne peuvent pas filmer en arrière-plan : rien n’est enregistré quand l’app est fermée et il n’y a pas de vidéo ; ce que la caméra a vu pendant que l’app était ouverte est conservé sous forme d’images dans votre mémoire (pas avec « Confidentiel »). Une photo que vous prenez est conservée si « Mémoriser les photos » est activé.',
+  'This iPhone has too little memory to watch with the camera while I answer. Ask what I see instead, with Seeing on in Context.':
+    'Cet iPhone a trop peu de mémoire pour guetter avec la caméra pendant que je réponds. Demandez plutôt ce que je vois, avec « Vue » activé dans « Contexte ».',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     'Je n’aide pas à trouver où habite une personne privée, ni d’autres informations privées sur quelqu’un. Je n’ai fait aucune recherche.',
   '{name} is in your contacts, with no address saved.':
     '{name} est dans vos contacts, mais sans adresse enregistrée.',
+  'It won’t go back by itself at {time}. Switch it back yourself, or ask me for a reminder.':
+    'Cela ne reviendra pas tout seul à {time}. Remettez-le vous-même, ou demandez-moi un rappel.',
+  'Your phone hides what some notifications say from me ({apps}). Open the app to read them.':
+    'Votre téléphone me cache le contenu de certaines notifications ({apps}). Ouvrez l’application pour les lire.',
   'every day': 'tous les jours',
   'Monday to Friday': 'du lundi au vendredi',
   'every month': 'tous les mois',
@@ -1842,6 +1885,16 @@ const table: Record<string, string> = {
   'first {when}': 'la première fois {when}',
   'Sends {when}': 'Envoi : {when}',
   'no day or time, so I won’t remind you': 'ni jour ni heure, donc pas de rappel',
+  'This version of Sidekick can’t see your call history.':
+    'Cette version de Sidekick ne peut pas voir votre historique d’appels.',
+  'With notification access, under Settings → Connections → Notifications, I can read out missed-call notifications. Your Phone app has the full list.':
+    'Avec l’accès aux notifications (Réglages → Connexions → Notifications), je peux lire les notifications d’appels manqués. La liste complète est dans votre application Téléphone.',
+  'I see no notification from your phone app that answers this. Your Phone app has the full list.':
+    'Je ne vois aucune notification de votre application Téléphone qui réponde à cela. La liste complète est dans votre application Téléphone.',
+  'Your phone app’s notifications show:':
+    'Les notifications de votre application Téléphone indiquent :',
+  'This version of Sidekick can’t see your call history, so I can’t tell who rang last. Tell me who to call.':
+    'Cette version de Sidekick ne peut pas voir votre historique d’appels, je ne sais donc pas qui a appelé en dernier. Dites-moi qui appeler.',
 };
 
 export default table;

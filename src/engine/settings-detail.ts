@@ -419,7 +419,7 @@ export const SETTING_DETAIL: Record<string, string> = {
   export_data:
     'Copies everything Sidekick holds (chats, memories, people, reminders, settings, routines, ' +
     'messages waiting to send, named places, where the phone has been, photos, video and audio) ' +
-    'to a folder you choose, as ordinary files. Sign-ins, keys and voiceprints are not in it. ' +
+    'to a folder you choose, as one ordinary zip file. Sign-ins, keys and voiceprints are not in it. ' +
     'The copy is not encrypted, so it asks for approval and you should keep it somewhere safe. ' +
     'Nothing is sent online.',
   backup:

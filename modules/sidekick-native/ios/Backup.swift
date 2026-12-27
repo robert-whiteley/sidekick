@@ -174,8 +174,12 @@ enum Backup {
   }
 
   /// Writes [entries] (name in the backup, path on the phone) into [dest], sealed with
-  /// [passphrase]. A file that is gone is left out. Returns how many files went in.
-  static func write(dest: String, passphrase: String, entries: [(String, String)]) throws -> Int {
+  /// [passphrase]. A file that is gone is left out. Returns how many files went in. [job] counts
+  /// them and can end it: then, as on any failure, nothing is left behind.
+  static func write(dest: String, passphrase: String, entries: [(String, String)], job: FileJob)
+    throws -> Int
+  {
+    job.setTotal(entries.count)
     for (name, _) in entries
     where name.range(of: safeName, options: .regularExpression) == nil {
       throw Failure(code: "bad-name")
@@ -202,7 +206,9 @@ enum Backup {
       let sealer = Sealer(
         out: out, key: try key(passphrase, salt, iterations), prefix: prefix, aad: header,
         size: chunk)
-      for (name, path) in entries where Files.isFile(path) {
+      for (name, path) in entries {
+        try job.step()
+        guard Files.isFile(path) else { continue }
         let attrs = try fm.attributesOfItem(atPath: path)
         let size = (attrs[.size] as? NSNumber)?.uint64Value ?? 0
         let nameBytes = Data(name.utf8)
@@ -219,6 +225,7 @@ enum Backup {
           guard let data = piece, !data.isEmpty else { break }
           try sealer.write(data)
           left -= UInt64(data.count)
+          try job.check()
         }
         while left > 0 {
           let pad = Int(min(left, UInt64(1 << 18)))
@@ -238,7 +245,7 @@ enum Backup {
 
   /// Opens [src] with [passphrase] and writes its files under [destDir]. Every chunk is
   /// verified; on any failure [destDir] is removed. Returns the file count.
-  static func read(src: String, passphrase: String, destDir: String) throws -> Int {
+  static func read(src: String, passphrase: String, destDir: String, job: FileJob) throws -> Int {
     let fm = FileManager.default
     let root = URL(fileURLWithPath: destDir, isDirectory: true).standardizedFileURL
     var count = 0
@@ -283,8 +290,10 @@ enum Backup {
           let data: Data = try autoreleasepool { try opener.exactly(want) }
           try out.write(contentsOf: data)
           left -= UInt64(data.count)
+          try job.check()
         }
         count += 1
+        try job.step()
       }
       // Nothing may follow the end mark, and the last chunk must have been the marked one.
       if try opener.some(1) != nil { throw Failure(code: "damaged") }
@@ -293,16 +302,5 @@ enum Backup {
       throw error
     }
     return count
-  }
-
-  /// For JS: ["ok": true, "files": n] or ["ok": false, "code": why].
-  static func result(_ work: () throws -> Int) -> [String: Any] {
-    do {
-      return ["ok": true, "files": try work()]
-    } catch let f as Failure {
-      return ["ok": false, "code": f.code]
-    } catch {
-      return ["ok": false, "code": "io"]
-    }
   }
 }

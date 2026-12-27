@@ -8,15 +8,24 @@ import * as Sharing from 'expo-sharing';
 import SidekickNative from '../../modules/sidekick-native';
 import { record } from '@/engine/activity';
 import { errorLabel } from '@/engine/log';
+import { holdWhile } from '@/engine/tasks-hold';
 import {
   type DriveBackup,
   downloadDriveBackup,
   listDriveBackups,
 } from '@/integrations/drive-backup';
-import { BackupError, makeBackup, type Progress, type Restored, restoreBackup } from './backup';
+import {
+  BackupError,
+  makeBackup,
+  type Progress,
+  type Restored,
+  restoreBackup,
+  watched,
+} from './backup';
 import {
   BACKUP_EXT,
   BACKUP_MIME,
+  failureCode,
   FAILURE_TEXT,
   insideDir,
   isBackupName,
@@ -46,12 +55,22 @@ export async function saveBackupFile(
   let made: Awaited<ReturnType<typeof makeBackup>> | null = null;
   try {
     made = await makeBackup(passphrase, onStep);
-    await new File(`file://${encodeURI(made.path)}`).copy(target);
+    onStep('saving');
+    // Copied by the app's own native code: under a name ending in ".part" until all of it is there,
+    // and without Android listing the whole folder first.
+    const saved = await holdWhile(() =>
+      watched(
+        'save',
+        (done, total) => onStep('saving', done, total),
+        () => SidekickNative.saveFile(made!.path, target.uri, made!.name),
+      ),
+    );
+    if (!saved.ok) throw new BackupError(failureCode(saved.code));
     record({
       tool: 'backup',
       kind: 'file',
       app: 'Files',
-      item: made.name,
+      item: saved.name,
       open: null,
       status: 'done',
       note: 'Saved an encrypted backup in the folder you chose.',
@@ -59,7 +78,7 @@ export async function saveBackupFile(
     });
     return {
       ok: true,
-      text: `Saved “${made.name}” (${sizeText(made.bytes)}) in the folder you chose.`,
+      text: `Saved “${saved.name}” (${sizeText(made.bytes)}) in the folder you chose.`,
     };
   } catch (e) {
     return failed(e, 'save');

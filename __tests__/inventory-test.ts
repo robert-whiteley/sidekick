@@ -173,7 +173,9 @@ describe('the inventory', () => {
   });
 
   test('an archive takes more on the phone than its download', () => {
-    expect(diskSize(MODEL_FILES.speechToText)).toBeGreaterThan(MODEL_FILES.speechToText.bytes);
+    expect(diskSize(MODEL_FILES.wakeWord)).toBeGreaterThan(MODEL_FILES.wakeWord.bytes);
+    // Files fetched one by one take what they are.
+    expect(diskSize(MODEL_FILES.speechToText)).toBe(MODEL_FILES.speechToText.bytes);
     expect(diskSize(EMBEDDER_FILE)).toBe(EMBEDDER_FILE.bytes);
   });
 

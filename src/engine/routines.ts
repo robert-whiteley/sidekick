@@ -226,8 +226,12 @@ async function dispatch(p: RoutinePayload, now: number) {
       return onPlace(p.edge, p.place, now);
     case 'tasks': {
       // The service stays until the tasks are done (or its time is up): this only waits.
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      /* eslint-disable @typescript-eslint/no-require-imports */
       const { drained } = require('./tasks') as typeof import('./tasks');
+      const { fileWorkDone } = require('./tasks-hold') as typeof import('./tasks-hold');
+      /* eslint-enable @typescript-eslint/no-require-imports */
+      await drained();
+      await fileWorkDone();
       await drained();
       return;
     }

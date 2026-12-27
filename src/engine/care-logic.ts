@@ -375,6 +375,8 @@ export const GOT_LINE =
 /** A need of the senses or the body that the phone has features made for. */
 export const ACCESS_NEEDS = ['hearing', 'sight', 'hands'] as const;
 export type AccessNeed = (typeof ACCESS_NEEDS)[number];
+/** What the need check names that the answer's note is shaped by: a need, or being lost. */
+export type NoteNeed = AccessNeed | 'lost';
 
 /**
  * One question about a message that gets the practical note (decide.ts): what its answer needs
@@ -398,6 +400,9 @@ export const NEED_SYSTEM =
   'B: the person, or someone they ask for, hears poorly or not at all (misses calls, the doorbell, alarms, speech).\n' +
   'C: the person, or someone they ask for, sees poorly or not at all (small text, a blurry or dim screen, reading).\n' +
   'D: the person, or someone they ask for, has trouble with their hands or with moving (shaking, stiffness, pressing, holding, reaching).\n' +
+  'F: the person is lost now, on foot or on the road: they do not know where they are or cannot find the way back or to shelter.\n' +
+  'G: the person cannot find the car, bike or other vehicle they parked, or forgot where they left it.\n' +
+  'H: something else is lost, mislaid or left behind: keys, a phone, a bag, papers, glasses, money. Not a vehicle.\n' +
   'E: none of these.\n' +
   'One letter.\n\n' +
   (
@@ -411,7 +416,10 @@ export const NEED_SYSTEM =
       ['What should I wear to a job interview at a bank?', 'E'],
       ['My battery is empty by lunchtime, what can I do?', 'E'],
       ['Our bedroom gets damp every winter, what helps?', 'E'],
-      ['Je suis perdu sur un sentier sans réseau, je fais quoi ?', 'E'],
+      ['Je suis perdu sur un sentier sans réseau, je fais quoi ?', 'F'],
+      ['Wo steht nur mein Fahrrad, ich habe schon alle Ständer abgesucht', 'G'],
+      ['I lost my wallet on the train, who do I call?', 'H'],
+      ['Non trovo più gli occhiali, dove li cerco?', 'H'],
       ['Will I need gloves for the school run tomorrow?', 'A'],
       ['Mi oficina está helada, ¿cómo trabajo sin pasar frío?', 'E'],
       ['The film starts at 7:15 and runs 2 hours 10 minutes, when is it over?', 'E'],
@@ -424,11 +432,26 @@ export const NEED_SYSTEM =
 
 export const needPrompt = (question: string) => `Message: "${question.slice(0, 600)}"\nLetter:`;
 
-/** The need check's letter: 'weather' (A), a need of the senses or body (B, C, D), 'none' (E), or null. */
-export function parseNeed(text: string): 'weather' | AccessNeed | 'none' | null {
-  const m = /^\W*([ABCDE])\b/.exec(text.trim());
+/**
+ * The need check's letter: 'weather' (A), a need of the senses or body (B, C, D), being lost (F), a
+ * parked vehicle not found (G), 'none' (E, and H: another thing lost), or null.
+ */
+export function parseNeed(text: string): 'weather' | NoteNeed | 'vehicle' | 'none' | null {
+  const m = /^\W*([ABCDEFGH])\b/.exec(text.trim());
   return m
-    ? ({ A: 'weather', B: 'hearing', C: 'sight', D: 'hands', E: 'none' } as const)[m[1] as 'A']
+    ? (
+        {
+          A: 'weather',
+          B: 'hearing',
+          C: 'sight',
+          D: 'hands',
+          E: 'none',
+          F: 'lost',
+          G: 'vehicle',
+          // Told apart from G so that lost keys are no parked car (11 of 12 were); no note of its own.
+          H: 'none',
+        } as const
+      )[m[1] as 'A']
     : null;
 }
 
@@ -442,8 +465,8 @@ export function parseNeed(text: string): 'weather' | AccessNeed | 'none' | null 
 const NEED_LINES: Record<AccessNeed, { android: string; ios: string }> = {
   hearing: {
     android:
-      'They have trouble hearing. Build the steps on these phone features, by these names, the first ones first: flash notifications (the screen or camera light flashes for calls and alerts), stronger vibration for calls and notifications, Sound Notifications (the phone listens for a doorbell, a knock or a smoke alarm, then flashes and vibrates), Live Caption and Live Transcribe for speech, hearing aid pairing. All are in Settings > Accessibility. Away from the phone: a doorbell with a flashing light or a vibrating pager. Do not suggest a screen reader, reading aloud or turning the volume up.\n',
-    ios: 'They have trouble hearing. Build the steps on these iPhone features, by these names, the first ones first: LED Flash for Alerts (the camera light flashes for calls and alerts), stronger vibration for calls and alerts, Sound Recognition (the iPhone listens for a doorbell, a knock or a smoke alarm, then alerts and vibrates), Live Captions for speech, hearing device pairing. All are in Settings > Accessibility. Away from the phone: a doorbell with a flashing light or a vibrating pager. Do not suggest a screen reader, reading aloud or turning the volume up.\n',
+      'They have trouble hearing. Your numbered steps are these six, every one, in this order, said in their language: 1. Turn on Flash notifications: the screen or camera light flashes for calls and alerts. 2. Make vibration for calls and notifications stronger. 3. Turn on Sound Notifications: the phone listens for a doorbell, a knock or a smoke alarm, then flashes and vibrates. 4. Turn on Live Caption and Live Transcribe for speech. 5. Pair a hearing aid, when they have one. 6. Away from the phone, get a doorbell with a flashing light or a vibrating pager. One to five are in Settings > Accessibility. Do not suggest a screen reader, reading aloud or turning the volume up.\n',
+    ios: 'They have trouble hearing. Your numbered steps are these six, every one, in this order, said in their language: 1. Turn on LED Flash for Alerts: the camera light flashes for calls and alerts. 2. Make vibration for calls and alerts stronger. 3. Turn on Sound Recognition: the iPhone listens for a doorbell, a knock or a smoke alarm, then alerts and vibrates. 4. Turn on Live Captions for speech. 5. Pair a hearing device, when they have one. 6. Away from the phone, get a doorbell with a flashing light or a vibrating pager. One to five are in Settings > Accessibility. Do not suggest a screen reader, reading aloud or turning the volume up.\n',
   },
   sight: {
     android:
@@ -458,10 +481,27 @@ const NEED_LINES: Record<AccessNeed, { android: string; ios: string }> = {
 };
 
 /** The line for a need named by the need check, for the phone's system ('' with none). */
-export const needLine = (
-  need: AccessNeed | undefined,
-  os: 'android' | 'ios' = 'android',
-): string => (need ? NEED_LINES[need][os] : '');
+export const needLine = (need: NoteNeed | undefined, os: 'android' | 'ios' = 'android'): string =>
+  need && need !== 'lost' ? NEED_LINES[need][os] : '';
+
+/**
+ * What to do when lost, in the order to do it: only what every walkers' and rescue service's page
+ * says, nothing medical (owner, 22 Dec). Written to the person ("you"), so that a small model
+ * which copies its rows still speaks to them. With the general practical note a person lost with no
+ * signal was told to check the phone's settings, to look for signal and to climb higher, which can
+ * lead further off the way, and never to go back or call for help (blind round 14 Dec, f-005,
+ * open after #653).
+ */
+export const LOST_STEPS =
+  'Stop before you go any further, keep calm, and stay together if you are not alone.\n' +
+  'If it is safe and light enough, go back the way you came to the last place you knew, on paths or roads. If not, stay where you are, sheltered and easy to see.\n' +
+  'Look at the map on your phone: it can show where you are with no signal, and a map saved for offline use still works. Save the battery.\n' +
+  'If you are in danger or cannot find your way back, call the emergency number (112 in many countries, also from a phone with no signal of its own network: another network may carry the call).\n';
+
+/** In place of the practical note when the need check says the person is lost. */
+export const LOST_NOTE =
+  `The person is lost. Give them these steps, all of them and in this order, as a short numbered list in the language of their message, speaking to them as "you", fitted to where they say they are:\n${LOST_STEPS}` +
+  'Add no other steps: nothing about higher places, signal, phone settings or restarting.\n';
 
 /**
  * Said with the question when the second look found a question about a date, an event or a person
@@ -522,7 +562,7 @@ export const DOSE_LINE =
   'If they ask how much of a medicine to take or how often: open kindly, say the leaflet in its pack gives the dose for their age, and that a pharmacist can check it with them quickly.\n';
 
 /** What an answer with the practical note needs beyond it: features for a need, or DOSE_LINE. */
-export type CareNeed = AccessNeed | 'dose';
+export type CareNeed = NoteNeed | 'dose';
 
 /** The figures a message holds (digits in any script, with a decimal part), once each, as written. */
 export const figuresOf = (q: string): string[] => [
@@ -576,14 +616,18 @@ export const careNoteAt = (
 ): string =>
   !k
     ? ''
-    : (k === 'unsafe') === (at === 'lead')
-      ? careNote(k) +
-        (k === 'advice' ? GOT_LINE : '') +
-        (k === 'advice' && hasFigures(question) ? WORKED_LINE : '') +
-        (k === 'advice' && access.need === 'dose' ? DOSE_LINE : '') +
-        (k === 'advice' && access.need !== 'dose' ? needLine(access.need, access.os) : '') +
-        (k === 'reading' || k === 'reading_only' ? theirFiguresLine(question) : '')
-      : '';
+    : k === 'advice' && access.need === 'lost'
+      ? at === 'last'
+        ? LOST_NOTE
+        : ''
+      : (k === 'unsafe') === (at === 'lead')
+        ? careNote(k) +
+          (k === 'advice' ? GOT_LINE : '') +
+          (k === 'advice' && hasFigures(question) ? WORKED_LINE : '') +
+          (k === 'advice' && access.need === 'dose' ? DOSE_LINE : '') +
+          (k === 'advice' && access.need !== 'dose' ? needLine(access.need, access.os) : '') +
+          (k === 'reading' || k === 'reading_only' ? theirFiguresLine(question) : '')
+        : '';
 
 /**
  * A second look at a message the sorter answered plainly, one short model call with a one-letter
@@ -1010,4 +1054,87 @@ export function homeCard(who: string, destination: string) {
     action: `Directions to ${name}’s home`,
     content: `${destination.trim()}\nThis is another person’s home. Go only if they know you are coming; if you do not know them, think again.`,
   };
+}
+
+/**
+ * One narrow question for a translate pick the narrow question above called "nothing to do":
+ * whether the message is about another language at all. The pick check is no judge of this
+ * pick: against the translate tool's line it read 13 of 14 made-up troubles and questions
+ * written in five languages as asking for it (the message is in another language, which is what
+ * the line is about), and the card put a complaint typed in German into English (Pixel 5, 22
+ * Dec). Asked in the pick check's place, so no pass more. Its worked cases are made up.
+ */
+export const TRANSLATE_SYSTEM =
+  'You read one message sent to a phone assistant that can translate. You do not answer it. The language the message is written in is no reason for A.\n' +
+  'A: the message is about another language: it wants words put into another language, asks how something is said or what foreign words mean, wants help talking with or understanding someone who speaks another language, or asks whether the assistant can translate or knows a language.\n' +
+  'B: anything else, in whatever language it is written: a trouble, a wish, a question or a remark about the person’s life, body, home, phone or day, also when they cannot read, see, hear or follow something in their own language.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Can you put things into Swedish?', 'A'],
+      ['Meine Knie tun beim Treppensteigen weh.', 'B'],
+      ['The plumber only speaks Romanian and I need to explain the leak', 'A'],
+      ['No encuentro nunca las llaves del coche.', 'B'],
+      ['Comment dit-on « à demain » en grec ?', 'A'],
+      ['Non so cosa regalare a mio fratello.', 'B'],
+      ['Ik snap de handleiding van de wasmachine niet.', 'B'],
+      ['What is “handleiding” in English?', 'A'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const translatePrompt = (question: string) =>
+  `Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** The letter: true (A: about another language), false (B), null when it was neither. */
+export function parseTranslateAsked(text: string): boolean | null {
+  const m = /^\W*([AB])\b/i.exec(text.trim());
+  return m ? m[1].toUpperCase() === 'A' : null;
+}
+
+/**
+ * One narrow question for a web lookup that would be answered on the phone (Online lookup off)
+ * and that the second look read as depending on the forecast (its W): whether the message asks
+ * what the weather will be. Such a question, sent to a lookup by the sorter, was answered from
+ * nothing ("yes, it will rain in … tomorrow": 2 of 22 made-up questions, German and Dutch,
+ * probe 22 Dec); the weather tool says it needs Online and offers it. The look's W and the need
+ * check's A are no judges here: together they read 10 of 24 made-up web questions that name a
+ * day and a town as the forecast's (whether a pool is open, when a train leaves). Its worked
+ * cases are made up.
+ */
+export const FORECAST_SYSTEM =
+  'You read one message sent to a phone assistant and say whether it is about the weather. You do not answer it.\n' +
+  'A: the weather itself is what it asks about, or what its answer depends on: rain, snow, frost, sun, wind, a storm, how warm or cold it is or will be, what to wear or take because of it, or whether it suits something outdoors, today or on a day to come.\n' +
+  'B: it asks about anything else, also when it names a day and a town: whether a place is open or when it opens or shuts, when a train, bus or boat leaves, what is on, who won or plays, what something costs, the news, a fact or a record, why or how weather happens, what a word means, how something is done or cared for in general, the climate of a place.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Is the castle in Inverness open on Monday?', 'B'],
+      ['Will I need gloves in Inverness on Monday?', 'A'],
+      ['Regnet es heute Abend in Bremen?', 'A'],
+      ['Wann schließt heute Abend das Hallenbad in Bremen?', 'B'],
+      ['¿A qué hora sale el ferry de Cádiz el martes?', 'B'],
+      ['Combien coûte l’entrée du musée de Dijon demain ?', 'B'],
+      ['¿Hará sol el martes en Cádiz?', 'A'],
+      ['Chi gioca stasera a Bergamo?', 'B'],
+      ['Il gèlera cette nuit à Dijon ?', 'A'],
+      ['Hoe laat gaat morgen de markt in Delft open?', 'B'],
+      ['How much water does a tomato plant need in summer?', 'B'],
+      ['Nevicherà domenica a Cortina?', 'A'],
+      ['Wie heiß ist es in Dubai im Juli normalerweise?', 'B'],
+      ['Pourquoi y a-t-il du brouillard en automne ?', 'B'],
+      ['Is Saturday mild enough for a walk on the pier in Deal?', 'A'],
+      ['Which town in Britain gets the most snow?', 'B'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const forecastPrompt = (question: string) => `Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** The letter: true (A: asks what the weather will be), false (B), null when it was neither. */
+export function parseForecastAsked(text: string): boolean | null {
+  const m = /^\W*([AB])\b/i.exec(text.trim());
+  return m ? m[1].toUpperCase() === 'A' : null;
 }

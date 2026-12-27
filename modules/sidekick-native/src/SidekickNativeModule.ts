@@ -12,6 +12,9 @@ import type {
   VideoSlice,
   AudioDevices,
   BackupStep,
+  ExportZip,
+  FileJobName,
+  SavedFile,
   ChatTurn,
   SplitAudioProbe,
   AppStatus,
@@ -71,6 +74,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * False before the model has loaded and on other backends than the CPU. Android only.
    */
   llmHasSavedState?(system: string): boolean;
+  /**
+   * Reads a side prompt in and saves its state on disk, keeping nothing in memory (llmPrepareAside
+   * keeps it, and pushes a kept prompt out). False when it can't be saved. Android only.
+   */
+  llmReadToDisk?(system: string): Promise<boolean>;
   /**
    * Names the side prompts whose saved states are kept longest when the phone's room runs short,
    * the first longest; any other state goes before them. Android only.
@@ -142,7 +150,16 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * the app then restarts its JS.
    */
   wipeAllData?(): boolean;
-  exportZip(json: string, files: string[], destPath: string): Promise<string>;
+  /** Everything in one zip, written straight into [folder]; ".part" is in its name until it is whole. */
+  exportZip(o: ExportZip): Promise<SavedFile>;
+  /** A finished file of the app into a folder the person picked, the same way. */
+  saveFile(path: string, folder: string, name: string): Promise<SavedFile>;
+  /** Files into place (a restore), over what is there; false for each that could not be moved. */
+  moveFiles(from: string[], to: string[]): Promise<boolean[]>;
+  /** How far a long piece of file work is, or null when it is not running. */
+  fileJob(job: FileJobName): { done: number; total: number } | null;
+  /** Ends it soon: its promise then says { ok: false, code: 'stopped' } and nothing is left behind. */
+  fileJobStop(job: FileJobName): void;
   /**
    * The encrypted backup file (src/backup): writes the files at [paths] under [names] into
    * [destPath], sealed with the passphrase. Builds after 1.0.5 only.

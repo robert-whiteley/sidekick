@@ -165,6 +165,31 @@ export function doneText(
   return `Snoozed ${what}${from} for ${spanWords(minutes)}: they come back then.`;
 }
 
+const MOST_WAITING = 4;
+
+/**
+ * What is said when nothing named is there to clear or snooze: that none is waiting, what is
+ * ([waiting]: their apps), and that a snooze holds back only what is there, so the app is not
+ * quiet from now on (emulator, 23 Dec: it ended in "I didn’t do that").
+ */
+export function noneText(
+  action: 'clear' | 'snooze',
+  who: string | null,
+  waiting: string[],
+): string {
+  const from = who?.trim();
+  const apps = [...new Set(waiting)];
+  const none = from ? `No notifications from ${from} are waiting` : 'No notifications are waiting';
+  const more = apps.length > MOST_WAITING ? ' and others' : '';
+  return [
+    `${none}, so there is nothing to ${action}.`,
+    from && apps.length ? `Waiting now: ${apps.slice(0, MOST_WAITING).join(', ')}${more}.` : '',
+    action === 'snooze' ? 'New ones will still show.' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
 /** A length of time as it is said: "1 hour", "2 hours", "40 minutes". */
 export function spanWords(minutes: number): string {
   return minutes % 60 === 0 && minutes >= 60

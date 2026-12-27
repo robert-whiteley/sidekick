@@ -67,6 +67,11 @@ export type ChatMessage = {
    * small line, not an answer bubble (it was a status line with Undo when it happened).
    */
   info?: boolean;
+  /**
+   * The status line (its notice's key) that says the same with Undo on it: the faint line shows
+   * once that has gone, so the chat never says it twice.
+   */
+  after?: string;
   /** The answer is still being written. */
   pending?: boolean;
   /** Stop (or Send now) ended the answer: what was written is kept, marked as stopped. */

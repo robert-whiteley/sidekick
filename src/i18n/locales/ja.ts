@@ -1,6 +1,8 @@
 /** Japanese. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
   'No alarm is set.': 'アラームは設定されていません。',
+  'The download has stalled. Sidekick keeps trying.':
+    'ダウンロードが止まっています。Sidekickは引き続き試します。',
   'To set one, say the time.': '設定するには時刻を言ってください。',
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     '実行していません。何も設定、送信、変更していません。別の言い方で試してください。',
@@ -663,7 +665,23 @@ const table: Record<string, string> = {
   'Everything works with no internet, even in airplane mode. Only web search goes online, and only if you turn it on.':
     'インターネットがなくても、機内モードでもすべて使えます。オンラインになるのはウェブ検索だけで、オンにした場合に限ります。',
   'Export everything first': '先にすべて書き出す',
-  'Export failed.': '書き出しに失敗しました。',
+  '1 file could not be read and is not in it.': '1個のファイルは読み取れず、含まれていません。',
+  '{n} files could not be read and are not in it.':
+    '{n}個のファイルは読み取れず、含まれていません。',
+  'Export stopped. Nothing was saved.': '書き出しを中止しました。何も保存されていません。',
+  'There is not enough free storage for the export, so nothing was saved. Free some space or pick another folder, then try again.':
+    '書き出しに必要な空き容量が足りないため、何も保存されませんでした。空き容量を増やすか別のフォルダを選んで、もう一度お試しください。',
+  'The export could not be written, so nothing was saved. Try again, or pick another folder.':
+    '書き出しを保存できなかったため、何も保存されませんでした。もう一度試すか、別のフォルダを選んでください。',
+  'Stopping the export…': '書き出しを中止しています…',
+  'Exporting: {done} of {total} files.': '書き出し中：{total}個中{done}個のファイル。',
+  'Keep Sidekick open until it is done: in the background the phone may pause or end the export.':
+    '終わるまでSidekickを開いたままにしてください。バックグラウンドでは、スマートフォンが書き出しを一時停止または終了することがあります。',
+  'Stop the export': '書き出しを中止',
+  'The last export was cut off because Sidekick was closed. Export again. If its folder has a file that ends in “.part”, delete that file.':
+    'Sidekickが閉じられたため、前回の書き出しは途中で終わりました。もう一度書き出してください。フォルダに「.part」で終わるファイルがあれば削除してください。',
+  'Stopped. Nothing was changed.': '中止しました。何も変更されていません。',
+  'Saving the backup in the folder…': 'バックアップをフォルダに保存しています…',
   'Exported {n} files to “{folder}”.': '{n}個のファイルを「{folder}」に書き出しました。',
   'Exported 1 file to “{folder}”.': '1個のファイルを「{folder}」に書き出しました。',
   'Filling it in…': '補完中…',
@@ -1078,6 +1096,7 @@ const table: Record<string, string> = {
     '1 通のメッセージに添付できる写真とファイルは最大 {n} 個です。',
   'About “{subject}”': '「{subject}」について',
   'Adding in {n} s': '{n} 秒後に追加',
+  'Saving in {n} s': '{n} 秒後に保存',
   'Allow the camera to capture.': '撮影するにはカメラを許可してください。',
   'Answer ready': '回答の準備ができました',
   'Answer: {text}': '回答:{text}',
@@ -1140,6 +1159,12 @@ const table: Record<string, string> = {
   'From your memory · {label}': 'あなたの記憶から · {label}',
   'Front camera': '前面カメラ',
   'Getting ready, sends by itself': '準備中。自動で送信されます',
+  'Getting ready…': '準備中…',
+  'Getting ready, about {n} s…': '準備中、あと約{n}秒…',
+  'Thinking…': '考え中…',
+  'Loading the model…': 'モデルを読み込み中…',
+  'Loading model…': 'モデルを読み込み中…',
+  'Testing {chip} (first run only)…': '{chip}をテスト中（初回のみ）…',
   'How can I help?': 'どうしましたか?',
   'I couldn’t make the file.': 'ファイルを作成できませんでした。',
   'I couldn’t read that to answer. Try sending it again.':
@@ -1254,6 +1279,8 @@ const table: Record<string, string> = {
   'Something went wrong answering that. Try again.':
     '回答中に問題が発生しました。もう一度お試しください。',
   'Something went wrong. Try again.': '問題が発生しました。もう一度お試しください。',
+  'A file Sidekick needs arrived damaged or changed, so it was deleted. Try again, on Wi-Fi if you can.':
+    'Sidekickに必要なファイルが破損または変更された状態で届いたため、削除しました。できればWi-Fiで、もう一度お試しください。',
   'Sorry, looking at the picture took too long on this phone, so I stopped. Please try again, or ask about the text in it.':
     '申し訳ありません。このスマホで画像を見るのに時間がかかりすぎたため、中止しました。もう一度試すか、画像内の文字について質問してください。',
   'Sorry, that took too long on this phone, so I stopped. Please try again.':
@@ -1744,6 +1771,8 @@ const table: Record<string, string> = {
   'Ask Sidekick about this page': 'このページについてSidekickに聞く',
   'Tap a result and I will read it for you.': '結果をタップすると、私が読みます。',
   'Reading this page for your question…': '質問のためにこのページを読んでいます…',
+  'This page asks for a check. You can complete it here yourself, or close this window and carry on without the web answer.':
+    'このページは確認を求めています。ここでご自身で確認を済ませるか、このウィンドウを閉じてウェブの回答なしで続けてください。',
   'This page asks for a check. Go back and open another result.':
     'このページは確認を求めています。戻って別の結果を開いてください。',
   'Your question about this page': 'このページについての質問',
@@ -1776,10 +1805,24 @@ const table: Record<string, string> = {
   'Pictures in answers': '回答に画像を表示',
   'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
     '回答が使った Wikipedia 記事の画像を作者とライセンス付きで表示します（オンライン検索がオンのとき。オフでデータを節約）。',
+  'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Seeing on in Context (top right), then ask again.':
+    'ライブカメラがオフなので、今は何も見えません。カメラボタンをタップして写真を撮るか、右上の「コンテキスト」で「見る」をオンにして、もう一度聞いてください。',
+  'Switch Seeing on in Context (top right) to turn the camera on.':
+    'カメラをオンにするには、右上の「コンテキスト」で「見る」をオンにしてください。',
+  'Switch Seeing on in Context (top right) so I can see.':
+    '私に見えるように、右上の「コンテキスト」で「見る」をオンにしてください。',
+  'On iPhone the live camera works while Sidekick is open: switch Seeing on in Context (top right), then ask what it sees or ask it to watch for something. iPhone apps can’t film in the background, so nothing is recorded while it is closed and there is no video; what the camera saw while open is kept as pictures in your memory (not while Off the record). A photo you take is kept if Remember photos is on.':
+    'iPhoneでは、Sidekickを開いている間だけライブカメラが使えます。右上の「コンテキスト」で「見る」をオンにして、何が見えるか聞いたり、何かを見張るよう頼んだりしてください。iPhoneのアプリはバックグラウンドで撮影できないため、閉じている間は何も記録されず、動画もありません。開いている間にカメラが見たものは画像としてメモリーに残ります（「オフレコ」の間は残りません）。撮った写真は「写真を覚える」がオンなら保存されます。',
+  'This iPhone has too little memory to watch with the camera while I answer. Ask what I see instead, with Seeing on in Context.':
+    'このiPhoneはメモリーが少ないため、回答しながらカメラで見張ることができません。代わりに「コンテキスト」の「見る」をオンにして、何が見えるか聞いてください。',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     '個人の自宅の場所や、その人のほかの個人情報を探すお手伝いはできません。検索もしていません。',
   '{name} is in your contacts, with no address saved.':
     '{name}さんは連絡先にありますが、住所は保存されていません。',
+  'It won’t go back by itself at {time}. Switch it back yourself, or ask me for a reminder.':
+    '{time} になっても自動では元に戻りません。自分で戻すか、リマインダーを頼んでください。',
+  'Your phone hides what some notifications say from me ({apps}). Open the app to read them.':
+    '一部の通知の内容は、スマートフォンの設定により私には見えません（{apps}）。アプリを開いて確認してください。',
   'every day': '毎日',
   'Monday to Friday': '月曜日から金曜日',
   'every month': '毎月',
@@ -1789,6 +1832,15 @@ const table: Record<string, string> = {
   'first {when}': '初回 {when}',
   'Sends {when}': '送信日時: {when}',
   'no day or time, so I won’t remind you': '日時がないため、お知らせはしません',
+  'This version of Sidekick can’t see your call history.':
+    'このバージョンのSidekickは通話履歴を見ることができません。',
+  'With notification access, under Settings → Connections → Notifications, I can read out missed-call notifications. Your Phone app has the full list.':
+    '通知へのアクセス（設定 → 連携 → 通知）があれば、不在着信の通知を読み上げられます。すべての一覧は電話アプリにあります。',
+  'I see no notification from your phone app that answers this. Your Phone app has the full list.':
+    'この質問に答えられる電話アプリの通知はありません。すべての一覧は電話アプリにあります。',
+  'Your phone app’s notifications show:': '電話アプリの通知の内容:',
+  'This version of Sidekick can’t see your call history, so I can’t tell who rang last. Tell me who to call.':
+    'このバージョンのSidekickは通話履歴を見られないため、最後に誰からかかってきたかわかりません。誰にかけるか教えてください。',
 };
 
 export default table;

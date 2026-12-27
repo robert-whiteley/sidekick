@@ -7,7 +7,9 @@
 import { Platform } from 'react-native';
 
 import { answer, setTasksOn, startNewChat } from '@/engine/assistant';
+import * as approvals from '@/engine/approvals';
 import { notices } from '@/engine/notices';
+import native from '../modules/sidekick-native';
 
 type Call = {
   prompt: string;
@@ -21,6 +23,9 @@ const mockCalls: Call[] = [];
 let mockReplies: (system: string, prompt: string) => string = () => 'x';
 /** A card is tapped OK as soon as it shows (off: it waits). */
 let mockTap = true;
+/** What the engine did, in order, and a pass held open until it is let go (by its system). */
+const mockDone: string[] = [];
+let mockHold: (system: string) => Promise<void> | undefined = () => undefined;
 
 jest.mock('../modules/sidekick-native', () => ({
   __esModule: true,
@@ -29,7 +34,7 @@ jest.mock('../modules/sidekick-native', () => ({
     llmIsLoaded: () => true,
     llmCancel: jest.fn(),
     llmUndoLast: () => true,
-    llmPrepare: async () => true,
+    llmPrepare: async () => !!mockDone.push('read'),
     llmLoad: async () => ({ backend: 'cpu' }),
     addListener: (_n: string, f: (e: { requestId: string; text: string }) => void) => {
       mockListener = f;
@@ -55,6 +60,8 @@ jest.mock('../modules/sidekick-native', () => ({
         cache: !!o?.cacheSystem,
         disk: !!o?.diskSystem,
       });
+      await mockHold(o?.system ?? '');
+      mockDone.push(o?.system ?? '');
       const text = mockReplies(o?.system ?? '', prompt);
       mockListener?.({ requestId: id, text });
       return {
@@ -212,7 +219,8 @@ function label(c: Call): string {
   if (c.system === care.NEED_SYSTEM) return 'need';
   if (c.system === care.DOSE_SYSTEM) return 'dose';
   if (c.system.startsWith(tl.ROUTER_SYSTEM)) return 'fill';
-  if (c.system === premiseLogic.PREMISE_SYSTEM) return 'premise';
+  if (c.system === premiseLogic.CLAIM_SYSTEM) return 'premise';
+  if (c.system === premiseLogic.VERDICT_SYSTEM) return 'premise verdict';
   if (c.system === clockHalf.CLOCK_PARTS_SYSTEM) return 'clock read';
   if (c.system === clockHalf.CLOCK_CHECK_SYSTEM) return 'clock check';
   if (c.system === claims.CLAIM_SYSTEM) return 'claim';
@@ -346,8 +354,8 @@ const model =
     if (system === dl.ASKED_SYSTEM) return 'A';
     if (system === care.TOLD_SYSTEM) return 'A';
     if (system.startsWith(tl.ROUTER_SYSTEM)) return fill ?? '{}';
-    // The premise check's reply is one short check and its answer.
-    if (system === premiseLogic.PREMISE_SYSTEM) return 'Was there a World Cup in 2022? Yes.';
+    // The premise check's statement: a question that states nothing comes back as it was.
+    if (system === premiseLogic.CLAIM_SYSTEM) return 'Who won the 2022 World Cup?';
     // An alarm said with no digits is taken apart: the hour named and what stands beside it.
     if (system === clockHalf.CLOCK_PARTS_SYSTEM) return 'en; 7; 0';
     if (system === clockHalf.CLOCK_CHECK_SYSTEM) return 'English; whole hour';
@@ -663,6 +671,33 @@ describe('phone round 21 Dec: nothing in front of the answer or the card that it
     expect(answers[0].prompt).not.toContain(lookupLogic.LOOKUP_HINT);
   });
 
+  test('a plain answer the model turns into a lookup: its statement is checked, also with a note that only shapes the answer', async () => {
+    // Phone, 22 Dec: "the model was not sure", then no `[lookup] premise` line.
+    global.fetch = jest.fn(async () => {
+      throw new Error('offline');
+    }) as never;
+    for (const [note, look] of [
+      ['none', 'B'],
+      ['advice', 'E'],
+      ['personal', 'F'],
+    ] as const) {
+      mockWeb = true;
+      startNewChat(0);
+      const r = await run('Who won the 2022 World Cup?', (system, prompt) =>
+        prompt.includes(lookupLogic.LOOKUP_HINT)
+          ? 'LOOKUP'
+          : system === care.CARE_CHECK_SYSTEM
+            ? look
+            : model('answer')(system),
+      );
+      mockWeb = false;
+      expect([note, r.passes.map((p) => p.name)]).toEqual([
+        note,
+        expect.arrayContaining(['premise']),
+      ]);
+    }
+  });
+
   test('Online off: a web question takes only the notes that really match it, two at most', async () => {
     // Phone, 21 Dec (second run): `pass=answer prefill=585tok/6330ms`, the first word at 11.7 s.
     // The four nearest notes and five saved facts went in whatever they were about.
@@ -738,5 +773,57 @@ describe('memory work nobody waits for', () => {
     expect(bb.memoryWorkAllowed(true)).toBe(true);
     expect(bb.memoryWorkAllowed(false)).toBe(false);
     (AppState as { currentState: unknown }).currentState = was;
+  });
+});
+
+describe('a card waits and the check beside it still runs (Pixel 5, 27 Dec)', () => {
+  // The alarm's card is up and its check (told) is being asked; its reply asks for more passes.
+  const cardUp = async () => {
+    let letGo = () => {};
+    const held = new Promise<void>((r) => (letGo = r));
+    mockHold = (s) => (s === care.TOLD_SYSTEM ? held : undefined);
+    const m = model('alarm', '{"tool":"alarm","args":{"time":"07:00","do":"set"}}');
+    mockReplies = (s) => (s === care.TOLD_SYSTEM ? 'B' : m(s));
+    llm.holdBackground();
+    const done = answer('Wake me at 7', null, () => {});
+    const turns = async () => {
+      for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 5));
+    };
+    for (let i = 0; i < 20 && !approvals.approvalWaiting(); i++) await turns();
+    expect(approvals.approvalWaiting()).toBe(true);
+    await turns();
+    expect(label(mockCalls.at(-1)!)).toBe('told');
+    mockDone.length = 0;
+    return { letGo, done, turns };
+  };
+  afterEach(() => {
+    mockHold = () => undefined;
+    llm.releaseBackground();
+  });
+
+  test('no prompt is read in between its passes; the chat’s start is, once they are done', async () => {
+    const { letGo, done, turns } = await cardUp();
+    llm.prepareChat({ system: 'NEW CHAT', turns: [] });
+    await turns();
+    letGo();
+    await turns();
+    expect(mockDone.length).toBeGreaterThan(2);
+    expect(mockDone.at(-1)).toBe('read');
+    expect(mockDone.slice(0, -1)).not.toContain('read');
+    const card = notices.all.find((n) => n.approval && !n.draft)!;
+    notices.act(card.key, 'deny', Date.now() + 10 * 60_000);
+    await done;
+  });
+
+  test('the person writes again: the check is stopped and asks nothing more', async () => {
+    const { letGo, done } = await cardUp();
+    const cancel = native.llmCancel as jest.Mock;
+    cancel.mockClear();
+    expect(approvals.lapseApproval()).toBe(true);
+    expect(cancel).toHaveBeenCalled();
+    letGo();
+    await done;
+    // The next message's own passes come right after: none of the closed card's stands between.
+    expect(label(mockCalls.at(-1)!)).toBe('told');
   });
 });

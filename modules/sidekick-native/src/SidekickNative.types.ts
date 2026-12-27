@@ -400,7 +400,14 @@ export type VideoSlice = {
 };
 
 /** [sig]: iPhone, the frame's brightness grid (16 × 12, 0..1), so a frame that did not change can be told. */
-export type FrameRef = { at: number; path: string; sig?: number[] };
+/** [sharp], [dark]: the live camera's newest frames on Android, measured as in FrameEvent below. */
+export type FrameRef = {
+  at: number;
+  path: string;
+  sig?: number[];
+  sharp?: number;
+  dark?: number;
+};
 
 /** A lens the phone hands to apps (cameraLenses): the choices for the live camera's lens. */
 export type CameraLensInfo = {
@@ -482,4 +489,24 @@ export type FrameJournalEntry = JournalPlace & {
 
 /** not-a-backup, newer, wrong-passphrase, damaged, or io (the phone could not read or write). */
 /** `detail` (Android, code "io"): the kind of error the phone threw, for the log only. */
+/** Long file work that can be watched and stopped (`save` counts in MB, the others in files). */
+export type FileJobName = 'export' | 'save' | 'backup' | 'restore';
+
+export type ExportZip = {
+  /** The address of the picked folder, or `file://…`. */
+  folder: string;
+  name: string;
+  /** Single files: their names in the zip and where they are. */
+  names: string[];
+  paths: string[];
+  /** Whole folders, the same way; one that is not there is skipped. */
+  dirNames: string[];
+  dirs: string[];
+};
+
+/** `missing`: files that were there and could not be read. `code`: 'stopped', 'no-space' or 'io'. */
+export type SavedFile =
+  | { ok: true; name: string; files?: number; missing?: number }
+  | { ok: false; code: string; detail?: string };
+
 export type BackupStep = { ok: true; files: number } | { ok: false; code: string; detail?: string };

@@ -154,4 +154,49 @@ class BackupFileTest {
     assertEquals(700, BackupFile.readUpTo(slow, 5000).size)
     assertEquals(0, BackupFile.readUpTo(slow, 10).size)
   }
+
+  @Test(timeout = 60_000)
+  fun fiveAndAHalfThousandFilesGoInAndComeOutInSeconds() {
+    val dir = tmp()
+    val from = (0 until 5_500).map { n -> File(dir, "in$n").apply { writeBytes(ByteArray(2_000 + n % 500) { (it + n).toByte() }) } }
+    val file = File(dir, "x.sidekick")
+    val out = File(dir, "out")
+    val made = FileJob()
+    val opened = FileJob()
+    val t0 = System.nanoTime()
+    BackupFile.write(file, "pw", from.mapIndexed { n, f -> "f/$n" to f }, iterations = 10, job = made)
+    BackupFile.read(file, "pw", out, opened)
+    val moved = from.indices.count { BackupFile.moveInto(File(out, "f/$it"), File(dir, "phone/photos/$it.jpg")) }
+    val ms = (System.nanoTime() - t0) / 1_000_000
+    println("backup and restore of 5,500 files: $ms ms")
+    assertEquals(listOf(5_500, 5_500, 5_500), listOf(made.done, opened.done, moved))
+    assertArrayEquals(from[4321].readBytes(), File(dir, "phone/photos/4321.jpg").readBytes())
+    assertTrue("$ms ms", ms < 20_000)
+  }
+
+  @Test
+  fun aStopLeavesNoBackupAndNoOpenedFiles() {
+    val dir = tmp()
+    val f = File(dir, "in").apply { writeText("x") }
+    val file = File(dir, "x.sidekick")
+    val stopped = FileJob().apply { stop() }
+    val ends = { block: () -> Unit -> try { block(); "done" } catch (e: Exception) { FileJob.reason(e) } }
+    assertEquals("stopped", ends { BackupFile.write(file, "pw", listOf("a" to f), iterations = 10, job = stopped) })
+    assertFalse(file.exists())
+    BackupFile.write(file, "pw", listOf("a" to f), iterations = 10)
+    assertEquals("stopped", ends { BackupFile.read(file, "pw", File(dir, "out"), stopped) })
+    assertFalse(File(dir, "out").exists())
+  }
+
+  @Test
+  fun aRestoredFileTakesThePlaceOfTheOneThere() {
+    val dir = tmp()
+    val from = File(dir, "new").apply { writeText("new") }
+    val to = File(dir, "a/b.jpg").apply { parentFile!!.mkdirs(); writeText("old") }
+    assertTrue(BackupFile.moveInto(from, to))
+    assertEquals("new", to.readText())
+    assertFalse(from.exists())
+    assertFalse(BackupFile.moveInto(File(dir, "gone"), to))
+    assertEquals("new", to.readText())
+  }
 }

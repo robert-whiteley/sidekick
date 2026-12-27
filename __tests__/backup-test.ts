@@ -21,6 +21,8 @@ const { DatabaseSync } = (
   process as unknown as { getBuiltinModule(id: string): { DatabaseSync: new (p: string) => Db } }
 ).getBuiltinModule('node:sqlite');
 
+const mockStop: string[] = [];
+const mockMoves: number[] = [];
 const mockState: { db: Db; root: string; kv: Map<string, string>; free: number } = {
   db: new DatabaseSync(':memory:'),
   root: '',
@@ -67,15 +69,6 @@ jest.mock('expo-file-system', () => {
     writeSync(data: string | Uint8Array) {
       nodeFs.writeFileSync(local(this.uri), data);
     }
-    // Like the native module: done only when the promise settles.
-    move(to: File) {
-      return new Promise<void>((done) =>
-        setTimeout(() => {
-          nodeFs.renameSync(local(this.uri), local(to.uri));
-          done();
-        }, 1),
-      );
-    }
   }
   return {
     File,
@@ -107,7 +100,19 @@ jest.mock('../modules/sidekick-native', () => {
         return true;
       },
       listenStop: () => {},
+      fileJob: () => null,
+      fileJobStop: (job: string) => void mockStop.push(job),
+      moveFiles: async (from: string[], to: string[]) => {
+        mockMoves.push(from.length);
+        return from.map((f, i) => {
+          if (!nodeFs.existsSync(f)) return false;
+          nodeFs.mkdirSync(nodePath.dirname(to[i]), { recursive: true });
+          nodeFs.renameSync(f, to[i]);
+          return true;
+        });
+      },
       backupWrite: async (dest: string, pass: string, names: string[], paths: string[]) => {
+        if (mockStop.length) return { ok: false, code: 'stopped' };
         const entries = names
           .map((name, i) => ({ name, p: paths[i] }))
           .filter((e) => nodeFs.existsSync(e.p))
@@ -166,7 +171,7 @@ jest.mock('@/memory/db', () => {
 jest.mock('@/backup/self-check', () => ({ formatWorks: async () => true }));
 
 // eslint-disable-next-line import/first
-import { BackupError, makeBackup, restoreBackup } from '@/backup/backup';
+import { BackupError, makeBackup, restoreBackup, stopBackup } from '@/backup/backup';
 // eslint-disable-next-line import/first
 import {
   backupFileName,
@@ -304,6 +309,51 @@ function fillOld(p: typeof mockState) {
 
 beforeEach(() => jest.spyOn(console, 'log').mockImplementation(() => {}));
 afterEach(() => jest.restoreAllMocks());
+
+describe('a backup with thousands of files', () => {
+  test('5,500 come back in one native call, in a few seconds', async () => {
+    const old = phone();
+    fs.mkdirSync(`${old.root}/data/photos`, { recursive: true });
+    const add = old.db.prepare(
+      "INSERT INTO moments (id, kind, at, photo_path) VALUES (?, 'photo', ?, ?)",
+    );
+    for (let n = 1; n <= 5500; n++) {
+      fs.writeFileSync(`${old.root}/data/photos/${n}.jpg`, `photo ${n}`);
+      add.run(n, n, `${old.root}/data/photos/${n}.jpg`);
+    }
+    use(old);
+    const made = await makeBackup('horse battery');
+    expect(made.files).toBe(5500);
+    const fresh = phone();
+    const copy = `${fresh.root}/in.sidekick`;
+    fs.copyFileSync(made.path, copy);
+    use(fresh);
+    mockMoves.length = 0;
+    const t0 = Date.now();
+    const back = await restoreBackup(copy, 'horse battery');
+    expect(back.files).toBe(5500);
+    // One call for each file took as long as the pictures were many, with the memories already replaced.
+    expect(mockMoves).toEqual([5500]);
+    expect(Date.now() - t0).toBeLessThan(20_000);
+    expect(fs.readFileSync(`${fresh.root}/data/photos/4321.jpg`, 'utf8')).toBe('photo 4321');
+  });
+
+  test('Stop ends it and says so; the next one runs', async () => {
+    const old = phone();
+    fillOld(old);
+    use(old);
+    const steps: string[] = [];
+    const p = makeBackup('horse battery', (step) => {
+      steps.push(step);
+      stopBackup();
+    });
+    await expect(p).rejects.toMatchObject({ code: 'stopped' });
+    expect(steps).toEqual(['reading']);
+    expect(fs.existsSync(`${old.root}/backup-work/make`)).toBe(false);
+    mockStop.length = 0;
+    expect((await makeBackup('horse battery')).files).toBe(2);
+  });
+});
 
 describe('a backup restored on another phone', () => {
   test('brings back the chat, memories, people, facts, reminders, settings and files', async () => {

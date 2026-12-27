@@ -5,9 +5,9 @@
  * For the action router: `readCalls`, `answerCalls`, `lastCaller`.
  */
 import { findContact } from './contacts';
-import { integrationsNative } from './native';
+import { integrationsNative, messageThreads } from './native';
 import { isOn } from './prefs';
-import { ensureTelephony } from './sms';
+import { callLogMissing, ensureTelephony } from './sms';
 import {
   type CallItem,
   callToReturn,
@@ -18,6 +18,7 @@ import {
 } from './sms-logic';
 import type { PlannedAction } from './types';
 import { needAccess } from '@/engine/access';
+import { t } from '@/i18n';
 
 /** Calls in the window of [ask], newest first; null when the call log can't be read. */
 export async function readCalls(ask: TelephonyAsk, now = Date.now()): Promise<CallItem[] | null> {
@@ -42,10 +43,41 @@ export async function readCalls(ask: TelephonyAsk, now = Date.now()): Promise<Ca
   return items;
 }
 
+/**
+ * A build without the call log permission: say so, with what the phone app's notifications show
+ * when Sidekick may read them (never worded as the call history).
+ */
+function withoutCallLog(ask: Extract<TelephonyAsk, { type: 'calls' }>): PlannedAction {
+  const no = t('This version of Sidekick can’t see your call history.');
+  const reply = (more: string): PlannedAction => ({ kind: 'reply', text: `${no} ${more}` });
+  if (!integrationsNative()?.notificationAccess() || !isOn('notifications', 'read'))
+    return reply(
+      t(
+        'With notification access, under Settings → Connections → Notifications, I can read out missed-call notifications. Your Phone app has the full list.',
+      ),
+    );
+  const name = ask.name?.toLowerCase().split(' ')[0];
+  const shown = messageThreads(false).filter(
+    (n) =>
+      n.phoneApp &&
+      (!ask.range || (n.at >= ask.range.from && n.at <= ask.range.to)) &&
+      (!name || `${n.sender} ${n.text}`.toLowerCase().includes(name)),
+  );
+  if (!shown.length)
+    return reply(
+      t(
+        'I see no notification from your phone app that answers this. Your Phone app has the full list.',
+      ),
+    );
+  const lines = shown.slice(0, 8).map((n) => `${n.sender}: ${n.text.replace(/\s+/g, ' ')}`);
+  return reply(`${t('Your phone app’s notifications show:')}\n${lines.join('\n')}`);
+}
+
 export async function answerCalls(
   ask: Extract<TelephonyAsk, { type: 'calls' }>,
   now = Date.now(),
 ): Promise<PlannedAction> {
+  if (callLogMissing()) return withoutCallLog(ask);
   if (!isOn('calls', 'log'))
     return { kind: 'reply', text: 'Call history is off in Settings → Connections → Calls.' };
   const access = await ensureTelephony('callLog');
@@ -62,6 +94,13 @@ export async function answerCalls(
 export async function lastCaller(
   now = Date.now(),
 ): Promise<{ name: string; to: string } | PlannedAction> {
+  if (callLogMissing())
+    return {
+      kind: 'reply',
+      text: t(
+        'This version of Sidekick can’t see your call history, so I can’t tell who rang last. Tell me who to call.',
+      ),
+    };
   if (!isOn('calls', 'log'))
     return { kind: 'reply', text: 'Call history is off in Settings → Connections → Calls.' };
   const access = await ensureTelephony('callLog');

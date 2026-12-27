@@ -6,7 +6,7 @@ import SidekickNative from '../../modules/sidekick-native';
 import { closeDb, getDb } from '@/memory/db';
 import { setPassphrase } from '@/backup/backup';
 import { t } from '@/i18n';
-import { deleteEverything, exportEverything } from '@/memory/store';
+import { deleteEverything, writeMemoryJson } from '@/memory/store';
 import { forgetConversation } from './assistant';
 import { modelsDir } from './paths';
 import {
@@ -15,10 +15,12 @@ import {
   IPHONE_FOLDERS_OUTSIDE,
   KV_NOT_EXPORTED,
 } from '@/memory/kept-data';
+import { friendlyError } from './friendly-error';
 import { errorLabel } from './log';
+import { holdWhile } from './tasks-hold';
 
 /**
- * Export everything to a folder the user picks, and Delete all data (docs/PLAN-v2.md "Quality
+ * Export everything into one zip in a folder the user picks, and Delete all data (docs/PLAN-v2.md "Quality
  * of life", "Uninstall").
  *
  * Where things live (all removed by Android on uninstall, with allowBackup off): memories,
@@ -50,63 +52,174 @@ function keptFolder(rel: string): string {
   return `${filesDir()}/${rel}`;
 }
 
-export type ExportResult = { folder: string; files: number } | null;
+/** Where each exported folder is on this phone, by its name in the export. */
+const exportFolders = (): Record<string, string> =>
+  Object.fromEntries(Object.entries(EXPORTED_FOLDERS).map(([k, rel]) => [k, keptFolder(rel)]));
+
+export type ExportResult = { folder: string; files: number; missing: number } | null;
 
 /** What the export did, in the app's language. */
-export const exportedText = (r: { folder: string; files: number }): string =>
-  r.files === 1
-    ? t('Exported 1 file to “{folder}”.', { folder: r.folder })
-    : t('Exported {n} files to “{folder}”.', { n: r.files, folder: r.folder });
+export const exportedText = (r: { folder: string; files: number; missing?: number }): string => {
+  const done =
+    r.files === 1
+      ? t('Exported 1 file to “{folder}”.', { folder: r.folder })
+      : t('Exported {n} files to “{folder}”.', { n: r.files, folder: r.folder });
+  if (!r.missing) return done;
+  return `${done} ${
+    r.missing === 1
+      ? t('1 file could not be read and is not in it.')
+      : t('{n} files could not be read and are not in it.', { n: r.missing })
+  }`;
+};
+
+export class ExportError extends Error {
+  constructor(public code: 'stopped' | 'no-space' | 'io') {
+    super(`export ${code}`);
+  }
+}
+
+/** Why there is no export, in the app's language. */
+export function exportFailedText(e: unknown): string {
+  const code = e instanceof ExportError ? e.code : null;
+  if (code === 'stopped') return t('Export stopped. Nothing was saved.');
+  if (code === 'no-space' || friendlyError(e).kind === 'storage')
+    return t(
+      'There is not enough free storage for the export, so nothing was saved. Free some space or pick another folder, then try again.',
+    );
+  return t(
+    'The export could not be written, so nothing was saved. Try again, or pick another folder.',
+  );
+}
+
+/** How far the export going on now is; total 0 while the words are collected. Null: none. */
+export type ExportProgress = { done: number; total: number; stopping: boolean };
+
+let progress: ExportProgress | null = null;
+let running: Promise<ExportResult> | null = null;
+const listeners = new Set<() => void>();
+
+export const exportProgress = () => progress;
+
+export function onExportProgress(f: () => void): () => void {
+  listeners.add(f);
+  return () => void listeners.delete(f);
+}
+
+function show(p: ExportProgress | null) {
+  progress = p;
+  listeners.forEach((f) => f());
+}
+
+/** Ends the export going on now; nothing of it is left in the folder. */
+export function stopExport() {
+  if (!progress) return;
+  show({ ...progress, stopping: true });
+  SidekickNative.fileJobStop('export');
+}
+
+/** The words on their way into the zip. */
+const workDir = () => `${filesDir()}/backup-work/export`;
+
+/** Set while an export is made: still there at the next start, the app was closed in the middle. */
+const RUNNING_KEY = 'export.running.v1';
+
+/** Whether the last export was cut off by the app being closed; says it once. */
+export function exportCutOff(): boolean {
+  if (running || !SidekickNative.kvGet(RUNNING_KEY)) return false;
+  SidekickNative.kvSet(RUNNING_KEY, null);
+  SidekickNative.deleteFile(workDir());
+  return true;
+}
 
 /**
- * Asks for a folder (the system picker), then writes into a new "Sidekick export <date>" folder
- * there: memory.zip (all it keeps as JSON, kept-data.ts, plus the photos) and the video, stills,
- * audio, edited pictures and receipt sheets. Null if the user closed the picker.
+ * Asks for a folder (the system picker), then writes one "Sidekick export <date>.zip" into it:
+ * memory.json (all it keeps, kept-data.ts), the photos, video, stills, audio, edited pictures and
+ * receipt sheets. The native side writes it as a stream straight into the folder (ExportZip.kt,
+ * ExportZip.swift). It used to copy each file into the folder by itself: before each, Android was
+ * asked for the name of every file already there, so 5,500 files would have taken hours.
+ * Until it is whole its name ends in ".part". Null if the user closed the picker; else an ExportError.
  */
 export async function exportAllData(): Promise<ExportResult> {
+  if (running) return running;
   let target: Directory;
   try {
     target = await Directory.pickDirectoryAsync();
   } catch {
     return null;
   }
-  const zipPath = await exportEverything();
-  const name = exportFolderName();
-  const out = target.createDirectory(name);
-  let files = 0;
-  const zip = new File(`file://${zipPath}`);
-  try {
-    await zip.copy(out);
-    files++;
-  } finally {
-    SidekickNative.deleteFile(zipPath);
-  }
-  for (const [kind, rel] of Object.entries(EXPORTED_FOLDERS)) {
-    const src = new Directory(`file://${encodeURI(keptFolder(rel))}`);
-    if (!src.exists) continue;
-    const dst = out.createDirectory(kind);
-    const copyAll = async (d: Directory, to: Directory) => {
-      for (const e of d.list()) {
-        if (e instanceof Directory) await copyAll(e, to.createDirectory(e.name));
-        else {
-          await e.copy(to);
-          files++;
-        }
-      }
-    };
-    await copyAll(src, dst);
-  }
-  record({
-    tool: 'export_data',
-    kind: 'file',
-    app: 'Files',
-    item: name,
-    open: null,
-    status: 'done',
-    note: 'Saved your export in the folder you chose.',
-    by: 'sidekick',
+  running ??= exportTo(target).finally(() => {
+    running = null;
   });
-  return { folder: name, files };
+  return running;
+}
+
+async function exportTo(target: Directory): Promise<ExportResult> {
+  const t0 = Date.now();
+  show({ done: 0, total: 0, stopping: false });
+  SidekickNative.kvSet(RUNNING_KEY, '1');
+  const poll = setInterval(() => {
+    if (progress?.stopping) return SidekickNative.fileJobStop('export');
+    const p = SidekickNative.fileJob('export');
+    if (p && progress) show({ ...progress, ...p });
+  }, 500);
+  try {
+    const r = await holdWhile(() =>
+      writeExportZip(target.uri, `${exportFolderName()}.zip`, () => {
+        if (progress?.stopping) throw new ExportError('stopped');
+      }),
+    );
+    console.log(`[export] made: ${r.files} files, ${r.missing} unread, ${Date.now() - t0} ms`);
+    record({
+      tool: 'export_data',
+      kind: 'file',
+      app: 'Files',
+      item: r.folder,
+      open: null,
+      status: 'done',
+      note: 'Saved your export in the folder you chose.',
+      by: 'sidekick',
+    });
+    return r;
+  } catch (e) {
+    const why = e instanceof ExportError ? e.code : errorLabel(e);
+    console.log(`[export] ended after ${Date.now() - t0} ms: ${why}`);
+    throw e;
+  } finally {
+    clearInterval(poll);
+    SidekickNative.kvSet(RUNNING_KEY, null);
+    show(null);
+  }
+}
+
+/** The zip itself, into [folder] (an address); [check] throws when it should stop. */
+async function writeExportZip(
+  folder: string,
+  name: string,
+  check: () => void,
+): Promise<NonNullable<ExportResult>> {
+  const work = workDir();
+  SidekickNative.deleteFile(work);
+  try {
+    const json = `${work}/memory.json`;
+    const folders = exportFolders();
+    const file = new File(`file://${encodeURI(json)}`);
+    file.create({ intermediates: true });
+    const write = (text: string) => file.writeSync(text, { append: true });
+    const photos = await writeMemoryJson(write, folders, check);
+    check();
+    const r = await SidekickNative.exportZip({
+      folder,
+      name,
+      names: ['memory.json', ...photos.map((p) => p.name)],
+      paths: [json, ...photos.map((p) => p.path)],
+      dirNames: Object.keys(folders),
+      dirs: Object.values(folders),
+    });
+    if (!r.ok) throw new ExportError(r.code === 'stopped' || r.code === 'no-space' ? r.code : 'io');
+    return { folder: r.name, files: r.files ?? 0, missing: r.missing ?? 0 };
+  } finally {
+    SidekickNative.deleteFile(work);
+  }
 }
 
 async function restartApp() {
@@ -157,6 +270,11 @@ async function clearSmallStores() {
  * Elsewhere the files and database are cleared and the app restarts.
  */
 export async function deleteAllData(): Promise<void> {
+  // An export still going on ends first, so its unfinished file is gone from the picked folder.
+  if (progress) {
+    stopExport();
+    await Promise.race([running?.catch(() => null), new Promise((done) => setTimeout(done, 5000))]);
+  }
   try {
     SidekickNative.listenStop();
   } catch {

@@ -21,11 +21,16 @@ const FAMILY: Record<string, string[]> = {
 };
 
 function norm(s: string): string {
-  return s
-    .toLowerCase()
-    .replace(/[^a-z0-9 ]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return (
+    s
+      .normalize('NFKD')
+      .replace(/\p{Diacritic}/gu, '')
+      .toLowerCase()
+      // Any script: a name in Japanese was nothing at all, and so matched every other one.
+      .replace(/[^\p{L}\p{N} ]/gu, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+  );
 }
 
 function aliases(name: string): string[] {
@@ -80,6 +85,27 @@ export function topContacts(said: string, list: ContactMatch[]): ContactMatch[] 
     else if (s === bestScore && s > 0) best.push(c);
   }
   return best;
+}
+
+const nameWords = (s: string) =>
+  s
+    .normalize('NFKC')
+    .toLowerCase()
+    .match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+
+/**
+ * Whether [said] is a name of [c] in whole words, in any script: not only the start of one, as
+ * [topContacts] also takes ("her" finds Herbert).
+ */
+export function hasName(said: string, c: ContactMatch): boolean {
+  const wants = nameWords(said);
+  if (!wants.length) return false;
+  const all = [...nameWords(c.name), ...nameWords(c.nickname ?? '')];
+  return (
+    wants.every((w) => all.includes(w)) ||
+    // "Mother" for a contact saved as Mum.
+    aliases(said).some((a) => !!a && all.includes(a))
+  );
 }
 
 async function api() {
