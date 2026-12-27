@@ -18,6 +18,7 @@ import {
   ENGLISH_SYSTEM,
   mayBeSnooze,
   FROM_SYSTEM,
+  HOLD_SYSTEM,
   parseFrom,
   SCOPE_SYSTEM,
   type ScopeNote,
@@ -26,7 +27,6 @@ import {
   writtenIn,
 } from '@/engine/notification-scope-logic';
 import type { MessageThread } from '@/integrations/native';
-import { NOTIFIED_SYSTEM } from '@/engine/decide-logic';
 import { matchApp } from '@/integrations/phone-controls-logic';
 
 const on = { askBeforeApps: true, grantedForRequest: false, routine: false };
@@ -236,6 +236,14 @@ describe('whose notifications, settled', () => {
       const kept = await settle('no zebra pings', { do: 'clear', from: 'Zebra' }, { name });
       expect(kept.out).toEqual({ do: 'clear', from: 'Zebra' });
     }
+  });
+  it('a summary of all with a length is a snooze when the request reads as one', async () => {
+    const run = (letter: string) =>
+      settledNotifications('zzz 20', { do: 'summary', minutes: 20 }, async (_p, system) =>
+        system === HOLD_SYSTEM ? letter : system === FROM_SYSTEM ? 'ALL' : 'NONE',
+      );
+    expect(await run('A')).toMatchObject({ do: 'snooze', minutes: 20 });
+    expect(await run('C')).toMatchObject({ do: 'summary', minutes: 20 });
   });
   it('an app the request writes that is not on the phone is not swapped for one that is', async () => {
     const call = { do: 'snooze', from: 'Zebra' };
@@ -451,6 +459,41 @@ describe('the argument step', () => {
   });
 });
 
+describe('put off, where the pass wrote told or cleared', () => {
+  const settled = async (
+    call: Record<string, unknown>,
+    letter: string,
+    how: { held?: boolean; moved?: boolean } = {},
+  ) => {
+    let asked = 0;
+    const out = await settledNotifications(
+      'zzz qqq vvv',
+      call,
+      async (_p, system) => {
+        if (system === HOLD_SYSTEM) asked++;
+        return system === HOLD_SYSTEM ? letter : system === NAME_SYSTEM ? 'NONE' : 'ALL';
+      },
+      () => PHONE,
+      undefined,
+      how,
+    );
+    return { does: out.do, asked };
+  };
+  it('all of them are cleared only when no reading says put off', async () => {
+    expect(await settled({ do: 'clear' }, 'A')).toEqual({ does: 'snooze', asked: 1 });
+    expect(await settled({ do: 'clear' }, 'C')).toEqual({ does: 'clear', asked: 1 });
+  });
+  it('a summary that came from a routine is read, a plain one is not', async () => {
+    const moved = await settled({ do: 'summary' }, 'A', { moved: true });
+    expect(moved).toEqual({ does: 'snooze', asked: 1 });
+    expect(await settled({ do: 'summary' }, 'A')).toEqual({ does: 'summary', asked: 0 });
+  });
+  it('a request read as put off already is not asked again', async () => {
+    const held = await settled({ do: 'summary', since: 5 }, '', { held: true });
+    expect(held).toEqual({ does: 'snooze', asked: 0 });
+  });
+});
+
 describe('asked which, before any card', () => {
   it('asks for the marker and for a sentence in the slot', () => {
     expect(whichNotifications('missed', { do: 'snooze', from: ASK_WHICH }, 'q')).toBe(
@@ -524,7 +567,7 @@ describe('fillCall never sets up something else for a snooze', () => {
   const run = (letter: string, missed: string) =>
     fillCall('zzz qqq 12 vvv', 'reminder', {
       ask: async (prompt, system) =>
-        system === NOTIFIED_SYSTEM
+        system === HOLD_SYSTEM
           ? letter
           : system.includes('missed') || prompt.includes('missed')
             ? missed
@@ -546,7 +589,7 @@ describe('fillCall never sets up something else for a snooze', () => {
       fillCall(q, 'timer', {
         notifying: () => PHONE,
         ask: async (_p, system) => {
-          if (system !== NOTIFIED_SYSTEM) return '{"minutes":12}';
+          if (system !== HOLD_SYSTEM) return '{"minutes":12}';
           asked++;
           return 'C';
         },

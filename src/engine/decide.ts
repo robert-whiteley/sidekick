@@ -154,7 +154,7 @@ import { parsePremise, PREMISE_SYSTEM, PREMISE_TOKENS, premisePrompt } from './p
 import { type DeviceState, offeredNow } from './device-tools-logic';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { TOOL_RISK } from './approval-logic';
-import { ENGLISH_SYSTEM, FROM_SYSTEM } from './notification-scope-logic';
+import { ENGLISH_SYSTEM, FROM_SYSTEM, HOLD_SYSTEM } from './notification-scope-logic';
 import {
   ACCESS_SYSTEM,
   STOP_SYSTEM,
@@ -227,6 +227,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   // On the way to the card of a clear or snooze, and of some settings (tools.ts).
   FROM_SYSTEM,
   ENGLISH_SYSTEM,
+  HOLD_SYSTEM,
   WHOSE_SYSTEM,
   STRAY_SYSTEM,
   ACCESS_SYSTEM,
@@ -1626,7 +1627,7 @@ export async function decideRequest(
     if (tool && now.some((t) => t.name === tool)) {
       routineSaid = tool;
       if (tool !== 'routine') {
-        r.decision = { kind: 'do', tool };
+        r.decision = { kind: 'do', tool, ...(tool === 'missed' ? { moved: true } : {}) };
         r.reply = `${r.reply} > ${tool}`;
       }
       toldAsks = true;

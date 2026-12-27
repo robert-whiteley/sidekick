@@ -83,6 +83,51 @@ const letters = (v: string) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, '');
 
+const holdCase = (request: string) => `Request: ${JSON.stringify(request)}\nLetter:`;
+
+/** Made up; none is a bench line. */
+const HOLD_CASES: [string, string][] = [
+  ['Keep every ping away for 5 minutes', 'A'],
+  ['Schieb den Wecker um 5 Minuten', 'B'],
+  ['Halt alles, was reinkommt, eine Stunde zurück', 'A'],
+  ['Remind me in an hour to stretch', 'B'],
+  ['Mets les alertes de Mail en attente', 'A'],
+  ['Wake me 5 minutes later', 'B'],
+  ['Pospón los avisos de Reloj media hora', 'A'],
+  ['Zet een timer van 5 minuten', 'B'],
+  ['Pausa per gli avvisi di Calendario', 'A'],
+  ['Sposta la riunione alle 5', 'B'],
+  ['Mute the Phone app for a while', 'A'],
+  ['Powiadom mnie o 5, że mam zadzwonić', 'B'],
+  ['お知らせは全部あとで', 'A'],
+  ['5分後にもう一度鳴らして', 'B'],
+  ['Alle Meldungen vorlesen', 'C'],
+  ['Wipe the whole list of alerts', 'C'],
+];
+
+/**
+ * Whether a request filled as something to do later is one to hold notifications back. The wider
+ * question about notifications (decide-logic.ts NOTIFIED_SYSTEM) names alarms, timers and
+ * reminders in its "anything else", and said so for each of these ("all alerts away for 10
+ * minutes", "snooze the Clock app": 5 of 5, probe, 24 Dec).
+ */
+export const HOLD_SYSTEM =
+  'You read what a request to a phone assistant wants put off or kept quiet, in any language. One letter.\n' +
+  'A: notifications, alerts or messages coming in, all of them or those of an app it names (also the clock, calendar or phone app)\n' +
+  'B: an alarm, a timer, a reminder or an event itself: set, moved or put off; or a thing I have to do\n' +
+  'C: anything else\n\n' +
+  HOLD_CASES.map(([q, letter]) => `${holdCase(q)} ${letter}`).join('\n\n');
+
+export const HOLD_TOKENS = 2;
+
+export const holdPrompt = (question: string) => holdCase(question.slice(0, 300));
+
+/** True: notifications; false: something else; null: no clear letter. */
+export function parseHold(reply: string): boolean | null {
+  const m = /^[\s"'`*([]*([ABC])(?![a-z])/i.exec(reply.normalize('NFKC'));
+  return m ? m[1].toUpperCase() === 'A' : null;
+}
+
 /** From this share of the request on, what a reminder or routine is to say is the request itself. */
 const WHOLE_SHARE = 0.7;
 
@@ -455,8 +500,22 @@ export async function settledNotifications(
   ask: ScopeAsk,
   notifying?: () => Promise<Notifying> | Notifying,
   note?: (how: ScopeNote, before: Record<string, unknown>) => void,
+  /** [held]: read as one to put notifications off; [moved]: another tool's pick moved here. */
+  { held, moved }: { held?: boolean; moved?: boolean } = {},
 ): Promise<Record<string, unknown>> {
-  const args = withLength(call);
+  let args = withLength(call);
+  const putOff = async () =>
+    parseHold(await ask(holdPrompt(question), HOLD_SYSTEM, HOLD_TOKENS).catch(() => '')) === true;
+  // Filled as told or cleared, where it is to be put off: read as that already (held), or one letter
+  // asked of a summary with a length or one that came here from a routine (moved). A plain summary
+  // takes no pass more (probes, 24 Dec).
+  const told = args.do === 'summary';
+  const unsure =
+    told && (typeof args.minutes === 'number' || (moved && !text(args.from) && !text(args.about)));
+  if ((held && (told || args.do === 'clear')) || (unsure && (await putOff()))) {
+    const { since: _since, ...rest } = args;
+    args = { ...rest, do: 'snooze' };
+  }
   if (!actsOn(args)) return call;
   const about = text(args.about);
   const done = (how: ScopeNote, from?: string) => {
@@ -464,6 +523,12 @@ export async function settledNotifications(
     const { from: _from, about: _about, ...rest } = args;
     // What to find means nothing to a clear or snooze: it goes when the app is known.
     return from ? { ...rest, from } : { ...rest, ...(about ? { about } : {}) };
+  };
+  // A clear of all of them cannot be undone: it is read once for whether they are to be put off
+  // ("Schlummern für alle Benachrichtigungen" was filled as a clear; probe, 24 Dec).
+  const everyone = async () => {
+    if (args.do === 'clear' && (await putOff())) args = { ...args, do: 'snooze' };
+    return done('all, read twice');
   };
   const read = (prompt: string, system: string, tokens: number) =>
     ask(prompt, system, tokens).catch(() => '');
@@ -514,7 +579,7 @@ export async function settledNotifications(
   if (from && typeof from === 'object')
     return done('name asked again', name === 'none' ? (seen[0] ?? from.name) : name.name);
   // No name either way, and nothing that has notifications waiting is written: all of them.
-  if (from === 'all' && name === 'none' && !waitingSeen) return done('all, read twice');
+  if (from === 'all' && name === 'none' && !waitingSeen) return everyone();
   // The copy was no reading, or is at odds with the name: one letter settles it, or the person
   // is asked. It leans to all, so it never settles that against a name, or where the request was
   // copied back: "everything from <an app not on the phone>" became all that way.
@@ -522,7 +587,6 @@ export async function settledNotifications(
   if (!scope || scope === 'other') return done('asked which: unsure', ASK_WHICH);
   if (scope === 'one' && name !== 'none') return done('name asked again', name.name);
   if (scope === 'one' && seen.length === 1) return done('name asked again', seen[0]);
-  if (scope === 'all' && name === 'none' && !waitingSeen && from !== 'unsure')
-    return done('all, read twice');
+  if (scope === 'all' && name === 'none' && !waitingSeen && from !== 'unsure') return everyone();
   return done('asked which: readings at odds', ASK_WHICH);
 }

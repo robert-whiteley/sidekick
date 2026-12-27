@@ -49,9 +49,12 @@ import {
   withAlarmHalf,
   withoutClock,
 } from './clock-half-logic';
-import { NOTIFIED_SYSTEM, notifiedPrompt, parseNotified } from './decide-logic';
 import {
   ASK_WHICH,
+  HOLD_SYSTEM,
+  HOLD_TOKENS,
+  holdPrompt,
+  parseHold,
   mayBeSnooze,
   namesAnApp,
   type Notifying,
@@ -175,6 +178,8 @@ export type FillContext = {
   erase?: boolean;
   /** A check moved the request to this tool from another pick (Decision.moved). */
   moved?: boolean;
+  /** Read as a request to put notifications off (notification-scope-logic.ts HOLD_SYSTEM). */
+  held?: boolean;
   /**
    * The apps and people with notifications waiting and the installed apps, read when a clear or
    * snooze came back with no app (notification-scope-logic.ts); nothing known by default.
@@ -284,13 +289,13 @@ export async function fillCall(
     // Notifications put off that would have become a reminder, a routine or an alarm
     // (notification-scope-logic.ts): read once more, and theirs is the call. No clear reading, or
     // no usable call: the person is asked which, and for how long; nothing else is set up.
-    const about = parseNotified(
-      await ctx.ask(notifiedPrompt(question), NOTIFIED_SYSTEM, 2).catch(() => ''),
+    const about = parseHold(
+      await ctx.ask(holdPrompt(question), HOLD_SYSTEM, HOLD_TOKENS).catch(() => ''),
     );
     // An alarm with no time sets nothing: it asks for the time, unless the request reads as theirs.
     const asksItself = g.tool === 'alarm' && !g.args.time;
     if (about || (about === null && !asksItself)) {
-      const m = about ? await filledCall(question, 'missed', ctx) : null;
+      const m = about ? await filledCall(question, 'missed', { ...ctx, held: true }) : null;
       const usable = m?.tool === 'missed' && !m.error && Object.keys(m.args).length > 0;
       return {
         offered: [...g.offered, 'missed'],
@@ -581,7 +586,10 @@ async function filledCall(
   if (tool === 'missed' && r.args && !r.error && !r.none && !r.asksCan)
     r = {
       reply: r.reply,
-      args: await settledNotifications(question, r.args, ask, ctx.notifying, ctx.onScope),
+      args: await settledNotifications(question, r.args, ask, ctx.notifying, ctx.onScope, {
+        ...(ctx.held ? { held: true } : {}),
+        ...(ctx.moved ? { moved: true } : {}),
+      }),
     };
   const again = retry ? { retry } : {};
   const ms = Date.now() - t0;
