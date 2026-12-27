@@ -53,7 +53,7 @@ import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
 import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
-import { asksNextAlarm, fitCall, ROUTE_MARKS } from './tool-fit-logic';
+import { asksNextAlarm, fitCall, namesCalendar, ROUTE_MARKS } from './tool-fit-logic';
 import { CALLER_SYSTEM, PAST_SYSTEM } from './caller-pick-logic';
 import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
 import { dayNamed, fillCall, type FillContext, type ToolPick } from './fill-call';
@@ -1748,6 +1748,8 @@ async function toolOutcome(
         args.days = n[2].toLowerCase() === 'before' ? -Number(n[1]) : Number(n[1]);
       }
       if (args.ask === 'today' && /\b\d{1,2}\/\d{1,2}\/\d{4}\b/.test(question)) return null;
+      // A question about the calendar itself, not about today: answered in words.
+      if (args.ask === 'today' && namesCalendar(question)) return null;
       let monthFirst = false;
       try {
         monthFirst = MONTH_FIRST_COUNTRIES.has((currentRegion().country ?? '').toUpperCase());

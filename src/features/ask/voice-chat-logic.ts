@@ -37,3 +37,9 @@ export function turnOutcome(o: { finalText: string; partialText: string; voiceCh
 /** Whether voice chat has been quiet (nothing heard, nothing answered) long enough to end. */
 export const voiceChatIdle = (lastActiveAt: number, now: number): boolean =>
   now - lastActiveAt >= VOICE_CHAT_IDLE_MS;
+
+/** An answer being read out, or finished and waiting for the voice behind the one before it. */
+export type ReadOut = { id: string; q: string; text: string; momentId?: number };
+
+/** A talk-over is told to the app (its own event) at most this long after the voice stopped. */
+export const BARGE_EVENT_MS = 500;

@@ -203,6 +203,8 @@ object MicLoop {
   private const val PAUSE_CHECK_MS = 10_000L
   /** Audio kept from just before Smart Turn's first speech chunk (the VAD reacts a little late). */
   private const val TURN_PREROLL_MS = 300
+  /** How far before the VAD's start a line may reach back to its first burst of speech. */
+  private const val BURST_PREROLL_MS = SpeechBurst.KEEP_MS + 1000
 
   fun startAmbient(ctx: Context) {
     ambient = true
@@ -882,6 +884,8 @@ object MicLoop {
           vad.pop()
           segs.add(seg.start to seg.samples)
         }
+        // The turn's line is out: a verdict still on its way must not cut the same words again.
+        if (segs.isNotEmpty() && !endNow) turnEnd.lineOut()
         // Smart Turn called the turn finished but the main VAD never opened a segment for it (a
         // short "Yes." on the call input, vc24): the line is cut from what the mic heard, once.
         if (cutMs > 0 && segs.isEmpty()) {
@@ -892,7 +896,7 @@ object MicLoop {
         // verdict never came): found by the speech probability and cut from the mic's audio. The
         // log says at each step where speech and line part ways.
         if (questionMode && speechP >= 0f && (!talking || bargedIn)) {
-          val ended = burst.feed(speechP, segs.isNotEmpty())
+          val ended = burst.feed(speechP, segs.isNotEmpty(), vad.isSpeechDetected())
           if (burst.began) Log.i(TAG, "reply window: speech began (p=${"%.2f".format(speechP)}, vad speech=${vad.isSpeechDetected()})")
           if (ended != null) {
             if (ended.missed) {
@@ -905,7 +909,13 @@ object MicLoop {
                 burstCutEnd = heard.total
               }
             } else {
-              Log.i(TAG, "reply window: ${ended.speechMs} ms of speech ended, ${if (ended.covered) "a line was cut for it" else "too short to be a word (under ${ended.minMs} ms)"}")
+              val why =
+                when {
+                  ended.covered -> "a line was cut for it"
+                  ended.kept -> "too short to be a word so far (under ${ended.minMs} ms): kept for what is said next"
+                  else -> "too short to be a word (under ${ended.minMs} ms), and nothing followed"
+                }
+              Log.i(TAG, "reply window: ${ended.speechMs} ms of speech ended (and ${ended.softMs} ms of doubtful), $why")
             }
           }
         } else {
@@ -924,7 +934,12 @@ object MicLoop {
           // A question said straight after the wake word: its audio reaches back to where the
           // spotter fired, so words the VAD noticed late are kept (PreRoll.startAfterWake).
           val wakeFor = if (wakeAt >= 0 && wakeAt != wakeTaken && segStart - wakeAt in 0..wakeWindow) wakeAt else -1L
-          val from = PreRoll.startAfterWake(segStart, lastLineEnd, PreRoll.MS * SAMPLE_RATE / 1000, wakeFor, WakeCut.WAKE_PREROLL_MS * SAMPLE_RATE / 1000)
+          val usual = PreRoll.startAfterWake(segStart, lastLineEnd, PreRoll.MS * SAMPLE_RATE / 1000, wakeFor, WakeCut.WAKE_PREROLL_MS * SAMPLE_RATE / 1000)
+          // Speech heard before the VAD opened the line (its soft first word) goes with it.
+          val burstAt = burst.startedAgoMs.takeIf { it > 0 }?.let { heard.total - it.toLong() * SAMPLE_RATE / 1000L } ?: -1L
+          val from =
+            PreRoll.fromBurst(usual, segStart, lastLineEnd, burstAt, TURN_PREROLL_MS * SAMPLE_RATE / 1000, BURST_PREROLL_MS * SAMPLE_RATE / 1000)
+          if (from < usual) Log.i(TAG, "line reaches back ${(usual - from) * 1000L / SAMPLE_RATE} ms more, to where its speech was first heard")
           if (wakeFor >= 0) {
             Log.i(TAG, "wake handover: the line began ${(segStart - wakeFor) * 1000L / SAMPLE_RATE} ms after the wake word was heard; its audio starts ${(segStart - from) * 1000L / SAMPLE_RATE} ms before its speech")
           }
