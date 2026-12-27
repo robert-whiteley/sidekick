@@ -391,3 +391,33 @@ later), and questions asked meanwhile wait for it, up to about 20 s at one step.
 End state: phone on Do Not Disturb total silence, media volume 0, spoken answers, Listen, voice chat and
 seeing off, app left in the background, no Sidekick alarm; laptop muted at 30%; phone lock released. The
 microphone permission is still not granted.
+
+### 4. Voice rows Q1-Q9 on 3e3ac255 (23:35-23:48)
+
+Microphone allowed with `adb shell pm grant app.ondevice.sidekick.replay android.permission.RECORD_AUDIO`,
+on the owner's go-ahead passed on by the coordinating session. Nothing else was granted: the app also asked
+for Contacts, Location and (on turning Hearing on) notifications; each prompt was left with the Home key.
+Voice "Microsoft David", rate -2; laptop speaker 60% (45% for Q2); phone media volume 4.
+Photo indexing: no line logged from 23:31 to the start (last photo 3215); whether it had finished is not
+shown. Phone thermal status 0 before the run.
+
+| Row | Result       | Seen                                                                                                                                                                                                                   |
+| --- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q1  | FAIL         | `line heard to first word` 13.3, 14.8, 13.9, 14.9 s (pass mark 9 s). The fifth ("Who wrote Romeo and Juliet?") was lost: `96 ms of speech ended ... too short to be a word ... nothing followed`.                      |
+| Q2  | PARTIAL      | All three made lines and were answered (14.0, 12.1, 13.6 s). "Who painted sunflowers?" was heard as "Painted sunflowers." and drew a picture-download offer.                                                           |
+| Q3  | PASS in part | 22 s of no speech asked nothing. No knocks or moved chair (nobody there to do it).                                                                                                                                     |
+| Q4  | PASS         | Three answers read in order, `the next answer is read out` twice, none answered twice. The second lost "What planet" ("Is closest to the sun.") and was answered "the Moon". First word 16.2, 22.6, 27.4 s.            |
+| Q5  | PASS         | "Stopped" under the first answer; "what were you saying?" (heard as "Were you saying?") read the rainbow answer again, not the second. It was said while the second was still being written, not after it was read.    |
+| Q6  | PASS         | "Minutes are in an hour.": no card, answered in words, 32.8 s. The answer ends "Nothing was set, sent or changed."                                                                                                     |
+| Q7  | PARTIAL      | First try lost "Remind me" ("At five tomorrow to water ...") and asked "What time should I remind you?", no buttons. Second try ("Please remind me ...") drew the card with buttons for tomorrow 17:00; tapped Cancel. |
+| Q8  | PASS         | "June comes after May." (11.9 s); today's date for the second (12.2 s).                                                                                                                                                |
+| Q9  | FAIL         | Two of three answered. The second ("What is seven plus five?") was not: `owner's line read for a missed wake word: not it`. In the first the spotter also missed the wake word, and the line was read for it.          |
+
+Passes of Q1's first two questions, ms to first token (total): crisis 1650, sorter 1523, asked 1453,
+look 1505, answer 3001 (3724); crisis 1548, reply 1524, sorter 1502, asked 1473, look 1499, answer 1510
+(2270). A reminder card pass (2989) also ran among the first set.
+
+End state: voice chat, Hearing (Listen), spoken answers and seeing off; phone on Do Not Disturb total
+silence, media volume 0; laptop muted at 30%; no Sidekick alarm; phone lock released; log capture stopped.
+The microphone permission stays granted. The two unencrypted app-data safety copies on the laptop were
+looked at and deleted; the encrypted backup is kept.
