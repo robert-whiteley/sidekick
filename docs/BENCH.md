@@ -7307,6 +7307,42 @@ Counted benches on 8f4426ac (run 51284044926): fill 537/601 (main 539), expect 1
 27/31 (156, 27/31), decide 258/297 with held out 49/59 (260, 48/59), multi 47/53 (47), support 33/33,
 `spokentimes` 0 wrong, 62 right, 34 asked of 96.
 
+## Advice that depends on the weather (`advice`, 27 Dec 2026, branch fix/advice-weather)
+
+What to wear, whether a day suits a plan outdoors, a chore outdoors (`sky`), and the same kinds of
+question with the weather out of it (`plain`), in nine languages, from the words typed to the place
+and day of the forecast (`bench/llm/advice.ts`). Litert-lm 0.20.0, local, one run, against
+fix/place-forecast (e20ff10b). The held-back set was written before the first probe and scored
+once, on 417f925f; it is tuning from here on. The figures are the same with Online on and off, but
+for the base's seen row (21 and 18 of 30 with it off).
+
+|                                     | Held back, before | Held back, after | Seen, before | Seen, after |
+| ----------------------------------- | ----------------- | ---------------- | ------------ | ----------- |
+| weather advice sent to the forecast | 20/26             | 23/26            | 20/30        | 27/30       |
+| with the right place and day        | 19/26             | 22/26            | 17/30        | 26/30       |
+| answered as advice, not a bare card | 0/26              | 23/26            | 0/30         | 26/30       |
+| other advice wrongly sent there     | 0/26              | **2/26**         | 0/30         | 0/30        |
+
+**Worse than before: two of 26 questions with no weather in them get a forecast** (whether to ring
+or visit a relative on a named day, in German; what to wear to an interview on a named day, in
+Dutch). Both came through the look's letter for the person's own life with the need check's yes. The
+likely cure, not tried here: ask FORECAST_SYSTEM as well on that letter, as is done for a lookup. On
+the seen set that question alone said no to 6 of 25 of the weather questions, so it has a cost.
+
+**At risk.** No prompt is changed. On one processor the 56 care cases get the same pick as the base,
+and the support bench gives the same 181 replies (read as support 33/33, held back 9/10); the latter was
+run on 74e51c95, before the lookup rule.
+
+**The written advice** (seen set, made-up forecasts): with the temperatures by the hour in the rows,
+many answers read them all out, so only the forecast's own words go in. Told "go ahead or not", a
+rainy day at the zoo got "go ahead"; told to say no when it will be wet, stormy or bitterly cold, it
+got a no. A few answers to Dutch and German questions came back in English here; the app's own
+language check, which asks again, is not part of this bench.
+
+Open: "tonight" in some languages (Italian "stasera") is no time the day reader knows; a request the
+sorter gives to translate or directions stays there; the argument step at times copies the whole
+question as the place; a plan asked about while offline gets the forecast later, not the advice.
+
 ## The premise check reads the sources (23 Dec 2026, PR 683)
 
 Main's check wrote a yes-or-no question on what a question takes as given and answered it from

@@ -850,6 +850,12 @@ export type Decision =
        */
       moved?: boolean;
       /**
+       * Advice whose right answer depends on what the tool reads (what to wear, whether a day
+       * suits something outdoors): the tool's reading is the ground of an answer in words, not
+       * the answer (assistant.ts, forecast-advice.ts).
+       */
+      advice?: boolean;
+      /**
        * A read of the phone's state or the body that the second look found unsafe, or about a
        * problem (decide.ts STATE_READS).
        */

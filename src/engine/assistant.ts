@@ -179,6 +179,7 @@ import { deepHandoff, setDeepHandoff, setDeepStepSink } from './deep-handoff';
 import { runPhotoEdit } from './photo-edit';
 import { makePicture } from './picture';
 import { answerLocation } from './location';
+import { forecastRows, NOT_CHECKED } from './forecast-advice';
 import { liveCameraOn } from './live-camera';
 import { captionsHeard, captionsOn } from './captions-state';
 import { captionsContext } from './captions-logic';
@@ -1653,6 +1654,13 @@ async function answerRequest(
     routed?: boolean;
     /** With routed: the request as the user asked it (kept when a setting it needs is off). */
     asked?: string;
+    /**
+     * With routed: [asked] is advice that depends on the forecast the words are for: the forecast
+     * is what the answer is written from (forecast-advice.ts).
+     */
+    advice?: boolean;
+    /** With routed: rows already read for this question; it is answered in words from them. */
+    rows?: { data: string; web: WebSource[] };
     /** With routed: a repeat's end the argument step gave (ms), for a repeating reminder. */
     until?: number;
     /** The reminder a card showed and the person said OK to: kept as it is. */
@@ -1866,13 +1874,19 @@ async function answerRequest(
   // The request that waited for a setting, handed back now it is on (pending-request.ts):
   // straight to the tool's handler with the words the router wrote the first time. Before
   // this the weather after Approve sorted and filled the request again (18 s, Pixel).
+  const keptAdvice = pendingRequests.adviceFor(question);
   const keptRoute =
     opts?.routed || opts?.routine || opts?.part || photoNow || opts?.attached
       ? null
       : pendingRequests.routedFor(question);
   if (keptRoute) {
     console.log('[decide] carried on with the request kept for the setting');
-    return answer(keptRoute, null, onText, { ...opts, routed: true, asked: question });
+    return answer(keptRoute, null, onText, {
+      ...opts,
+      routed: true,
+      asked: question,
+      ...(keptAdvice ? { advice: true } : {}),
+    });
   }
   // Time words a fixed reader can't parse ("over Christmas"): the model gives the span once, and
   // search, recall, recaps and location all use it (tools.ts).
@@ -1965,8 +1979,10 @@ async function answerRequest(
   let lastPhotoWanted = false;
   // Rows a tool read for this question (what Sidekick did, the places around here): in this
   // answer's prompt only, and the model answers from them.
-  let toolData = '';
-  let toolWeb: WebSource[] = [];
+  let toolData = opts?.rows?.data ?? '';
+  let toolWeb: WebSource[] = opts?.rows?.web ?? [];
+  // The forecast is asked for as the ground of advice (decide.ts `advice`).
+  let forAdvice = false;
   let toolWithMemory = false;
   // The rows are Sidekick's own records (RouteOutcome own).
   let toolOwn = false;
@@ -2064,6 +2080,7 @@ async function answerRequest(
           ...opts,
           routed: true,
           asked: opts?.asked ?? question,
+          ...(forAdvice ? { advice: true } : {}),
           ...(o.until != null ? { until: o.until } : {}),
           ...(o.set ? { set: o.set } : {}),
         });
@@ -2353,7 +2370,7 @@ async function answerRequest(
   ) {
     toolData = (await parkedAnswerData(new Date()).catch(() => null)) ?? toolData;
   }
-  if (opts?.routed && !opts.fileShape) {
+  if (opts?.routed && !opts.fileShape && !opts.rows) {
     const loc = await answerLocation(question, {
       offRecord,
       ...(opts.asked ? { asked: opts.asked } : {}),
@@ -2363,6 +2380,18 @@ async function answerRequest(
     const parkedData = loc?.parked ? await parkedAnswerData(new Date()).catch(() => null) : null;
     if (parkedData) toolData = parkedData;
     noPlace = loc?.empty && !parkedData ? loc.text : null;
+    // Advice that depends on the forecast is written from it, never the forecast alone; with none
+    // to go by (Online off, no place, no internet), the reply says first that it was not checked.
+    if (loc && opts.advice && opts.asked) {
+      if (loc.card)
+        return answer(opts.asked, null, onText, {
+          ...opts,
+          asked: undefined,
+          advice: undefined,
+          rows: { data: forecastRows(loc.text), web: loc.web ?? [] },
+        });
+      loc.text = `${NOT_CHECKED} ${loc.text}`;
+    }
     if (loc && !noPlace && !parkedData) {
       // Refused because a setting is off (the weather without Online lookup): its Approve card
       // is offered here and the request runs again once it is on (pending-request.ts). A routine
@@ -2373,7 +2402,8 @@ async function answerRequest(
           require('./app-settings') as typeof import('./app-settings');
         /* eslint-enable @typescript-eslint/no-require-imports */
         // Kept with the router's words: once on, it goes straight back here (routedFor below).
-        const how = offerBlockedSetting(loc.needs, opts.asked ?? question, Date.now(), question);
+        const [by, advice] = [opts.asked ?? question, !!opts.advice];
+        const how = offerBlockedSetting(loc.needs, by, Date.now(), question, advice);
         if (how) loc.text = `${loc.text} ${how}`;
       }
       onText(loc.text);
@@ -3269,6 +3299,7 @@ async function answerRequest(
                 if (withdrawApprovalSince(shownBefore) || barred) vetoed = final;
               })
             : null;
+          forAdvice = decision.kind === 'do' && !!decision.advice && fill.tool === 'weather';
           const outcome = await runTool(fill.tool, fill.args, question, {
             routine: opts?.routine,
             offRecord,
