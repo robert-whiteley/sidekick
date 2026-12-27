@@ -834,6 +834,8 @@ export function offerBlockedSetting(
   now = Date.now(),
   /** The tool router's words for the request, so it carries on without being sorted again. */
   routed?: string,
+  /** The request asks for advice that depends on that tool's reading (pending-request.ts). */
+  advice = false,
 ): string {
   const d = settingById(id);
   if (!d) return '';
@@ -841,7 +843,7 @@ export function offerBlockedSetting(
   if (d.type !== 'boolean' || (d.android && iphone())) return where;
   const plan = planSetting(d, 'on', undefined, currentValue(d), ctx(), runtimeChoices(d));
   if (plan.kind !== 'change') return where;
-  pendingRequests.remember(question, id, now, routed);
+  pendingRequests.remember(question, id, now, routed, advice);
   watchPending();
   postApproval(d, plan, now, question);
   return ONE_OFF_SETTINGS.includes(id)

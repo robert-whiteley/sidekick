@@ -159,6 +159,7 @@ import {
 import { parsePremise, PREMISE_SYSTEM, PREMISE_TOKENS, premisePrompt } from './premise-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
+import { namesDayAhead } from '@/memory/moment-words';
 import { OWN_NAME_SYSTEM, PLACE_NAME_SYSTEM } from './location-logic';
 import { TOOL_RISK } from './approval-logic';
 import { FROM_SYSTEM } from './notification-scope-logic';
@@ -2182,7 +2183,7 @@ export async function decideRequest(
         // Marked as settled here: the weather tool's argument step declines some such questions
         // (they name no weather), and its decline is no veto after these two readings
         // (fill-call.ts needArgs; blind round 14 Dec, f-019).
-        r.decision = { kind: 'do', tool: 'weather', needed: true };
+        r.decision = { kind: 'do', tool: 'weather', needed: true, advice: true };
         r.reply = `${r.reply} > need: weather`;
       }
     } else if (need === 'vehicle') {
@@ -2216,6 +2217,41 @@ export async function decideRequest(
   ) {
     r.decision = { ...r.decision, need: 'dose' };
     r.reply = `${r.reply} > need: dose`;
+  }
+  // Advice for a day to come that the look read as an everyday problem, something of the person's
+  // own life (its E, F), not as depending on the forecast (its W): what to
+  // wear in a named town tonight, a party in the garden on Sunday. Written with no forecast, the
+  // answer was a guess. The look's own wording cannot be made to catch them (it moved a message
+  // of a person at risk, docs/BENCH.md), so the need check is asked, not where the look read nothing (its B) and only when the message names
+  // a time a forecast could be for (namesDayAhead, in any language): that is the second reading,
+  // and it keeps the pass off the plain answers that name none. Not for a reply to the last
+  // exchange, which the need check does not see, nor about a photo or a file.
+  if (
+    r.decision.kind === 'answer' &&
+    (!r.decision.care || r.decision.care === 'advice' || r.decision.care === 'personal') &&
+    !r.decision.need &&
+    !r.decision.memory &&
+    !r.decision.cannot &&
+    !!looked &&
+    !lookHint &&
+    !lookOverruled &&
+    !difficulty &&
+    !r.several &&
+    !follow &&
+    !opts.card &&
+    !opts.draftOpen &&
+    !opts.photo &&
+    !opts.file &&
+    !opts.heard?.reply &&
+    !isLongInput(question) &&
+    takenBack !== 'weather' &&
+    now.some((t) => t.name === 'weather') &&
+    namesDayAhead(question, new Date()) &&
+    ['advice', 'personal'].includes((await looked) ?? '') &&
+    (await needOnce()) === 'weather'
+  ) {
+    r.decision = { kind: 'do', tool: 'weather', needed: true, advice: true };
+    r.reply = `${r.reply} > day ahead: weather`;
   }
   // A web lookup that will be answered on the phone (Online lookup off) and that the look read as
   // depending on the forecast (its W): when the message asks what the weather will be, it is the

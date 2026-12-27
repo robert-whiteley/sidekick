@@ -51,7 +51,7 @@ import { activityData, noteToolResult } from './activity';
 import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
 import { asksNextAlarm, fitCall, ROUTE_MARKS } from './tool-fit-logic';
-import { fillCall, type FillContext, type ToolPick } from './fill-call';
+import { dayNamed, fillCall, type FillContext, type ToolPick } from './fill-call';
 import {
   deceptiveCall,
   OUTWARD_DECLINED,
@@ -1441,9 +1441,12 @@ async function toolOutcome(
           }
         }
       }
+      // A day the argument step left out ("zondag" written as the place) is read from the request
+      // by code: the forecast was today's.
+      const day = str(a.day).trim() || (dayNamed(question, now) ?? '');
       // The place goes on whole, between marks (weather-logic.ts weatherPhrase): cut out of a
       // sentence again it was read as another name, and the phone's own town was shown.
-      return rules(weatherPhrase(place, str(a.day)));
+      return rules(weatherPhrase(place, day));
     }
     case 'location': {
       if (a.question === 'nearest_places') {
