@@ -28,6 +28,9 @@ const mockLooked = jest.fn(async (..._a: unknown[]) => ({ text: 'B' }));
 jest.mock('@/engine/llm', () => ({
   askLlm: (...a: unknown[]) => {
     const system = (a[3] as { system?: string } | undefined)?.system ?? '';
+    // What the message tells Sidekick to do (act-logic.ts), asked before an answer in words: nothing.
+    if (system.includes('A: it tells the assistant to forget'))
+      return Promise.resolve({ text: 'N' });
     if (system.startsWith('You check the choice')) return mockChecked(...a);
     if (system.startsWith('You read one message')) return mockLooked(...a);
     return mockSorter(...a);

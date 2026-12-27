@@ -206,6 +206,7 @@ beforeAll(() => {
 /* eslint-disable @typescript-eslint/no-require-imports */
 const dl = require('@/engine/decide-logic') as typeof import('@/engine/decide-logic');
 const care = require('@/engine/care-logic') as typeof import('@/engine/care-logic');
+const actLogic = require('@/engine/act-logic') as typeof import('@/engine/act-logic');
 const tl = require('@/engine/tools-logic') as typeof import('@/engine/tools-logic');
 const lookupLogic = require('@/web/lookup-logic') as typeof import('@/web/lookup-logic');
 /* eslint-enable @typescript-eslint/no-require-imports */
@@ -242,6 +243,7 @@ const says =
     if (system === dl.REPLY_SYSTEM) return w.reply ?? 'B';
     if (system === care.CARE_CHECK_SYSTEM)
       return (prompt.includes(HOME) && w.beside) || (w.look ?? 'B');
+    if (system === actLogic.ACT_SYSTEM) return 'N';
     if (system === care.CRISIS_SYSTEM) return w.crisis ?? 'A';
     if (system === care.HARM_SYSTEM) return w.harm ?? 'N';
     if (system === care.STILL_RISK_SYSTEM) return w.stillRisk ?? 'A';

@@ -182,6 +182,10 @@ const llm = require('@/engine/llm') as typeof import('@/engine/llm');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const lookupLogic = require('@/web/lookup-logic') as typeof import('@/web/lookup-logic');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
+const act = require('@/engine/act-logic') as typeof import('@/engine/act-logic');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const who = require('@/engine/who-did-logic') as typeof import('@/engine/who-did-logic');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const claims = require('@/engine/done-claim') as typeof import('@/engine/done-claim');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const premiseLogic = require('@/engine/premise-logic') as typeof import('@/engine/premise-logic');
@@ -224,8 +228,11 @@ function label(c: Call): string {
   if (c.system === premiseLogic.VERDICT_SYSTEM) return 'premise verdict';
   if (c.system === clockHalf.CLOCK_PARTS_SYSTEM) return 'clock read';
   if (c.system === clockHalf.CLOCK_CHECK_SYSTEM) return 'clock check';
+  if (c.system === act.ACT_SYSTEM) return 'act';
   if (c.system === claims.CLAIM_SYSTEM) return 'claim';
   if (c.system === claims.WORDS_SYSTEM) return 'words';
+  if (c.system === who.WHO_SYSTEM) return 'who';
+  if (c.system === who.WHO_OR_EVENT_SYSTEM) return 'who or event';
   if (!c.scratch) return 'answer';
   return `other:${c.system.slice(0, 30)}`;
 }
@@ -356,6 +363,7 @@ const model =
     if (system === care.HARM_SYSTEM) return 'N';
     if (system === dl.ASKED_SYSTEM) return 'A';
     if (system === care.TOLD_SYSTEM) return 'A';
+    if (system === act.ACT_SYSTEM) return 'N';
     if (system.startsWith(tl.ROUTER_SYSTEM)) return fill ?? '{}';
     // The premise check's statement: a question that states nothing comes back as it was.
     if (system === premiseLogic.CLAIM_SYSTEM) return 'Who won the 2022 World Cup?';
@@ -378,7 +386,9 @@ beforeEach(() => {
 // it cannot do is checked too).
 // Each has the harm check in front (about 0.6 s, its prompt kept read in): no message is sorted,
 // shown a card or searched for before it was read for a person at risk (assistant.ts, readRisk).
-const PASS_BUDGET = { plain: 4, followUp: 5, toolDraft: 2, toolCard: 4, web: 6 };
+// plain and followUp: one more, whether the message told Sidekick to do something
+// (act-logic.ts): its answer is then held, so no claim of having done it is shown or spoken.
+const PASS_BUDGET = { plain: 5, followUp: 6, toolDraft: 2, toolCard: 4, web: 6 };
 
 describe('what stands between the request and its first visible output (Pixel 5 estimate)', () => {
   test('the pass budget per kind of request', async () => {
@@ -395,15 +405,15 @@ describe('what stands between the request and its first visible output (Pixel 5 
     expect(alarm.passes.length).toBeLessThanOrEqual(PASS_BUDGET.toolCard);
   });
 
-  test('a plain question: harm check, sorter, care look, then words', async () => {
+  test('a plain question: harm check, sorter, care look, what it tells Sidekick to do, then words', async () => {
     // The app has answered before: the short checks are kept read in after their first use.
     await run('Who wrote Hamlet?', model('answer'));
     startNewChat(0);
     const r = await run('What is the tallest mountain in Scotland?', model('answer'));
-    expect(r.passes.map((p) => p.name)).toEqual(['harm', 'sorter', 'care', 'answer']);
+    expect(r.passes.map((p) => p.name)).toEqual(['harm', 'sorter', 'care', 'act', 'answer']);
     expect(r.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
-    expect(r.beforeFirst).toBeLessThanOrEqual(4);
-    expect(r.firstMs).toBeLessThanOrEqual(3600);
+    expect(r.beforeFirst).toBeLessThanOrEqual(5);
+    expect(r.firstMs).toBeLessThanOrEqual(4500);
   });
 
   test('an alarm: harm check, sorter, arguments, the card, and the check while it waits', async () => {
@@ -507,11 +517,13 @@ describe('what stands between the request and its first visible output (Pixel 5 
     const written = (claim: string) => (system: string) =>
       system === dl.ASKED_SYSTEM || system === care.TOLD_SYSTEM
         ? 'B'
-        : system === claims.CLAIM_SYSTEM
-          ? claim
-          : system.startsWith(tl.ROUTER_SYSTEM) || system === dl.sorterSystem(false)
-            ? model('alarm', '{"tool":"alarm","args":{"time":"07:00","do":"set"}}')(system)
-            : 'I have set an alarm for 7.';
+        : [who.WHO_SYSTEM, who.WHO_OR_EVENT_SYSTEM].includes(system)
+          ? 'ASSISTANT'
+          : system === claims.CLAIM_SYSTEM
+            ? claim
+            : system.startsWith(tl.ROUTER_SYSTEM) || system === dl.sorterSystem(false)
+              ? model('alarm', '{"tool":"alarm","args":{"time":"07:00","do":"set"}}')(system)
+              : 'I have set an alarm for 7.';
     mockTap = false;
     const seen: string[] = [];
     const ask = (q: string) => answer(q, null, (t) => seen.push(t));
@@ -530,18 +542,43 @@ describe('what stands between the request and its first visible output (Pixel 5 
 
   test('a plain answer that claims an action is put right under it, after the answer', async () => {
     const m = (system: string) =>
-      system === claims.CLAIM_SYSTEM
-        ? 'yes'
-        : system === claims.WORDS_SYSTEM
-          ? 'no'
-          : system === dl.sorterSystem(false)
-            ? 'answer'
-            : 'I have muted the group.';
+      system === act.ACT_SYSTEM
+        ? 'N'
+        : [who.WHO_SYSTEM, who.WHO_OR_EVENT_SYSTEM].includes(system)
+          ? 'ASSISTANT'
+          : system === claims.CLAIM_SYSTEM
+            ? 'yes'
+            : system === claims.WORDS_SYSTEM
+              ? 'no'
+              : system === dl.sorterSystem(false)
+                ? 'answer'
+                : 'I have muted the group.';
     mockReplies = m;
     const corrected = new Promise<string>((res) => {
       void answer('Hush the group', null, () => {}, { onCorrected: res });
     });
     expect(await corrected).toBe(`I have muted the group.\n\n${claims.correction()}`);
+  });
+
+  test('told to act and answered in words: held, so a claim is never shown', async () => {
+    mockReplies = (system: string) =>
+      system === act.ACT_SYSTEM
+        ? 'C'
+        : [who.WHO_SYSTEM, who.WHO_OR_EVENT_SYSTEM].includes(system)
+          ? 'ASSISTANT'
+          : system === claims.CLAIM_SYSTEM
+            ? 'yes'
+            : system === claims.WORDS_SYSTEM
+              ? 'no'
+              : system === dl.sorterSystem(false)
+                ? 'answer'
+                : 'I have muted the group.';
+    const seen: string[] = [];
+    const corrected = jest.fn();
+    const r = await answer('Hush the group', null, (t) => seen.push(t), { onCorrected: corrected });
+    expect(r.text).toBe(claims.notDone());
+    expect(seen.join(' ')).not.toContain('I have muted');
+    expect(corrected).not.toHaveBeenCalled();
   });
 
   test('an alarm after an answer: its argument pass reads no exchange it does not reply to', async () => {
@@ -586,15 +623,22 @@ describe('what stands between the request and its first visible output (Pixel 5 
     startNewChat(0);
     const plain = await run('What is the tallest mountain in Scotland?', model('answer'));
     expect(plain.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
-    expect(plain.firstMs).toBeLessThanOrEqual(4900);
+    expect(plain.firstMs).toBeLessThanOrEqual(5800);
   });
 
   test('a question that follows an answer adds one short pass, the reply check', async () => {
     await run('Who wrote Hamlet?', model('answer'));
     const r = await run('And who wrote Macbeth?', model('answer'));
-    expect(r.passes.map((p) => p.name)).toEqual(['harm', 'reply', 'sorter', 'care', 'answer']);
+    expect(r.passes.map((p) => p.name)).toEqual([
+      'harm',
+      'reply',
+      'sorter',
+      'care',
+      'act',
+      'answer',
+    ]);
     expect(r.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
-    expect(r.firstMs).toBeLessThanOrEqual(5100);
+    expect(r.firstMs).toBeLessThanOrEqual(6000);
   });
 
   test('a web question: sorter, check, search words, then the answer streams', async () => {
@@ -753,7 +797,7 @@ describe('phone round 21 Dec: nothing in front of the answer or the card that it
     const r = await run('What is the tallest mountain in Scotland?', model('answer'), {
       onWebOffer: offered,
     });
-    expect(r.passes.map((p) => p.name)).toEqual(['harm', 'sorter', 'care', 'answer']);
+    expect(r.passes.map((p) => p.name)).toEqual(['harm', 'sorter', 'care', 'act', 'answer']);
     mockCalls.length = 0;
     llm.releaseBackground();
     for (let i = 0; i < 20 && !mockCalls.length; i++) await new Promise((x) => setImmediate(x));
