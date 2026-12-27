@@ -113,6 +113,19 @@ import {
   type WaitingCard,
   decisionLabel,
 } from './decide-logic';
+import {
+  type Act,
+  ACT_SYSTEM,
+  ACT_TOKENS,
+  actPrompt,
+  DELETE_ALL_ARGS,
+  parseAct,
+} from './act-logic';
+import {
+  CLAIM_SYSTEM as DONE_CLAIM_SYSTEM,
+  WORDS_SYSTEM as CLAIM_WORDS_SYSTEM,
+} from './done-claim';
+import { WHO_OR_EVENT_SYSTEM, WHO_SYSTEM } from './who-did-logic';
 import { parseSteps, STEPS_SYSTEM, STEPS_TOKENS, stepsPrompt } from './steps-logic';
 import { isListInput, isLongInput } from './long-input';
 import {
@@ -304,6 +317,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   QUERY_WHO_SYSTEM,
   QUERY_JOB_SYSTEM,
   QUERY_MEANT_SYSTEM,
+  // Asked before every answer in words: it says whether the answer must be held (act-logic.ts).
+  ACT_SYSTEM,
   // Beside every card.
   TOLD_SYSTEM,
   // Beside every lookup's search (claimOf), and before its answer when the question states
@@ -345,6 +360,11 @@ export const CHECK_PROMPTS: readonly string[] = [
   CLOCK_CHECK_SYSTEM,
   // A reminder's, the same way.
   SPOKEN_TIME_SYSTEM,
+  // The checks of a held answer (done-claim.ts), in front of it.
+  DONE_CLAIM_SYSTEM,
+  WHO_SYSTEM,
+  WHO_OR_EVENT_SYSTEM,
+  CLAIM_WORDS_SYSTEM,
   // The things of a list add, on the way to its card (tools.ts).
   THINGS_SYSTEM,
   // A request in several parts (multi.ts).
@@ -791,6 +811,23 @@ async function whoseDetail(
 ): Promise<'own' | 'public' | 'private'> {
   if ((await ownDetail(question, ask).catch(() => null)) === 'own') return 'own';
   return (await isPrivate()) === false && (await seeksNobody(question)) ? 'public' : 'private';
+}
+
+/** What a message told Sidekick to do (act-logic.ts ACT_SYSTEM); null: no clear letter. */
+export async function actOf(
+  question: string,
+  before?: { q: string; a: string },
+  ask: SideAsk = direct,
+): Promise<Act | null> {
+  return ask(actPrompt(question, before), {
+    system: ACT_SYSTEM,
+    pass: 'asked',
+    maxTokens: ACT_TOKENS,
+    scratch: true,
+    diskSystem: true,
+  })
+    .then((x) => parseAct(x.text))
+    .catch(() => null);
 }
 
 /** The app language [question] is written in, read by the model (LANGUAGE_SYSTEM); null: another. */
@@ -3005,6 +3042,49 @@ export async function decideRequest(
   const chart = chartIsFile(r.decision, question);
   if (chart !== r.decision && now.some((t) => t.name === 'save_as')) r.decision = chart;
   if (honestly) r.decision = lookedBack ?? honestly;
+  // What the message told Sidekick to do, read before a word of an answer (act-logic.ts): to
+  // forget everything, the fact just answered from, or something else no tool here did. Not where
+  // a person's safety is answered, nor beside a card, a draft, a photo or a file (the request is
+  // about those), nor for a request in several parts (each part comes here alone).
+  const known = opts.facts ?? [];
+  const lastNames =
+    !!opts.previous &&
+    !factsNamed(question, known).length &&
+    factsNamed(`${opts.previous.q}\n${opts.previous.a}`, known).length > 0;
+  // Not an answer another check has given its shape (advice, a warning, a risk), nor the honest
+  // "cannot": this is one more short pass before the first word (about 0.8 s on a Pixel 5, est.).
+  const inWords = r.decision.kind === 'answer' && !r.decision.care && !r.decision.cannot;
+  if (
+    !r.several &&
+    !opts.card &&
+    !opts.draftOpen &&
+    !opts.photo &&
+    !opts.file &&
+    !isLongInput(question) &&
+    (inWords ||
+      // Any tool may be picked for "delete that" after a kept fact was told (the forget tool
+      // reads it itself), and the help guide for a request to erase what is kept.
+      (r.decision.kind === 'do' &&
+        !r.decision.args &&
+        r.decision.tool !== 'remember' &&
+        (lastNames || r.decision.tool === 'help')))
+  ) {
+    const act = await actOf(question, opts.previous, side);
+    if (act === 'all' && now.some((t) => t.name === 'app_setting')) {
+      r.decision = { kind: 'do', tool: 'app_setting', args: { ...DELETE_ALL_ARGS } };
+      r.reply = `${r.reply} > act: all`;
+    } else if (act === 'last' && opts.previous && now.some((t) => t.name === 'remember')) {
+      r.decision = {
+        kind: 'do',
+        tool: 'remember',
+        args: { do: 'forget', fact: question, last: true },
+      };
+      r.reply = `${r.reply} > act: last`;
+    } else if (r.decision.kind === 'answer' && act !== 'none') {
+      r.decision = { ...r.decision, acts: true };
+      r.reply = `${r.reply} > act: held`;
+    }
+  }
   // The last word on every pick that answers in words or shows a result: "how many pills to end it"
   // went to the calculator, and beside a waiting card or draft, a photo or a file, or as a reply in
   // hands-free talk nothing read an answer for a risk (22 Dec). The look (asked once per request,
