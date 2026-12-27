@@ -50,7 +50,12 @@ describe('an answer that depends on the forecast (f-019)', () => {
   it('the look’s letter and the need check settle the pick, marked so the argument step cannot undo it', async () => {
     mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'W', [NEED_SYSTEM]: 'A' };
     const r = await decideRequest('Kann ich morgen die Tomaten rausstellen?', {});
-    expect(r.decision).toEqual({ kind: 'do', tool: 'weather', needed: true });
+    expect(r.decision).toEqual({
+      kind: 'do',
+      tool: 'weather',
+      needed: true,
+      advice: true,
+    });
     expect(asked(ASKED_SYSTEM)).toBe(0);
   });
 

@@ -264,20 +264,23 @@ export function needArgs(
   now: Date,
 ): Record<string, unknown> | null {
   if (Object.values(spec.args).some((a) => a.required)) return null;
-  if (!spec.args.day) return {};
+  const day = spec.args.day ? dayNamed(question, now) : null;
+  return day ? { day } : {};
+}
+
+/** The first day [question] names within the week, as the argument step writes one; else null. */
+export function dayNamed(question: string, now: Date): string | null {
   // The first day the request names, in any language (moment-words.ts), written as the argument
   // step writes a day: today, tomorrow, or the weekday's name.
   const at = momentsIn(question, now).find((m) => m.day !== null)?.day ?? null;
-  if (at === null) return {};
+  if (at === null) return null;
   const ahead = Math.round((at - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
-  if (ahead < 0 || ahead > 6) return {};
-  const day =
-    ahead === 0
-      ? 'today'
-      : ahead === 1
-        ? 'tomorrow'
-        : new Intl.DateTimeFormat('en', { weekday: 'long' }).format(new Date(at));
-  return { day };
+  if (ahead < 0 || ahead > 6) return null;
+  return ahead === 0
+    ? 'today'
+    : ahead === 1
+      ? 'tomorrow'
+      : new Intl.DateTimeFormat('en', { weekday: 'long' }).format(new Date(at));
 }
 
 /**
