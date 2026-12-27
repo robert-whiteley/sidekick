@@ -150,4 +150,8 @@ it('a time in digits is read as it stands, with no pass', async () => {
     time: '16:30',
   });
   expect(await closedArgs('9:15', null, never)).toEqual({ do: 'change', time: '9:15' });
+  // An hour in digits with its half in words goes to the reader of spoken times.
+  expect(await closedArgs('5時半', null, async () => 'half past five')).toMatchObject({
+    time: '5:30',
+  });
 });

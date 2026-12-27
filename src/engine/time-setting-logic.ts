@@ -11,7 +11,13 @@ import { hourIn, marksIn, ownHalf } from '@/memory/moment-words';
 import { REGISTRY, type SettingDef, settingById, settingsNamedIn } from './settings-registry';
 
 /** The picks a time in the words pulls to. */
-export const TIME_PULLED: ReadonlySet<string> = new Set(['reminder', 'alarm', 'routine', 'event']);
+export const TIME_PULLED: ReadonlySet<string> = new Set([
+  'reminder',
+  'alarm',
+  'routine',
+  'event',
+  'calendar',
+]);
 
 /** The settings that are a time and are named in [question], or whose switch is (at most four). */
 export function timeSettingsIn(question: string, iphone = false): SettingDef[] {

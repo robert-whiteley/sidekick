@@ -112,9 +112,10 @@ export const CLOSED_ADDED = 'That event is already in your calendar, so here is 
  */
 export async function closedArgs(question: string, args: Args | null, ask: Ask): Promise<Args> {
   const got: Args = args ?? {};
-  // One time in digits ("16h30") is read as it stands.
+  // One time with its minutes in digits ("16h30") is read as it stands; an hour alone may have
+  // its half in words beside it ("3時半").
   const digits = marksIn(question).flatMap((k) =>
-    k.kind === 'clock' && /\d/.test(question.slice(k.a, k.b)) ? [k.clock] : [],
+    k.kind === 'clock' && /\d\D{1,2}\d{2}/.test(question.slice(k.a, k.b)) ? [k.clock] : [],
   );
   if (digits.length === 1) {
     const { h, m: min, half } = digits[0];
