@@ -12,6 +12,8 @@
 set -euo pipefail
 BENCH=$1 MODEL=$2 OUT=$3
 shift 3
+# described-held: the end-to-end bench on settings said by what they do (described-held-cases.ts).
+[ "$BENCH" = described-held ] && { BENCH=e2e; export E2E_SETS=described; }
 # settingend-held: the setting-end bench on its held-back cases (endheld-cases.ts).
 [ "$BENCH" = settingend-held ] && { BENCH=settingend; export BENCH_HELD=1; }
 PY=${PYTHON:-python3}
