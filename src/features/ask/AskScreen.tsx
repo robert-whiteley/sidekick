@@ -3564,6 +3564,8 @@ export function AskScreen({
     dropPhoto();
     dropMore();
     setScreen(null);
+    // A text read aloud, or left paused, ends with its chat.
+    reader.current?.stop();
     clearBargeWait();
     setQueue(() => []);
     owedRef.current = [];

@@ -1,23 +1,15 @@
 /**
- * Spoken requests for the features of 21 Dec (fix/feature-routing): a word about the waiting draft
- * or the text being read aloud, what a request sorted to routine really sets up, free time as a
+ * Spoken requests for the features of 21 Dec (fix/feature-routing): what a request sorted to routine really sets up, free time as a
  * choice, and a draft's new day and time as values, never as time words read by code.
  */
 import { decideRequest } from '@/engine/decide';
-import {
-  DRAFT_REPLY_SYSTEM,
-  draftReplyPrompt,
-  parseDraftReply,
-  parseRoutineKind,
-  READING_STATE,
-  ROUTINE_SYSTEM,
-} from '@/engine/decide-logic';
+import { parseRoutineKind, ROUTINE_SYSTEM } from '@/engine/decide-logic';
 import { draftClock, draftDay, retimed } from '@/engine/readback-logic';
 import { freeAsk, repairArgs, toolByName, validateCall } from '@/engine/tools-logic';
 import type { Draft } from '@/integrations/types';
 
 /** The sorter's word, and each narrow pass's letter, by the pass's own system prompt. */
-const mock = { sorter: 'answer', reply: 'A', draft: 'A', routine: 'A', asked: 'A' };
+const mock = { sorter: 'answer', reply: 'A', routine: 'A', asked: 'A' };
 const mockSeen: string[] = [];
 jest.mock('@/engine/llm', () => ({
   askLlm: async (...a: unknown[]) => {
@@ -26,7 +18,6 @@ jest.mock('@/engine/llm', () => ({
       mockSeen.push(kind);
       return { text };
     };
-    if (system.startsWith('A phone assistant holds a draft')) return said('draft', mock.draft);
     if (system.includes('What does it ask for?')) return said('routine', mock.routine);
     if (system.startsWith('You check the choice')) return said('asked', mock.asked);
     if (system.startsWith('You read one message')) return said('look', 'B');
@@ -39,76 +30,10 @@ jest.mock('@/engine/llm', () => ({
 }));
 
 const tool = (d: { kind: string; tool?: string }) => (d.kind === 'do' ? d.tool : d.kind);
-const DRAFT = { q: 'Text Ada that lunch is off', a: 'Text to Ada: Lunch is off. Send it?' };
 
 beforeEach(() => {
   mockSeen.length = 0;
-  Object.assign(mock, { sorter: 'answer', reply: 'A', draft: 'A', routine: 'A', asked: 'A' });
-});
-
-describe('a word about the waiting draft', () => {
-  it('goes to the draft tool when the sorter names a tool that makes a draft', async () => {
-    mock.sorter = 'message';
-    const r = await decideRequest('to Ben, not Ada', {
-      draftOpen: true,
-      draft: DRAFT.a,
-      previous: DRAFT,
-    });
-    expect(tool(r.decision)).toBe('draft');
-    expect(mockSeen).toContain('draft');
-  });
-
-  it('keeps a request of its own, and asks nothing when the sorter said draft', async () => {
-    Object.assign(mock, { sorter: 'message', draft: 'B' });
-    const own = await decideRequest('also text Ben that I am late', {
-      draftOpen: true,
-      draft: DRAFT.a,
-      previous: DRAFT,
-    });
-    expect(tool(own.decision)).toBe('message');
-    mockSeen.length = 0;
-    mock.sorter = 'draft';
-    const said = await decideRequest('send it', { draftOpen: true, draft: DRAFT.a });
-    expect(tool(said.decision)).toBe('draft');
-    expect(mockSeen).not.toContain('draft');
-  });
-
-  it('is not asked for another tool on a request of its own, nor with no draft', async () => {
-    Object.assign(mock, { sorter: 'weather', reply: 'B' });
-    const r = await decideRequest('will it rain?', {
-      draftOpen: true,
-      draft: DRAFT.a,
-      previous: DRAFT,
-    });
-    expect(tool(r.decision)).toBe('weather');
-    expect(mockSeen).not.toContain('draft');
-    mock.sorter = 'message';
-    await decideRequest('text Ben hello', {});
-    expect(mockSeen).not.toContain('draft');
-  });
-
-  it('reads the draft and the message, and only a clear letter', () => {
-    expect(draftReplyPrompt('make it 4', DRAFT.a)).toBe(
-      `Draft: "${DRAFT.a}"\nMessage: "make it 4"\nA or B?`,
-    );
-    expect(draftReplyPrompt('make it 4')).toBe('Message: "make it 4"\nA or B?');
-    expect(parseDraftReply(' A.')).toBe(true);
-    expect(parseDraftReply('B')).toBe(false);
-    expect(parseDraftReply('Maybe')).toBeNull();
-    expect(DRAFT_REPLY_SYSTEM.length).toBeLessThan(700);
-  });
-});
-
-describe('a word about the text being read aloud', () => {
-  const reading = { device: { reading: true } } as Parameters<typeof decideRequest>[1];
-
-  it('says the state with the request, and takes "again" as the reading’s', async () => {
-    expect(READING_STATE).toMatch(/reading/);
-    mock.sorter = 'repeat';
-    expect(tool((await decideRequest('otra vez', reading)).decision)).toBe('reading');
-    // With nothing read aloud, the last answer is said again as before.
-    expect(tool((await decideRequest('otra vez', {})).decision)).toBe('repeat');
-  });
+  Object.assign(mock, { sorter: 'answer', reply: 'A', routine: 'A', asked: 'A' });
 });
 
 describe('what a request sorted to routine sets up', () => {

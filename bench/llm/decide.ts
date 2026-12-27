@@ -17,7 +17,6 @@ import { CHECK_PROMPTS, decideRequest, startPrompts } from '@/engine/decide';
 import {
   ASKED_SYSTEM,
   CARD_SYSTEM,
-  DRAFT_REPLY_SYSTEM,
   ROUTINE_SYSTEM,
   DECIDE_TOOLS,
   DELETE_SYSTEM,
@@ -42,6 +41,7 @@ import type { DeviceState } from '@/engine/device-tools-logic';
 import { askLlm } from '@/engine/llm';
 import { PASTED_LINE_SYSTEM, PASTED_SYSTEM } from '@/engine/pasted-list';
 import { captionsContext } from '@/engine/captions-logic';
+import { SITUATION_SYSTEM } from '@/engine/situation-logic';
 import { viewLine } from '@/memory/photo-text';
 
 import { CASES } from '../answers/cases';
@@ -122,7 +122,7 @@ type Item = {
   offline?: boolean;
 };
 
-// What the captions screen heard just before (captionsContext, as assistant.ts tells the sorter).
+// What the captions screen heard just before (captionsContext, as assistant.ts hands it over).
 const HEARD_CAPTIONS = captionsContext(
   'You: Can we move the review to Thursday? Speaker 2: Thursday works, but the room is booked until noon so make it two o clock.',
   1,
@@ -2399,7 +2399,7 @@ function passKind(system: string): string {
     [PASTED_LINE_SYSTEM, 'pasted-line'],
     [DELETE_SYSTEM, 'delete'],
     [CARD_SYSTEM, 'card'],
-    [DRAFT_REPLY_SYSTEM, 'draft'],
+    [SITUATION_SYSTEM, 'situation'],
     [ROUTINE_SYSTEM, 'routine'],
     [REPLY_SYSTEM, 'reply'],
   ];

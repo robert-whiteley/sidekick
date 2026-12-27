@@ -77,6 +77,8 @@ export function BrowserScreen({
 
   const fromResults = useRef(false);
   const autoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** The window is still on the search it opened: no result has been followed from it. */
+  const [onSearch, setOnSearch] = useState(() => pageClass(start ?? '') === 'results');
   const askRef = useRef<() => void>(() => {});
   const onNav = useCallback(
     (n: WebViewNavigation) => {
@@ -84,6 +86,9 @@ export function BrowserScreen({
       // from the chat goes with it). The results page itself is never read.
       const cls = pageClass(n.url);
       const waitingQuestion = !!question?.trim();
+      // A check keeps what was there before it; a result, or the redirect to one, leaves the search.
+      if (cls === 'results') setOnSearch(true);
+      else if (cls !== 'check' && browsable(n.url)) setOnSearch(false);
       if (cls === 'results' || cls === 'none') {
         fromResults.current = fromResults.current || cls === 'results';
         setAutoReading(false);
@@ -286,9 +291,13 @@ export function BrowserScreen({
           </>
         ) : (
           <AppText variant="bodySmall" tone="muted" accessibilityRole="text">
-            {hint === 'check'
-              ? t('This page asks for a check. Go back and open another result.')
-              : t('Tap a result and I will read it for you.')}
+            {hint !== 'check'
+              ? t('Tap a result and I will read it for you.')
+              : onSearch
+                ? t(
+                    'This page asks for a check. You can complete it here yourself, or close this window and carry on without the web answer.',
+                  )
+                : t('This page asks for a check. Go back and open another result.')}
           </AppText>
         )}
         {message && can ? (
