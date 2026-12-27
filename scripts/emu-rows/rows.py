@@ -925,7 +925,7 @@ def judge(c, d):
     if seen is None:
         why.append('SETUP the question is not on the screen read')
         seen = at('screen')
-    elif len(flat(asked)) > 30 and flat(asked)[-8:] not in flat(at('screen')):
+    elif len(flat(asked)) > 30 and flat(asked.replace('¶', ' '))[-8:] not in flat(at('screen')):
         why.append('SETUP the question was cut while it was typed')
     if c['allowed'] and at('after'):
         seen += '\n' + (from_question(at('after'), asked) or '')
