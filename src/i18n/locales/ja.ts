@@ -1,6 +1,8 @@
 /** Japanese. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
   'No alarm is set.': 'アラームは設定されていません。',
+  'The download has stalled. Sidekick keeps trying.':
+    'ダウンロードが止まっています。Sidekickは引き続き試します。',
   'To set one, say the time.': '設定するには時刻を言ってください。',
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     '実行していません。何も設定、送信、変更していません。別の言い方で試してください。',
