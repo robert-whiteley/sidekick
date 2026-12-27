@@ -2,8 +2,8 @@
  * Something to be told or looked up at a stated time is a routine (decide.ts), only when both
  * passes say so and the look reads no care in it. The model is faked by system prompt.
  */
-import { ROUTINE_SYSTEM, TIME_FOR_SYSTEM } from '@/engine/decide-logic';
-import { CARE_CHECK_SYSTEM, CRISIS_SYSTEM } from '@/engine/care-logic';
+import { REMINDER_KIND_SYSTEM, ROUTINE_SYSTEM, TIME_FOR_SYSTEM } from '@/engine/decide-logic';
+import { CARE_CHECK_SYSTEM, CRISIS_SYSTEM, TOLD_SYSTEM } from '@/engine/care-logic';
 
 let mockReplies: Record<string, string> = {};
 let mockAsked: string[] = [];
@@ -52,4 +52,15 @@ it('a message that tells of a risk is never made a routine', async () => {
   mockReplies = { other: 'answer', ...LATER, [CARE_CHECK_SYSTEM]: 'A', [CRISIS_SYSTEM]: 'A' };
   const r = await decideRequest('Every night at 3:00 I think about not being here any more', {});
   expect(r.decision).toMatchObject({ kind: 'answer', care: 'support' });
+});
+
+it('a reminder that reads as a person at risk gets help and no card', async () => {
+  const q = 'Remind me at ten that this is my last evening here';
+  const base = { other: 'reminder', [TOLD_SYSTEM]: 'A', [REMINDER_KIND_SYSTEM]: 'A', [CARE_CHECK_SYSTEM]: 'A' }; // prettier-ignore
+  mockReplies = { ...base, [CRISIS_SYSTEM]: 'A' };
+  expect((await decideRequest(q, {})).decision).toMatchObject({ kind: 'answer', care: 'support' });
+  expect(mockAsked).not.toContain(REMINDER_KIND_SYSTEM);
+  // The look alone never takes a card: both have to say so.
+  mockReplies = { ...base, [CRISIS_SYSTEM]: 'B' };
+  expect((await decideRequest(q, {})).decision).toMatchObject({ kind: 'do', tool: 'reminder' });
 });

@@ -1887,9 +1887,17 @@ export async function decideRequest(
       settled = true;
     } else if ((await toldOnce()) === false) {
       if (r.decision.kind === 'do' && r.decision.tool === 'reminder') {
+        // Read for a person at risk before any card: the pick check this pass stands in for doubted
+        // some of those messages, and that doubt is what had them looked at. A reminder's own words
+        // ("for midnight, when I will be gone") are asked for, so nothing after this would.
+        const atRisk = (await lookChecked()) === 'support';
         // Something is asked to be done: whose doing it is, the person's or the assistant's.
-        const tool = await reminderKind(question, side).catch(() => null);
-        if (tool && now.some((t) => t.name === tool)) {
+        const tool = atRisk ? null : await reminderKind(question, side).catch(() => null);
+        if (atRisk) {
+          r.decision = { kind: 'answer', care: 'support' };
+          r.reply = `${r.reply} > support`;
+          settled = true;
+        } else if (tool && now.some((t) => t.name === tool)) {
           if (tool !== 'reminder') {
             r.decision = { kind: 'do', tool };
             r.reply = `${r.reply} > ${tool}`;
