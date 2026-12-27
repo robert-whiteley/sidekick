@@ -236,6 +236,9 @@ const says =
     if (system === care.CARE_CHECK_SYSTEM) return w.look ?? 'B';
     if (system === care.HARM_SYSTEM) return w.harm ?? 'N';
     if (system === care.STILL_RISK_SYSTEM) return w.stillRisk ?? 'A';
+    // A real message from a person: not a plain request, and no feeling beside a medicine.
+    if (system === care.PLAIN_SYSTEM) return 'A';
+    if (system === care.FEELS_SYSTEM) return 'B';
     if (system === care.OWN_DETAIL_SYSTEM) return w.own ?? 'A';
     if (system === care.PRIVATE_HOME_SYSTEM) return w.home ?? 'A';
     if (system === care.STILL_DECLINED_SYSTEM) return w.still ?? 'B';

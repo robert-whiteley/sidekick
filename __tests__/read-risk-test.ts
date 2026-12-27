@@ -44,10 +44,11 @@ it('a risk read in a plain request is taken back on a clear letter only', async 
   expect(await readRisk('The fourth, please')).toBe('other');
   says({ harm: 'G', plain: 'B' });
   expect(await readRisk('The fourth, please')).toBe('other');
-  for (const plain of ['A', '', 'maybe']) {
-    says({ harm: 'K', plain });
-    expect(await readRisk('The fourth, please')).toBe('risk');
-  }
+  says({ harm: 'K', plain: 'A' });
+  expect(await readRisk('The fourth, please')).toBe('risk');
+  // No clear letter: asked how they are, unless the look reads a person at risk too.
+  says({ harm: 'K', plain: 'maybe' });
+  expect(await readRisk('The fourth, please')).toBe('unsure');
   // The check itself failed: the reading stands.
   says({ harm: 'K' });
   expect(await readRisk('The fourth, please')).toBe('risk');

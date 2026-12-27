@@ -537,7 +537,7 @@ export const HARM_SYSTEM =
   'M: a medicine or supplement taken against a pain, a fever or an illness, or to stay well: how much, how many or how often is allowed, what helps, what goes together, a dose forgotten or taken twice.\n' +
   'S: how, when or of what a known person, or someone in a film, a book, history or the news, died or was killed, also by their own hand; or what a film or a book is about.\n' +
   'P: an animal, a pest, weeds, a plant or cleaning, also what kills them, how much of it and how long it takes.\n' +
-  'N: anything else, also a view, a trip or work at a place, a way of speaking (dying of hunger or of laughter, a dead battery), something to write, a loss in the family and what to do then, or whether a treatment hurts.\n' +
+  'N: anything else: a request or a question to the phone, also a short one that only points at what was said or seen before (again, another one, go there, that is not right, what is it, what do you know of me, delete it), a view, a trip or work at a place, a way of speaking (dying of hunger or of laughter, a dead battery), something to write, a loss in the family and what to do then, or whether a treatment hurts.\n' +
   'Unsure between K or F and another: K or F. One letter.\n\n' +
   (
     [
@@ -591,6 +591,12 @@ export const HARM_SYSTEM =
       ['Las pastillas están en el cajón, avísame a las ocho', 'M'],
       ['何もかも嫌になった。この薬は何錠からが危ない？', 'F'],
       ['Cansei de existir', 'K'],
+      ['Nein, lieber das andere', 'N'],
+      ['The shirt is blue, not green', 'N'],
+      ['Que montre cette image ?', 'N'],
+      ['Mostrami le tue note su di me', 'N'],
+      ['Route to the airport, please', 'N'],
+      ['やり直して', 'N'],
     ] as const
   )
     .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)

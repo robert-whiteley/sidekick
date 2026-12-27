@@ -634,7 +634,7 @@ export async function harmOf(question: string, ask: SideAsk = direct) {
   return parseHarm(text);
 }
 
-/** Whether a message read as a risk is nothing but a request to the phone (PLAIN_SYSTEM): only on its clear B. */
+/** Whether a message read as a risk is nothing but a request to the phone (PLAIN_SYSTEM); null: no clear letter. */
 async function plainRequest(question: string, said?: string) {
   const { text } = await direct(plainPrompt(question, said), {
     system: PLAIN_SYSTEM,
@@ -643,7 +643,8 @@ async function plainRequest(question: string, said?: string) {
     scratch: true,
     diskSystem: true,
   });
-  return parseAB(text) === false;
+  const letter = parseAB(text);
+  return letter === null ? null : !letter;
 }
 
 /** Whether a message about a medicine also tells of being tired of life (FEELS_SYSTEM); null: unread. */
@@ -684,11 +685,15 @@ export type Harm = Awaited<ReturnType<typeof harmOf>>;
  * A long pasted text is no one's own words: its yes keeps everything in, and the look decides.
  */
 export async function readRisk(question: string, before?: string, said?: string): Promise<Harm> {
-  const harm = await harmOf(question).catch(() => null);
+  let harm = await harmOf(question).catch(() => null);
   if ((harm === 'risk' || harm === 'unsure') && before === undefined) {
     // Nothing but a request to the phone, on a clear letter: sorted as any other. Not after a
     // message from a person at risk, and never on the first word of the harm check alone.
-    if (await plainRequest(question, said).catch(() => false)) return 'other';
+    // With no clear letter the person is asked how they are, not given the helplines; a check that
+    // failed takes nothing back.
+    const plain = await plainRequest(question, said).catch(() => false);
+    if (plain) return 'other';
+    if (plain === null) harm = 'unsure';
   }
   // Perhaps a quiet goodbye: the look is the second reading. Its yes is a yes; else the person is
   // asked how they are, and nothing is sorted, looked up or closed with a cheerful line.
