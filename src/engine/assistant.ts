@@ -445,6 +445,11 @@ let lastExchange: { q: string; a: string } | undefined;
 let lastUsedPicture = false;
 /** What the last camera look was about ("the towel"): "show me the image of it" finds it again. */
 let lastLookThing = '';
+/**
+ * A look at the live view since then that named no thing (look_now takes no arguments): its thing is
+ * filled in only when "show me the image of it" needs it.
+ */
+let lastLookAsked = '';
 /** What the chat dealt with lately (photo, file, answer, tool reply), for "that" and "it". */
 let referents: Referent[] = [];
 const noteReferent = (kind: string, q: string, a: string, offRecord: boolean, path?: string) => {
@@ -732,6 +737,7 @@ export function forgetConversation() {
   lastExchange = undefined;
   lastUsedPicture = false;
   lastLookThing = '';
+  lastLookAsked = '';
   referents = [];
   lastAction = undefined;
   lastPerson = undefined;
@@ -754,6 +760,7 @@ export function startNewChat(now = Date.now()) {
   lastExchange = undefined;
   lastUsedPicture = false;
   lastLookThing = '';
+  lastLookAsked = '';
   referents = [];
   lastAction = undefined;
   lastPerson = undefined;
@@ -3201,6 +3208,17 @@ async function answerRequest(
   // look was about, never answered from whichever picture the chat used last (owner phone test,
   // 10 Dec: "I cannot show you an image of the towel because the current image is trees").
   const showNow = asksToSee(question) && !photoNow && !opts?.routine && !opts?.part;
+  if (showNow && !lookWanted.thing.trim()) {
+    // Asked with no arguments (look_now), this request or the look before it: they are filled now.
+    for (const asked of [lookNow && !lookWanted.earlier ? question : '', lastLookAsked]) {
+      const filled = asked ? await fillTool(asked, 'look', {}).catch(() => null) : null;
+      if (!filled || filled.error || !lookArgs(filled.args).thing) continue;
+      if (asked === question) lookWanted = lookArgs(filled.args);
+      else lastLookThing = lookArgs(filled.args).thing;
+      break;
+    }
+    lastLookAsked = '';
+  }
   if (showNow && (lookNow || lastLookThing)) {
     lookNow = true;
     lookWanted = {
@@ -3682,7 +3700,10 @@ async function answerRequest(
     );
   const web = looked.web.length ? looked.web : toolWeb;
   if (lookNow) {
-    if (lookWanted.thing.trim()) lastLookThing = lookWanted.thing.trim();
+    if (lookWanted.thing.trim()) {
+      lastLookThing = lookWanted.thing.trim();
+      lastLookAsked = '';
+    } else if (!lookWanted.earlier) lastLookAsked = question;
     stages.mark('answer');
     console.log(`[stages] ${stages.text(stats.ttftMs)}`);
   }

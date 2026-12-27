@@ -16,8 +16,10 @@ import {
   readUntil,
   splitWhen,
 } from '@/memory/followup-logic';
+import { momentCount } from '@/memory/moment-words';
 import { parseRepeat } from '@/memory/repeat-logic';
 import { STAND_IN } from './clarify-logic';
+import { pastedItems } from './pasted-list';
 import { settledHere } from './spoken-when';
 
 export type ReminderSet = Pick<
@@ -44,16 +46,26 @@ export function remindersToSet(
     const list = namedList(question) ?? namedList(str(a.title));
     const things = thingsToAdd(str(a.title), question, now);
     const marked = things.map((t) => (list ? withListMark(t, list) : t));
+    const plain = (title: string): ReminderSet => ({
+      kind: 'todo',
+      title,
+      dueAt: null,
+      allDay: false,
+      whenText: '',
+    });
+    // The things of a pasted list are kept as they stand unless one names a day or a time: read
+    // as a request, "sun cream" was due on Sunday and "monthly bus pass" repeated.
+    const own = pastedItems(question);
+    const pasted =
+      !!own &&
+      str(a.title)
+        .split('\n')
+        .every((t) => own.includes(t));
     if (marked.length > 1)
-      return marked.map(
-        (m) =>
-          parseReminderRequest(`remind me to ${m} ${str(a.when)}`.trim(), now) ?? {
-            kind: 'todo',
-            title: m,
-            dueAt: null,
-            allDay: false,
-            whenText: '',
-          },
+      return marked.map((m) =>
+        pasted && !momentCount(m, now)
+          ? plain(m)
+          : (parseReminderRequest(`remind me to ${m} ${str(a.when)}`.trim(), now) ?? plain(m)),
       );
     return remindersToSet('reminder', { what: marked[0] ?? '', when: str(a.when) }, question, now);
   }

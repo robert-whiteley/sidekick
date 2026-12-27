@@ -5055,6 +5055,41 @@ lookup bench's false-premise rows (17/38 against 18/38 correct) and cost its amb
 premise is not challenged). The h2h emulator run now starts a new chat for tasks whose setup says fresh
 conversation (K01, G16), as the tasks say; before, the task before it was read as what "it" and "there" meant.
 
+## A camera question about now (27 Dec 2026, perf/camera-args)
+
+On a Pixel 5 (27 Dec) typed questions about what is in view took 29 to 39 s, 10 to 14.6 s of it writing
+the `look` tool's arguments, and one took 68.8 s with the arguments asked twice. `look_now` has no
+arguments, but the sorter picked it for 1 of 59 such questions: the line that tells it the camera is on
+says a question about what is in front of it "is look".
+
+`looknow` (bench/llm/looknow.ts: questions with the camera on, 59 about now and 61 about before, in nine
+languages; `bash bench/llm/run.sh looknow MODEL OUT`, cloud CPU, the app's model, one run):
+
+| Way                                                    | Tuning set (19 now, 21 before)            |
+| ------------------------------------------------------ | ----------------------------------------- |
+| the state line names `look_now` for now, `look` before | 17 now without arguments, 10 before wrong |
+| one letter after the pick, "now or before"             | 18, 5 wrong                               |
+| the same as "past or present tense" (kept)             | 19, 0 wrong                               |
+
+The last two rows are the letter alone, not through the sorter. The first held-back set then had 2 of
+20 about before read as now, so the past was described more widely, and a request that names a day, a
+time or a stretch of time is not asked at all (its arguments hold it). Through the app's sorter, on the
+final code:
+
+| Set                             | now, no arguments | before taken for now |
+| ------------------------------- | ----------------- | -------------------- |
+| tuning                          | 15/19             | 0/21                 |
+| held back, read once, then seen | 14/20             | 0/20                 |
+| second held back, scored once   | 15/20             | 0/20                 |
+
+Of the 15 about now that did not skip the arguments, 11 were not sorted to the camera (the sorter is not
+changed here) and 4 were filled as before. The letter is one short pass (0.4 s on that computer). On a
+Pixel 5 it should take about 1 to 1.5 s in place of 10 to 14.6 s: an estimate, not measured.
+
+The `look` prompt itself is as long as it was (about 1,470 characters, read whole for each request):
+keeping it read in scored worse on the fill bench (15 Dec), so questions about before are not faster,
+except that a clock copied into `when` no longer costs a second pass when the request names no time.
+
 ## Live camera on a card, captions, time zone (8 Dec 2026, Pixel 5 build 25 follow-up)
 
 Build 25 sent "What's the Wi-Fi password?" to `phone_setting` (C03), a menu price to the chat (C06) and
@@ -6999,3 +7034,32 @@ pass was asked for 38 of 68 lookups. Not measured on a phone.
 Known limits: a note may be ignored when the source does not name what is true (the city called a
 capital: `f-toronto`, `gf-casablanca`), and a source that names the right author can be read as
 "unsaid" (`gf-quovadis`).
+
+## A pasted list (27 Dec 2026, branch fix/pasted-list)
+
+A message that is only a list of things ("milk", "eggs", "bread", a line each) was sorted as a
+question and answered with a talk about them (phone rows, re-r12). Now code reads the shape and the
+model says in one word what the message is, then what its first and last lines are
+(`src/engine/pasted-list.ts`). Benches `pasted` and `pasted-held`: made-up messages from the
+decision to the things on the card, asked with the app's model on a computer, one run each.
+
+| Set                                                  | Right   | Lists offered | Look-alikes taken for a list |
+| ---------------------------------------------------- | ------- | ------------- | ---------------------------- |
+| held back (36, six languages; scored once, ca2edbf9) | 36/36   | 16/16         | 0 of 20                      |
+| seen while building (113), with main's #670 merged   | 110/113 | 48/51         | 0 of 62                      |
+
+The held-back set was written before the first score. It was scored before main's #670 was merged in
+and not again. Of the three wrong ones in the seen set, two kept a title ("À acheter") as a thing on
+the card and one list of jobs was answered as before.
+
+Tried on the first 83 seen messages: one letter for "a list" or "anything else" took 22 of 46
+look-alikes for a list; one word for the kind of message took 3, all with a request in the first
+line. On all 113, the first and last lines read with the lines beside them let 2 through in three
+runs of three; read alone, none.
+
+Decide, with #670 merged and before #697 and #702: 260/297 (held out 48/59; main 257 to 260). The
+new check was asked in 7 of 1,763 cases and took one, which asks for its things to be put on the
+list. A pasted list costs three short passes more than the sorter; not timed on a phone.
+
+Known limits: things typed on one line with only spaces between them are not seen as a list, nor is a
+list with a question mark in it, nor one sent as a reply to the last exchange.
