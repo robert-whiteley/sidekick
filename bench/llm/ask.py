@@ -286,16 +286,22 @@ def let_go(key):
 # a pass in probes and a slow runner is not taken for slow code. Again every PROBE_EVERY prompts: a
 # shared runner's speed can change on the way. Not with photos (their benches have no baseline).
 PROBE_EVERY = 200
+# The shape of a sorting pass (about 2,000 tokens kept, 100 read, 2 written): a shorter one (0.07 s
+# against 0.4 s) followed a processor's speed 21 % apart from the decide bench's passes.
 PROBE_SYSTEM = 'You label short notes. ' + ' '.join(
-    f'Label {n}: a note about topic number {n}, said in a few plain words.' for n in range(1, 41))
-PROBE_ASK = 'The note: the green boxes on the third shelf go to the workshop after lunch. Its label, one number:'
+    f'Label {n}: a note about topic number {n}, said in a few plain words.' for n in range(1, 131))
+PROBE_ASK = ('The note: ' + ' '.join(
+    f'the {c} boxes on shelf {n} go to the workshop after lunch,' for n, c in enumerate(
+        ['green', 'blue', 'red', 'white', 'black', 'grey'], 1))
+    + ' and the keys stay here. Write the words one two three four five six, nothing else.')
+PROBE_TOKENS = 2
 probe_base = [None]
 
 
 def probe():
     if photos:
         return None
-    it = {'system': PROBE_SYSTEM, 'max_tokens': 4, 'prompt': PROBE_ASK}
+    it = {'system': PROBE_SYSTEM, 'max_tokens': PROBE_TOKENS, 'prompt': PROBE_ASK}
     if probe_base[0] is None:
         c = conversation(it, history=False)
         start = preface(c)
@@ -303,7 +309,8 @@ def probe():
         c.close()
         if not start or not whole.startswith(start):
             return None
-        s = eng.create_session(apply_prompt_template=False, sampler_config=sampler, max_output_tokens=4)
+        s = eng.create_session(apply_prompt_template=False, sampler_config=sampler,
+                               max_output_tokens=PROBE_TOKENS)
         s.run_prefill([start])
         probe_base[0] = (s, whole[len(start):])
     base, rest = probe_base[0]
@@ -313,12 +320,11 @@ def probe():
         s = base.clone()
         try:
             s.run_prefill([rest])
-            # To its first token: how many follow is the model's choice, not the runner's speed. The
-            # rest is read too: a session closed while it still writes crashes the engine.
-            first = None
+            # Read to its end, which the token limit sets: a session closed while it still writes
+            # crashes the engine.
             for _ in s.run_decode_async():
-                first = first or time.time() - t0
-            secs.append(first or time.time() - t0)
+                pass
+            secs.append(time.time() - t0)
         finally:
             s.close()
     # The first one warms up.
