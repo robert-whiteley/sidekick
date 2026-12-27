@@ -1,5 +1,7 @@
 package dev.sidekick.engine
 
+import android.icu.text.DisplayContext
+import android.icu.text.LocaleDisplayNames
 import android.icu.text.MeasureFormat
 import android.icu.text.RelativeDateTimeFormatter
 import android.icu.text.RelativeDateTimeFormatter.AbsoluteUnit
@@ -47,6 +49,24 @@ object LocaleWords {
   fun currencies(): String? =
     runCatching {
         JSONArray(java.util.Currency.getAvailableCurrencies().map { it.currencyCode }).toString()
+      }
+      .getOrNull()
+
+  /** Every country's name and short name in a language, by ISO code, as a JSON object. */
+  fun countries(tag: String): String? =
+    runCatching {
+        val locale = ULocale.forLanguageTag(tag)
+        val long = LocaleDisplayNames.getInstance(locale, DisplayContext.LENGTH_FULL)
+        val short = LocaleDisplayNames.getInstance(locale, DisplayContext.LENGTH_SHORT)
+        val names = JSONObject()
+        for (code in ULocale.getISOCountries())
+          names.put(
+            code,
+            JSONArray(
+              listOfNotNull(long.regionDisplayName(code), short.regionDisplayName(code)).distinct()
+            ),
+          )
+        names.toString()
       }
       .getOrNull()
 

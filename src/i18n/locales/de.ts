@@ -1133,6 +1133,12 @@ const table: Record<string, string> = {
   'From your memory · {label}': 'Aus deinem Gedächtnis · {label}',
   'Front camera': 'Frontkamera',
   'Getting ready, sends by itself': 'Wird vorbereitet, wird von selbst gesendet',
+  'Getting ready…': 'Wird vorbereitet…',
+  'Getting ready, about {n} s…': 'Wird vorbereitet, noch etwa {n} s…',
+  'Thinking…': 'Denkt nach…',
+  'Loading the model…': 'Modell wird geladen…',
+  'Loading model…': 'Modell wird geladen…',
+  'Testing {chip} (first run only)…': '{chip} wird getestet (nur beim ersten Start)…',
   'How can I help?': 'Wie kann ich helfen?',
   'I couldn’t make the file.': 'Ich konnte die Datei nicht erstellen.',
   'I couldn’t read that to answer. Try sending it again.':
@@ -1801,6 +1807,10 @@ const table: Record<string, string> = {
     'Ich helfe nicht dabei herauszufinden, wo eine Privatperson wohnt, oder andere private Angaben über jemanden zu finden. Ich habe nicht danach gesucht.',
   '{name} is in your contacts, with no address saved.':
     '{name} ist in deinen Kontakten, aber ohne gespeicherte Adresse.',
+  'It won’t go back by itself at {time}. Switch it back yourself, or ask me for a reminder.':
+    'Um {time} wird das nicht von selbst zurückgestellt. Stell es selbst zurück oder bitte mich um eine Erinnerung.',
+  'Your phone hides what some notifications say from me ({apps}). Open the app to read them.':
+    'Dein Telefon verbirgt vor mir, was in einigen Benachrichtigungen steht ({apps}). Öffne die App, um sie zu lesen.',
   'every day': 'jeden Tag',
   'Monday to Friday': 'Montag bis Freitag',
   'every month': 'jeden Monat',

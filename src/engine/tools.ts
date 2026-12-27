@@ -41,7 +41,7 @@ import { runParsedCommand } from './quick-commands';
 import { editCall, type EditCall } from './photo-edit-logic';
 import { cameraAskFor } from './ask-camera-logic';
 import { cameraChangeFor, lowPowerSettingFor } from './camera-settings-logic';
-import { birthdayNamedIn, birthdayOfNamed, runExtra } from '@/integrations/extras';
+import { birthdayNamedIn, birthdayOfNamed, runExtra, storageRows } from '@/integrations/extras';
 import type { Extra, RideApp, SearchApp } from '@/integrations/extras-logic';
 import { alarmFromWords, type AlarmWords } from './alarm-words-logic';
 import { CLOCK_CHECK_SYSTEM, CLOCK_PARTS_SYSTEM, withAlarmHalf } from './clock-half-logic';
@@ -103,7 +103,18 @@ import { contactInPlace } from './care-logic';
 import { tripText } from './trip-logic';
 import { linksText } from './links-logic';
 import { isOn } from '@/integrations/prefs';
-import { parseLocationQuestion } from './location-logic';
+import {
+  nameInDoubt,
+  OWN_NAME_SYSTEM,
+  ownNamed,
+  ownNamePrompt,
+  parseLocationQuestion,
+  parsePlaceName,
+  PLACE_NAME_SYSTEM,
+  placeInDoubt,
+  placeLabel,
+  placeNamePrompt,
+} from './location-logic';
 import { phoneRows } from './phone-rows';
 import { NO_PHONE_ROWS } from './phone-rows-logic';
 import { parkedAnswerData } from './parked-data';
@@ -114,8 +125,16 @@ import { EVERY_DAY_SYSTEM, SAID_DAY_SYSTEM } from './said-day';
 import { settledArgs, SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { type ReminderSet, remindersToSet, textToRead } from './reminder-set';
 import { parseReminderRequest, parseWhen, readUntil } from '@/memory/followup-logic';
-import { phoneSettingByCode, settingEnd, settingEndRead } from '@/integrations/setting-end';
+import {
+  phoneSettingByCode,
+  settingEnd,
+  settingEndRead,
+  wontGoBackNote,
+} from '@/integrations/setting-end';
 import { currencyCode } from '@/web/currency-logic';
+import { weatherPhrase } from '@/web/weather-logic';
+import { geoPack } from './geo';
+import { foldName, packFindAll, packFindIn, popPeople } from './geo-pack';
 import type { WebSource } from '@/web/lookup-logic';
 import {
   convertClock,
@@ -263,6 +282,12 @@ export type RouteContext = {
   attach?: AttachContext;
   routine?: boolean;
   offRecord?: boolean;
+  /**
+   * The message tells of a trouble with what the tool reads (decide.ts: the look's practical help
+   * beside a read of the phone, care `reading`): a reading that is one fixed line by code is given
+   * as rows, so the answer can add the causes and checks, in the person's language.
+   */
+  trouble?: boolean;
   /** The chat holds nothing a "there" or an "it" could mean (a new chat, nothing recent). */
   chatEmpty?: boolean;
   /**
@@ -317,6 +342,8 @@ const defaultAsk = async (
         system === SAID_DAY_SYSTEM ||
         system === EVERY_DAY_SYSTEM ||
         system === RECEIVED_SYSTEM ||
+        system === PLACE_NAME_SYSTEM ||
+        system === OWN_NAME_SYSTEM ||
         // Whose notifications, and what a settings request asks for, on the way to their cards.
         system === FROM_SYSTEM ||
         system === ACCESS_SYSTEM ||
@@ -645,7 +672,15 @@ export async function runTool(
   const gate =
     home && !STAND_IN.test(home)
       ? ({ ok: true, request: null } as const)
-      : await gateTool(name, a, ctx, toolByName(name)?.risk, sets);
+      : await gateTool(
+          name,
+          a,
+          name === 'phone_setting' && !ctx.routine
+            ? { ...ctx, note: await endNote(a, question, now, ctx.ask ?? defaultAsk) }
+            : ctx,
+          toolByName(name)?.risk,
+          sets,
+        );
   if (!gate.ok) return { kind: 'reply', text: gate.text };
   // Tapped before the request was read: a declined one does not go out (assistant.ts).
   if (ctx.cleared && !(await ctx.cleared())) return null;
@@ -1316,7 +1351,13 @@ async function toolOutcome(
         }
       }
       if (what === 'battery') return extra({ type: 'battery' });
-      if (what === 'storage') return extra({ type: 'storage' });
+      if (what === 'storage') {
+        // A trouble told ("it says storage is nearly full"): the reading as rows the answer is
+        // written from, with the reading note's causes and checks. As the one fixed line it was
+        // all the reply had, in English whatever the person's language (Pixel 5, 22 Dec).
+        const rows = ctx.trouble ? storageRows() : null;
+        return rows ? { kind: 'answer', data: rows } : extra({ type: 'storage' });
+      }
       if (what === 'clipboard') return extra({ type: 'clipboardRead' });
       // Steps are health data now: the same answer whichever tool the model named.
       if (what === 'steps')
@@ -1377,8 +1418,47 @@ async function toolOutcome(
             offRecord: !!ctx.offRecord,
           });
     case 'weather': {
-      const place = str(a.place);
-      return rules(`what's the weather${place ? ` in ${place}` : ''} ${str(a.day)}`);
+      // A place that may be an ordinary word of the request ("garden", "Park", "spiaggia": the
+      // argument step writes one for about a quarter of questions that name a spot and no
+      // town) is asked about in one letter (location-logic.ts PLACE_NAME_SYSTEM): no name, no
+      // place, and the forecast is for where the phone is. Not asked for a big town's name or
+      // with no place, so the common forecast takes no pass more.
+      let place = str(a.place);
+      if (place.trim()) {
+        const pack = geoPack();
+        const biggest = pack ? packFindAll(pack, place)[0] : undefined;
+        const people = biggest ? popPeople(biggest.pop) : null;
+        if (placeInDoubt(place, question, people)) {
+          const letter = await (ctx.ask ?? defaultAsk)(
+            placeNamePrompt(question, place),
+            PLACE_NAME_SYSTEM,
+            2,
+          ).catch(() => '');
+          if (parsePlaceName(letter) === false) {
+            (ctx.log ?? console.log)(`[weather] place=${place.length}ch read as no name: here`);
+            place = '';
+          } else if (pack && nameInDoubt(biggest, currentRegion().country, people ?? 0)) {
+            // A town by its name in the person's language ("Mailand"; "Londres", which the list
+            // has as a village abroad): one line more, only here (OWN_NAME_SYSTEM).
+            const line = await (ctx.ask ?? defaultAsk)(
+              ownNamePrompt(question, place),
+              OWN_NAME_SYSTEM,
+              40,
+            ).catch(() => '');
+            const town = ownNamed(
+              place,
+              line,
+              (n, country) => packFindIn(pack, n, country),
+              (p) => popPeople(p.pop),
+              (x, y) => foldName(x) === foldName(y),
+            );
+            if (town) place = placeLabel(town);
+          }
+        }
+      }
+      // The place goes on whole, between marks (weather-logic.ts weatherPhrase): cut out of a
+      // sentence again it was read as another name, and the phone's own town was shown.
+      return rules(weatherPhrase(place, str(a.day)));
     }
     case 'location': {
       if (a.question === 'nearest_places') {
@@ -1863,6 +1943,22 @@ export async function settingControlAsked(
   if (askedEnd?.key !== key)
     askedEnd = { key, end: settingEndRead(question, now, ask).catch(() => null) };
   return withSettingEnd(c, await askedEnd.end, now);
+}
+
+/**
+ * For a switch only the person can flip (Wi-Fi, Bluetooth), asked for a while: that it will not
+ * go back by itself, on the card. The phone's panel covers the chat, so the same words in the
+ * reply were not seen (emulator, 23 Dec: the hour was dropped without a word).
+ */
+async function endNote(
+  a: Record<string, unknown>,
+  question: string,
+  now: Date,
+  ask: (prompt: string, system: string, maxTokens: number) => Promise<string>,
+): Promise<string | undefined> {
+  const c = await settingControlAsked(a, question, now, ask).catch(() => null);
+  if (c?.type !== 'panel' && c?.type !== 'bluetooth') return undefined;
+  return wontGoBackNote(c.until ?? null) || undefined;
 }
 
 function settingControlNow(a: Record<string, unknown>, question = '', now = new Date()): Control {

@@ -1137,6 +1137,12 @@ const table: Record<string, string> = {
   'From your memory · {label}': 'Uit je geheugen · {label}',
   'Front camera': 'Camera voorkant',
   'Getting ready, sends by itself': 'Wordt voorbereid, verstuurt vanzelf',
+  'Getting ready…': 'Wordt voorbereid…',
+  'Getting ready, about {n} s…': 'Wordt voorbereid, nog ongeveer {n} s…',
+  'Thinking…': 'Denkt na…',
+  'Loading the model…': 'Model wordt geladen…',
+  'Loading model…': 'Model wordt geladen…',
+  'Testing {chip} (first run only)…': '{chip} wordt getest (alleen de eerste keer)…',
   'How can I help?': 'Waarmee kan ik helpen?',
   'I couldn’t make the file.': 'Ik kon het bestand niet maken.',
   'I couldn’t read that to answer. Try sending it again.':
@@ -1798,6 +1804,10 @@ const table: Record<string, string> = {
     'Ik help niet om uit te zoeken waar een privépersoon woont, of om andere privégegevens van iemand te vinden. Ik heb er niet naar gezocht.',
   '{name} is in your contacts, with no address saved.':
     '{name} staat in je contacten, maar zonder opgeslagen adres.',
+  'It won’t go back by itself at {time}. Switch it back yourself, or ask me for a reminder.':
+    'Dit gaat om {time} niet vanzelf terug. Zet het zelf terug of vraag me om een herinnering.',
+  'Your phone hides what some notifications say from me ({apps}). Open the app to read them.':
+    'Je telefoon verbergt voor mij wat er in sommige meldingen staat ({apps}). Open de app om ze te lezen.',
   'every day': 'elke dag',
   'Monday to Friday': 'maandag tot en met vrijdag',
   'every month': 'elke maand',

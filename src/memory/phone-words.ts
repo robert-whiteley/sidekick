@@ -1,7 +1,7 @@
 /**
  * Words the JavaScript engine on the phone does not have, from the phone's own locale data through
  * the native module (LocaleWords.kt, LocaleWords.swift). Hermes has no Intl.RelativeTimeFormat, no
- * Intl.supportedValuesOf, no words for the parts of the day, and marks a unit's word as plain
+ * Intl.supportedValuesOf, no Intl.DisplayNames, no words for the parts of the day, and marks a unit's word as plain
  * text. JSON, or null where the phone cannot say. The tests put the same data behind this file
  * (jest/phone-engine.js).
  */
@@ -55,3 +55,7 @@ export const measureWords = (locale: string): string[] =>
 
 /** The currencies' ISO codes. */
 export const currencyCodes = (): string[] => read<string[]>(() => native().currencyCodes?.()) ?? [];
+
+/** The countries' names in [locale], by ISO code. */
+export const countryNames = (locale: string): Record<string, string[]> =>
+  read<Record<string, string[]>>(() => native().countryNames?.(locale)) ?? {};
