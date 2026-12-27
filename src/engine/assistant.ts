@@ -1958,6 +1958,8 @@ async function answerRequest(
   let toolData = '';
   let toolWeb: WebSource[] = [];
   let toolWithMemory = false;
+  // The rows are Sidekick's own records (RouteOutcome own).
+  let toolOwn = false;
   // The tool's own source could not answer: the usual online lookup answers it (RouteOutcome lookup).
   let toolLookup = false;
   // Whether a picture from before may be opened for this request (look-gate-logic.ts): a reply to
@@ -2108,6 +2110,7 @@ async function answerRequest(
         toolData = o.data ?? '';
         toolWeb = o.web ?? [];
         toolWithMemory = !!o.withMemory;
+        toolOwn = !!o.own;
         toolLookup = !!o.lookup;
         return null;
       case 'research': {
@@ -3399,8 +3402,10 @@ async function answerRequest(
     // A tool that didn't run falls through to an answer without a view on memory.
     memoryWanted =
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
-    // A read of the phone's state may carry the warning too (decide.ts STATE_READS).
-    careKind = decision.care;
+    // A read of the phone's state may carry the warning too (decide.ts STATE_READS), but not a
+    // list of the app's own downloads: a plain question for it came back as a scam warning (plan
+    // bench, 27 Dec).
+    careKind = toolOwn ? 'reading_only' : decision.care;
     careNeed = decision.kind === 'do' ? undefined : decision.need;
     plainAnswer = (decision.kind === 'answer' && !decision.memory) || offlineFirst;
     continuesChat = follow;

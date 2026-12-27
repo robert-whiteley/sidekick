@@ -376,6 +376,10 @@ const PHONE_INFO_HOLDS: Record<string, string[]> = {
 };
 const PHONE_INFO_HINT = Object.entries(PHONE_INFO_HOLDS)
   .map(([k, v]) => `${k}: ${v.join(', ')}`)
+  .concat(
+    'storage: only how much space the phone has left',
+    'downloads: what you, Sidekick, have downloaded and its size, alone or asked together with the space left',
+  )
   .join('; ');
 
 /**
@@ -1098,6 +1102,7 @@ export const TOOLS: ToolSpec[] = [
           ...PHONE_STATUS_KINDS,
           'battery_health',
           'storage',
+          'downloads',
           'steps',
           'screen_time',
           'clipboard',
