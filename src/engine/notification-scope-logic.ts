@@ -128,6 +128,32 @@ export function parseHold(reply: string): boolean | null {
   return m ? m[1].toUpperCase() === 'A' : null;
 }
 
+/** Made up; none is a bench line. Both name notifications that wait, a word either may use. */
+const LATER_CASES: [string, string][] = [
+  ['Wipe the whole list of alerts', 'B'],
+  ['Hide every ping for an hour', 'A'],
+  ['Alle Meldungen löschen', 'B'],
+  ['Alle Hinweise auf später', 'A'],
+  ['Vide les alertes en attente', 'B'],
+  ['Repousse toutes les alertes', 'A'],
+  ['Quita los avisos que tengo ahí esperando', 'B'],
+  ['Pausa todos los avisos', 'A'],
+  ['Togli gli avvisi in sospeso', 'B'],
+  ['Tieni in sospeso ogni avviso', 'A'],
+  ['全部の通知を消して', 'B'],
+  ['お知らせは全部あとで', 'A'],
+];
+
+/**
+ * Whether a clear of all of them is one to put off. The question above has only "about
+ * notifications" for both, and made a snooze of "Clear all my notifications" (snooze bench, 27 Dec).
+ */
+export const LATER_SYSTEM =
+  'You read what a request wants done with all the notifications on a phone, in any language. One letter.\n' +
+  'A: put off for a while and shown again later (snooze, pause, postpone)\n' +
+  'B: gone for good (clear, delete, dismiss), also those that are waiting now; or anything else\n\n' +
+  LATER_CASES.map(([q, letter]) => `${holdCase(q)} ${letter}`).join('\n\n');
+
 /** From this share of the request on, what a reminder or routine is to say is the request itself. */
 const WHOLE_SHARE = 0.7;
 
@@ -504,8 +530,8 @@ export async function settledNotifications(
   { held, moved }: { held?: boolean; moved?: boolean } = {},
 ): Promise<Record<string, unknown>> {
   let args = withLength(call);
-  const putOff = async () =>
-    parseHold(await ask(holdPrompt(question), HOLD_SYSTEM, HOLD_TOKENS).catch(() => '')) === true;
+  const putOff = async (system = HOLD_SYSTEM) =>
+    parseHold(await ask(holdPrompt(question), system, HOLD_TOKENS).catch(() => '')) === true;
   // Filled as told or cleared, where it is to be put off: read as that already (held), or one letter
   // asked of a summary with a length or one that came here from a routine (moved). A plain summary
   // takes no pass more (probes, 24 Dec).
@@ -527,7 +553,7 @@ export async function settledNotifications(
   // A clear of all of them cannot be undone: it is read once for whether they are to be put off
   // ("Schlummern für alle Benachrichtigungen" was filled as a clear; probe, 24 Dec).
   const everyone = async () => {
-    if (args.do === 'clear' && (await putOff())) args = { ...args, do: 'snooze' };
+    if (args.do === 'clear' && (await putOff(LATER_SYSTEM))) args = { ...args, do: 'snooze' };
     return done('all, read twice');
   };
   const read = (prompt: string, system: string, tokens: number) =>
