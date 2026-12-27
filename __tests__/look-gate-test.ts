@@ -105,6 +105,18 @@ describe('pictures kept, and a request sorted elsewhere', () => {
     expect(d.sight).toBeUndefined();
     expect(d.askedSeen).toBe(true);
   });
+  test('a reply about the chat picture is not asked, one sorted to memory is', async () => {
+    const opts: Opts = {
+      device: { seen: true, pictureChat: true },
+      previous: { q: 'What is this?', a: 'A kettle.' },
+    };
+    const about = await sort(['answer'], 'A', opts);
+    expect(about.decision.kind).toBe('answer');
+    expect(sightAsked()).toBe(0);
+    const own = await sort(['memory'], 'A', opts);
+    expect(own.decision).toMatchObject({ kind: 'do', tool: 'look' });
+    expect(own.askedSeen).toBe(true);
+  });
   test('an ordinary question costs one reading and is not marked', async () => {
     const d = await sort(['answer'], 'B', { device });
     expect(sightAsked()).toBe(1);

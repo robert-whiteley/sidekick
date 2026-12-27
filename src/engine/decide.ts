@@ -1400,7 +1400,9 @@ export async function decideRequest(
     !opts.card &&
     !draftOpen &&
     !saysAdvice(r.reply) &&
-    !(follow && opts.device.pictureChat) &&
+    // A reply to an exchange about a picture is about that picture, unless it was sorted to memory:
+    // the answer then gets no picture, and said it knew nothing of it (emulator, 27 Dec).
+    !(follow && opts.device.pictureChat && !(r.decision.kind === 'answer' && r.decision.memory)) &&
     now.some((t) => t.name === 'look') &&
     (r.decision.kind === 'lookup' ||
       (r.decision.kind === 'answer' && !r.decision.care && !r.decision.cannot) ||
