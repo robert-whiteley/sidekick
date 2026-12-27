@@ -196,6 +196,9 @@ describe('a plain repeat is not asked about', () => {
     expect((await settled(args, { habit: 'every' })).repeat).toBe('weekly');
     const skips = { parts: 'other; 0; 0', spacing: 'every other Thursday' };
     expect((await settled(args, skips)).unsure).toBe('rhythm');
+    const weeks = 'Herinner me om de week op donderdag aan het glas';
+    const l2 = looks({ ...l, spacing: 'every other Thursday' });
+    expect((await settledRepeat('reminder', weeks, { what: 'glas', when: '24 December 2026' }, NOW, l2.ask)).unsure).toBe('repeat'); // prettier-ignore
     expect((await settled({ ...args, repeat: 'weekly' }, { spacing: 'on Thursday' })).unsure).toBe('repeat'); // prettier-ignore
   });
 

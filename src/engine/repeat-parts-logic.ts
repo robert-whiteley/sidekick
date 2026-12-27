@@ -525,7 +525,8 @@ export async function settledRepeat(
     // it ("samedi": Saturday, every Saturday; 27 Dec, 48 of 56 one-offs asked about). The argument
     // step wrote no repeat; with the look made for this reading none either, it is that day alone.
     // A rhythm that may leave some out needs the English to read none as well.
-    if (!every && parts.often !== 'once' && (await habit()) === 'once')
+    // A week named beside the day ("om de week op maandag") is never that day alone unasked.
+    if (!every && parts.often !== 'once' && (await habit()) === 'once' && !namesWeeks(rest))
       if (parts.often !== 'other' || (await spacing()) === 'once')
         parts = { ...parts, often: 'once', days: [], date: null };
     // Said to be one the app cannot keep only when both readings leave some out; else asked.
