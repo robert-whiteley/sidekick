@@ -168,7 +168,7 @@ describe('the app’s downloads with the phone’s space', () => {
   it('is answered from those rows; not readable or switched off, by the one-line reply', async () => {
     const run = () => runTool('phone_info', { what: 'downloads' }, 'how full is it?', {} as never);
     mockStorage.mockResolvedValue('ROWS');
-    expect(await run()).toEqual({ kind: 'answer', data: 'ROWS' });
+    expect(await run()).toEqual({ kind: 'answer', data: 'ROWS', own: true });
     mockStorage.mockResolvedValue(undefined);
     expect(await run()).toMatchObject({ kind: 'plan', plan: { kind: 'reply' } });
     mockStorage.mockClear();

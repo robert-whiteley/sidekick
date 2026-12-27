@@ -222,6 +222,11 @@ export type RouteOutcome =
        * put in the answer prompt for this one answer, and the model answers from them.
        */
       data?: string;
+      /**
+       * The rows are Sidekick's own records (its downloads): only the reading, with no warning or
+       * checks from the second look.
+       */
+      own?: boolean;
       /** Source links shown under the answer (a live-info tool's sources). */
       web?: WebSource[];
       /** Memory notes go in after the data, a few of them, and the model chooses (a calendar miss). */
@@ -1323,7 +1328,7 @@ async function toolOutcome(
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const { downloadsData } = require('./app-status') as typeof import('./app-status');
         const data = isOn('phoneInfo', 'battery') ? await downloadsData() : undefined;
-        return data ? { kind: 'answer', data } : extra({ type: 'storage' });
+        return data ? { kind: 'answer', data, own: true } : extra({ type: 'storage' });
       }
       if (what === 'clipboard') return extra({ type: 'clipboardRead' });
       // Steps are health data now: the same answer whichever tool the model named.

@@ -205,9 +205,8 @@ test('plan', async () => {
       );
     } else if (ok && side === 'both' && tool === 'phone_info') {
       // The answer from the rows, as the app writes it (assistant.ts), with what it left out.
-      const care = d.kind === 'do' ? d.care : undefined;
       text = await ask(
-        `${READ_ONLY_NOTE}${ROWS}${answerNotes(q)}${careNoteAt(care, 'last', q)}${questionLineOf(q, NOW, false)}`,
+        `${READ_ONLY_NOTE}${ROWS}${answerNotes(q)}${careNoteAt('reading_only', 'last', q)}${questionLineOf(q, NOW, false)}`,
         systemPrompt('android'),
         400,
       );
