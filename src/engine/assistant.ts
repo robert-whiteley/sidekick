@@ -81,7 +81,7 @@ import { getSettings, onSettingsChange } from './settings';
 import { forgetShown, recordReply, shown } from './shown-state';
 import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/memory/chat-state';
 import { currentOs, IPHONE, onIphone, platformText } from './platform-text';
-import { currentLanguage, t } from '@/i18n';
+import { currentLanguage, t, tx } from '@/i18n';
 import type { Shown } from '@/features/ask/chat-logic';
 import { englishName } from '@/i18n/language-logic';
 import {
@@ -138,7 +138,7 @@ import { withDistances } from '@/memory/photo-dates';
 import { photoTextOrNull } from './photo-ocr';
 import { cutOffAnswer } from './cut-off';
 import { cameraPickAnswersChatPhoto, followsChatPhoto } from './chat-photo-follow';
-import { gettingReady as gettingReadyLine, memoryStatus } from './progress';
+import { gettingReady as gettingReadyLine, memoryStatus, THINKING } from './progress';
 import { parkedAnswerData } from './parked-data';
 import { parseLocationQuestion } from './location-logic';
 import { forgottenNote } from '@/integrations/forget-logic';
@@ -146,13 +146,7 @@ import { phoneLocked, UNLOCK_FIRST } from '@/integrations/phone-controls';
 import { withClipboard } from '@/integrations/extras';
 import { translatePrompt } from '@/integrations/translate';
 import { answerNotes, inQuestionLanguage, questionLineOf } from './answer-tail';
-import {
-  isLongInput,
-  type ListKind,
-  listHalves,
-  listReminderTail,
-  withoutRegular,
-} from './long-input';
+import { isLongInput, type ListKind, listHalves, listReminderTail, listByDay } from './long-input';
 import {
   asksAboutFollowups,
   followupContext,
@@ -212,6 +206,7 @@ import {
 import { pendingQuestions } from './pending-question';
 import type { ResultCard } from './cards';
 import { pendingRequests } from './pending-request';
+import type { ToolPick } from './fill-call';
 import { fillTool, isContact, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
 import {
@@ -220,7 +215,8 @@ import {
   decideRequest,
   languageRead,
   nameIn,
-  premiseOf,
+  claimOf,
+  claimVerdict,
   sorterWaitMs,
   privateHome,
   seeksPrivateHome,
@@ -2618,6 +2614,13 @@ async function answerRequest(
             sorter: null,
           };
         });
+    // Stopped, or given up on, while it was sorted: a pick that came through all the same is not
+    // run and not looked up (emulator, 23 Dec: "I stopped" was on the screen as the lookup began).
+    if (answerStopped()) {
+      draft.card?.end();
+      console.log('[ask] stopped while it was sorted');
+      return { text: '', usedPhoto: null, sources: [], ms: Date.now() - requestAt, ttftMs: 0 };
+    }
     const { ms, reply, several, cold, sorter } = sorted;
     let follow = sorted.follow;
     let home = !!sorted.home;
@@ -2756,7 +2759,7 @@ async function answerRequest(
       }
     }
     // Ready now: the line that said so gives way to the answer's own steps.
-    if (gettingReady || waitAtStart != null) status('Thinking…');
+    if (gettingReady || waitAtStart != null) status(THINKING);
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
     console.log(
       `[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)})${cold ? ' short prompt' : ''} in ${ms} ms${sorterLabel(sorter)}`,
@@ -2950,7 +2953,7 @@ async function answerRequest(
         } else startDraft(decision.tool);
         if (draft.card && draft.drawn && !decision.args) await draft.drawn;
         const people = personNow();
-        const fill = decision.args
+        const fill: ToolPick | null = decision.args
           ? { offered: [decision.tool], tool: decision.tool, args: decision.args, ms: 0 }
           : await fillTool(question, decision.tool, {
               // The exchange just before goes with it when the reply pass said the request replies
@@ -2970,10 +2973,27 @@ async function answerRequest(
               recent: fillRecent(recent, !!offeredPrevious, !!decision.previous),
               people,
               ...(decision.needed ? { sure: true } : {}),
+              ...(decision.erase ? { erase: true } : {}),
+              ...(decision.moved ? { moved: true } : {}),
+              ...(opts?.part && opts.whole ? { whole: opts.whole } : {}),
               onWhoAsked: () =>
                 console.log('[decide] the recipient is no contact: asked once more'),
               ...(draft.card ? { onArgs: draft.card.update } : {}),
             }).catch(() => null);
+        // Read as Sidekick's own setting (caller-pick-logic.ts), not the picked tool: it is the
+        // decision now, and the check of the pick has nothing left to say.
+        if (fill?.settled && fill.tool) {
+          console.log(`[decide] ${decision.tool} > ${logWord(fill.tool)} (settled)`);
+          draft.card?.end();
+          draft.card = null;
+          // Its one thing left to say: a person who may be at risk is answered as such.
+          const checked = await confirmNow(false);
+          if (checked?.decision.kind === 'answer' && checked.decision.care) {
+            take(checked);
+            break;
+          }
+          decision = { kind: 'do', tool: fill.tool, args: fill.args };
+        }
         // What was filled, never the words: choices, flags and text lengths ("do=forget fact=16ch"),
         // and whether the last exchange went with it (phone, vc18: "remember args remember" did
         // not show that a forget came back as a remember).
@@ -3453,7 +3473,7 @@ async function answerRequest(
   // The model loads while the text is read (when it was unloaded: both took seconds, one after the other).
   const modelReady = SidekickNative.llmIsLoaded()
     ? null
-    : (status('Loading the model…'), ensureLlm().catch(() => {})); // a failure is reported by the question itself
+    : (status(tx('Loading the model…')), ensureLlm().catch(() => {})); // a failure is reported by the question itself
   const [ocrText, codes] = await Promise.all([
     photoTextOrNull(image),
     photoNow ? scanCodes(photoNow) : Promise.resolve([]),
@@ -3548,13 +3568,16 @@ async function answerRequest(
     !!opts?.voiceAnswer,
     opts?.fileShape ? `\n${opts.fileShape}` : '',
   );
-  // What the question takes for granted, checked by the model as plain yes-or-no questions while
-  // a lookup waits on the network, and named in the answer's prompt for the answer to check
-  // against the sources found (premise-logic.ts; "…, the capital of …" naming the wrong city was
-  // answered from the false part: phone comparison, 21 Dec, T35). Not in front of a plain answer
+  // What the question states on its way to what it asks, written as a statement while a lookup
+  // waits on the network and checked against the sources' own sentences; only what they show to
+  // be wrong is named in the answer's prompt (premise-logic.ts; "…, the capital of …" naming the
+  // wrong city was answered from the false part: phone comparison, 21 Dec, T35; the model's own
+  // verdict was wrong both ways: phone, 22 Dec). Not in front of a plain answer
   // (the pass budget: latency-passes-test.ts), nor for a question about the app, the owner's
   // memory, day or people, a photo, a file, a reply to the last exchange, a part of a longer
-  // request, a routine, a long message, or one given a care note other than a warning.
+  // request, a routine, a long message, or one given a care note that is more than a warning or a
+  // note that shapes the answer. A plain answer with such a note may still be turned into a lookup
+  // by the model (mayLookup below), and that lookup had no check (phone, 22 Dec).
   const premiseWanted =
     !image &&
     !chosenImage &&
@@ -3569,7 +3592,7 @@ async function answerRequest(
     !opts?.part &&
     !continuesChat &&
     !isLongInput(question) &&
-    (!careKind || careKind === 'warn');
+    (!careKind || careKind === 'warn' || shapesOnly(careKind));
   // A tool that acts was picked and did nothing (its card taken back, no call, or only a read):
   // no answer in words may say it was done. The answer is held until it has been read for such a
   // claim (done-claim.ts settledAnswer), as the note above alone left a third of them in.
@@ -3614,7 +3637,12 @@ async function answerRequest(
       follows: continuesChat,
       // The sorter chose a lookup, answered on the phone with Online off (offlineFirst).
       sorted: lookupOnPhone,
-      premise: premiseWanted ? () => premiseOf(question) : undefined,
+      premise: premiseWanted
+        ? {
+            claim: () => claimOf(question),
+            verdict: (claim, evidence) => claimVerdict(claim, evidence),
+          }
+        : undefined,
       // Only a question answered from what the model knows: not one about the app, a tool's
       // data, the owner's memory or day, a file or a photo, nor a reply to the chat's last
       // exchange (the chat holds what it needs, a lookup's sources included).
@@ -3770,16 +3798,14 @@ async function answerRequest(
     text !== NO_ANSWER &&
     !answerStopped()
   ) {
-    // The things they do every week are taken out of its answer first, one question a line
-    // (withoutRegular); a message that is no such list is asked nothing.
+    // Its list is written again from their own message, one question a day, with what each line is
+    // (listByDay); a message that is no such list is asked nothing.
     const askLine = async (p: string, system: string, maxTokens: number) =>
       (await askLlm(p, null, () => {}, { system, maxTokens, scratch: true, diskSystem: true }))
         .text;
     // What kind of thing each line kept is goes to the card: the things to do first.
     const kinds = new Map<string, ListKind>();
-    const oneOff = await withoutRegular(text, question, askLine, new Date(), kinds).catch(
-      () => text,
-    );
+    const oneOff = await listByDay(text, question, askLine, new Date(), kinds).catch(() => text);
     // An hour written with no half of the day ("Thursday at 7"): the model says which half, a
     // line at a time, for the lines the card will propose (long-input.ts listHalves); a list
     // whose hours say their half is asked nothing.

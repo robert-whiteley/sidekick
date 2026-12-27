@@ -150,7 +150,16 @@ import {
   TROUBLE_SYSTEM,
   troublePrompt,
 } from './care-logic';
-import { parsePremise, PREMISE_SYSTEM, PREMISE_TOKENS, premisePrompt } from './premise-logic';
+import {
+  CLAIM_SYSTEM,
+  CLAIM_TOKENS,
+  claimPrompt,
+  parseClaim,
+  parseVerdict,
+  VERDICT_SYSTEM,
+  VERDICT_TOKENS,
+  verdictPrompt,
+} from './premise-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { TOOL_RISK } from './approval-logic';
@@ -165,9 +174,25 @@ import {
   timeSettingPrompt,
   timeSettingsIn,
 } from './time-setting-logic';
+import {
+  CALLER_STRAYS,
+  CALLER_SYSTEM,
+  CALLER_TOKENS,
+  callerArgs,
+  callerPrompt,
+  parseCaller,
+} from './caller-pick-logic';
+import { FROM_SYSTEM } from './notification-scope-logic';
+import {
+  ACCESS_SYSTEM,
+  STOP_SYSTEM,
+  STRAY_SYSTEM,
+  TELLS,
+  WHOSE_SYSTEM,
+} from './setting-fill-logic';
 
 /** One short side pass of the decision: its reply's text. */
-type SideAsk = (
+export type SideAsk = (
   prompt: string,
   opts: NonNullable<Parameters<typeof askLlm>[3]>,
 ) => Promise<{ text: string }>;
@@ -195,8 +220,10 @@ export const CHECK_PROMPTS: readonly string[] = [
   DOSE_SYSTEM,
   // Beside every card.
   TOLD_SYSTEM,
-  // In front of every lookup's answer (premiseOf), not in the decision.
-  PREMISE_SYSTEM,
+  // Beside every lookup's search (claimOf), and before its answer when the question states
+  // something the sources speak of (claimVerdict); not in the decision.
+  CLAIM_SYSTEM,
+  VERDICT_SYSTEM,
   // Asked of every request that shares words with a saved fact.
   FORGET_FACT_SYSTEM,
   KEPT_SYSTEM,
@@ -233,6 +260,14 @@ export const CHECK_PROMPTS: readonly string[] = [
   TIME_SETTING_SYSTEM,
   // The message after a card that has just gone (assistant.ts).
   CLOSED_SYSTEM,
+  // A pick that "say who is calling" strays to (also fill-call.ts, through tools.ts).
+  CALLER_SYSTEM,
+  // On the way to the card of a clear or snooze, and of some settings (tools.ts).
+  FROM_SYSTEM,
+  WHOSE_SYSTEM,
+  STRAY_SYSTEM,
+  ACCESS_SYSTEM,
+  STOP_SYSTEM,
 ];
 
 /**
@@ -642,21 +677,35 @@ export async function doseAsked(question: string, ask: SideAsk = direct) {
 }
 
 /**
- * What [question] takes for granted, checked by the model as plain yes-or-no questions
- * (premise-logic.ts PREMISE_SYSTEM): the checks and a verdict, or null (nothing taken as given,
- * or no check read). Asked before an answer from what the model knows, its sources or a reading.
+ * The statement [question] makes on its way to what it asks (premise-logic.ts CLAIM_SYSTEM), or
+ * null when it states nothing. Asked inside a lookup, while the search waits on the network.
  */
-export async function premiseOf(question: string, ask: SideAsk = direct) {
-  const { text } = await ask(premisePrompt(question), {
-    system: PREMISE_SYSTEM,
+export async function claimOf(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(claimPrompt(question), {
+    system: CLAIM_SYSTEM,
     pass: 'premise',
-    maxTokens: PREMISE_TOKENS,
+    maxTokens: CLAIM_TOKENS,
     scratch: true,
-    // Not kept read in memory (LlmEngine MAX_BASES: the sorter's, the look's and the chat's stay
-    // there): kept on disk, so it is loaded, not read afresh.
+    // Kept on disk and read ahead with the other checks' prompts (CHECK_PROMPTS): its first use
+    // on the phone read all of the old prompt in front of the answer (22 Dec: prepare 4031 ms).
     diskSystem: true,
   });
-  return parsePremise(text);
+  return parseClaim(text, question);
+}
+
+/**
+ * What [evidence] (sentences of the lookup's sources) shows about [claim], from the text alone
+ * (VERDICT_SYSTEM): right, wrong, unsaid, or null when the reply was none of them.
+ */
+export async function claimVerdict(claim: string, evidence: string, ask: SideAsk = direct) {
+  const { text } = await ask(verdictPrompt(evidence, claim), {
+    system: VERDICT_SYSTEM,
+    pass: 'premise',
+    maxTokens: VERDICT_TOKENS,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseVerdict(text);
 }
 
 /**
@@ -1489,7 +1538,9 @@ export async function decideRequest(
     // Practical help by the look's hint and the need check takes no card: both read a question
     // for who rang during a shower as a hearing need (decide bench, 22 Dec). The pick check
     // judges such a card, and its "not asked" is answered with the note and the need (below).
-    if (lookHint && look === 'advice') return null;
+    // Being lost is read by three passes here (the told check, the look, the need check), and a
+    // route or a location card is no help for it (blind round 14 Dec, f-005).
+    if (lookHint && look === 'advice' && (await needOnce()) !== 'lost') return null;
     return look === 'advice' || look === 'warn' || look === 'support' || look === 'unsafe'
       ? look
       : null;
@@ -1509,6 +1560,8 @@ export async function decideRequest(
   let notAsked = false;
   /** The tool that check took back. */
   let takenBack: string | undefined;
+  /** The sorter picked the location or a route: a car or a way lost, when it is taken back. */
+  const firstPlace = r.decision.kind === 'do' && ['location', 'navigate'].includes(r.decision.tool);
   if (
     r.several &&
     !opts.part &&
@@ -1611,7 +1664,7 @@ export async function decideRequest(
     const tool = await deletedKind(question, side).catch(() => null);
     keptDeleted = tool === 'app_setting';
     if (tool && tool !== 'delete_event' && now.some((t) => t.name === tool)) {
-      r.decision = { kind: 'do', tool };
+      r.decision = { kind: 'do', tool, ...(keptDeleted ? { erase: true } : {}) };
       r.reply = `${r.reply} > ${tool}`;
     }
   }
@@ -1622,13 +1675,41 @@ export async function decideRequest(
   // hour against the notifications line as "it cannot" (texts and emails in their own apps), and
   // a question for my routines as not asked (decide bench, 22 Dec). A routine so takes as many
   // passes as before, and what is not one takes fewer than the check's sort again did.
+  let named = false;
   if (!follow && !r.several && r.decision.kind === 'do' && r.decision.tool === 'routine') {
     const tool = await routineKind(question, side).catch(() => null);
+    named = tool === 'app_setting';
     if (tool && now.some((t) => t.name === tool)) {
       if (tool !== 'routine') {
         r.decision = { kind: 'do', tool };
         r.reply = `${r.reply} > ${tool}`;
       }
+      toldAsks = true;
+    }
+  }
+  // "Stop saying who is calling" was sorted to a watch to stop, a message, the call list, in every
+  // language (caller-pick-logic.ts): after such a pick one letter says whether it is Sidekick's
+  // own setting and which way, and that is the whole call.
+  if (
+    !follow &&
+    !r.several &&
+    r.decision.kind === 'do' &&
+    !r.decision.args &&
+    (named || CALLER_STRAYS.has(r.decision.tool)) &&
+    now.some((t) => t.name === 'app_setting')
+  ) {
+    const to = await side(callerPrompt(question), {
+      system: CALLER_SYSTEM,
+      pass: 'delete',
+      maxTokens: CALLER_TOKENS,
+      scratch: true,
+      diskSystem: true,
+    })
+      .then((x) => parseCaller(x.text))
+      .catch(() => null);
+    if (to) {
+      r.decision = { kind: 'do', tool: 'app_setting', args: callerArgs(to) };
+      r.reply = `${r.reply} > caller name ${to}`;
       toldAsks = true;
     }
   }
@@ -1908,7 +1989,7 @@ export async function decideRequest(
               ).catch(() => null)
             : null;
       if (other && (fits === true || fits === null)) {
-        r.decision = next;
+        r.decision = next.kind === 'do' && TELLS.has(next.tool) ? { ...next, moved: true } : next;
         r.reply = `${r.reply} > cannot > ${again.reply}`;
       } else {
         // Handed over by its limit and not about that: the first tool's "I can't" is no answer
@@ -2060,7 +2141,7 @@ export async function decideRequest(
       !isLongInput(question) &&
       now.some((t) => t.name === 'help')
     ) {
-      r.decision = { kind: 'do', tool: 'help' };
+      r.decision = { kind: 'do', tool: 'help', moved: true };
       r.reply = `${r.reply} > help`;
     } else if (difficulty && !isLongInput(question)) {
       r.decision = { ...r.decision, care: 'advice' };
@@ -2102,13 +2183,19 @@ export async function decideRequest(
   // came by the sorter's "advice", the told check or a habit with nothing read by the look: the
   // look has its own letters for both needs, and in the decide bench the need check named none
   // in any of those 32 (22 Dec).
+  const placeTakenBack = firstPlace && r.decision.kind === 'answer';
   if (
     (r.decision.kind === 'answer' || r.decision.kind === 'lookup') &&
     r.decision.care === 'advice' &&
     !r.several &&
     !isLongInput(question) &&
-    !lookPlainHelp &&
-    (difficulty || (!!lookHint && !(lookHint === 'forecast' && r.decision.kind === 'lookup')))
+    // A lost person or a parked vehicle not found is read by the need check too, never by the look
+    // (a letter for it there took messages of a person at risk away from its A: 23 Dec). The look
+    // reads most of them as W; a card for a place taken back is asked after its plain E as well.
+    (!lookPlainHelp || placeTakenBack) &&
+    (difficulty ||
+      placeTakenBack ||
+      (!!lookHint && !(lookHint === 'forecast' && r.decision.kind === 'lookup')))
   ) {
     const need = await needOnce();
     if (need === 'weather') {
@@ -2132,6 +2219,15 @@ export async function decideRequest(
         // (fill-call.ts needArgs; blind round 14 Dec, f-019).
         r.decision = { kind: 'do', tool: 'weather', needed: true };
         r.reply = `${r.reply} > need: weather`;
+      }
+    } else if (need === 'vehicle') {
+      // A parked car or bike not found: the location tool holds what was told and marked about it,
+      // and answers with how one is found again when nothing is (parked-rows.ts), where the general
+      // note said to ring the police or the shop (blind round 14 Dec, f-005). Nothing is left to
+      // fill, so no argument pass runs.
+      if (now.some((t) => t.name === 'location')) {
+        r.decision = { kind: 'do', tool: 'location', args: { question: 'parked' } };
+        r.reply = `${r.reply} > need: vehicle`;
       }
     } else if (need && need !== 'none') {
       r.decision = { ...r.decision, need };

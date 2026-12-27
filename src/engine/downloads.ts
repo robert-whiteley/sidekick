@@ -41,6 +41,41 @@ export class DownloadCancelled extends Error {
   }
 }
 
+/** A file arrived whole but is not the one Sidekick was made for (damaged, or changed at its source). */
+export class WrongFileError extends Error {
+  constructor(file: string) {
+    super(`${file} failed its checksum and has been deleted`);
+    this.name = 'WrongFileError';
+  }
+}
+
+/**
+ * Files that failed their checksum, by the checksum wanted, kept across restarts. Nothing fetches
+ * them again by itself: a file changed at its source fails every time, and some are half a
+ * gigabyte. Only the person's own "Try again" does (or an app update that wants another file).
+ */
+const WRONG_KEY = 'downloads.wrongFiles';
+function wrongFiles(): string[] {
+  try {
+    const v = JSON.parse(SidekickNative.kvGet(WRONG_KEY) ?? '[]');
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+function noteWrong(sha256: string, wrong: boolean) {
+  const others = wrongFiles().filter((x) => x !== sha256);
+  if (!wrong && others.length === wrongFiles().length) return;
+  SidekickNative.kvSet(WRONG_KEY, JSON.stringify(wrong ? [...others, sha256] : others));
+}
+
+/** Whether [f] arrived wrong before: don't fetch it again unless the person asks. */
+export function arrivedWrong(f: ModelFile): boolean {
+  if (isDownloaded(f)) return false;
+  const wrong = wrongFiles();
+  return (f.parts ?? [f]).some((p) => wrong.includes(p.sha256));
+}
+
 export function modelPath(f: ModelFile): string {
   return `${modelsDir()}/${f.name}`;
 }
@@ -85,9 +120,60 @@ export async function downloadFile(
   let stoppedOffline = false;
   const end = beginOnlineWork('download', () => (stoppedOffline = true));
   try {
-    await downloadFileRun(f, onProgress, wifiOnly, () => stoppedOffline || cancelled());
+    const stop = () => stoppedOffline || cancelled();
+    if (f.parts) await downloadParts(f, f.parts, onProgress, wifiOnly, stop);
+    else await downloadChecked(f, onProgress, wifiOnly, stop);
   } finally {
     end();
+  }
+}
+
+type OnProgress = (text: string, fraction: number, waiting?: boolean) => void;
+
+/** Fetches [f]; a wrong file is fetched once more, on Wi-Fi only, and then not again. */
+async function downloadChecked(
+  f: ModelFile,
+  onProgress: OnProgress,
+  wifiOnly: boolean,
+  cancelled: () => boolean,
+): Promise<void> {
+  try {
+    await downloadFileRun(f, onProgress, wifiOnly, cancelled);
+  } catch (e) {
+    if (!(e instanceof WrongFileError)) throw e;
+    const again = !arrivedWrong(f) && (await connection()).wifi;
+    console.log(`[download] ${f.name}: wrong checksum${again ? ', one more try' : ', stopped'}`);
+    noteWrong(f.sha256, true);
+    if (!again) throw e;
+    await downloadFileRun(f, onProgress, true, cancelled);
+  }
+  noteWrong(f.sha256, false);
+}
+
+/** Fetches a model folder's files one after another; the last one proves it is complete. */
+async function downloadParts(
+  f: ModelFile,
+  parts: ModelFile[],
+  onProgress: OnProgress,
+  wifiOnly: boolean,
+  cancelled: () => boolean,
+): Promise<void> {
+  let before = 0;
+  for (const p of parts) {
+    // Its full size: it came through its checksum here. Anything else is what an archive whose
+    // unpacking was cut short left behind.
+    if (new File(fileUri(modelPath(p))).size !== p.bytes)
+      await downloadChecked(
+        p,
+        (text, fraction, waiting) => {
+          const got = before + fraction * p.bytes;
+          const checking = text === 'Checking file…';
+          onProgress(checking ? text : formatProgress(got, f.bytes), got / f.bytes, waiting);
+        },
+        wifiOnly,
+        cancelled,
+      );
+    before += p.bytes;
   }
 }
 
@@ -146,7 +232,7 @@ async function downloadFileRun(
   }
   onProgress('Checking file…', 1);
   if (!(await SidekickNative.downloadFinish(dest, f.sha256))) {
-    throw new Error(`${f.name} was corrupt and has been deleted; please try again`);
+    throw new WrongFileError(f.name);
   }
   if (f.unpackedCheck) {
     onProgress('Unpacking…', 1);
@@ -239,7 +325,7 @@ async function downloadFileIos(
   }
   onProgress('Checking file…', 1);
   if (!(await SidekickNative.downloadFinish(dest, f.sha256))) {
-    throw new Error(`${f.name} was corrupt and has been deleted; please try again`);
+    throw new WrongFileError(f.name);
   }
 }
 

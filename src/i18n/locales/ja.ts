@@ -1116,6 +1116,12 @@ const table: Record<string, string> = {
   'From your memory · {label}': 'あなたの記憶から · {label}',
   'Front camera': '前面カメラ',
   'Getting ready, sends by itself': '準備中。自動で送信されます',
+  'Getting ready…': '準備中…',
+  'Getting ready, about {n} s…': '準備中、あと約{n}秒…',
+  'Thinking…': '考え中…',
+  'Loading the model…': 'モデルを読み込み中…',
+  'Loading model…': 'モデルを読み込み中…',
+  'Testing {chip} (first run only)…': '{chip}をテスト中（初回のみ）…',
   'How can I help?': 'どうしましたか?',
   'I couldn’t make the file.': 'ファイルを作成できませんでした。',
   'I couldn’t read that to answer. Try sending it again.':
@@ -1230,6 +1236,8 @@ const table: Record<string, string> = {
   'Something went wrong answering that. Try again.':
     '回答中に問題が発生しました。もう一度お試しください。',
   'Something went wrong. Try again.': '問題が発生しました。もう一度お試しください。',
+  'A file Sidekick needs arrived damaged or changed, so it was deleted. Try again, on Wi-Fi if you can.':
+    'Sidekickに必要なファイルが破損または変更された状態で届いたため、削除しました。できればWi-Fiで、もう一度お試しください。',
   'Sorry, looking at the picture took too long on this phone, so I stopped. Please try again, or ask about the text in it.':
     '申し訳ありません。このスマホで画像を見るのに時間がかかりすぎたため、中止しました。もう一度試すか、画像内の文字について質問してください。',
   'Sorry, that took too long on this phone, so I stopped. Please try again.':

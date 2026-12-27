@@ -2,7 +2,13 @@ import { Platform } from 'react-native';
 import { File } from 'expo-file-system';
 
 import SidekickNative from '../../modules/sidekick-native';
-import { downloadFile, isDownloaded, modelPath, wifiOnlyDownloads } from './downloads';
+import {
+  arrivedWrong,
+  downloadFile,
+  isDownloaded,
+  modelPath,
+  wifiOnlyDownloads,
+} from './downloads';
 import { errorLabel } from './log';
 import { FAST_EMBED_FILES } from './models';
 import { ClipTokenizer } from '@/memory/clip-bpe';
@@ -47,7 +53,7 @@ const whenFetched = new Set<() => void>();
 export function fetchFastEmbedderInBackground(onFetched?: () => void): void {
   if (!android) return;
   const missing = Object.values(FAST_EMBED_FILES).filter((f) => !isDownloaded(f));
-  if (!missing.length) return;
+  if (!missing.length || missing.some(arrivedWrong)) return;
   if (onFetched) whenFetched.add(onFetched);
   if (fetching) return;
   fetching = (async () => {

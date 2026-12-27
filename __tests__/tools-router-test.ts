@@ -227,7 +227,8 @@ describe('running a tool', () => {
     const { appSettingResult: appSettingTool } = jest.requireMock('@/engine/app-settings') as {
       appSettingResult: jest.Mock;
     };
-    expect(appSettingTool).toHaveBeenCalledWith({ do: 'on', setting: 'online_lookup' });
+    // With the request: a connection it does not name asks before it goes off.
+    expect(appSettingTool).toHaveBeenCalledWith({ do: 'on', setting: 'online_lookup' }, 'q');
   });
   it('asks app_setting again when the model names a setting that does not exist', async () => {
     const ask = replies('{"setting":"internet search"}', '{"do":"get","setting":"online_lookup"}');
@@ -536,7 +537,13 @@ describe('running a tool', () => {
     });
     it('a declined card stops it; no home_of means the usual gate', async () => {
       jest.mocked(confirmHome).mockResolvedValueOnce(false);
-      const out = await runTool('navigate', { destination: 'x', home_of: 'Sam' }, 'q', quiet, NOW);
+      const out = await runTool(
+        'navigate',
+        { destination: '12 Elm Road', home_of: 'Sam' },
+        'q',
+        quiet,
+        NOW,
+      );
       expect(out).toEqual({ kind: 'reply', text: 'Okay, I didn’t do that.' });
       expect(planIntent).not.toHaveBeenCalled();
       jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);
@@ -904,7 +911,8 @@ describe('running a tool', () => {
       tool: 'phone_setting',
       args: { setting: 'ringer', change: 'silent' },
     });
-    expect(ask).toHaveBeenCalledTimes(2);
+    // Twice for its arguments, then whether it is about callers' names (caller-pick-logic.ts).
+    expect(ask).toHaveBeenCalledTimes(3);
   });
   it('the clipboard is added to a normal answer', async () => {
     expect(await runTool('clipboard', {}, 'what did I copy?', quiet, NOW)).toEqual({

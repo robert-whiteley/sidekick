@@ -62,9 +62,19 @@ import {
   partPrompt,
 } from './free-ask-logic';
 import { moveTime } from './move-time-logic';
+import {
+  CALLER_FILLED,
+  CALLER_SYSTEM,
+  CALLER_TOKENS,
+  callerArgs,
+  callerPrompt,
+  mayBeCallerCall,
+  parseCaller,
+} from './caller-pick-logic';
+import { settledSetting, settledWhose, strayDelete } from './setting-fill-logic';
 import { settledWhen } from './spoken-when';
-import { settledSetting } from './setting-fill-logic';
 import { settingNamedIn } from './settings-registry';
+import { withoutSpecWords } from './spec-words';
 import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import {
   fillAsk,
@@ -105,6 +115,11 @@ export type ToolPick = {
   reply?: string;
   /** Why the arguments were asked for a second time ([retryLabel]); absent when they were not. */
   retry?: string;
+  /**
+   * Another tool's call, settled by a reading of the request itself (caller-pick-logic.ts): it
+   * takes the pick's place, and the pick's own check is not asked for it (assistant.ts).
+   */
+  settled?: true;
   ms: number;
 };
 
@@ -150,6 +165,8 @@ export function withoutCopiedDay(
 }
 
 export type FillContext = {
+  /** The whole request this is one part of, as the person wrote it (tools-logic.ts fillAsk). */
+  whole?: string;
   now?: Date;
   /** The model call (tools.ts: the phone's model; the blind round's runner: its replies). */
   ask: FillAsk;
@@ -176,6 +193,10 @@ export type FillContext = {
    * and the call goes on with what code reads of the request (needArgs).
    */
   sure?: boolean;
+  /** The request was read as a delete (decide.ts): a settings call then only deletes. */
+  erase?: boolean;
+  /** A check moved the request to this tool from another pick (Decision.moved). */
+  moved?: boolean;
   /**
    * The apps and people with notifications waiting and the installed apps, read when a clear or
    * snooze came back with no app (notification-scope-logic.ts); nothing known by default.
@@ -275,6 +296,40 @@ export async function fillCall(
   tool: string,
   ctx: FillContext,
 ): Promise<ToolPick | null> {
+  const g = await filledCall(question, tool, ctx);
+  if (!g) return g;
+  if (CALLER_FILLED.has(tool)) {
+    // The ringer made silent, or a call to nobody the phone knows, may be a request about Sidekick
+    // saying callers' names (caller-pick-logic.ts): read once more before it goes any further.
+    const to = typeof g.args.to === 'string' ? g.args.to.trim() : '';
+    const known = to && ctx.contacts ? (await ctx.contacts(to).catch(() => 1)) > 0 : undefined;
+    const names = mayBeCallerCall(tool, g, known)
+      ? parseCaller(
+          await ctx.ask(callerPrompt(question), CALLER_SYSTEM, CALLER_TOKENS).catch(() => ''),
+        )
+      : null;
+    if (names)
+      return {
+        offered: [...g.offered, 'app_setting'],
+        tool: 'app_setting',
+        args: callerArgs(names),
+        settled: true,
+        ms: g.ms,
+      };
+  }
+  if (!g.tool || g.error) return g;
+  // A delete of the phone's own data that ended at an unrelated act (setting-fill-logic.ts).
+  const said = await strayDelete(question, g.tool, g.args ?? {}, ctx.ask, ctx.moved);
+  return said
+    ? { ...g, offered: [...g.offered, 'app_setting'], tool: 'app_setting', args: said }
+    : g;
+}
+
+async function filledCall(
+  question: string,
+  tool: string,
+  ctx: FillContext,
+): Promise<ToolPick | null> {
   const spec = toolByName(tool);
   if (!spec) return null;
   // A tool with no arguments has nothing to fill: the sorter's pick stands and the whole pass (a
@@ -285,7 +340,7 @@ export async function fillCall(
   // The tool's own argument prompt as the system prompt (kept read in per tool on the phone:
   // tools.ts diskSystem), the request's part as the message (fillAsk).
   const now = ctx.now ?? new Date();
-  const asked = fillAsk(question, now, spec, ctx.previous, ctx.recent);
+  const asked = fillAsk(question, now, spec, ctx.previous, ctx.recent, ctx.whole);
   type Try = {
     reply: string;
     none?: boolean;
@@ -302,7 +357,9 @@ export async function fillCall(
       p,
       system,
       fillTokens(tool),
-      ctx.onArgs ? (t) => ctx.onArgs?.(partialArgs(t)) : undefined,
+      ctx.onArgs
+        ? (t) => ctx.onArgs?.(withoutSpecWords(spec, partialArgs(t), question))
+        : undefined,
     ).catch(() => '');
     const call = parseFillReply(reply, tool);
     if (!call) return { reply, error: 'unparsed' };
@@ -310,6 +367,8 @@ export async function fillCall(
     // Asking whether it can: the help tool answers. For the help tool itself the call is the answer
     // (its arguments, the setting or the topic, are what the filling is for).
     if (call.tool === 'help' && tool !== 'help') return { reply, args: {}, asksCan: true };
+    // The tool's own words for an argument copied as its value: no value (spec-words.ts).
+    call.args = withoutSpecWords(spec, call.args, question);
     // A setting change filled with no setting while the request names one by its name, as
     // Settings shows it in any of the app's languages: the name settles it (emulator, 21 Dec:
     // "Turn on online lookup" filled twice with no setting, and the request was answered as chat,
@@ -528,7 +587,7 @@ export async function fillCall(
   // delete of everything deletes, and what a switch named with nothing to do is to do
   // (setting-fill-logic.ts). Any other settings call goes on as it is, with no pass.
   if (tool === 'app_setting' && r.args && !r.error && !r.none && !r.asksCan)
-    r = { reply: r.reply, args: await settledSetting(question, r.args, ask) };
+    r = { reply: r.reply, args: await settledSetting(question, r.args, ask, ctx.erase) };
   // A clear or snooze of notifications with no app or person is every one waiting: the request
   // is read twice more before that stands, and an app it names is asked for once more
   // (notification-scope-logic.ts). A call that names one goes on as it is, with no pass.
@@ -607,6 +666,13 @@ export async function fillCall(
   if (needed) return { offered: [tool], tool, args: needed, ms, ...again };
   if (r.none) return { offered: [tool], tool: 'none', args: {}, reply, ms, ...again };
   if (r.asksCan) return { offered: [tool], tool: 'help', args: {}, reply, ms, ...again };
+  // Help about one of the deletes of Sidekick's own data, for a request to delete the phone's
+  // ("delete my call history"): the settings tool says it cannot and where to, not the guide.
+  if (tool === 'help' && !r.error && r.args) {
+    const said = await settledWhose(question, { setting: r.args.setting }, ask);
+    if (typeof said.value === 'string')
+      return { offered: [tool, 'app_setting'], tool: 'app_setting', args: said, ms, ...again };
+  }
   if (!r.error) return { offered: [tool], tool, args: r.args ?? {}, ms, ...again };
   return {
     offered: [tool],
