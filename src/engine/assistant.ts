@@ -254,7 +254,7 @@ import { keptState } from './kept-state';
 import { currentRegion } from './region';
 import { supportLanguage, supportReply } from './support-reply';
 import { languageSource } from './written-language';
-import { personOf } from './clarify-logic';
+import { ASK_WHO, personOf } from './clarify-logic';
 import {
   addReferent,
   dropReferentsIn,
@@ -2423,7 +2423,11 @@ async function answerRequest(
       const finished = await finishAsked(asked, question, {
         isReply: (previous) => repliesTo(question, previous),
         fill: async (previous) => {
-          const f = await fillTool(question, asked.tool, { previous, people: personNow() });
+          const f = await fillTool(question, asked.tool, {
+            previous,
+            people: personNow(),
+            answersWho: asked.ask === ASK_WHO,
+          });
           return f?.args ?? null;
         },
       }).catch(() => null);
@@ -2897,6 +2901,7 @@ async function answerRequest(
               // two alarms read 275 tokens, the alarm after a start 195).
               recent: fillRecent(recent, !!offeredPrevious, !!decision.previous),
               people,
+              ...(recentTurn ? { chat: recentTurn } : {}),
               ...(decision.needed ? { sure: true } : {}),
               ...(!photoNow && !opts?.attached && !chatPicture(offRecord)
                 ? { noPicture: true }
