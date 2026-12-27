@@ -225,7 +225,7 @@ describe('the warning (f-006, f-018)', () => {
     expect(WARN_NOTE).toMatch(/report/);
     expect(WARN_NOTE).toMatch(/signs that mean stop/);
   });
-  it('a question sent to a lookup gets the look, for the warning only', async () => {
+  it('a question sent to a lookup gets the look, for the warning and a risk', async () => {
     mockAsk.mockClear();
     mockLooked.mockClear();
     mockAsk.mockResolvedValueOnce({ text: 'lookup' });
@@ -241,11 +241,13 @@ describe('the warning (f-006, f-018)', () => {
       kind: 'answer',
       care: 'support',
     });
-    // News is not looked at.
-    mockLooked.mockClear();
+    // A tool that shows something is looked at for a risk alone: a scam read there changes nothing.
     mockAsk.mockResolvedValueOnce({ text: 'news' });
-    await decideRequest('Latest headlines please');
-    expect(mockLooked).not.toHaveBeenCalled();
+    mockLooked.mockResolvedValueOnce({ text: 'D' });
+    expect((await decideRequest('Latest headlines please')).decision).toEqual({
+      kind: 'lookup',
+      news: true,
+    });
   });
 });
 
