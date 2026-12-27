@@ -156,6 +156,7 @@ import {
   TRANSLATE_SYSTEM,
   translatePrompt,
 } from './care-logic';
+import { QUERY_KEPT_SYSTEM, QUERY_WORD_KEPT_SYSTEM } from '@/web/lookup-logic';
 import {
   CLAIM_SYSTEM,
   CLAIM_TOKENS,
@@ -212,6 +213,9 @@ export const CHECK_PROMPTS: readonly string[] = [
   // something the sources speak of (claimVerdict); not in the decision.
   CLAIM_SYSTEM,
   VERDICT_SYSTEM,
+  // The search-words pass of every lookup (web/lookup.ts), and its form with a dictionary on the phone.
+  QUERY_KEPT_SYSTEM,
+  QUERY_WORD_KEPT_SYSTEM,
   // Asked of every request that shares words with a saved fact.
   FORGET_FACT_SYSTEM,
   KEPT_SYSTEM,
