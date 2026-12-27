@@ -2,7 +2,7 @@ import { startCallerName } from './caller-name';
 import { PermissionsAndroid, Platform } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
-import { downloadFile, isDownloaded, wifiOnlyDownloads } from './downloads';
+import { arrivedWrong, downloadFile, isDownloaded, wifiOnlyDownloads } from './downloads';
 import { applySpeechModel, speechModelsReady } from './language';
 import { MODEL_FILES, OPTIONAL_SPEECH_FILES } from './models';
 import { modelsDir } from './paths';
@@ -126,7 +126,7 @@ let voiceFetch: Promise<void> | null = null;
  */
 export function fetchVoiceInBackground() {
   if (Platform.OS !== 'android' || voiceFetch || !speechReady()) return;
-  const missing = OPTIONAL_SPEECH_FILES.filter((f) => !isDownloaded(f));
+  const missing = OPTIONAL_SPEECH_FILES.filter((f) => !isDownloaded(f) && !arrivedWrong(f));
   if (!missing.length) return;
   voiceFetch = (async () => {
     for (const f of missing) await downloadFile(f, () => {}, wifiOnlyDownloads());

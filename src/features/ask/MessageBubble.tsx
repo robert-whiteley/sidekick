@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 
+import { THINKING } from '@/engine/progress';
 import { t, useLanguage } from '@/i18n';
 import { openOriginal } from '@/memory/gallery';
 import { goneSnapshot, hrefOf, isGone, onGone, openItem } from '@/integrations/open-item';
@@ -307,7 +308,7 @@ const Bubble = memo(function Bubble({
       {!user && m.pending && !m.text ? (
         // Its dot pulses only while an answer is being written (no [progress] otherwise).
         <ReplyProgress
-          line={progress || 'Thinking…'}
+          line={progress || t(THINKING)}
           theme={theme}
           still={progress === undefined}
         />

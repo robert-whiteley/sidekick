@@ -260,6 +260,7 @@ const li = longInput as unknown as {
     q: string,
     now: Date,
     halves?: unknown,
+    kinds?: longInput.ListKinds,
   ) => { text: string; reminders: Reminder[] } | null;
 };
 const se = settingEnd as unknown as {
@@ -326,9 +327,10 @@ test('neutral', async () => {
     let answer = await ask(prompt, systemPrompt('android'), 400);
     answer = (await inQuestionLanguage(q, answer, prompt, (p, s) => ask(p, s, 400), 'android'))
       .text;
-    const oneOff = await longInput.withoutRegular(answer, q, ask, NOW).catch(() => answer);
+    const kinds = new Map<string, longInput.ListKind>();
+    const oneOff = await longInput.listByDay(answer, q, ask, NOW, kinds).catch(() => answer);
     const halves = await li.listHalves?.(oneOff, q, ask, NOW);
-    const reminders = li.listReminderTail(oneOff, q, NOW, halves)?.reminders ?? [];
+    const reminders = li.listReminderTail(oneOff, q, NOW, halves, kinds)?.reminders ?? [];
     let right = 0;
     const wrong: string[] = [];
     let evening: (typeof weeks)[number]['evening'] = 'not proposed';

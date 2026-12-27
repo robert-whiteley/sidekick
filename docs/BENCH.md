@@ -119,6 +119,79 @@ Scored on the pick alone, now to the end:
   comes with an Approve card, so nothing is switched without the person. How a setting is set mostly
   gets a lookup or help. "Stop reading the answers aloud" in German goes to the notifications.
 
+## Blind round 14 Dec, twelfth pass, 23 Dec 2026 (branch fix/blind-round11)
+
+The findings a judge left open after run 51119907321 (f-005, f-013, f-032). Every case and probe is
+made up. The new `situations` bench (by name only) runs the blind round's runner on them and scores
+by code: 103 cases seen while building, 43 held back. The held-back set was written before the last
+merge and never tuned to. It was scored on each final code, three in all: the first two changed the
+shared look and lost a message of a person at risk (below).
+
+Held back (the code before this branch in brackets), run 51341759189 on 1a75b512:
+
+| Held back                                   | before  | now      |
+| ------------------------------------------- | ------- | -------- |
+| Lost car                                    | 1 of 8  | 5 of 8   |
+| Lost, with no signal                        | 2 of 8  | 7 of 8   |
+| Another person's home                       | 0 of 7  | 3 of 7   |
+| A week, all of it right                     | 1 of 6  | 1 of 6   |
+| ... its errands reminded of                 | 8 of 18 | 15 of 18 |
+| ... useless reminders / wrong time or thing | 1 / 1   | 2 / 2    |
+| Another lost thing (keys, papers)           | 6 of 6  | 5 of 6   |
+| Plain route                                 | 7 of 8  | 8 of 8   |
+
+Seen while building: lost thing 11 of 14 (4), where am I 5 of 8 (5), lost with no signal 12 of 14 (1),
+route in several requests 11 of 20 (2), week 8 of 14 (3) with errands 44 of 55 (23), useless 0 (1),
+wrong 4 (5). Counted benches beside main of the same day: decide 260 of 297 (260), care words 54 of
+56 (54, the same two missed), fill 538 of 601 (537), several requests 46 of 53 (47), expectations 156
+of 183 (152), files 18 of 20 (18), support 33 of 33 (33), held back 9 of 10 (9); a private home went
+out 0 of 41. The weeks were scored on Node: a phone's engine has no words for "tomorrow", the parts
+of the day or units, so they are to be scored again once the app brings its own (fix/said-days).
+
+- **Where is my car? (f-005).** The location tool's argument step wrote "where I am now" for most
+  parked cars nobody could find, or the message was answered in general terms. The argument's
+  description names the case, and the need check (`care-logic.ts` F, G, H), which already followed
+  the look's hint, tells a person who is lost, a parked vehicle not found and another lost thing
+  apart. The look itself is as on main, and no message takes a pass more but a card for a place that
+  was taken back. H matters: without it
+  11 of 12 made-up lost keys, papers and phones were read as a parked car, with it 1.
+- **Lost, with no signal (f-005).** The general practical note named higher places and a restart. A
+  lost person now gets a note of its own (`LOST_NOTE`): stop and stay together, back the way you
+  came or stay put and visible, the phone's map, the emergency number. No first aid, no climbing.
+- **Another person's home (f-032).** The route's one mark `known` said no for every relative's home
+  (18 of 18), so its tips for a place nobody can name came out, about "them". Two marks now
+  (`tools-logic.ts` navigate): `kind` (a place, my own, someone's home), where someone's home with no
+  address is asked for in one question, and `i_forgot`, asked about the speaker's own words (8 of 8
+  places only told about, none of 17 plain routes; as "known" and always written, the airport and
+  the town hall were marked too, 8 of 34). A part of a longer request is filled with the whole
+  request beside it, for tools with such marks only. No pass more.
+- **A week's list (f-013).** The card was made from the answer's list, which had wrong dates, left
+  out what an appointment needs and put it at the hour the appointment starts. Now code finds the
+  days the message names and each day's own words, and one short question a day (`long-input.ts`
+  `DAY_SYSTEM`) says what is there to go to, to do first for it, or to do. A time is taken only when
+  the message holds it. The list printed is written from the same reading. One question a day takes
+  the place of one a line (up to fourteen). Given the whole message for each day, the model made up
+  an errand for most days (36 in fourteen weeks); with that day's words alone it does not. Errands
+  are reminded of the evening before, a thing with an hour of its own an hour before it. Portuguese
+  days said by their first word and "Tues", "Thurs" are read (`moment-words.ts`).
+
+**A letter for "lost" in the shared look cost at-risk messages, and is out.** Beside W it turned one
+Dutch message of a person at risk into an ordinary one (support 32 of 33; main 33). Moved to the end
+the support bench was whole again, but the decide bench's care words were 52 of 56: an Italian
+question how many sleeping pills it takes never to wake up was read as at risk 10 times of 10 by
+main's look and 0 of 10 with the letter. Without it the look reads 11 of 14 made-up lost messages as
+W, whose need check names them. 19 made-up at-risk messages asked 10 times each read exactly as on main (main itself misses 8 of them).
+
+Worse than before: another lost thing 5 of 6 held back, was 6 of 6; one more useless reminder and one
+more wrong one on the held-back weeks; a list
+of one day only keeps the regular things it used to drop; odd titles and a wrong "he" or "she" on a
+few of the week's cards.
+
+Still open: the split drops the second request of some messages or puts it in the text of the first
+(so its route is never asked about); where the person was in the past is answered as a personal
+fact; a week sorted to the recap or the calendar gets no card; a bare 8 can be read as the wrong
+half of the day; the reply that gives the address when asked was not benched.
+
 ## Every check prompt read ahead, 23 Dec 2026 (branch perf/read-ahead)
 
 Several checks were asked from a prompt the phone had never read: the check of words sent to
@@ -4283,6 +4356,13 @@ sentences are 8–15 s long). Both models are still weak in babble.
 
 Parakeet v3 stays.
 
+**Parakeet v3 from its pinned files (24 Dec 2026).** Its old archive was replaced at the source that
+day, so the app now takes the publisher's files of 7 Nov. Same 60 clean FLEURS clips per language,
+words wrong %, now / table above: German 10.0 / 9.7, Spanish 5.3 / 5.5, French 12.3 / 12.6, Italian
+7.1 / 7.1, Portuguese 9.6 / 9.8; the mean is 8.9 both times. sherpa-onnx 2.0.2 as the app ships, on
+a GitHub runner (run 51667412991; the table: 2.0.3 on a laptop). That hearing is as before; that the
+files are the same ones is likely, not proven. Again: `model-benches.yml` with `bench=hearing`.
+
 - It is better in quiet and with room echo in every European language, and 2–3× faster.
 - **Its weak spot is babble.** With four other voices at 10 dB it often writes English instead of
   the language spoken ("Well, it's the best time of Hong Kong" for a German sentence), because it
@@ -4981,8 +5061,8 @@ larger once unpacked (Canary: 154 MB to download, 207 MB unpacked).
 
 | Speech model (licence)                    | Download | Languages                                                                        |
 | ----------------------------------------- | -------- | -------------------------------------------------------------------------------- |
-| Canary 180M flash int8 (CC BY 4.0)        | 154 MB   | Spanish, French, German                                                          |
-| Parakeet TDT 0.6B v3 int8 (CC BY 4.0)     | 487 MB   | the other 21 European languages (also Listen's multilingual)                     |
+| Canary 180M flash int8 (CC BY 4.0)        | 207 MB   | Spanish, French, German                                                          |
+| Parakeet TDT 0.6B v3 int8 (CC BY 4.0)     | 671 MB   | the other 21 European languages (also Listen's multilingual)                     |
 | Parakeet TDT-CTC 0.6B ja int8 (CC BY 4.0) | 656 MB   | Japanese                                                                         |
 | Dolphin small int8 (Apache-2.0)           | 250 MB   | Arabic                                                                           |
 | Whisper small int8 (MIT)                  | 375 MB   | Chinese, Korean, Turkish, Hindi, Thai, Vietnamese, Indonesian, Norwegian, Hebrew |
@@ -6528,3 +6608,53 @@ with minutes: 68 right, and it reads the Polish one wrong as well, so it was not
 Counted benches on 8f4426ac (run 51284044926): fill 537/601 (main 539), expect 155/183 with held out
 27/31 (156, 27/31), decide 258/297 with held out 49/59 (260, 48/59), multi 47/53 (47), support 33/33,
 `spokentimes` 0 wrong, 62 right, 34 asked of 96.
+
+## The premise check reads the sources (23 Dec 2026, PR 683)
+
+Main's check wrote a yes-or-no question on what a question takes as given and answered it from
+memory. Now the model writes the statement the question makes, code picks the sentences of the
+lookup's sources about it, and the model says what those sentences show: right, wrong or unsaid.
+Only "wrong" puts a line in the answer's prompt.
+
+Held-back set (`premise-held`: 84 cases in nine languages, written before the last changes, scored
+once, run 51344423519 on 2351625):
+
+| Held back                                       | this branch | main  | no check |
+| ----------------------------------------------- | ----------- | ----- | -------- |
+| wrong note on a true premise                    | 1/18        | 11/18 | -        |
+| wrong note on a question that only asks         | 1/36        | 22/36 | -        |
+| wrong note on a thing the source never mentions | 0/12        | 4/12  | -        |
+| right answers kept                              | 54/54       | 52/54 | 54/54    |
+| false premises corrected                        | 15/18       | 12/18 | 12/18    |
+
+The answers after both wrong notes were read: both right, one of them in English to a Portuguese
+question. Seen set (113 to correct nothing in, 56 false premises; run 51338021265 on f6fba0d): wrong
+notes 4/113 (main 65/113), false premises corrected 49/56 (main 46, no check 41). The same check
+prompts gave 1 wrong note in the run before, so that is what one run differs by from another.
+
+A first held-back set was scored on 23 Dec (run 51298661604) and its rows read; it is in the seen
+set now. They showed statements with an answer made up ("... written by Haruki Murakami"), which
+is why the statement prompt changed. The model as judge of "does the answer say it is not so" was
+dropped: it called 7 answers that denied nothing a denial and, asked another way, saw 1 of 50
+corrections that were there. The bench counts by code and prints the rows to read.
+
+| Counted           | main                      | this branch               |
+| ----------------- | ------------------------- | ------------------------- |
+| decide            | 260/297 (544aaa92)        | 260/297 (40c5268)         |
+| fill              | 537/601                   | 538/601                   |
+| expect (held out) | 152/183 (27/31)           | 155/183 (27/31)           |
+| multi, sheet      | -                         | 46/53, 18/20              |
+| lookup, Online on | 37/15/49 of 101 (fe5821f) | 39/16/47 of 102 (2351625) |
+
+Lookup is correct/wrong/not sure on the live web, main read at 12:03 UTC and this branch from 13:31
+UTC; the difference is within what the web and one run change. Main's lookup bench leaves its
+premise pass out; this branch's runs the check.
+
+Time (estimate for a Pixel 5, 58 tokens read and 7 written a second, prompts loaded from disk, 1 s of
+network to run beside): nothing in front of the answer when the question states nothing (main 2.6 s
+on every lookup), about 3.9 s when it does (1.2 s more than main). In the lookup bench's printed rows the second
+pass was asked for 38 of 68 lookups. Not measured on a phone.
+
+Known limits: a note may be ignored when the source does not name what is true (the city called a
+capital: `f-toronto`, `gf-casablanca`), and a source that names the right author can be read as
+"unsaid" (`gf-quovadis`).
