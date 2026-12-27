@@ -34,7 +34,11 @@ export function mayBeOffline(question: string): boolean {
   const own = [...vocabulary()];
   return wordsOf(question).some((w) =>
     own.some(
-      (o) => o === w || (w.length > 3 && o.length > 3 && (w.startsWith(o) || o.includes(w))),
+      (o) =>
+        o === w ||
+        ((w.length > 3 || !/\p{Script=Latin}/u.test(w)) &&
+          o.length > 3 &&
+          (w.startsWith(o) || o.includes(w))),
     ),
   );
 }

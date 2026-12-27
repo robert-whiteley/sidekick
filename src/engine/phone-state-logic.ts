@@ -6,13 +6,14 @@
  * and the sorter took "on until 5" for a routine that turns it ON at 5, the opposite of what was
  * asked (emulator and probe, 23 Dec). So:
  * - code keeps only the arguments the setting named has (ownArgs), no model call;
- * - a request that names a time is read once more by one letter: on now, off now, only later;
+ * - a request that names a time is read once more by one letter: from now until an end, or only
+ *   later; on or off is what the argument step wrote, and asked for by the setting's name where it
+ *   wrote none (one letter for both read a quiet mode as off: probe, 24 Dec);
  *   the end itself is read where the change is made (setting-end.ts), which also says when
  *   Android does not let an app change it back.
  *
  * Pure but for the model call it is given; tested in __tests__/phone-state-test.ts.
  */
-import { PANEL_STATE } from '@/integrations/phone-controls-logic';
 import { mayNameTime } from '@/memory/moment-words';
 
 type Args = Record<string, unknown>;
@@ -33,7 +34,7 @@ const OWN: Record<string, readonly string[]> = {
 const SWITCH_FOR: Record<string, string> = { do_not_disturb: 'dnd', sound: 'ringer' };
 
 /** Pages that are one switch, though the phone's state of it is not read. */
-const MORE_SWITCHES = new Set(['hotspot', 'vpn', 'data_usage']);
+const MORE_SWITCHES = new Set(['vpn', 'nfc']);
 
 const settingOf = (args: Args) => (typeof args.setting === 'string' ? args.setting : '');
 
@@ -47,73 +48,142 @@ export function ownArgs(args: Args): Args {
   );
 }
 
-export type StateDo = 'on' | 'off' | 'later' | 'other';
+/** What the letters are asked for: whether it holds from now, on or off, and which setting. */
+const letterCase = (request: string) => `Request: ${JSON.stringify(request)}\nLetter:`;
+const short = (request: string) => request.slice(0, 300);
+const letterOf = (reply: string) =>
+  /^[\s"'`*([]*([A-Z])(?![a-z])/i.exec(reply.normalize('NFKC'))?.[1].toUpperCase();
 
-const stateCase = (request: string) => `Request: ${JSON.stringify(request)}\nLetter:`;
+// --- From now, or only later ---
+
+export type StateWhen = 'now' | 'later' | 'other';
 
 /** Made up; none is a bench line. */
-const CASES: [string, string][] = [
+const WHEN_CASES: [string, string][] = [
   ['Torch on till ten past', 'A'],
-  ['GPS bis Mitternacht aus', 'B'],
-  ['At 6 switch the hotspot on', 'C'],
+  ['GPS bis Mitternacht aus', 'A'],
+  ['At 6 switch the hotspot on', 'B'],
   ['Laat de zaklamp een kwartier branden', 'A'],
-  ['Sin sonido hasta la una', 'B'],
-  ['Demain à 9 h, active la vibration', 'C'],
-  ['Pas de rotation pendant dix minutes', 'B'],
-  ['Every morning at 7 turn dark mode off', 'C'],
+  ['Um 7 Uhr das Display dunkler', 'B'],
+  ['Sin sonido hasta la una', 'A'],
+  ['Demain à 9 h, active la vibration', 'B'],
+  ['Pas de rotation pendant dix minutes', 'A'],
+  ['Every morning at 7 turn dark mode off', 'B'],
   ['Risparmio batteria da adesso alle 11', 'A'],
-  ['What happened until noon?', 'D'],
-  ['Telefon bis halb vier stumm', 'B'],
+  ['What happened until noon?', 'C'],
   ['Ciemny motyw przez godzinę', 'A'],
-  ['8時に天気を教えて', 'C'],
-  ['10分だけ位置情報を切って', 'B'],
-  ['Remind me at 4 to charge it', 'C'],
+  ['8時に天気を教えて', 'B'],
+  ['10分だけ位置情報を切って', 'A'],
+  ['Remind me at 4 to charge it', 'B'],
 ];
 
 export const STATE_SYSTEM =
-  'You read when a request wants a phone’s setting changed, in any language. One letter.\n' +
-  'A: a setting or mode ON from now, until a time, for a while or up to a time\n' +
-  'B: a setting OFF, or the phone silent, from now, until a time, for a while or up to a time\n' +
-  'C: something to happen only later, at a time it says, or again and again\n' +
-  'D: anything else\n\n' +
-  CASES.map(([q, letter]) => `${stateCase(q)} ${letter}`).join('\n\n');
+  'You read when a request wants something changed on the phone, in any language. One letter.\n' +
+  'A: from now on, ending at a time or after a while: until, for, up to, from now to\n' +
+  'B: only later, starting at the time it says, or again and again\n' +
+  'C: anything else\n\n' +
+  WHEN_CASES.map(([q, letter]) => `${letterCase(q)} ${letter}`).join('\n\n');
 
 export const STATE_TOKENS = 2;
 
-export const statePrompt = (question: string) => stateCase(question.slice(0, 300));
+export const statePrompt = (question: string) => letterCase(short(question));
 
-const LETTERS: Record<string, StateDo> = { A: 'on', B: 'off', C: 'later', D: 'other' };
+const WHENS: Record<string, StateWhen> = { A: 'now', B: 'later', C: 'other' };
 
-export function parseState(reply: string): StateDo | null {
-  const m = /^[\s"'`*([]*([ABCD])(?![a-z])/i.exec(reply.normalize('NFKC'));
-  return m ? LETTERS[m[1].toUpperCase()] : null;
-}
+export const parseState = (reply: string): StateWhen | null => WHENS[letterOf(reply) ?? ''] ?? null;
 
 /** The letter for [question]; null when it names no time (nothing asked) or none was read. */
-export async function readState(question: string, ask: StateAsk): Promise<StateDo | null> {
+export async function readState(question: string, ask: StateAsk): Promise<StateWhen | null> {
   if (!mayNameTime(question)) return null;
   return parseState(await ask(statePrompt(question), STATE_SYSTEM, STATE_TOKENS).catch(() => ''));
 }
 
-/**
- * A phone_setting call with its strays dropped and, for a request read as [state] on or off from
- * now, that change in it: a page that stands for a switch is the switch.
- */
-export function stated(args: Args, state: StateDo | null): Args {
-  const own = ownArgs(args);
-  const page = settingOf(own);
-  if (state !== 'on' && state !== 'off') return own;
-  const setting = SWITCH_FOR[page] ?? page;
-  const on = state === 'on';
-  if (setting === 'ringer') {
-    // Silent or vibrating is the phone's sound off; the mode the argument step wrote stands.
-    const change = own.change;
-    if (change === 'silent' || change === 'vibrate') return { setting, change };
-    // "Silent mode on" is on by its words and off by its sound: a call with no mode is silent.
-    return { setting, change: page === 'ringer' && change === 'ring' && on ? 'ring' : 'silent' };
-  }
-  if (setting === 'volume' || setting === 'brightness' || setting === 'screen_timeout') return own;
-  if (setting in OWN || setting in PANEL_STATE || MORE_SWITCHES.has(setting))
-    return { setting, on };
-  return own;
+// --- Which setting, and on or off, where the call does not say ---
+
+/** The switches, each with its letter and the words the model is shown. */
+const SWITCHES: [string, string, string][] = [
+  ['A', 'airplane', 'airplane (flight) mode'],
+  ['B', 'dnd', 'do not disturb, quiet mode'],
+  ['C', 'ringer', 'the phone’s sound: silent, muted, ringing, vibrating'],
+  ['D', 'wifi', 'Wi-Fi'],
+  ['E', 'bluetooth', 'Bluetooth'],
+  ['F', 'internet', 'mobile data'],
+  ['G', 'hotspot', 'hotspot'],
+  ['H', 'location', 'location, GPS'],
+  ['I', 'auto_rotate', 'the screen turning by itself'],
+  ['J', 'dark_mode', 'dark mode'],
+  ['K', 'battery_saver', 'battery saver'],
+  ['L', 'torch', 'torch, flashlight'],
+];
+
+export const SWITCH_SYSTEM =
+  'You read which setting of the phone a request changes, in any language. One letter.\n' +
+  SWITCHES.map(([letter, , words]) => `${letter}: ${words}`).join('\n') +
+  '\nZ: another one, or none';
+
+export const parseSwitch = (reply: string): string | null =>
+  SWITCHES.find(([letter]) => letter === letterOf(reply))?.[1] ?? null;
+
+export const ON_SYSTEM =
+  'You read whether a request wants one setting of the phone on or off for now, in any language. One letter.\n' +
+  'A: on\nB: off';
+
+export const onPrompt = (question: string, words: string) =>
+  `Request: ${JSON.stringify(short(question))}\nSetting: ${words}\nLetter:`;
+
+const wordsOf = (setting: string) => SWITCHES.find(([, id]) => id === setting)?.[2];
+
+/** A setting's name written as the argument's ("ringer": "silent") is the setting. */
+function named(args: Args): Args {
+  if (settingOf(args)) return args;
+  const key = Object.keys(args).find((k) => k in OWN);
+  if (!key) return args;
+  const v = args[key];
+  return { setting: key, ...(typeof v === 'boolean' ? { on: v } : { change: v }) };
 }
+
+/**
+ * A phone_setting call with nothing in it of another setting's. For a request read as from now
+ * until an end ([now]), a page that stands for a switch is the switch, a page that is no switch
+ * is asked about once (which setting), and a missing on or off once (that setting, by its name).
+ * What the argument step did write, on or off or silent, stands.
+ */
+export async function settledChange(
+  question: string,
+  call: Args,
+  now: boolean,
+  ask: StateAsk,
+): Promise<Args> {
+  const own = ownArgs(named(call));
+  if (!now) return own;
+  const page = settingOf(own);
+  let setting = SWITCH_FOR[page] ?? page;
+  if (!(setting in OWN) && !wordsOf(setting) && !MORE_SWITCHES.has(setting)) {
+    const which = parseSwitch(
+      await ask(letterCase(short(question)), SWITCH_SYSTEM, STATE_TOKENS).catch(() => ''),
+    );
+    if (!which) return own;
+    setting = which;
+  }
+  const change = own.change;
+  if (setting === 'ringer') {
+    if (change === 'ring' || change === 'vibrate') return { setting, change };
+    return { setting, change: 'silent' };
+  }
+  // A quiet time with an end is one that is on.
+  if (setting === 'dnd') return { setting, on: true };
+  if (setting in OWN && !OWN[setting].includes('on')) return { ...own, setting };
+  if (setting === 'volume' || typeof own.on === 'boolean') return { ...own, setting };
+  const words = wordsOf(setting);
+  if (!words) return { setting };
+  const letter = letterOf(
+    await ask(onPrompt(question, words), ON_SYSTEM, STATE_TOKENS).catch(() => ''),
+  );
+  return { setting, ...(letter === 'A' || letter === 'B' ? { on: letter === 'A' } : {}) };
+}
+
+/** Whether the call names a setting that can hold for a while, not only a page. */
+export const isSwitch = (args: Args): boolean => {
+  const s = settingOf(args);
+  return s in OWN || !!wordsOf(s) || MORE_SWITCHES.has(s);
+};

@@ -1,6 +1,13 @@
 import { phoneSettingShown, requestFor } from '@/engine/approval-logic';
 import { fillCall } from '@/engine/fill-call';
-import { ownArgs, parseState, STATE_SYSTEM, stated } from '@/engine/phone-state-logic';
+import {
+  ON_SYSTEM,
+  ownArgs,
+  parseState,
+  settledChange,
+  STATE_SYSTEM,
+  SWITCH_SYSTEM,
+} from '@/engine/phone-state-logic';
 
 describe('a phone setting takes only its own values', () => {
   it('drops an end written as a level or as seconds', () => {
@@ -19,17 +26,25 @@ describe('a phone setting takes only its own values', () => {
       stream: 'media',
     });
   });
-  it('puts the change the request reads as in it', () => {
-    expect(stated({ setting: 'airplane', level: 20 }, 'on')).toEqual({ setting: 'airplane', on: true }); // prettier-ignore
-    expect(stated({ setting: 'do_not_disturb', change: 'up' }, 'on')).toEqual({ setting: 'dnd', on: true }); // prettier-ignore
-    expect(stated({ setting: 'sound', seconds: 1800 }, 'off')).toEqual({ setting: 'ringer', change: 'silent' }); // prettier-ignore
-    expect(stated({ setting: 'ringer', change: 'vibrate' }, 'on')).toEqual({ setting: 'ringer', change: 'vibrate' }); // prettier-ignore
-    expect(stated({ setting: 'sound' }, null)).toEqual({ setting: 'sound' });
-    expect(stated({ setting: 'volume', level: 40 }, 'on')).toEqual({
-      setting: 'volume',
-      level: 40,
-    });
-    expect(parseState(' B.')).toBe('off');
+  it('a page that stands for a switch is the switch; a missing on or off is asked for', async () => {
+    const asked: string[] = [];
+    const as = (call: Record<string, unknown>, now = true, letters = ['A']) =>
+      settledChange('zzz', call, now, async (_p, system) => {
+        asked.push(system === ON_SYSTEM ? 'on' : system === SWITCH_SYSTEM ? 'which' : '?');
+        return letters.shift() ?? '';
+      });
+    expect(await as({ setting: 'do_not_disturb', change: 'up' })).toEqual({ setting: 'dnd', on: true }); // prettier-ignore
+    expect(await as({ setting: 'sound', seconds: 1800 })).toEqual({ setting: 'ringer', change: 'silent' }); // prettier-ignore
+    expect(await as({ setting: 'ringer', change: 'vibrate' })).toEqual({ setting: 'ringer', change: 'vibrate' }); // prettier-ignore
+    expect(await as({ setting: 'wifi', on: false, seconds: 9 })).toEqual({ setting: 'wifi', on: false }); // prettier-ignore
+    expect(await as({ setting: 'volume', level: 40 })).toEqual({ setting: 'volume', level: 40 });
+    expect(await as({ ringer: 'silent' }, false)).toEqual({ setting: 'ringer', change: 'silent' });
+    expect(await as({ setting: 'sound' }, false)).toEqual({ setting: 'sound' });
+    expect(asked).toEqual([]);
+    expect(await as({ setting: 'airplane', level: 20 })).toEqual({ setting: 'airplane', on: true });
+    expect(await as({ setting: 'date_time' }, true, ['D', 'B'])).toEqual({ setting: 'wifi', on: false }); // prettier-ignore
+    expect(asked).toEqual(['on', 'which', 'on']);
+    expect(parseState(' B.')).toBe('later');
     expect(parseState('Because')).toBeNull();
   });
 });
@@ -42,6 +57,7 @@ describe('a setting with an end is never a routine that does it at the end', () 
         asked.push('state');
         return letter;
       }
+      if (system === ON_SYSTEM) return 'A';
       return /phone_setting/.test(system + prompt) ? setting : routine;
     };
     return fillCall(q, tool, { ask }).then((g) => ({ g, asked }));
@@ -51,13 +67,13 @@ describe('a setting with an end is never a routine that does it at the end', () 
     const on = await run('routine', 'A', add, '{"setting":"airplane","level":17}');
     expect(on.g).toMatchObject({ tool: 'phone_setting', args: { setting: 'airplane', on: true } });
     expect(on.g!.args).not.toHaveProperty('level');
-    const later = await run('routine', 'C', add, '{"setting":"airplane"}');
+    const later = await run('routine', 'B', add, '{"setting":"airplane"}');
     expect(later.g).toMatchObject({ tool: 'routine', args: { when: 'at 17:00' } });
     const none = await run('routine', 'A', add, '{"none":true}');
     expect(none.g?.tool).toBeNull();
   });
   it('a setting asked for later is a routine, not a change now', async () => {
-    const r = await run('phone_setting', 'C', add, '{"setting":"airplane","level":22}');
+    const r = await run('phone_setting', 'B', add, '{"setting":"airplane","level":22}');
     expect(r.g).toMatchObject({ tool: 'routine', args: { do: 'add' } });
   });
   it('asks nothing when the request names no time', async () => {

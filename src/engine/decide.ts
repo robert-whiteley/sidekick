@@ -164,7 +164,7 @@ import {
   parseOffline,
   straysOffline,
 } from './offline-logic';
-import { STATE_SYSTEM } from './phone-state-logic';
+import { ON_SYSTEM, STATE_SYSTEM, SWITCH_SYSTEM } from './phone-state-logic';
 import {
   ACCESS_SYSTEM,
   STOP_SYSTEM,
@@ -241,6 +241,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   ACCESS_SYSTEM,
   STOP_SYSTEM,
   STATE_SYSTEM,
+  SWITCH_SYSTEM,
+  ON_SYSTEM,
   // A request to stop going online (offline-logic.ts).
   OFFLINE_SYSTEM,
 ];

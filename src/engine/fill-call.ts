@@ -50,7 +50,7 @@ import {
   withoutClock,
 } from './clock-half-logic';
 import { type Notifying, type ScopeNote, settledNotifications } from './notification-scope-logic';
-import { readState, stated } from './phone-state-logic';
+import { isSwitch, readState, settledChange } from './phone-state-logic';
 import { parseRepeat } from '@/memory/repeat-logic';
 import { settledSetting, settledWhose, strayDelete } from './setting-fill-logic';
 import { settledWhen } from './spoken-when';
@@ -269,7 +269,15 @@ export async function fillCall(
   ctx: FillContext,
 ): Promise<ToolPick | null> {
   const filled = await filledCall(question, tool, ctx);
-  if (!filled?.tool || filled.error) return filled;
+  if (!filled?.tool) return filled;
+  if (filled.error) {
+    // The setting's name written as the argument's: settled below, else the refusal stands.
+    if (tool !== 'phone_setting' || filled.args.setting) return filled;
+    const args = await settledChange(question, filled.args, false, ctx.ask);
+    if (!isSwitch(args)) return filled;
+    const { error: _error, ...rest } = filled;
+    return { ...rest, args };
+  }
   const g = await settledState(question, filled, ctx);
   if (!g.tool || g.error) return g;
   // A delete of the phone's own data that ended at an unrelated act (setting-fill-logic.ts).
@@ -291,20 +299,21 @@ async function settledState(question: string, g: ToolPick, ctx: FillContext): Pr
     args,
     ms: p === g ? g.ms : g.ms + p.ms,
   });
+  const settled = (p: ToolPick, now: boolean) => settledChange(question, p.args, now, ctx.ask);
   if (g.tool === 'phone_setting') {
     const state = await readState(question, ctx.ask);
-    if (state !== 'later') return as(g, stated(g.args, state));
+    if (state !== 'later') return as(g, await settled(g, state === 'now'));
     const r = await filledCall(question, 'routine', ctx);
     const adds = r?.tool === 'routine' && !r.error && r.args.do === 'add' && !!r.args.when;
-    return adds ? as(r, r.args) : as(g, stated(g.args, null));
+    return adds ? as(r, r.args) : as(g, await settled(g, false));
   }
   const when = typeof g.args.when === 'string' ? g.args.when : '';
   if (g.tool !== 'routine' || g.args.do !== 'add' || !when || parseRepeat(when)) return g;
-  const state = await readState(question, ctx.ask);
-  if (state !== 'on' && state !== 'off') return g;
+  if ((await readState(question, ctx.ask)) !== 'now') return g;
   const p = await filledCall(question, 'phone_setting', ctx);
-  return p?.tool === 'phone_setting' && !p.error && p.args.setting
-    ? as(p, stated(p.args, state))
+  const args = p?.tool === 'phone_setting' && !p.error ? await settled(p, true) : {};
+  return p && isSwitch(args)
+    ? as(p, args)
     : { ...g, tool: null, args: {}, error: 'a setting with an end, not a routine' };
 }
 
