@@ -30,6 +30,7 @@ import {
   type RideApp,
   searchHandOff,
   searchLink,
+  storageRowsText,
   type StepSample,
   stepsSentence,
   stepsToday,
@@ -252,6 +253,25 @@ function storageLine(): string {
     return `${gigabytes(free)} free of ${gigabytes(total)}.`;
   } catch {
     return 'I can’t read the storage on this phone.';
+  }
+}
+
+/**
+ * The storage reading as rows for an answer about a trouble with it (tools.ts): what is free,
+ * of how much, and where the phone itself lists what takes the space. Null when the reading is
+ * switched off or cannot be made (the one-line reply says so).
+ */
+export function storageRows(): string | null {
+  if (!isOn('phoneInfo', 'battery')) return null;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { Paths } = require('expo-file-system') as typeof import('expo-file-system');
+    const free = Paths.availableDiskSpace;
+    const total = Paths.totalDiskSpace;
+    if (!free || !total) return null;
+    return storageRowsText(free, total, Platform.OS === 'ios' ? 'ios' : 'android');
+  } catch {
+    return null;
   }
 }
 

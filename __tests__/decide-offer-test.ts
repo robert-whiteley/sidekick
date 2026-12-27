@@ -84,7 +84,8 @@ test('edit_photo only with a photo, draft only with a draft, research always', a
   expect(plain).not.toMatch(/^draft: /m);
   expect(plain).toMatch(/^research: /m);
   expect(await offerFor({ photo: true })).toMatch(/^edit_photo: /m);
-  expect(await offerFor({ draftOpen: true })).toMatch(/^draft: /m);
+  // Never told to the sorter: the message is read against the draft after the pick.
+  expect(await offerFor({ draftOpen: true })).not.toMatch(/^draft: /m);
   expect(await pickFor('edit_photo', {})).toEqual({ kind: 'answer' });
   expect(await pickFor('edit_photo', { photo: true })).toMatchObject({ tool: 'edit_photo' });
 });
@@ -339,11 +340,16 @@ test('the list of recent things goes with a reply to the last exchange, not a re
   mockAsk.mockResolvedValueOnce({ text: 'A' }).mockResolvedValueOnce({ text: 'answer' });
   await decideRequest('and Chile?', { previous, recent });
   expect(mockAsk.mock.calls[1][0]).toContain('Recent in this chat');
-  // No exchange before it, so no reply pass: the list is all there is to read "that" against.
+  // No exchange before it, so no reply pass: the check after the pick says whether the message
+  // points back to the list, and only then is it sorted with it.
   mockAsk.mockClear();
-  mockAsk.mockResolvedValueOnce({ text: 'answer' });
+  mockAsk
+    .mockResolvedValueOnce({ text: 'answer' })
+    .mockResolvedValueOnce({ text: 'earlier' })
+    .mockResolvedValueOnce({ text: 'translate' });
   await decideRequest('translate that', { recent });
-  expect(mockAsk.mock.calls[0][0]).toContain('Recent in this chat');
+  expect(mockAsk.mock.calls[0][0]).not.toContain('Recent in this chat');
+  expect(mockAsk.mock.calls[2][0]).toContain('Recent in this chat');
 });
 
 test('with no recent exchange there is no reply pass', async () => {
@@ -475,11 +481,11 @@ describe('before the kept prompt is read in after a start (vc17: the first sort 
     }
   });
 
-  test('a rare state still comes with the request (a draft waiting)', async () => {
+  test('the tools for a photo still come with the request', async () => {
     mockCold.on = true;
     mockAsk.mockClear();
-    await decideRequest('send it', { draftOpen: true });
-    expect(mockAsk.mock.calls[0][0] as string).toMatch(/^draft: /m);
+    await decideRequest('crop it', { photo: true });
+    expect(mockAsk.mock.calls[0][0] as string).toMatch(/^edit_photo: /m);
   });
 });
 
@@ -582,6 +588,7 @@ test('a word that is no choice is asked again, naming it; a tool then picked sta
 test('a request that overflows the room left beside the kept prompt is sorted again, not answered', async () => {
   mockAsk.mockClear();
   mockAsk
+    .mockResolvedValueOnce({ text: 'A' })
     .mockRejectedValueOnce(
       new Error(
         'Status Code: 9. Message: Prefill input length exceeds available state entries (remaining capacity: 371).',
@@ -589,11 +596,12 @@ test('a request that overflows the room left beside the kept prompt is sorted ag
     )
     .mockResolvedValueOnce({ text: 'todo_list' });
   const r = await decideRequest('delete my to-do to water the test plants', {
+    previous: { q: 'my to-dos', a: 'One to-do.' },
     recent: 'a to-do: Water the test plants',
   });
-  expect(r.decision).toEqual({ kind: 'do', tool: 'todo_list' });
-  expect(mockAsk).toHaveBeenCalledTimes(2);
-  expect(mockAsk.mock.calls[1][0] as string).not.toMatch(/a to-do: Water the test plants/);
+  expect(r.decision).toMatchObject({ kind: 'do', tool: 'todo_list' });
+  expect(mockAsk.mock.calls[1][0] as string).toMatch(/a to-do: Water the test plants/);
+  expect(mockAsk.mock.calls[2][0] as string).not.toMatch(/a to-do: Water the test plants/);
 });
 
 // Phone, 14 Dec: "Hey Sidekick, what does the sign say?" with the camera on: "Not enough space left
@@ -689,11 +697,11 @@ describe('a pick runs only when the message asks the phone for it (ASKED_SYSTEM)
     expect((await decideRequest(advice)).decision).toEqual({ kind: 'do', tool: 'navigate' });
   });
 
-  test('not asked for an answer already, nor with a photo, a file, a draft or a card', async () => {
+  test('not asked for an answer already, nor with a photo, a file or a card', async () => {
     picks('answer');
     await decideRequest(advice);
     expect(mockChecked).not.toHaveBeenCalled();
-    for (const opts of [{ photo: true }, { file: true }, { draftOpen: true }] as Opts[]) {
+    for (const opts of [{ photo: true }, { file: true }] as Opts[]) {
       picks('reminder');
       await decideRequest(advice, opts);
     }
