@@ -2137,7 +2137,10 @@ async function answerRequest(
     toolData = (await parkedAnswerData(new Date()).catch(() => null)) ?? toolData;
   }
   if (opts?.routed && !opts.fileShape) {
-    const loc = await answerLocation(question, { offRecord }).catch(() => null);
+    const loc = await answerLocation(question, {
+      offRecord,
+      ...(opts.asked ? { asked: opts.asked } : {}),
+    }).catch(() => null);
     // Where the car is: what I told it (facts, notes) and the location track are read together,
     // the newest wins, whichever way the question got here (parked-data.ts).
     const parkedData = loc?.parked ? await parkedAnswerData(new Date()).catch(() => null) : null;
@@ -2889,6 +2892,9 @@ async function answerRequest(
               recent: fillRecent(recent, !!offeredPrevious, !!decision.previous),
               people,
               ...(decision.needed ? { sure: true } : {}),
+              ...(!photoNow && !opts?.attached && !chatPicture(offRecord)
+                ? { noPicture: true }
+                : {}),
               ...(decision.erase ? { erase: true } : {}),
               ...(decision.moved ? { moved: true } : {}),
               ...(opts?.part && opts.whole ? { whole: opts.whole } : {}),
@@ -2974,6 +2980,7 @@ async function answerRequest(
           const outcome = await runTool(fill.tool, fill.args, question, {
             routine: opts?.routine,
             offRecord,
+            ...(decision.kind === 'do' && decision.care === 'reading' ? { trouble: true } : {}),
             // A search opens only once the check beside its card has read the request.
             ...(checking && SEARCH_TOOLS.has(fill.tool)
               ? { cleared: () => checking.then(() => !vetoed) }

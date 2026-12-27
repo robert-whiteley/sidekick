@@ -470,7 +470,8 @@ export const LOOKUP_HINT =
 export const LOOKUP_OFF_HINT =
   'Online lookup is off, so nothing can be looked up now. Ideas, suggestions, writing, opinions, ' +
   'advice and facts that stay the same: answer them yourself. Only if it needs a fact that ' +
-  'changes (a price, a score, the news) or one you do not know, reply with only the word LOOKUP.\n';
+  'changes (a price, a score, the news, the weather or a forecast) or one you do not know, reply ' +
+  'with only the word LOOKUP.\n';
 
 /**
  * The words in capitals an answer prompt lets the model reply with to ask the app for something
