@@ -2,7 +2,14 @@ import SidekickNative from '../../modules/sidekick-native';
 import { dataDir } from './paths';
 import { getSettings } from './settings';
 import { errorLabel } from './log';
-import { feedTail, keptView, pickViewImage, viewLine, type ViewFrame } from './recent-view-logic';
+import {
+  feedTail,
+  keptView,
+  pickViewImage,
+  viewLine,
+  type FeedFrame,
+  type ViewFrame,
+} from './recent-view-logic';
 
 /**
  * The camera's last view for a follow-up. What the app itself captured (the live feed, a photo
@@ -58,12 +65,7 @@ function current(now = Date.now()): ViewFrame[] {
   return keep;
 }
 
-function add(
-  frames: { at: number; path: string }[],
-  role: ViewFrame['role'],
-  replace: boolean,
-  offRecord: boolean,
-) {
+function add(frames: FeedFrame[], role: ViewFrame['role'], replace: boolean, offRecord: boolean) {
   if (offRecord || !frames.length) return;
   const now = Date.now();
   const kept = current(now).filter((f) => !(replace && f.role === role));
@@ -79,7 +81,7 @@ function add(
     const to = `${dir()}/${role}-${f.at}.jpg`;
     try {
       if (SidekickNative.copyFile(f.path.replace(/^file:\/\//, ''), to))
-        added.push({ at: f.at, path: to, role });
+        added.push({ at: f.at, path: to, role, sharp: f.sharp, dark: f.dark });
     } catch (e) {
       console.log(`[view] not copied: ${errorLabel(e)}`);
     }
@@ -90,7 +92,7 @@ function add(
 }
 
 /** The live feed stopped: its last seconds are kept ([frames]: what the recorder had). */
-export function noteFeedStopped(frames: { at: number; path: string }[], stoppedAt = Date.now()) {
+export function noteFeedStopped(frames: FeedFrame[], stoppedAt = Date.now()) {
   add(feedTail(frames, stoppedAt), 'feed', true, offTheRecord());
 }
 
@@ -107,10 +109,10 @@ export function noteAnswerPicture(
 /** The picture a follow-up looks at again and its prompt line; null when none is kept or off the record. */
 export function recentViewImage(
   offRecord = offTheRecord(),
-): { path: string; line: string; at: number } | null {
+): { path: string; line: string; at: number; feed: boolean } | null {
   if (offRecord) return null;
   const f = pickViewImage(current());
-  return f ? { path: f.path, line: viewLine(f), at: f.at } : null;
+  return f ? { path: f.path, line: viewLine(f), at: f.at, feed: f.role === 'feed' } : null;
 }
 
 /** Whether a follow-up has a picture to look at again (the sorter is told the camera's view is there). */

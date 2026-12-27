@@ -202,15 +202,23 @@ class FrameSampler<T>(
 /** Frames of the last seconds, bounded in time and in bytes (RAM): what a question is shown. */
 class FrameRing<T>(val windowMs: Long = 30_000, val maxBytes: Long = 8L * 1024 * 1024) {
   /** [sig]: the frame's brightness signature ([FrameDedupe.signature]), so the same scene can be told. */
-  class Entry<T>(val at: Long, val bytes: Int, val sharp: Float, val payload: T, val sig: FloatArray? = null)
+  class Entry<T>(
+    val at: Long,
+    val bytes: Int,
+    val sharp: Float,
+    val payload: T,
+    val sig: FloatArray? = null,
+    /** 0 (bright) to 1 (black), [Quality.dark]; null when it was not measured. */
+    val dark: Float? = null,
+  )
 
   private val items = ArrayDeque<Entry<T>>()
   private var total = 0L
 
   /** Adds a frame; returns the entries that fell out (too old, or over the byte cap). */
   @Synchronized
-  fun add(at: Long, bytes: Int, sharp: Float, payload: T, sig: FloatArray? = null): List<Entry<T>> {
-    items.addLast(Entry(at, bytes, sharp, payload, sig))
+  fun add(at: Long, bytes: Int, sharp: Float, payload: T, sig: FloatArray? = null, dark: Float? = null): List<Entry<T>> {
+    items.addLast(Entry(at, bytes, sharp, payload, sig, dark))
     total += bytes
     val out = ArrayList<Entry<T>>()
     while (items.size > 1 && (at - items.first().at > windowMs || total > maxBytes)) {

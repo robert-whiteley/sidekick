@@ -1,6 +1,8 @@
 /** Italian. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
   'No alarm is set.': 'Non è impostata nessuna sveglia.',
+  'The download has stalled. Sidekick keeps trying.':
+    'Il download si è bloccato. Sidekick continua a provare.',
   'To set one, say the time.': 'Per impostarne una, di’ l’ora.',
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'Non l’ho fatto: niente è stato impostato, inviato o modificato. Prova a dirlo in un altro modo.',
@@ -1138,6 +1140,12 @@ const table: Record<string, string> = {
   'From your memory · {label}': 'Dalla tua memoria · {label}',
   'Front camera': 'Fotocamera anteriore',
   'Getting ready, sends by itself': 'In preparazione, si invia da solo',
+  'Getting ready…': 'In preparazione…',
+  'Getting ready, about {n} s…': 'In preparazione, circa {n} s…',
+  'Thinking…': 'Sto pensando…',
+  'Loading the model…': 'Caricamento del modello…',
+  'Loading model…': 'Caricamento del modello…',
+  'Testing {chip} (first run only)…': 'Prova di {chip} (solo al primo avvio)…',
   'How can I help?': 'Come posso aiutarti?',
   'I couldn’t make the file.': 'Non sono riuscito a creare il file.',
   'I couldn’t read that to answer. Try sending it again.':
@@ -1763,6 +1771,8 @@ const table: Record<string, string> = {
   'Ask Sidekick about this page': 'Chiedi a Sidekick di questa pagina',
   'Tap a result and I will read it for you.': 'Tocca un risultato e lo leggerò per te.',
   'Reading this page for your question…': 'Sto leggendo questa pagina per la tua domanda…',
+  'This page asks for a check. You can complete it here yourself, or close this window and carry on without the web answer.':
+    'Questa pagina chiede una verifica. Puoi completarla tu qui, oppure chiudere questa finestra e continuare senza la risposta dal web.',
   'This page asks for a check. Go back and open another result.':
     'Questa pagina chiede una verifica. Torna indietro e apri un altro risultato.',
   'Your question about this page': 'La tua domanda su questa pagina',
@@ -1797,10 +1807,24 @@ const table: Record<string, string> = {
   'Pictures in answers': 'Immagini nelle risposte',
   'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
     'Mostra l’immagine dell’articolo di Wikipedia usato da una risposta, con autore e licenza (ricerca online attiva; disattivato risparmia dati).',
+  'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Seeing on in Context (top right), then ask again.':
+    'La fotocamera dal vivo è spenta, quindi ora non vedo nulla. Tocca il pulsante della fotocamera per scattare una foto, oppure attiva «Vista» in «Contesto» (in alto a destra), poi chiedi di nuovo.',
+  'Switch Seeing on in Context (top right) to turn the camera on.':
+    'Attiva «Vista» in «Contesto» (in alto a destra) per accendere la fotocamera.',
+  'Switch Seeing on in Context (top right) so I can see.':
+    'Attiva «Vista» in «Contesto» (in alto a destra) perché io possa vedere.',
+  'On iPhone the live camera works while Sidekick is open: switch Seeing on in Context (top right), then ask what it sees or ask it to watch for something. iPhone apps can’t film in the background, so nothing is recorded while it is closed and there is no video; what the camera saw while open is kept as pictures in your memory (not while Off the record). A photo you take is kept if Remember photos is on.':
+    'Su iPhone la fotocamera dal vivo funziona mentre Sidekick è aperto: attiva «Vista» in «Contesto» (in alto a destra), poi chiedi che cosa vede o chiedile di tenere d’occhio qualcosa. Le app per iPhone non possono filmare in background, quindi non viene registrato nulla mentre è chiusa e non c’è alcun video; ciò che la fotocamera ha visto mentre era aperta resta come immagini nella tua memoria (non con «Riservato»). Una foto che scatti viene conservata se «Ricorda le foto» è attivo.',
+  'This iPhone has too little memory to watch with the camera while I answer. Ask what I see instead, with Seeing on in Context.':
+    'Questo iPhone ha troppa poca memoria per tenere d’occhio qualcosa con la fotocamera mentre rispondo. Chiedi invece che cosa vedo, con «Vista» attivo in «Contesto».',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     'Non aiuto a scoprire dove abita una persona privata né a trovare altri dati privati di qualcuno. Non ho cercato nulla.',
   '{name} is in your contacts, with no address saved.':
     '{name} è nei tuoi contatti, ma senza un indirizzo salvato.',
+  'It won’t go back by itself at {time}. Switch it back yourself, or ask me for a reminder.':
+    'Non tornerà come prima da solo alle {time}. Reimpostalo tu o chiedimi un promemoria.',
+  'Your phone hides what some notifications say from me ({apps}). Open the app to read them.':
+    'Il telefono mi nasconde il contenuto di alcune notifiche ({apps}). Apri l’app per leggerle.',
   'every day': 'ogni giorno',
   'Monday to Friday': 'dal lunedì al venerdì',
   'every month': 'ogni mese',
