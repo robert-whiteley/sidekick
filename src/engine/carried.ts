@@ -57,6 +57,7 @@ export const CARRIED_SYSTEM =
     ['Inoltra a Dana il mio appunto sulle piante', 'E'],
     ['Ask Dana for Oskar’s number', 'A'],
     ['Schick Dana Oskars Nummer', 'B'],
+    ['Dana hat meine Nummer nicht, gib sie ihr', 'B'],
     ['Schreib Dana, das Bild ist schön geworden', 'A'],
     ['Envoie cette photo à Dana avec « on est arrivés »', 'D'],
     ['Envoie ça à Dana', 'E'],
@@ -313,6 +314,10 @@ function isPart(short: string, full: string): boolean {
   return x.length > 0 && x.every((w) => y.includes(w));
 }
 
+/** Whether two readings may name one person: a word of one is, or begins, a word of the other. */
+const samePerson = (a: string, b: string): boolean =>
+  wordsOf(a).some((x) => wordsOf(b).some((y) => x.startsWith(y) || y.startsWith(x)));
+
 /** The argument that holds the words of a [tool] that sends. */
 export const textKey = (tool: string): 'text' | 'body' | null =>
   tool === 'message' ? 'text' : tool === 'email' ? 'body' : null;
@@ -378,14 +383,13 @@ export async function settledCarried(
     const about = is === 'file' && !sent && wordsOf(said!).length > 3;
     // Words the request gives that already say something stay as they are.
     if (is && is !== 'words' && !about && !(await says(said!))) what = is;
-  } else if (
-    what === 'held' &&
-    said &&
-    mostlySaid(question, said) &&
-    (await read(said)) === 'words'
-  )
-    // Words the request itself gives, and words by themselves: they only mention a list or a number.
-    what = 'words';
+  } else if (what === 'held' && said && mostlySaid(question, said)) {
+    const is = await read(said);
+    // Words the request itself gives, and words by themselves: they only mention a list or a
+    // number. Or the name of a number or an email address: never looked for among the rest, where
+    // "my email" was answered with the home address.
+    if (is === 'words' || is === 'contact') what = is;
+  }
   // No photo or file goes with the request, and none was asked for by name: something kept here.
   if (what === 'file' && !sent && (!args.attach || args.attach === 'this')) what = 'held';
   switch (what) {
@@ -404,19 +408,26 @@ export async function settledCarried(
         to,
       });
       const of = whose || alone || str(named);
+      const to = str(args.to);
+      // Two names side by side read as one person, who gets it and whose it is: the first gets
+      // the number of the second. A real full name is caught later, as the contact found has
+      // both (carriedText).
+      const two = of.split(/\s+/);
+      if (
+        two.length === 2 &&
+        flat(gets) === flat(of) &&
+        (!to || samePerson(to, of)) &&
+        (!alone || samePerson(two[1], alone)) &&
+        inRequest(question, of)
+      )
+        return contact(two[1], two[0]);
       // The two readings name different people: one would get the wrong number, so it is asked.
-      if (whose && alone && !isPart(whose, alone) && !isPart(alone, whose))
-        return contact(alone, '');
-      if (!isPart(of, str(args.to))) return contact(of, args.to);
+      if (whose && alone && !samePerson(whose, alone)) return contact(alone, '');
+      if (!isPart(of, to)) return contact(of, to);
       // Their own number is never what a person is sent: the two were read together, and with
       // no other name for who gets it the app asks (carriedText).
-      if (gets && !isPart(of, gets) && !isPart(gets, of) && inRequest(question, gets))
-        return contact(of, gets);
-      // Two names side by side read as one person: the first gets the number of the second. A
-      // real full name is caught later, as the contact found has both (carriedText).
-      const two = of.split(/\s+/);
-      if (two.length === 2 && inRequest(question, of)) return contact(two[1], two[0]);
-      return contact(of, '');
+      const other = gets && !samePerson(of, gets) && inRequest(question, gets);
+      return contact(of, other ? gets : '');
     }
     case 'held': {
       const { attach: _none, ...plain } = rest;

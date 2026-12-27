@@ -296,3 +296,9 @@ it('two readings that name different people ask; two names read as one are told 
   const found = { ...read, contacts: async () => [people[0]] };
   expect(await carriedText('message', full, c, found, one)).toEqual({ reply: ASK_WHO_GETS });
 });
+
+it('"my email" read as something kept: looked for as the sender’s own, never the home address', async () => {
+  const q = 'Drop Cy my email';
+  const ask = model('E', JSON.stringify({ gets: 'Cy', whose: 'me' }), '', '{"items":[1]}', 'B');
+  expect((await run(q, { to: 'Cy', text: 'my email' }, ask)).r).toEqual({ reply: NO_OWN });
+});
