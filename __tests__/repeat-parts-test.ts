@@ -185,6 +185,18 @@ describe('a plain repeat is not asked about', () => {
     expect(parseSpacing('every first Saturday of the month')).toBe('skips');
   });
 
+  test('one day named, with no repeat written, is that day alone when both looks say once', async () => {
+    const q = 'Rappelle-moi jeudi de vider le lave-linge';
+    const args = { what: 'vider le lave-linge', when: '24 December 2026' };
+    const l = { parts: 'Thursday; 0; 0', spacing: 'on Thursday', habit: 'once' };
+    expect(await settledRepeat('reminder', q, args, NOW, looks(l).ask)).toEqual(args);
+    // Either look reading a habit, or a repeat written, is asked about as before.
+    for (const other of [{ habit: 'every' }, { spacing: 'every Thursday' }])
+      expect((await settledRepeat('reminder', q, args, NOW, looks({ ...l, ...other }).ask)).unsure).toBe('repeat'); // prettier-ignore
+    const wrote = { ...args, repeat: 'weekly' };
+    expect((await settledRepeat('reminder', q, wrote, NOW, looks(l).ask)).unsure).toBe('repeat');
+  });
+
   test('neither the thing nor the day it repeats on is its end', async () => {
     const q = 'Ricordami ogni giovedì alle 10:00 di spolverare';
     const args = { what: 'spolverare', when: 'giovedì alle 10', repeat: 'weekly' };

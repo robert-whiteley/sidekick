@@ -453,8 +453,17 @@ export async function settledRepeat(
   if (!['reminder', 'routine', 'alarm'].includes(tool) || question.length > 300) return args;
   if (tool === 'routine' && doing && doing !== 'add') return args;
   if (tool === 'alarm' && ((doing && doing !== 'set') || !str('time'))) return args;
-  const get = (system: string, prompt: string, max: number) =>
-    ask(prompt, system, max).catch(() => '');
+  // Each look is asked once for a request, whoever needs its answer again.
+  const had = new Map<string, Promise<string>>();
+  const get = (system: string, prompt: string, max: number) => {
+    const key = `${system}\n${prompt}`;
+    if (!had.has(key))
+      had.set(
+        key,
+        ask(prompt, system, max).catch(() => ''),
+      );
+    return had.get(key)!;
+  };
   const unsure = (what: Unsure, more: Args = {}): Args => ({ ...args, ...more, unsure: what });
 
   const written = writtenRule(tool, args);
@@ -512,6 +521,17 @@ export async function settledRepeat(
       if (said === 'every' || (await habit()) !== 'once') return unsure('repeat');
       parts = { ...parts, often: 'once' };
     }
+    // One day named and no word for each one: the parts pass writes the day ("samedi": Saturday),
+    // which is a rule for it. The argument step wrote no repeat; with both looks at the rhythm
+    // reading none either, it is that day alone.
+    if (
+      !every &&
+      parts.often !== 'once' &&
+      (await spacing()) === 'once' &&
+      (await habit()) === 'once'
+    )
+      // prettier-ignore
+      parts = { ...parts, often: 'once', days: [], date: null };
     // Said to be one the app cannot keep only when both readings leave some out; else asked.
     if (parts.often === 'other') return unsure((await spacing()) === 'skips' ? 'rhythm' : 'repeat');
     if (parts.often === 'once') {
