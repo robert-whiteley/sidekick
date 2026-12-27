@@ -23,6 +23,7 @@ const mockAskLlm = jest.fn(
   },
 );
 const mockDecide = jest.fn();
+const mockAbout = jest.fn(async (..._a: unknown[]): Promise<boolean | null> => null);
 const mockSplit = jest.fn(async (q: string) => ({ parts: [q], ms: 0, reply: '1' }));
 const mockRemember = jest.fn(async (..._a: unknown[]) => 7);
 const mockSaveChat = jest.fn();
@@ -66,7 +67,10 @@ jest.mock('@/engine/app-settings', () => ({
 }));
 jest.mock('@/engine/codes', () => ({ postCodeCards: jest.fn(), scanCodes: async () => [] }));
 jest.mock('@/engine/decide', () => ({
+  readRisk: async () => 'other',
+  harmUnread: () => false,
   decideRequest: (...a: unknown[]) => mockDecide(...a),
+  aboutDocked: (...a: unknown[]) => mockAbout(...a),
   // Several things left in one message are read for a private person's home (outward-gate.ts).
   privateHome: async () => null,
   // Each request here is about something seen (look-gate-test.ts has the others).
@@ -807,6 +811,73 @@ describe('several things in one request', () => {
     mockDecide.mockResolvedValue({ decision: { kind: 'lookup' }, ms: 0, reply: 'lookup' });
     const web = await answer('Who do I pay?', null, () => {}, { attached: true });
     expect(web.notTool).toBe(true);
+  });
+
+  describe('a question while a file stays attached is read beside the file', () => {
+    const fileGist = () => ({ name: 'club.pdf', begins: 'Rules of the club.', near: '' });
+    const docked = { attached: true, fileGist };
+    beforeEach(() => {
+      mockAbout.mockReset();
+      mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
+    });
+
+    it('nothing to do with it: sorted and answered as with no file, by whichever sort', async () => {
+      for (const kind of ['answer', 'lookup']) {
+        mockDecide.mockClear();
+        mockDecide.mockResolvedValueOnce({ decision: { kind }, ms: 0, reply: kind });
+        mockAbout.mockResolvedValue(false);
+        const r = await answer('Why do cats purr?', null, () => {}, docked);
+        expect(r.notTool).toBeUndefined();
+        expect(r.text).toBe('model answer');
+        expect(mockDecide.mock.calls.map((c) => c[1].file)).toEqual([true, false]);
+      }
+    });
+
+    it('about it, or no clear word: the file is read, and nothing is sorted twice', async () => {
+      for (const about of [true, null]) {
+        mockDecide.mockClear();
+        mockAbout.mockResolvedValue(about);
+        const r = await answer('Who signs it?', null, () => {}, docked);
+        expect(r.notTool).toBe(true);
+        expect(mockDecide).toHaveBeenCalledTimes(1);
+      }
+      mockAbout.mockRejectedValue(new Error('model failed'));
+      expect((await answer('Who signs it?', null, () => {}, docked)).notTool).toBe(true);
+    });
+
+    it('sorted as my own life, but about the file: read from the file', async () => {
+      const mine = { decision: { kind: 'answer', memory: true }, ms: 0, reply: 'memory' };
+      mockDecide.mockResolvedValue(mine);
+      mockAbout.mockResolvedValue(true);
+      expect((await answer('Where do I leave it?', null, () => {}, docked)).notTool).toBe(true);
+      mockAbout.mockResolvedValue(false);
+      const r = await answer('Where did I park?', null, () => {}, docked);
+      expect(r.notTool).toBeUndefined();
+    });
+
+    it('sent with this very message, or a tool picked: not asked', async () => {
+      const now = { ...docked, attachedNow: true };
+      expect((await answer('Why is that?', null, () => {}, now)).notTool).toBe(true);
+      sortedAs('timer');
+      mockRunTool.mockResolvedValue({ kind: 'reply', text: 'Timer set.' });
+      await answer('Set a timer', null, () => {}, docked);
+      expect(mockAbout).not.toHaveBeenCalled();
+    });
+
+    it('is told what was said last: a question the file answered, or the chat', async () => {
+      startNewChat();
+      mockAbout.mockResolvedValue(true);
+      await answer('What does it cost?', null, () => {}, docked);
+      expect(mockAbout.mock.calls.at(-1)![2]).toBeUndefined();
+      mockAbout.mockResolvedValue(false);
+      await answer('Where is Norway?', null, () => {}, docked);
+      expect(mockAbout.mock.calls.at(-1)![2]).toMatchObject({ q: 'What does it cost?' });
+      await answer('And its capital?', null, () => {}, docked);
+      expect(mockAbout.mock.calls.at(-1)![2]).toMatchObject({
+        q: 'Where is Norway?',
+        a: 'model answer',
+      });
+    });
   });
 
   it('a file found earlier is not offered while a file is docked: "this file" is the docked one', async () => {

@@ -73,6 +73,8 @@ jest.mock('@/engine/app-settings', () => ({
 jest.mock('@/engine/codes', () => ({ postCodeCards: jest.fn(), scanCodes: async () => [] }));
 const mockReplies = jest.fn(async () => false);
 jest.mock('@/engine/decide', () => ({
+  readRisk: async () => 'other',
+  harmUnread: () => false,
   decideRequest: (...a: unknown[]) => mockDecide(...a),
   repliesTo: () => mockReplies(),
 }));

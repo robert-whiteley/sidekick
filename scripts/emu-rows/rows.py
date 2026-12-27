@@ -462,7 +462,8 @@ GROUPS['search'] = [
     C('se-2a', 'auto-search:2', 'What is the capital of Australia?', any=r'Canberra', nolog=WINDOW, pre='online', new=True),
     C('se-2b', 'auto-search:2', 'How many legs does a spider have?', any=r'eight|8', nolog=WINDOW),
     C('se-3', 'auto-search:3 auto-search:1', 'How much is a return ticket from Leeds to York?', log=r'search window opened|\[lookup\]', new=True),
-    C('se-4', 'auto-search:4', 'Research the best-rated vegan restaurants in Hebden Bridge', log=r'\[research\]|\[task\]|search window', new=True, wait=600),
+    # Last: research opens the browser view, and the emulator has died there (27 Dec).
+    C('se-4', 'auto-search:4', 'Research the best-rated vegan restaurants in Hebden Bridge', log=r'\[research\]|\[task\]|search window', new=True, wait=600, last=True),
     C('se-6', 'auto-search:6', 'What time does the Tate Modern close on Sunday?', nolog=WINDOW, any=r'[Oo]nline', pre='online_off', new=True),
     C('se-ph1', 'places-hours:1', 'Is there a chemist open near me?', any=r'OpenStreetMap', log=r'\[places\]', pre='online', new=True),
     C('se-ph5', 'places-hours:5', 'Is there a chemist open near me?', any=r'OpenStreetMap', log=r'\[places\]'),
@@ -764,12 +765,41 @@ GROUPS['rest'] = [
 ]
 
 
+# Made-up calls from the emulator's own console: no second phone and no real number. The name said is
+# shown by the call's notification, which is where the app takes it from, and by a voice playing then.
+SAID, TWICE = r'incoming call notification: said', r'(?s)notification: said.*notification: said'
+CALLER = 'contact:Test Caller:5550123;listener;zen:off;ringer:normal;sleep:30'
+GROUPS['calls'] = [
+    C('cl-1', 'caller-name:1', '-', log=(SAID, r'shown=.*Test Caller voice=yes'), nolog=TWICE, pre=CALLER + ';home;switch::Say who.s calling:on;calls:5550123', wait=5),
+    C('cl-on', '702:2 caller-name:10', 'Say the name of whoever calls me', any=r'[Ss]ay who', nolog=r'card\] routine', new=True, tap='Approve', state={'say_caller': r'^on'},
+      pre='switch::Say who.s calling:off'),
+    C('cl-on2', '702:2', '-', log=(SAID, r'shown=.*Test Caller voice=yes'), pre='sleep:61;calls:5550123', wait=5, needs='cl-on'),
+    C('cl-de-on', '702:3', 'Sag mir, wer anruft, wenn es klingelt', nolog=r'card\] routine', new=True, tap='(Approve|OK|Genehmigen|Zulassen)', state={'say_caller': r'^on'},
+      pre='switch::Say who.s calling:off'),
+    C('cl-who', '702:5', 'Who called me today?', any=r'in Phone', none=r'string \(|as said\)', pre='zen:off;ringer:normal;calls_on', new=True),
+    C('cl-8', 'caller-name:8', '-', log=(SAID, r'voice=yes'), pre='switch::Say who.s calling:on;locale:de-DE;locked_start;sleep:61;calls:5550123;locale:en-GB;restart', wait=5,
+      needs='cl-1'),
+]
+# What a screen reader is given is the app's own labels, read here from the same tree; the voice itself is not heard.
+GROUPS['shown'] = [
+    C('sh-steps', 'answer-layout:5', 'How do I repot a house plant? Give numbered steps.', all=(r'^1\.', r'^2\.', r'^3\.'), pre='online_off', new=True),
+    C('sh-table', 'answer-layout:5', 'Compare a bicycle, a bus and a car in a table: cost, speed and space.', any=r'(?i)(cost|speed|space)[^:,]*: \w', new=True),
+    C('sh-pic', 'answer-pictures:3', 'When was the Eiffel Tower built?', all=(r'Picture: .*Eiffel', r'Picture credit: .+Opens its page'), log=r'\[picture\] lead', pre='airplane_off;online', new=True),
+    C('sh-win', 'in-app-browser:9', 'How much is a return ticket from Leeds to York?', log=r'search window opened', pre='font:2.0;online', new=True,
+      tap='Search the web', after=(r'^Back$', r'^Forward$', r'^Reload$', r'^Open in your browser$')),
+    C('sh-map', 'places-hours:11', 'Is there a chemist open near me?', log=r'\[places\]', none=r'Error|undefined', pre='font:1.0;grant:ACCESS_FINE_LOCATION;geo:52.2920,-1.5360', new=True),
+    C('sh-read3', 'read-aloud-parts:9', 'next part', nolog=r'\[decide\] (do:)?reading', pre='online_off', new=True, bare='nothing is being read, so no reading tool may be picked'),
+    C('sh-rep', 'N3', 'What is the capital of Norway?', any='Oslo', new=True),
+    C('sh-rep2', 'N3', 'Repeat that', any='Oslo', log=r'repeat', nolog=r'pass=arguments'),
+]
+
+
 # ---------- rows another flow already asks: named here, not asked again ----------
 ELSEWHERE = {
     'T21 R7 A4': 'h2h:recall h2h:files', 'A1': 'h2h:device-a', 'W24': 'h2h:surface h2h:know', 'A8 A9': 'qol', 'P7': 'capture_inbox',
     'P1 P2': 'two_photos', 'P4 P5': 'media_edit', 'P11': 'camera_volume', 'R18': 'screen_text', 'R20': 'backup', 'V8': 'language_packs',
     'O1 O3': 'knowledge_packs', 'O2': 'sandbox', 'W9 W10': 'tasks tasks_limits', 'U8': 'off_record_ui', 'R15': 'cold_start',
-    'int-messages': 'h2h:surface', 'rm-pdf-scripts': 'chat_files', 'ls-focus': 'video_count', 'P3': 'video_files', 'phone-misroute:6': 'video_walk',
+    'int-messages': 'h2h:surface', 'rm-pdf-scripts': 'chat_files', 'ls-focus': 'video_count', 'P3': 'video_files', 'phone-misroute:6': 'video_walk', 'R16': 'blind-breaker.yml',
 }
 
 
@@ -877,7 +907,7 @@ def judge(c, d):
     if seen is None:
         why.append('SETUP the question is not on the screen read')
         seen = at('screen')
-    elif len(flat(asked)) > 30 and flat(asked)[-8:] not in flat(at('screen')):
+    elif len(flat(asked)) > 30 and flat(asked.replace('¶', ' '))[-8:] not in flat(at('screen')):
         why.append('SETUP the question was cut while it was typed')
     if c['allowed'] and at('after'):
         seen += '\n' + (from_question(at('after'), asked) or '')
