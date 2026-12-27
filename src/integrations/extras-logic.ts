@@ -131,6 +131,20 @@ export function gigabytes(bytes: number): string {
   return gb >= 10 ? `${Math.round(gb)} GB` : `${gb.toFixed(1)} GB`;
 }
 
+/**
+ * The storage reading as rows (extras.ts storageRows): the figures, then where the phone itself
+ * lists what takes the space, by the names its settings use, so the checks in the answer start
+ * there. What usually fills a phone is the model's to say, in the person's language.
+ */
+export function storageRowsText(free: number, total: number, os: 'android' | 'ios'): string {
+  const pct = Math.round((free / total) * 100);
+  const where =
+    os === 'ios'
+      ? 'Settings > General > iPhone Storage lists what takes the space, biggest first, and offers ways to free some'
+      : 'Settings > Storage lists what takes the space (apps, photos and videos, downloads); the Files app has a Clean tab that suggests what to remove';
+  return `Phone storage: ${gigabytes(free)} free of ${gigabytes(total)} (${pct}% free)\nWhere to look on this phone: ${where}\n`;
+}
+
 export function rangeStart(range: ScreenRange, now: number): { from: number; to: number } {
   const today = startOfDay(now);
   if (range === 'yesterday') return { from: startOfDay(today - 12 * 3_600_000), to: today };
