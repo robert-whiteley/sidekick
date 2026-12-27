@@ -32,7 +32,6 @@ import {
   forgetFactPrompt,
   parseForgetFact,
 } from './forget-fact-logic';
-import { STORAGE_PART_SYSTEM } from './storage-part-logic';
 import { isContextFull, tokensOf } from './conversation';
 import {
   type DockedGist,
@@ -241,9 +240,11 @@ import {
   verdictPrompt,
 } from './premise-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
+import { consentAgreed } from '@/memory/consent';
+import { SAID_DAY_SYSTEM } from './said-day';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { namesDayAhead } from '@/memory/moment-words';
-import { OWN_NAME_SYSTEM, PLACE_NAME_SYSTEM } from './location-logic';
+import { PLACE_NAME_SYSTEM } from './location-logic';
 import { TOOL_RISK } from './approval-logic';
 import { CLOSED_SYSTEM } from './closed-card';
 import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
@@ -274,6 +275,7 @@ import {
   straysOffline,
 } from './offline-logic';
 import { END_SYSTEM, ON_SYSTEM, STATE_SYSTEM, SWITCH_SYSTEM } from './phone-state-logic';
+import { STORAGE_PART_SYSTEM } from './storage-part-logic';
 import {
   ACCESS_SYSTEM,
   STOP_SYSTEM,
@@ -360,6 +362,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   CLOCK_CHECK_SYSTEM,
   // A reminder's, the same way.
   SPOKEN_TIME_SYSTEM,
+  SAID_DAY_SYSTEM,
   // The checks of a held answer (done-claim.ts), in front of it.
   DONE_CLAIM_SYSTEM,
   WHO_SYSTEM,
@@ -398,7 +401,6 @@ export const CHECK_PROMPTS: readonly string[] = [
   TRANSLATE_SYSTEM,
   FORECAST_SYSTEM,
   PLACE_NAME_SYSTEM,
-  OWN_NAME_SYSTEM,
   // On the way to the card of a clear or snooze, and of some settings (tools.ts).
   FROM_SYSTEM,
   ENGLISH_SYSTEM,
@@ -1231,6 +1233,13 @@ export async function repliesTo(
 ): Promise<boolean> {
   return parseReply((await ask(replyPrompt(question, previous), REPLY_PASS)).text);
 }
+
+/** Whether [reply] is a yes to [asked], a yes-or-no question of the app's (asked-back.ts). */
+export const agreesTo = (asked: string, reply: string, ask: SideAsk = direct): Promise<boolean> =>
+  consentAgreed(asked, reply, async (prompt, system, maxTokens) => {
+    const r = await ask(prompt, { system, pass: 'reply', maxTokens, scratch: true });
+    return r.text;
+  });
 
 /**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"

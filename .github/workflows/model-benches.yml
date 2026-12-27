@@ -47,8 +47,11 @@ on:
         default: ''
 permissions:
   contents: read
+env:
+  NO_PHONE_WORDS: ${{ inputs.no_phone_words }}
+  BENCH_NO_HELD: ${{ inputs.no_held }}
 concurrency:
-  group: model-benches-${{ github.ref }}-${{ inputs.ref }}-${{ inputs.bench }}-${{ inputs.step_model }}-${{ inputs.rescore }}
+  group: model-benches-${{ github.ref }}-${{ inputs.ref }}-${{ inputs.bench }}-${{ inputs.step_model }}-${{ inputs.no_phone_words }}-${{ inputs.no_held }}-${{ inputs.rescore }}
   cancel-in-progress: true
 jobs:
   plan:
@@ -77,6 +80,8 @@ jobs:
           every = ['decide', 'context', 'webno', 'fill', 'sheet', 'multi', 'honest', 'facts']
           parts.update({'homes': 6, 'homes-main': 6})
           raw = [b for b in re.split(r'[,\s]+', os.environ['BENCH'].strip()) if b]
+          # The day a request is for, on its card (bench/llm/saiddays.ts): away from the lines every new bench edits.
+          parts['saiddays'] = 1
           # video and hearing have their own jobs (below): video with all, and each by name alone.
           asked = [b for b in raw if b not in ('video', 'hearing')]
           benches = [] if raw and not asked else every if 'all' in asked or not asked else list(dict.fromkeys(asked))

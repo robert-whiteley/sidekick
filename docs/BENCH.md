@@ -7283,6 +7283,44 @@ person is told that the app has no pictures or no access, while it holds them. (
 more pictures, the chat shows nothing below the pictures, and its arrow to the latest message does not help.
 Do not lower a floor to make a group green.
 
+## The day a reminder, an event or an alarm is for (`saiddays`, 27 Dec 2026, branch fix/said-days, PR 694)
+
+The phone's JavaScript engine has no words for tomorrow, the parts of the day or the units of
+time. Node, which runs the tests and the benches, has them, so every earlier score for days and
+times read words that no phone could read. Tests and benches now run with only what the phone's
+engine has, plus the words the app takes from the phone's own locale data. Scores from before
+this change can't be compared with later ones.
+
+The bench goes from the request to the card: right, asked, or wrong (another day, time, length or
+repeat). Twelve languages.
+
+| Bench, on what a phone has                        | main (c76434e, run 51340207532) | branch, first version (aa23462, run 51661350651) | branch, final (93d3514, run 52123419243) |
+| ------------------------------------------------- | ------------------------------- | ------------------------------------------------ | ---------------------------------------- |
+| saiddays, held back, second set (66)              | not run                         | not run                                          | **2 wrong, 59 right, 5 asked**           |
+| saiddays, held back, first set                    | 39 wrong, 32 right of 71        | 2 wrong, 101 right, 4 asked of 107               | seen by then                             |
+| saiddays, seen (160 on the final version)         | 19 wrong, 21 right of 40        | 0 wrong, 50 right, 3 asked of 53                 | 1 wrong, 153 right, 6 asked              |
+| remindertimes, held-back rows (62), scored before | 4 wrong, 41 right, 17 asked     | 2 wrong, 47 right, 13 asked                      | 1 wrong, 41 right, 20 asked              |
+| remindertimes, seen (190)                         | 10 wrong, 110 right, 70 asked   | 3 wrong, 127 right, 60 asked                     | 2 wrong, 124 right, 64 asked             |
+
+The second set was written on 27 Dec, after the first one's misses were known and before the
+last fixes were scored, and it was scored once. Its bar was 0 wrong, which it missed by two.
+Both are Dutch events: "op 11 februari om 10:30" went on the card at 10:12, the time of the
+request, and "volgende week donderdag om 12 uur" was set for every week. Ten of the 11 alarms were
+right and one was asked about; the eight English rows were all right. A question for a date that
+does not exist, or for an alarm on a later day, counts as right.
+
+What got worse: from the first version to the final one, reminders with the time in words are
+asked about more often (20 of 62, 13 before; main 17). An alarm in words, an hour in digits
+with no minutes, and an event on a weekday take one more model pass each.
+
+Known limits:
+
+- A start the model writes at the time of the request is not held against a clock time the
+  request gives with its minutes.
+- "volgende week" and a weekday can be read as every week.
+- "Erinnere mich am 12. Januar um 15 Uhr" (seen) kept its day and lost its hour, without asking.
+- Polish "za kwadrans czwarta" is set for 16:15 instead of 15:45.
+
 ## A reminder's time in words (`remindertimes`, 23 Dec 2026, this branch)
 
 One-off reminders with the time or the day in words, in eleven languages, from the argument step to

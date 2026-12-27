@@ -61,6 +61,15 @@ const NOT_READ_AHEAD: Record<string, string> = {
   SET_PHOTOS_SYSTEM: 'a set of photos shared from another app',
 };
 
+/**
+ * Prompts of the tools' own checks that are rarely asked, and that there is no room for
+ * (KvPersist.kt MAX_SIDE_BYTES): read at their first use, which keeps them on the phone.
+ */
+const AT_FIRST_USE: Record<string, string> = {
+  EVERY_DAY_SYSTEM: 'only for a calendar event on a weekday, in a language other than English',
+  OWN_NAME_SYSTEM: 'only for a forecast of a place the offline list does not have by that name',
+};
+
 type Ask = { name: string; at: string; kept: boolean };
 const asks: Ask[] = [];
 for (const f of files) {
@@ -99,11 +108,14 @@ describe('every fixed prompt of a side pass is read ahead, or says why not', () 
     expect(afresh.map((a) => `${a.name} (${a.at}): ask it with diskSystem: true`)).toEqual([]);
   });
 
-  it('the prompts the tools keep on disk for their cards are in the list too', () => {
+  it('the prompts the tools keep on disk for their cards are in the list too, or say why not', () => {
     const kept = /diskSystem:\s*\n?([\s\S]*?),\n\s*\}\)/.exec(source('engine/tools.ts'))![1];
     const names = [...kept.matchAll(/system === ([A-Z_]+_SYSTEM)\b/g)].map((m) => m[1]);
     expect(names.length).toBeGreaterThan(3);
-    expect(names.filter((n) => !listed.has(n))).toEqual([]);
+    expect(names.filter((n) => !listed.has(n) && !(n in AT_FIRST_USE))).toEqual([]);
+    expect(Object.keys(AT_FIRST_USE).filter((n) => listed.has(n) || !names.includes(n))).toEqual(
+      [],
+    );
   });
 
   it('the phone has room for the saved state of every one, and a dozen tools’ beside them', () => {

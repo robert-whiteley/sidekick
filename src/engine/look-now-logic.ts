@@ -14,6 +14,7 @@
  */
 import { LANGUAGES } from '@/i18n/language-logic';
 import { momentsIn, namesLengthOfTime, plainText } from '@/memory/moment-words';
+import { localeWords } from '@/memory/phone-words';
 import { parseTimeRange } from '@/memory/time-range';
 
 export const LOOK_NOW_TOKENS = 2;
@@ -63,25 +64,20 @@ export const lookNowPrompt = (question: string) =>
 /** True only for a clear B: no letter, or another one, is filled as before. */
 export const parseLookNow = (reply: string): boolean => /^\W*B\b/.test(reply.normalize('NFKC'));
 
-/** Yesterday and the day before, as the platform says them in the app's languages. */
+/** Yesterday and the day before, as the phone says them in the app's languages. */
 let pastDays: RegExp[] | undefined;
 const pastDayWords = (): RegExp[] =>
-  (pastDays ??= LANGUAGES.flatMap(({ code }) => {
-    try {
-      const days = new Intl.RelativeTimeFormat(code, { numeric: 'auto' });
-      return [-1, -2]
-        .map((n) => plainText(days.format(n, 'day')))
-        .filter((w) => w && !/\d/.test(w))
-        .map((w) =>
-          // Japanese writes no space between words.
-          /[\p{L}]/u.test(w) && !/[\p{Script=Han}\p{Script=Hiragana}]/u.test(w)
-            ? new RegExp(`(^|[^\\p{L}])${w}($|[^\\p{L}])`, 'u')
-            : new RegExp(w, 'u'),
-        );
-    } catch {
-      return []; // no locale data on this phone: the other readers and the model remain
-    }
-  }));
+  (pastDays ??= LANGUAGES.flatMap(({ code }) =>
+    localeWords(code)
+      .past.day.map((w) => plainText(w))
+      .filter((w) => w && !/\d/.test(w))
+      .map((w) =>
+        // Japanese writes no space between words.
+        /[\p{L}]/u.test(w) && !/[\p{Script=Han}\p{Script=Hiragana}]/u.test(w)
+          ? new RegExp(`(^|[^\\p{L}])${w}($|[^\\p{L}])`, 'u')
+          : new RegExp(w, 'u'),
+      ),
+  ));
 
 /**
  * Whether [question] names a day, a clock time or a stretch of time, in any of the app's languages
