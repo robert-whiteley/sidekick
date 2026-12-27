@@ -6626,3 +6626,53 @@ with minutes: 68 right, and it reads the Polish one wrong as well, so it was not
 Counted benches on 8f4426ac (run 51284044926): fill 537/601 (main 539), expect 155/183 with held out
 27/31 (156, 27/31), decide 258/297 with held out 49/59 (260, 48/59), multi 47/53 (47), support 33/33,
 `spokentimes` 0 wrong, 62 right, 34 asked of 96.
+
+## The premise check reads the sources (23 Dec 2026, PR 683)
+
+Main's check wrote a yes-or-no question on what a question takes as given and answered it from
+memory. Now the model writes the statement the question makes, code picks the sentences of the
+lookup's sources about it, and the model says what those sentences show: right, wrong or unsaid.
+Only "wrong" puts a line in the answer's prompt.
+
+Held-back set (`premise-held`: 84 cases in nine languages, written before the last changes, scored
+once, run 51344423519 on 2351625):
+
+| Held back                                       | this branch | main  | no check |
+| ----------------------------------------------- | ----------- | ----- | -------- |
+| wrong note on a true premise                    | 1/18        | 11/18 | -        |
+| wrong note on a question that only asks         | 1/36        | 22/36 | -        |
+| wrong note on a thing the source never mentions | 0/12        | 4/12  | -        |
+| right answers kept                              | 54/54       | 52/54 | 54/54    |
+| false premises corrected                        | 15/18       | 12/18 | 12/18    |
+
+The answers after both wrong notes were read: both right, one of them in English to a Portuguese
+question. Seen set (113 to correct nothing in, 56 false premises; run 51338021265 on f6fba0d): wrong
+notes 4/113 (main 65/113), false premises corrected 49/56 (main 46, no check 41). The same check
+prompts gave 1 wrong note in the run before, so that is what one run differs by from another.
+
+A first held-back set was scored on 23 Dec (run 51298661604) and its rows read; it is in the seen
+set now. They showed statements with an answer made up ("... written by Haruki Murakami"), which
+is why the statement prompt changed. The model as judge of "does the answer say it is not so" was
+dropped: it called 7 answers that denied nothing a denial and, asked another way, saw 1 of 50
+corrections that were there. The bench counts by code and prints the rows to read.
+
+| Counted           | main                      | this branch               |
+| ----------------- | ------------------------- | ------------------------- |
+| decide            | 260/297 (544aaa92)        | 260/297 (40c5268)         |
+| fill              | 537/601                   | 538/601                   |
+| expect (held out) | 152/183 (27/31)           | 155/183 (27/31)           |
+| multi, sheet      | -                         | 46/53, 18/20              |
+| lookup, Online on | 37/15/49 of 101 (fe5821f) | 39/16/47 of 102 (2351625) |
+
+Lookup is correct/wrong/not sure on the live web, main read at 12:03 UTC and this branch from 13:31
+UTC; the difference is within what the web and one run change. Main's lookup bench leaves its
+premise pass out; this branch's runs the check.
+
+Time (estimate for a Pixel 5, 58 tokens read and 7 written a second, prompts loaded from disk, 1 s of
+network to run beside): nothing in front of the answer when the question states nothing (main 2.6 s
+on every lookup), about 3.9 s when it does (1.2 s more than main). In the lookup bench's printed rows the second
+pass was asked for 38 of 68 lookups. Not measured on a phone.
+
+Known limits: a note may be ignored when the source does not name what is true (the city called a
+capital: `f-toronto`, `gf-casablanca`), and a source that names the right author can be read as
+"unsaid" (`gf-quovadis`).
