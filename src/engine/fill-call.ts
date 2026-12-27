@@ -49,7 +49,18 @@ import {
   withAlarmHalf,
   withoutClock,
 } from './clock-half-logic';
-import { type Notifying, type ScopeNote, settledNotifications } from './notification-scope-logic';
+import {
+  ASK_WHICH,
+  HOLD_SYSTEM,
+  HOLD_TOKENS,
+  holdPrompt,
+  parseHold,
+  mayBeSnooze,
+  namesAnApp,
+  type Notifying,
+  type ScopeNote,
+  settledNotifications,
+} from './notification-scope-logic';
 import {
   CALLER_FILLED,
   CALLER_SYSTEM,
@@ -191,6 +202,8 @@ export type FillContext = {
   erase?: boolean;
   /** A check moved the request to this tool from another pick (Decision.moved). */
   moved?: boolean;
+  /** Read as a request to put notifications off (notification-scope-logic.ts HOLD_SYSTEM). */
+  held?: boolean;
   /**
    * No picture or file came with the request and the chat is about none: a translate call that
    * still has no words to translate after they were asked for has nothing to translate.
@@ -300,6 +313,31 @@ export async function fillCall(
   ctx: FillContext,
 ): Promise<ToolPick | null> {
   const g = await filledCall(question, tool, ctx);
+  const odd =
+    !!g?.tool &&
+    !ctx.previous &&
+    (mayBeSnooze(g.tool, g.args ?? {}, question) ||
+      (g.tool === 'timer' && !!ctx.notifying && (await timesAnApp(question, ctx.notifying))));
+  if (g && odd) {
+    // Notifications put off that would have become a reminder, a routine or an alarm
+    // (notification-scope-logic.ts): read once more, and theirs is the call. No clear reading, or
+    // no usable call: the person is asked which, and for how long; nothing else is set up.
+    const about = parseHold(
+      await ctx.ask(holdPrompt(question), HOLD_SYSTEM, HOLD_TOKENS).catch(() => ''),
+    );
+    // An alarm with no time sets nothing: it asks for the time, unless the request reads as theirs.
+    const asksItself = g.tool === 'alarm' && !g.args.time;
+    if (about || (about === null && !asksItself)) {
+      const m = about ? await filledCall(question, 'missed', { ...ctx, held: true }) : null;
+      const usable = m?.tool === 'missed' && !m.error && Object.keys(m.args).length > 0;
+      return {
+        offered: [...g.offered, 'missed'],
+        tool: 'missed',
+        args: usable ? m.args : { do: 'snooze', from: ASK_WHICH },
+        ms: g.ms + (m?.ms ?? 0),
+      };
+    }
+  }
   if (!g) return g;
   if (CALLER_FILLED.has(tool)) {
     // The ringer made silent, or a call to nobody the phone knows, may be a request about Sidekick
@@ -327,6 +365,14 @@ export async function fillCall(
     ? { ...g, offered: [...g.offered, 'app_setting'], tool: 'app_setting', args: said }
     : g;
 }
+
+const timesAnApp = async (question: string, notifying: NonNullable<FillContext['notifying']>) => {
+  try {
+    return namesAnApp(question, await notifying());
+  } catch {
+    return false;
+  }
+};
 
 async function filledCall(
   question: string,
@@ -618,7 +664,10 @@ async function filledCall(
   if (tool === 'missed' && r.args && !r.error && !r.none && !r.asksCan)
     r = {
       reply: r.reply,
-      args: await settledNotifications(question, r.args, ask, ctx.notifying, ctx.onScope),
+      args: await settledNotifications(question, r.args, ask, ctx.notifying, ctx.onScope, {
+        ...(ctx.held ? { held: true } : {}),
+        ...(ctx.moved ? { moved: true } : {}),
+      }),
     };
   // Translate with the whole message as its text after the retry, or with no text once the words
   // alone were asked for: the message is no request for a translation of something in it (a trouble written in German; "do you know any Greek?"), so it is answered in

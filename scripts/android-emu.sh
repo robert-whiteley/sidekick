@@ -1278,7 +1278,7 @@ flow_capture_inbox() {
 # The quiet action chip, "Just this once" and the speaker toggle (docs/retest/claude-qol-actions.md).
 flow_qol() {
   local fail=0
-  # 1. A setting changed at once: a small line with Undo, and no answer in the chat.
+  # 1. A setting changed at once: a small line with Undo, then a faint line in the chat, no answer.
   online_on || return 1
   # The chip stays 10 s. Looked for from the send, not after the answer count and ask's pause: the
   # emulator's screen reads made that 11 s on main (21 Dec) and the chip had gone.
@@ -1289,7 +1289,10 @@ flow_qol() {
   shot qol_chip
   has '^Undo$' || note 'the chip has no Undo'
   wait_answers "$n" 60 || return 1
-  has 'Online lookup is now|I turned off|has been turned off' && { note 'a chat answer came with the chip'; fail=1; }
+  has 'I turned off|has been turned off' && { note 'a chat answer came with the chip'; fail=1; }
+  # The app's own faint line comes under the question once the chip has gone: never both.
+  wait_for 'Online lookup is now off' 60 || { note 'no line kept under the question'; fail=1; }
+  has '^Online lookup: off$' && has 'Online lookup is now off' && { note 'the change is said twice'; fail=1; }
   # 2. Online is off now: a request that needs it offers the one-off card; "Just this once"
   # answers it and leaves Online off.
   has '^Offline: answers come only' || { note 'online is not off after the change'; fail=1; }
