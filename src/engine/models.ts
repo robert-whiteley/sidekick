@@ -4,9 +4,45 @@ export type ModelFile = {
   url: string;
   sha256: string;
   bytes: number;
-  /** For .tar.bz2 archives: a file inside that proves it was unpacked. */
+  /** For .tar.bz2 archives and folders: the file, written last, that proves it is all there. */
   unpackedCheck?: string;
+  /**
+   * A model that is a folder of files, each fetched and checked by itself, in this order (see
+   * modelFolder). `bytes` is then all of them together; `url` and `sha256` are the largest one's.
+   */
+  parts?: ModelFile[];
 };
+
+/**
+ * A model folder whose files are fetched one by one from [base], a pinned Hugging Face revision.
+ * The last of [files] proves the folder is complete, as the last file of an unpacked archive did,
+ * so a phone that already has the folder from an archive never downloads it again.
+ */
+export function modelFolder(
+  dir: string,
+  base: string,
+  files: { file: string; sha256: string; bytes: number }[],
+): ModelFile {
+  const parts = files.map(({ file, sha256, bytes }) => ({
+    name: `${dir}/${file}`,
+    url: `${base}/${file}`,
+    sha256,
+    bytes,
+  }));
+  const main = parts.reduce((a, b) => (b.bytes > a.bytes ? b : a));
+  return {
+    name: dir,
+    url: main.url,
+    sha256: main.sha256,
+    bytes: parts.reduce((n, f) => n + f.bytes, 0),
+    unpackedCheck: parts[parts.length - 1].name,
+    parts,
+  };
+}
+
+/** Whether [f] arrives packed (it then needs room for the archive and what is in it). */
+export const isArchive = (f: { unpackedCheck?: string; parts?: unknown[] }) =>
+  !!f.unpackedCheck && !f.parts;
 
 // Every Hugging Face file is pinned to a revision: a repository can replace a file under the same
 // name (litert-community did so on 14 Dec 2026), and the checksum would then fail every new download.
@@ -48,6 +84,7 @@ export const MODEL_FILES = {
     sha256: '1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3',
     bytes: 2327524,
   },
+  // Still an archive on a release that can change (the publisher has no pinned copy of it).
   wakeWord: {
     name: 'sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2',
     url: `${SHERPA}/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2`,
@@ -55,22 +92,67 @@ export const MODEL_FILES = {
     bytes: 17626723,
     unpackedCheck: 'sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/tokens.txt',
   },
-  speechToText: {
-    name: 'sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2',
-    url: `${SHERPA}/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2`,
-    sha256: '6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714',
-    bytes: 482440461,
-    unpackedCheck: 'sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/tokens.txt',
-  },
+  // Parakeet TDT 0.6B v2 (NVIDIA, CC BY 4.0), sherpa-onnx's int8 export. Its release archive was
+  // replaced by a different model under the same name on 24 Dec 2026, so no new phone could finish
+  // setup. These are the files of the archive the app was tested with (6fc4426b…, compared byte
+  // for byte), at a revision that can't change. tokens.txt last: it proves the folder is complete.
+  speechToText: modelFolder(
+    'sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8',
+    'https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114',
+    [
+      {
+        file: 'encoder.int8.onnx',
+        sha256: '92a10bd9c23936ea0566c29f963bc57c2a5df4261b6a8921c39abea66557ca8b',
+        bytes: 652282309,
+      },
+      {
+        file: 'decoder.int8.onnx',
+        sha256: '4d097bae3bac5c96018d5293ba39f1b657296102b142affda40378f38b020f41',
+        bytes: 7257753,
+      },
+      {
+        file: 'joiner.int8.onnx',
+        sha256: '77a29f3e5ac7d37074e0af465391b80f314015d5b97f0f90c6c7767f1d56f428',
+        bytes: 1739080,
+      },
+      {
+        file: 'tokens.txt',
+        sha256: 'ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d',
+        bytes: 9384,
+      },
+    ],
+  ),
   // Parakeet TDT 0.6B v3 (NVIDIA, CC BY 4.0): 25 European languages incl. English. Replaces v2 on
   // phones set to another of those languages (language-logic.ts). Must match SpeechEngine.kt AsrChoice.
-  speechToTextMulti: {
-    name: 'sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2',
-    url: `${SHERPA}/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2`,
-    sha256: '1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9',
-    bytes: 487211443,
-    unpackedCheck: 'sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/tokens.txt',
-  },
+  // The publisher's files of 7 Nov 2026, the day the tested English ones were made. The archive the
+  // app used before was replaced on 24 Dec 2026; that these are the same files is likely (packed,
+  // they come within 309 bytes of it), not proven, so their hearing was measured again (BENCH.md).
+  speechToTextMulti: modelFolder(
+    'sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8',
+    'https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/ed5d745623472f97cfc2e6c2916ee248798fc5a8',
+    [
+      {
+        file: 'encoder.int8.onnx',
+        sha256: '1afbe69c1ffdabee94755f42e4daf1d93549131a3da11356bda84fcef0f2c479',
+        bytes: 652282294,
+      },
+      {
+        file: 'decoder.int8.onnx',
+        sha256: '0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5',
+        bytes: 11845274,
+      },
+      {
+        file: 'joiner.int8.onnx',
+        sha256: 'cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98',
+        bytes: 6355277,
+      },
+      {
+        file: 'tokens.txt',
+        sha256: 'd58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d',
+        bytes: 93939,
+      },
+    ],
+  ),
   voiceprint: {
     name: '3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx',
     url: 'https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/7829dca2f727a909e19d85983779c16db91a8f98/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx',
@@ -79,14 +161,58 @@ export const MODEL_FILES = {
   },
   // Sidekick's voice: Kyutai Pocket TTS 100M (CC BY 4.0) via sherpa-onnx. Optional: the system
   // voice speaks until it is downloaded (Wi-Fi only). No phonemizer, so no espeak-ng (GPL).
-  voice: {
-    name: 'sherpa-onnx-pocket-tts-int8-2026-01-26.tar.bz2',
-    url: `${SHERPA}/tts-models/sherpa-onnx-pocket-tts-int8-2026-01-26.tar.bz2`,
-    sha256: 'f4da7c7bd465f7b91e89191487fe90504396a51d6f0bcf94d0787633e2657293',
-    bytes: 98337865,
-    // Must match Voice.kt (DIR + the reference voice it reads).
-    unpackedCheck: 'sherpa-onnx-pocket-tts-int8-2026-01-26/test_wavs/bria.wav',
-  },
+  // Must match Voice.kt (DIR, its files, and the reference voice it reads: bria.wav, last).
+  voice: modelFolder(
+    'sherpa-onnx-pocket-tts-int8-2026-01-26',
+    'https://huggingface.co/csukuangfj2/sherpa-onnx-pocket-tts-int8-2026-01-26/resolve/4145e1e8ec6c81dc73a28641c6ab031ab57ea5b3',
+    [
+      {
+        file: 'LICENSE',
+        sha256: 'fe7b4ce83b8381cc5b216bbb4af73c570688d1b819c73bbaed8ca401f4677cd6',
+        bytes: 18655,
+      },
+      {
+        file: 'decoder.int8.onnx',
+        sha256: '12b0857402d31aead94df19d6783b4350d1f740e811f3a3202c70ad89ae11eea',
+        bytes: 22693618,
+      },
+      {
+        file: 'encoder.onnx',
+        sha256: 'e8f2f6d301ffb96e398b138a7dc6d3038622d236044636b73d920bab85890260',
+        bytes: 72713165,
+      },
+      {
+        file: 'lm_flow.int8.onnx',
+        sha256: '8d627d235c44a597da908e1085ebe241cbbe358964c502c5a5063d18851a5529',
+        bytes: 9962530,
+      },
+      {
+        file: 'text_conditioner.onnx',
+        sha256: '0b84e837d7bfaf2c896627b03e3f080320309f37f4fc7df7698c644f7ba5e6b1',
+        bytes: 16388343,
+      },
+      {
+        file: 'token_scores.json',
+        sha256: '5be2f278caf9b9800741f0fd82bff677f4943ec764c356f907213434b622d958',
+        bytes: 123616,
+      },
+      {
+        file: 'vocab.json',
+        sha256: '6fb646346cf931016f70c4921aab0900ce7a304b893cb02135c74e294abfea01',
+        bytes: 69478,
+      },
+      {
+        file: 'lm_main.int8.onnx',
+        sha256: 'bfc0c7e7e3d72864fa3bb2ee499f62f21ddc1474b885f5f3ca570f8be73e787e',
+        bytes: 76341079,
+      },
+      {
+        file: 'test_wavs/bria.wav',
+        sha256: '4ff24b228cd0e44e9174689ce5c4aa8c00a570554aed39044cb76d9640e6896d',
+        bytes: 2152986,
+      },
+    ],
+  ),
   // End of a spoken turn: Smart Turn v3.2 (pipecat-ai, BSD-2-Clause), pinned to a commit. The fp32
   // export (upstream names it "gpu"; it runs on the CPU). Optional: turns end on silence alone until
   // it is downloaded (Wi-Fi only). Must match SmartTurn.kt (FILE).
@@ -257,4 +383,13 @@ export const OBSOLETE_MODEL_PATHS = [
   'silero_vad.onnx',
   'silero_vad_v5.onnx',
   'embeddinggemma-2-text-270m.litertlm',
+  // Speech archives fetched before their files came one by one, left over when a download or its unpacking was cut short.
+  'sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2',
+  'sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2.part',
+  'sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2',
+  'sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2.part',
+  'sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8.tar.bz2',
+  'sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8.tar.bz2.part',
+  'sherpa-onnx-pocket-tts-int8-2026-01-26.tar.bz2',
+  'sherpa-onnx-pocket-tts-int8-2026-01-26.tar.bz2.part',
 ];

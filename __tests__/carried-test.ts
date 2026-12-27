@@ -1,5 +1,7 @@
 /** What a message is to carry (carried.ts): the instruction is never the message. */
+import { askedField } from '../src/engine/asked-back';
 import {
+  ASK_WHO_GETS,
   carriedText,
   CARRIED_SYSTEM,
   GETS_SYSTEM,
@@ -11,7 +13,7 @@ import {
   parseWords,
   settledCarried,
   TEXT_SYSTEM,
-  WHOSE_SYSTEM,
+  NUMBER_OF_SYSTEM,
   WORDS_SYSTEM,
 } from '../src/engine/carried';
 
@@ -21,7 +23,7 @@ const model =
   async (_p: string, system: string) =>
     system === CARRIED_SYSTEM
       ? letter
-      : system === WHOSE_SYSTEM
+      : system === NUMBER_OF_SYSTEM
         ? whose
         : system === WORDS_SYSTEM
           ? words
@@ -212,4 +214,21 @@ it('words about a photo that is not here are words', async () => {
     model('A', '', '', '', 'C'),
   );
   expect(r).toEqual({ text: 'the photo is blurry' });
+});
+
+it('a person is never sent their own number: who gets it is read again, or asked', async () => {
+  const q = 'Cy wants Ada’s number, drop it to him';
+  const ask = (gets: string) => async (p: string, system: string) =>
+    system === GETS_SYSTEM ? gets : model('B', 'Ada')(p, system);
+  const again = await settledCarried('message', q, { to: 'Ada', text: q }, false, ask('Cy'));
+  expect(again).toMatchObject({ to: 'Cy', with_contact: 'Ada' });
+  for (const none of ['none', 'Ada']) {
+    const a = await settledCarried('message', q, { to: 'Ada Voss', text: q }, false, ask(none));
+    expect(await carriedText('message', q, a, read, ask(none))).toEqual({ reply: ASK_WHO_GETS });
+  }
+  // The first name alone, and the contact found has the surname too.
+  const first = { to: 'Ada', carries: 'contact', with_contact: 'Ada Voss' };
+  const found = { ...read, contacts: async () => [people[0]] };
+  expect(await carriedText('message', q, first, found, ask('Cy'))).toEqual({ reply: ASK_WHO_GETS });
+  expect(askedField('message', ASK_WHO_GETS)).toBe('to');
 });

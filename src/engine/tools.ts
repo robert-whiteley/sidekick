@@ -63,7 +63,8 @@ import { noteToolStarting } from './action-started';
 import { answerCard } from './continue-request';
 import { nameFromModel } from '@/integrations/name-filter';
 import { SNOOZE_DEFAULT_MIN } from './missed-logic';
-import { type Notifying, whichNotifications } from './notification-scope-logic';
+import { FROM_SYSTEM, type Notifying, whichNotifications } from './notification-scope-logic';
+import { ACCESS_SYSTEM, STOP_SYSTEM, STRAY_SYSTEM, WHOSE_SYSTEM } from './setting-fill-logic';
 import {
   type Control,
   type PanelKind,
@@ -136,13 +137,14 @@ import {
 import { countMoments, listSpeakers, replaceFacts, savedFacts, saveFact } from '@/memory/store';
 import { factsWithDetailFor } from './prompt-budget';
 import {
+  ASK_WHO_GETS,
   CARRIED_SYSTEM,
   carriedText,
   GETS_SYSTEM,
   type Kept,
   numberNamed,
   TEXT_SYSTEM,
-  WHOSE_SYSTEM,
+  NUMBER_OF_SYSTEM,
   WORDS_SYSTEM,
 } from './carried';
 import { pendingQuestions } from './pending-question';
@@ -320,7 +322,7 @@ const defaultAsk = async (
         (system !== ROUTER_SYSTEM && system.startsWith(ROUTER_SYSTEM)) ||
         system === OUTWARD_SYSTEM ||
         system === CARRIED_SYSTEM ||
-        system === WHOSE_SYSTEM ||
+        system === NUMBER_OF_SYSTEM ||
         system === WORDS_SYSTEM ||
         system === GETS_SYSTEM ||
         system === TEXT_SYSTEM ||
@@ -328,7 +330,13 @@ const defaultAsk = async (
         system === CLOCK_PARTS_SYSTEM ||
         system === CLOCK_CHECK_SYSTEM ||
         system === SPOKEN_TIME_SYSTEM ||
-        system === RECEIVED_SYSTEM,
+        system === RECEIVED_SYSTEM ||
+        // Whose notifications, and what a settings request asks for, on the way to their cards.
+        system === FROM_SYSTEM ||
+        system === ACCESS_SYSTEM ||
+        system === STOP_SYSTEM ||
+        system === WHOSE_SYSTEM ||
+        system === STRAY_SYSTEM,
     })
   ).text;
 
@@ -931,7 +939,12 @@ async function toolOutcome(
             arg: 'with_number',
             answers: (reply) => !!numberNamed(got.numbers!, reply),
           });
-        return { kind: 'reply', text: got.reply, done: false };
+        return {
+          kind: 'reply',
+          text: got.reply,
+          done: false,
+          ...(got.reply === ASK_WHO_GETS ? { asks: { tool: name, args: a } } : {}),
+        };
       }
       const text = got.text;
       const i: Intent =
@@ -1512,7 +1525,7 @@ async function toolOutcome(
       // Loaded on use: it reaches every part of the app the settings touch.
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const { appSettingResult } = require('./app-settings') as typeof import('./app-settings');
-      const r = await appSettingResult(a);
+      const r = await appSettingResult(a, question);
       return { kind: 'reply', text: r.text, ...(r.quiet ? { quiet: true } : {}) };
     }
     case 'feedback':

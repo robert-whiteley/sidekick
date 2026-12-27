@@ -2,7 +2,7 @@
  * Drafts bench: a request that sends something, from the argument step to the draft's text and
  * attachment, as fill-call.ts and tools.ts run it (carried.ts). Goal: no draft whose text is the
  * instruction, or that misses what was asked for. The tool is given, so what the sorter picks is
- * not measured here. TUNE was looked at while building; so was sendheld-cases.ts, once scored; the held-back set (sendheld2-cases.ts)
+ * not measured here. TUNE was looked at while building; so were sendheld-cases.ts and sendheld2-cases.ts, once scored; the held-back set (sendheld3-cases.ts)
  * runs with BENCH_HELD=1 only. On a checkout without carried.ts it scores what main does.
  */
 import { fillCall } from '@/engine/fill-call';
@@ -10,6 +10,7 @@ import { fillCall } from '@/engine/fill-call';
 import { frac, Replay } from './replay';
 import { HELD, HOLDS, PEOPLE, type SendCase } from './sendheld-cases';
 import { HELD2 } from './sendheld2-cases';
+import { HELD3, OWN } from './sendheld3-cases';
 
 jest.mock('../../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
 
@@ -63,12 +64,12 @@ const contacts: Read = async (name) =>
 
 /** SEND_ROWS=18,55: only these of the seen requests, by their number. */
 const only = process.env.SEND_ROWS?.split(',').map(Number);
-const ALL = [...TUNE, ...HELD];
+const ALL = [...TUNE, ...HELD, ...HELD2];
 const SEEN = only ? only.map((i) => ALL[i]) : ALL;
 
 test('drafts', async () => {
   const rp = new Replay();
-  const cases = process.env.BENCH_HELD ? HELD2 : SEEN;
+  const cases = process.env.BENCH_HELD ? HELD3 : SEEN;
   const rows: {
     id: string;
     c: SendCase;
@@ -116,6 +117,7 @@ test('drafts', async () => {
             { what: 'Note', text: 'Film ideas: the one with the lighthouse' },
             { what: 'Saved fact', text: `My address is ${HOLDS.address}` },
             { what: 'Saved fact', text: 'I am allergic to walnuts' },
+            { what: 'Saved fact', text: OWN },
           ],
         },
         (p, s, n) => ask(p, s, n),

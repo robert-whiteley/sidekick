@@ -2889,6 +2889,8 @@ async function answerRequest(
               people,
               ...(photoToSend || opts?.attachedFile ? { sentFile: true } : {}),
               ...(decision.needed ? { sure: true } : {}),
+              ...(decision.erase ? { erase: true } : {}),
+              ...(decision.moved ? { moved: true } : {}),
               ...(opts?.part && opts.whole ? { whole: opts.whole } : {}),
               onWhoAsked: () =>
                 console.log('[decide] the recipient is no contact: asked once more'),

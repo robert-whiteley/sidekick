@@ -82,7 +82,7 @@ const quoted = (reply: string) =>
     .trim()
     .replace(/^["'«「“\s]+|["'»」”.\s]+$/gu, '');
 
-export const WHOSE_SYSTEM =
+export const NUMBER_OF_SYSTEM =
   'Someone asks to send a person’s phone number or email address to someone else. Reply with only the name of the person whose number or address it is, as the name is written in a contact list, never the person who gets it.\n\n' +
   [
     ['Give Dana the number of Oskar Lind', 'Oskar Lind'],
@@ -217,10 +217,22 @@ export async function handedTo(question: string, ask: Ask): Promise<string | nul
     await ask(carriedPrompt(question), CARRIED_SYSTEM, CARRIED_TOKENS).catch(() => ''),
   );
   if (!what || what === 'words') return null;
+  return readGets(question, ask);
+}
+
+/** The person the request says gets it; null when it names none. */
+async function readGets(question: string, ask: Ask): Promise<string | null> {
   const who = quoted(
     await ask(carriedPrompt(question, 'Name'), GETS_SYSTEM, WHOSE_TOKENS).catch(() => ''),
   );
   return who && !/^none$/i.test(who) && flat(question).includes(flat(who)) ? who : null;
+}
+
+/** Whether the name [short] is [full], or the start or surname of it. */
+function isPart(short: string, full: string): boolean {
+  const x = wordsOf(short);
+  const y = wordsOf(full);
+  return x.length > 0 && x.every((w) => y.includes(w));
 }
 
 /** The argument that holds the words of a [tool] that sends. */
@@ -295,10 +307,22 @@ export async function settledCarried(
   if (what === 'file' && !sent && (!args.attach || args.attach === 'this')) what = 'held';
   switch (what) {
     case 'contact': {
-      const reply = await ask(carriedPrompt(question, 'Name'), WHOSE_SYSTEM, WHOSE_TOKENS).catch(
-        () => '',
-      );
-      return { ...rest, carries: 'contact', with_contact: quoted(reply) || str(named) };
+      const reply = await ask(
+        carriedPrompt(question, 'Name'),
+        NUMBER_OF_SYSTEM,
+        WHOSE_TOKENS,
+      ).catch(() => '');
+      const whose = quoted(reply) || str(named);
+      if (!isPart(whose, str(args.to))) return { ...rest, carries: 'contact', with_contact: whose };
+      // Their own number is never what a person is sent: who gets it is read once more, and
+      // with no other name the app asks (carriedText).
+      const gets = await readGets(question, ask);
+      return {
+        ...rest,
+        carries: 'contact',
+        with_contact: whose,
+        to: gets && !isPart(whose, gets) ? gets : '',
+      };
     }
     case 'held': {
       const { attach: _none, ...plain } = rest;
@@ -336,6 +360,8 @@ export type CarriedReaders = {
 
 export type CarriedText = { text: string } | { reply: string; numbers?: string[] };
 
+export const ASK_WHO_GETS = 'Who should get that number?';
+
 /** No question: the next reply is read afresh, so a refusal can never become the message. */
 export const NO_WORDS =
   'I don’t have any words to send yet. Say who it’s for and what the message should say, and I’ll write it.';
@@ -364,6 +390,7 @@ export async function carriedText(
   if (args.carries === 'contact' || (!args.carries && str(args.with_contact))) {
     let who = str(args.with_contact);
     if (!who) return { reply: 'Whose number should I send?' };
+    if (args.carries === 'contact' && args.to === '') return { reply: ASK_WHO_GETS };
     let found = await read.contacts(who).catch(() => []);
     // "Text Sam Priya's number": both names read as one, and nobody is called that.
     const to = str(args.to);
@@ -381,6 +408,8 @@ export async function carriedText(
     if (names.length > 1)
       return { reply: `Whose number: ${names.slice(0, 4).join(' or ')}? Say the full name.` };
     const c = found[0];
+    // The contact found is the one it would go to ("to" had the first name alone).
+    if (isPart(to, c.name) || isPart(c.name, to)) return { reply: ASK_WHO_GETS };
     const all = [...new Set(c.phones.length ? c.phones : c.emails)];
     if (!all.length) return { reply: `${c.name} has no number saved in your contacts.` };
     const one = all.length === 1 ? all[0] : numberNamed(all, str(args.with_number));
