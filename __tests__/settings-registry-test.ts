@@ -780,9 +780,10 @@ describe('a delete of the phone’s data that ended at an unrelated act', () => 
       });
       return [g?.tool, passes];
     };
-    expect(await help('D', true)).toEqual(['app_setting', 3]);
-    expect(await help('C', true)).toEqual(['help', 3]);
-    expect(await help('D')).toEqual(['help', 1]);
+    expect(await help('D', true)).toEqual(['app_setting', 4]);
+    expect(await help('C', true)).toEqual(['help', 4]);
+    // One of them is whose screens the question is about (steps-logic.ts).
+    expect(await help('D')).toEqual(['help', 2]);
   });
   it('only a clear of every notification is read, never a snooze, a summary or one app’s', () => {
     expect(actsUnnamed('missed', { do: 'clear' })).toBe(true);

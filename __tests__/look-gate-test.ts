@@ -67,7 +67,11 @@ describe('a camera pick with no camera open', () => {
 
 test('an open camera is looked at without the question; the last photo is still asked about', async () => {
   const device = { cameraOn: true };
-  expect((await sort(['look'], 'C', { device })).decision).toEqual({ kind: 'do', tool: 'look' });
+  // Read as about now (look-now-logic.ts): the live look.
+  expect((await sort(['look'], 'C', { device })).decision).toEqual({
+    kind: 'do',
+    tool: 'look_now',
+  });
   expect(sightAsked()).toBe(0);
   expect((await sort(['last_photo', 'answer'], 'C', { device })).decision.kind).toBe('answer');
 });
@@ -105,17 +109,16 @@ describe('pictures kept, and a request sorted elsewhere', () => {
     expect(d.sight).toBeUndefined();
     expect(d.askedSeen).toBe(true);
   });
-  test('a reply about the chat picture is not asked, one sorted to memory is', async () => {
-    const opts: Opts = {
-      device: { seen: true, pictureChat: true },
-      previous: { q: 'What is this?', a: 'A kettle.' },
-    };
-    const about = await sort(['answer'], 'A', opts);
-    expect(about.decision.kind).toBe('answer');
-    expect(sightAsked()).toBe(0);
-    const own = await sort(['memory'], 'A', opts);
-    expect(own.decision).toMatchObject({ kind: 'do', tool: 'look' });
-    expect(own.askedSeen).toBe(true);
+  test('a reply about the chat picture keeps it, marked as asked about something seen', async () => {
+    for (const word of ['answer', 'memory']) {
+      const d = await sort([word], 'A', {
+        device: { seen: true, pictureChat: true },
+        previous: { q: 'What is this?', a: 'A kettle.' },
+      });
+      expect(d.decision.kind).toBe('answer');
+      expect(sightAsked()).toBe(1);
+      expect(d.askedSeen).toBe(true);
+    }
   });
   test('an ordinary question costs one reading and is not marked', async () => {
     const d = await sort(['answer'], 'B', { device });

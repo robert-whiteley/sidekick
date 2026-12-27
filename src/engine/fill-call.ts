@@ -30,6 +30,7 @@ import {
   withAskedRepeat,
   withoutUnsaidRepeat,
 } from './clarify-logic';
+import { namesTime } from './look-now-logic';
 import { HALF_SYSTEM, halfPrompt, isLongInput, parseHalf } from './long-input';
 import {
   englishMisses,
@@ -62,6 +63,18 @@ import {
   settledNotifications,
 } from './notification-scope-logic';
 import {
+  asksEvents,
+  FREE_SYSTEM,
+  FREE_TOKENS,
+  freePrompt,
+  noHours,
+  parseFree,
+  parsePart,
+  PART_SYSTEM,
+  partPrompt,
+} from './free-ask-logic';
+import { moveTime } from './move-time-logic';
+import {
   CALLER_FILLED,
   CALLER_SYSTEM,
   CALLER_TOKENS,
@@ -70,6 +83,7 @@ import {
   mayBeCallerCall,
   parseCaller,
 } from './caller-pick-logic';
+import { parseSteps, PHONE_HELP, STEPS_SYSTEM, STEPS_TOKENS, stepsPrompt } from './steps-logic';
 import { settledSetting, settledWhose, strayDelete } from './setting-fill-logic';
 import { whoInChat, whoNamed } from './who-named';
 import { settledWhen } from './spoken-when';
@@ -90,6 +104,7 @@ import {
   unreadWhen,
   validateCall,
   withFirstArgs,
+  freeAsk,
 } from './tools-logic';
 
 /** The tools whose `when` is one time: a reminder, a to-do, a calendar event. */
@@ -145,6 +160,21 @@ export function retryLabel(error: string, argNames: string[]): string {
     .split(':')[0]
     .slice(0, 30);
   return `${name} ${kind.startsWith('not one of') ? 'not a choice' : kind}`;
+}
+
+/**
+ * [args] of the camera's look without time words that are only the prompt's own clock, when the
+ * request names no time in any language: nothing to ask again, as [withoutCopiedDay]. The second
+ * pass was half of a 34 s argument step (Pixel 5, 27 Dec: "asked again: clock copied").
+ */
+export function withoutCopiedWhen(
+  args: Record<string, unknown>,
+  copied: string[],
+  question: string,
+  now: Date,
+): Record<string, unknown> | null {
+  if (copied.length !== 1 || copied[0] !== 'when' || namesTime(question, now)) return null;
+  return Object.fromEntries(Object.entries(args).filter(([k]) => k !== 'when'));
 }
 
 /**
@@ -453,8 +483,11 @@ async function filledCall(
       ? nowCopied(tool === 'alarm' ? withAlarmHalf(v.args, now) : v.args, question, now, parseDays)
       : [];
     if (v.ok && copied.length) {
-      // Only today's day, with no day in the request: left out here, not asked again.
-      const kept = withoutCopiedDay(v.args, copied, question);
+      // Only today's day, or a look's time, with none in the request: left out, not asked again.
+      const kept =
+        tool === 'look'
+          ? withoutCopiedWhen(v.args, copied, question, now)
+          : withoutCopiedDay(v.args, copied, question);
       const again = kept ? validateCall({ tool, args: kept }, [spec]) : null;
       if (again?.ok) return { reply, args: repairArgs(tool, question, again.args, now) };
       return { reply, error: NOW_COPIED_ERROR, args: v.args };
@@ -669,6 +702,27 @@ async function filledCall(
         ...(ctx.moved ? { moved: true } : {}),
       }),
     };
+  // The calendar asked for events: whether free time was meant is read once more
+  // (free-ask-logic.ts); a part of the day said comes with the answer.
+  if (tool === 'calendar' && r.args && !r.error && !r.none && !r.asksCan) {
+    const one = (prompt: string, system: string) =>
+      ask(prompt, system, FREE_TOKENS).catch(() => '');
+    if (asksEvents(r.args) && parseFree(await one(freePrompt(question), FREE_SYSTEM))) {
+      // A name written for the free time itself ("free", "time") is no event to look for.
+      const { about: _about, ...rest } = r.args;
+      r = { reply: r.reply, args: freeAsk({ ...rest, want: 'free' }) };
+    }
+    if (r.args?.free === true && noHours(r.args)) {
+      const part = parsePart(await one(partPrompt(question), PART_SYSTEM));
+      if (part) r = { reply: r.reply, args: freeAsk({ ...r.args, part }) };
+    }
+  }
+  // A move's new time the time reader cannot read as written ("4", "um 16 Uhr"): read here, so
+  // it is not asked for again (move-time-logic.ts).
+  if (tool === 'move_event' && r.args && !r.error && typeof r.args.to === 'string') {
+    const to = await moveTime(r.args.to, question, now, ask);
+    if (to) r = { reply: r.reply, args: { ...r.args, to } };
+  }
   // Translate with the whole message as its text after the retry, or with no text once the words
   // alone were asked for: the message is no request for a translation of something in it (a trouble written in German; "do you know any Greek?"), so it is answered in
   // words. As it was, such a message was itself translated, or answered with a wish for a photo.
@@ -759,6 +813,21 @@ async function filledCall(
     const said = await settledWhose(question, { setting: r.args.setting }, ask);
     if (typeof said.value === 'string')
       return { offered: [tool, 'app_setting'], tool: 'app_setting', args: said, ms, ...again };
+    // About the phone, not Sidekick: its own page opens, and no steps are made up (steps-logic.ts).
+    const part = r.args.setting ? 'settings' : r.args.about;
+    if (part === 'settings' || part === 'features') {
+      const about = parseSteps(
+        await ask(stepsPrompt(question), STEPS_SYSTEM, STEPS_TOKENS).catch(() => ''),
+      );
+      if (about === 'phone') {
+        const p = await fillCall(question, 'phone_setting', { ...ctx, onArgs: undefined });
+        const page = p?.tool === 'phone_setting' && !p.error ? p.args.setting : undefined;
+        // How it is done was asked: the page only, nothing switched.
+        if (typeof page === 'string')
+          return { offered: [tool, 'phone_setting'], tool: 'phone_setting', args: { setting: page }, ms, ...again }; // prettier-ignore
+        return { offered: [tool], tool, args: { about: PHONE_HELP }, ms, ...again };
+      }
+    }
   }
   if (!r.error) return { offered: [tool], tool, args: r.args ?? {}, ms, ...again };
   return {
