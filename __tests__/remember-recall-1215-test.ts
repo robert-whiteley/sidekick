@@ -68,7 +68,11 @@ jest.mock('@/engine/app-settings', () => ({
   offerBlockedSetting: (id: string, q: string) => mockOffer(id, q),
 }));
 jest.mock('@/engine/codes', () => ({ postCodeCards: jest.fn(), scanCodes: async () => [] }));
-jest.mock('@/engine/decide', () => ({ decideRequest: (...a: unknown[]) => mockDecide(...a) }));
+jest.mock('@/engine/decide', () => ({
+  readRisk: async () => 'other',
+  harmUnread: () => false,
+  decideRequest: (...a: unknown[]) => mockDecide(...a),
+}));
 jest.mock('@/engine/hands-free', () => ({ readBackOn: () => false }));
 jest.mock('@/engine/live-camera', () => ({ liveCameraOn: () => mockLive }));
 jest.mock('@/engine/llm', () => ({
