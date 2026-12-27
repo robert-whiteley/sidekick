@@ -149,6 +149,12 @@ import {
   toldPrompt,
   TROUBLE_SYSTEM,
   troublePrompt,
+  FORECAST_SYSTEM,
+  forecastPrompt,
+  parseForecastAsked,
+  parseTranslateAsked,
+  TRANSLATE_SYSTEM,
+  translatePrompt,
 } from './care-logic';
 import {
   CLAIM_SYSTEM,
@@ -162,6 +168,7 @@ import {
 } from './premise-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
+import { OWN_NAME_SYSTEM, PLACE_NAME_SYSTEM } from './location-logic';
 import { TOOL_RISK } from './approval-logic';
 import {
   CALLER_STRAYS,
@@ -245,6 +252,11 @@ export const CHECK_PROMPTS: readonly string[] = [
   CALENDAR_ENTRY_SYSTEM,
   // A pick that "say who is calling" strays to (also fill-call.ts, through tools.ts).
   CALLER_SYSTEM,
+  // Of a translate pick, of a forecast asked with Online off, and of a forecast's place (tools.ts).
+  TRANSLATE_SYSTEM,
+  FORECAST_SYSTEM,
+  PLACE_NAME_SYSTEM,
+  OWN_NAME_SYSTEM,
   // On the way to the card of a clear or snooze, and of some settings (tools.ts).
   FROM_SYSTEM,
   WHOSE_SYSTEM,
@@ -706,6 +718,30 @@ export async function troubleTold(question: string, ask: SideAsk = direct) {
     diskSystem: true,
   });
   return parseTrouble(text);
+}
+
+/** Whether [question] asks what the weather will be (FORECAST_SYSTEM): true, false, or null. */
+export async function forecastAsked(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(forecastPrompt(question), {
+    system: FORECAST_SYSTEM,
+    pass: 'need',
+    maxTokens: 2,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseForecastAsked(text);
+}
+
+/** Whether [question] is about another language at all (TRANSLATE_SYSTEM): true, false, or null. */
+export async function translateAsked(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(translatePrompt(question), {
+    system: TRANSLATE_SYSTEM,
+    pass: 'told',
+    maxTokens: 2,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseTranslateAsked(text);
 }
 
 /**
@@ -1543,6 +1579,8 @@ export async function decideRequest(
   let notAsked = false;
   /** The tool that check took back. */
   let takenBack: string | undefined;
+  /** A translate pick its own narrow question kept: the general questions are not asked of it. */
+  let languageAsked = false;
   /** The sorter picked the location or a route: a car or a way lost, when it is taken back. */
   const firstPlace = r.decision.kind === 'do' && ['location', 'navigate'].includes(r.decision.tool);
   if (
@@ -1819,6 +1857,41 @@ export async function decideRequest(
     r.decision.kind === 'do' &&
     !r.decision.args &&
     !STATE_READS.has(r.decision.tool) &&
+    ACTING_TOOLS.has(r.decision.tool) &&
+    r.decision.tool === 'translate'
+  ) {
+    // A translate pick has its own narrow question (care-logic.ts TRANSLATE_SYSTEM): whether the
+    // message is about another language at all. A complaint typed in German ("I can hardly read
+    // the small print") was picked for the tool, whose card put the sentence into English
+    // (Pixel 5, 22 Dec). Neither general question judges this pick: the pick check read 13 of 14
+    // made-up troubles written in five languages as asking for the translate line (the message
+    // is in another language, which is what the line is about), and "is the phone told to do
+    // something?" is no for a question whether it knows a language and for help talking to someone too
+    // (decide bench, 22 Dec: four such cases lost). Probe, 26 made-up messages about another
+    // language and 26 that are only written in one: this letter right for 26 and 23, the narrow
+    // question for 16 and 20. Asked in their place: one pass where they took one or two.
+    const about = await translateAsked(question, side).catch(() => null);
+    if (about === true) {
+      toldAsks = true;
+      languageAsked = true;
+    } else if (about === false) {
+      takenBack = 'translate';
+      r.decision = { kind: 'answer' };
+      r.reply = `${r.reply} > not asked`;
+      notAsked = true;
+      settled = true;
+    }
+  }
+  if (
+    !settled &&
+    !toldAsks &&
+    !opts.defer &&
+    !follow &&
+    lookable &&
+    !opts.part &&
+    r.decision.kind === 'do' &&
+    !r.decision.args &&
+    !STATE_READS.has(r.decision.tool) &&
     ACTING_TOOLS.has(r.decision.tool)
   ) {
     const told = plainly ? null : await toldOnly();
@@ -1965,6 +2038,7 @@ export async function decideRequest(
   // narrow question's answer and the look's are kept, so a request asks each at most once.
   if (
     !settled &&
+    !languageAsked &&
     !deferred &&
     !follow &&
     lookable &&
@@ -2205,6 +2279,35 @@ export async function decideRequest(
   ) {
     r.decision = { ...r.decision, need: 'dose' };
     r.reply = `${r.reply} > need: dose`;
+  }
+  // A web lookup that will be answered on the phone (Online lookup off) and that the look read as
+  // depending on the forecast (its W): when the message asks what the weather will be, it is the
+  // weather tool's, which says it needs Online and offers it. Answered on the phone, such a
+  // question got a forecast from nothing ("yes, you will probably need a coat in … tomorrow",
+  // "the weekend in … will probably be mild": 2 of 44 made-up questions in nine languages with
+  // the app's own answer prompt, probe 23 Dec). Its own narrow question (FORECAST_SYSTEM): the
+  // look's W and the need check's A read 10 of 24 made-up web questions with a day and a town as
+  // the forecast's (a pool's opening, a train's time); the W with this letter 3 of 68, and 39 of
+  // the 44 forecast questions, both of those two among them. The other five are answered under
+  // the on-phone hint, which names the weather among the facts not to give (lookup-logic.ts
+  // LOOKUP_OFF_HINT): none of them got a forecast. Asked of every such lookup it was a pass in
+  // front of "who won the cup" too; so only on the look's W. With Online on the lookup keeps its
+  // route and no pass is added.
+  if (
+    opts.offline &&
+    r.decision.kind === 'lookup' &&
+    !r.decision.news &&
+    (!r.decision.care || r.decision.care === 'advice') &&
+    lookHint === 'forecast' &&
+    !r.several &&
+    !opts.part &&
+    !isLongInput(question) &&
+    takenBack !== 'weather' &&
+    now.some((t) => t.name === 'weather') &&
+    (await forecastAsked(question, side).catch(() => null)) === true
+  ) {
+    r.decision = { kind: 'do', tool: 'weather', needed: true };
+    r.reply = `${r.reply} > forecast: weather`;
   }
   // An amount of money in another currency is the conversion tool's, not a web question.
   if (

@@ -304,25 +304,28 @@ const indentOf = (ws: string) => Math.min(2, Math.floor(ws.replace(/\t/g, '  ').
 
 const spanText = (spans: Span[]) => spans.map((s) => s.text).join('');
 
+const columnNames = (header: Span[][]) => header.map((h) => spanText(h).trim());
+
+/** One table row as a screen reader says it ("Plan: Basic, Price: £5"), empty cells left out. */
+export function tableRowText(header: Span[][], row: Span[][]): string {
+  const names = columnNames(header);
+  return row
+    .map((cell, c) => {
+      const v = spanText(cell).trim();
+      return !v ? '' : names[c] ? `${names[c]}: ${v}` : v;
+    })
+    .filter(Boolean)
+    .join(', ');
+}
+
 /**
- * A table as it is read out by a screen reader: each row with its column names ("Plan: Basic,
- * Price: £5"), so a cell is never heard without what it is; the header alone when there are no
- * rows yet (an answer still streaming).
+ * A table as it is read out by a screen reader: each row with its column names, so a cell is
+ * never heard without what it is; the header alone when there are no rows yet (an answer still
+ * streaming).
  */
 function tableText(header: Span[][], rows: Span[][][]): string {
-  const names = header.map(spanText).map((x) => x.trim());
-  if (!rows.length) return names.filter(Boolean).join(', ');
-  return rows
-    .map((row) =>
-      row
-        .map((cell, c) => {
-          const v = spanText(cell).trim();
-          return !v ? '' : names[c] ? `${names[c]}: ${v}` : v;
-        })
-        .filter(Boolean)
-        .join(', '),
-    )
-    .join('\n');
+  if (!rows.length) return columnNames(header).filter(Boolean).join(', ');
+  return rows.map((row) => tableRowText(header, row)).join('\n');
 }
 
 /**
