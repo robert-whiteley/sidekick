@@ -1779,6 +1779,10 @@ const table: Record<string, string> = {
     '個人の自宅の場所や、その人のほかの個人情報を探すお手伝いはできません。検索もしていません。',
   '{name} is in your contacts, with no address saved.':
     '{name}さんは連絡先にありますが、住所は保存されていません。',
+  'It won’t go back by itself at {time}. Switch it back yourself, or ask me for a reminder.':
+    '{time} になっても自動では元に戻りません。自分で戻すか、リマインダーを頼んでください。',
+  'Your phone hides what some notifications say from me ({apps}). Open the app to read them.':
+    '一部の通知の内容は、スマートフォンの設定により私には見えません（{apps}）。アプリを開いて確認してください。',
   'every day': '毎日',
   'Monday to Friday': '月曜日から金曜日',
   'every month': '毎月',

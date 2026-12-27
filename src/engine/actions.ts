@@ -650,7 +650,8 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       if (!native) return notOnPhone();
       if (!isOn('messages', 'reply')) return off('Replying to messages');
       if (!native.notificationAccess()) return needNotificationAccess('reply to messages');
-      const threads = readThreads();
+      // One whose text and sender the phone hides is nobody to answer.
+      const threads = readThreads().filter((x) => !x.hidden);
       // A bare "reply …" right after a message was read aloud answers that one.
       const heard = !intent.name ? lastReadThread(t) : null;
       const thread =
