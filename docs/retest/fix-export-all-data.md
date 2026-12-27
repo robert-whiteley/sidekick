@@ -1,6 +1,6 @@
 # Phone retest: export, backup and delete hold everything
 
-Emulator rows: `rows:export` in scripts/emu-rows/rows.py. By hand only what is marked **phone**.
+Emulator rows: `rows:export` in scripts/emu-rows/rows.py. Everything at once on made-up data (5,500 pictures, export, backup, wrong passphrase, delete, restore, compared): the flow `data_roundtrip` in scripts/android-emu.sh. By hand only what is marked **phone**.
 
 | Row | Do                                                                                                                                                                                                         | Expect                                                                                                                                                                                                                                                          |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

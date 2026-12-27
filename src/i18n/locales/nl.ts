@@ -203,8 +203,8 @@ const table: Record<string, string> = {
   'Next version': 'Volgende versie',
   'No encrypted backups in Google Drive yet. Backups made before a passphrase was set can’t be restored in the app.':
     'Nog geen versleutelde back-ups in Google Drive. Back-ups van voordat er een wachtwoordzin was, kunnen niet in de app worden hersteld.',
-  'Not in it: the AI models (they download again), video, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
-    'Zit er niet in: de AI-modellen (die worden opnieuw gedownload), video, aanmeldingen, de locatiegeschiedenis en de plaatsen die je een naam gaf (een herinnering vermeldt nog wel waar die is gemaakt), en de mappen die je koos voor Zoeken op de telefoon (kies ze opnieuw na het herstellen).',
+  'Not in it: the AI models (they download again), video, pictures you edited, receipt sheets, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
+    'Zit er niet in: de AI-modellen (die worden opnieuw gedownload), video, foto’s die je bewerkte, bonnenlijsten, aanmeldingen, de locatiegeschiedenis en de plaatsen die je een naam gaf (een herinnering vermeldt nog wel waar die is gemaakt), en de mappen die je koos voor Zoeken op de telefoon (kies ze opnieuw na het herstellen).',
   'Not now': 'Niet nu',
   'Not on iPhone yet.': 'Nog niet op iPhone.',
   Note: 'Notitie',
@@ -1856,6 +1856,11 @@ const table: Record<string, string> = {
     'Deze iPhone heeft te weinig geheugen om met de camera op iets te letten terwijl ik antwoord. Vraag in plaats daarvan wat ik zie, met ‘Zien’ aan onder ‘Context’.',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     'Ik help niet om uit te zoeken waar een privépersoon woont, of om andere privégegevens van iemand te vinden. Ik heb er niet naar gezocht.',
+  'I couldn’t check that search, so I haven’t sent it. Please ask again.':
+    'Ik kon die zoekopdracht niet controleren en heb hem daarom niet verstuurd. Vraag het nog eens.',
+  'I won’t search for that.': 'Daar zoek ik niet naar.',
+  'For well-known people, I could answer with the Wikipedia download in Settings → Offline knowledge.':
+    'Over bekende mensen zou ik kunnen antwoorden met de Wikipedia-download in Instellingen → Offline kennis.',
   '{name} is in your contacts, with no address saved.':
     '{name} staat in je contacten, maar zonder opgeslagen adres.',
   'It won’t go back by itself at {time}. Switch it back yourself, or ask me for a reminder.':

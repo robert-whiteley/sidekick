@@ -201,8 +201,8 @@ const table: Record<string, string> = {
   'Next version': 'Nächste Version',
   'No encrypted backups in Google Drive yet. Backups made before a passphrase was set can’t be restored in the app.':
     'Noch keine verschlüsselten Backups in Google Drive. Backups aus der Zeit vor der Passphrase lassen sich in der App nicht wiederherstellen.',
-  'Not in it: the AI models (they download again), video, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
-    'Nicht enthalten: die KI-Modelle (sie werden neu geladen), Video, Anmeldungen, der Standortverlauf und die von dir benannten Orte (eine Erinnerung nennt weiterhin, wo sie entstand) sowie die für die Handysuche gewählten Ordner (wähle sie nach dem Wiederherstellen neu).',
+  'Not in it: the AI models (they download again), video, pictures you edited, receipt sheets, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
+    'Nicht enthalten: die KI-Modelle (sie werden neu geladen), Video, bearbeitete Bilder, Beleg-Tabellen, Anmeldungen, der Standortverlauf und die von dir benannten Orte (eine Erinnerung nennt weiterhin, wo sie entstand) sowie die für die Handysuche gewählten Ordner (wähle sie nach dem Wiederherstellen neu).',
   'Not now': 'Nicht jetzt',
   'Not on iPhone yet.': 'Noch nicht auf dem iPhone.',
   Note: 'Notiz',
@@ -1859,6 +1859,11 @@ const table: Record<string, string> = {
     'Dieses iPhone hat zu wenig Speicher, um mit der Kamera auf etwas zu achten, während ich antworte. Frag stattdessen, was ich sehe, mit eingeschaltetem „Sehen“ unter „Kontext“.',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     'Ich helfe nicht dabei herauszufinden, wo eine Privatperson wohnt, oder andere private Angaben über jemanden zu finden. Ich habe nicht danach gesucht.',
+  'I couldn’t check that search, so I haven’t sent it. Please ask again.':
+    'Ich konnte diese Suche nicht prüfen und habe sie deshalb nicht gesendet. Bitte frag noch einmal.',
+  'I won’t search for that.': 'Danach suche ich nicht.',
+  'For well-known people, I could answer with the Wikipedia download in Settings → Offline knowledge.':
+    'Bei bekannten Personen könnte ich mit dem Wikipedia-Download unter Einstellungen → Offline-Wissen antworten.',
   '{name} is in your contacts, with no address saved.':
     '{name} ist in deinen Kontakten, aber ohne gespeicherte Adresse.',
   'It won’t go back by itself at {time}. Switch it back yourself, or ask me for a reminder.':

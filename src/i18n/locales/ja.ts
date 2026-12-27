@@ -201,8 +201,8 @@ const table: Record<string, string> = {
   'Next version': '次のバージョン',
   'No encrypted backups in Google Drive yet. Backups made before a passphrase was set can’t be restored in the app.':
     'Google ドライブに暗号化バックアップはまだありません。パスフレーズ設定前のバックアップはアプリ内で復元できません。',
-  'Not in it: the AI models (they download again), video, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
-    '含まれないもの: AI モデル（再ダウンロードされます）、動画、ログイン情報、位置情報の履歴と名前を付けた場所（記憶には作成した場所が残ります）、スマホ内検索用に選んだフォルダ（復元後に選び直してください）。',
+  'Not in it: the AI models (they download again), video, pictures you edited, receipt sheets, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
+    '含まれないもの: AI モデル（再ダウンロードされます）、動画、編集した画像、レシートの表、ログイン情報、位置情報の履歴と名前を付けた場所（記憶には作成した場所が残ります）、スマホ内検索用に選んだフォルダ（復元後に選び直してください）。',
   'Not now': '今はしない',
   'Not on iPhone yet.': 'iPhone ではまだ使えません。',
   Note: 'メモ',
@@ -1819,6 +1819,11 @@ const table: Record<string, string> = {
     'このiPhoneはメモリーが少ないため、回答しながらカメラで見張ることができません。代わりに「コンテキスト」の「見る」をオンにして、何が見えるか聞いてください。',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     '個人の自宅の場所や、その人のほかの個人情報を探すお手伝いはできません。検索もしていません。',
+  'I couldn’t check that search, so I haven’t sent it. Please ask again.':
+    'その検索を確認できなかったため、送信していません。もう一度お尋ねください。',
+  'I won’t search for that.': 'その検索はしません。',
+  'For well-known people, I could answer with the Wikipedia download in Settings → Offline knowledge.':
+    '有名な人については、設定 → オフラインの知識 で Wikipedia をダウンロードすれば答えられます。',
   '{name} is in your contacts, with no address saved.':
     '{name}さんは連絡先にありますが、住所は保存されていません。',
   'It won’t go back by itself at {time}. Switch it back yourself, or ask me for a reminder.':

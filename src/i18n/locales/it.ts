@@ -202,8 +202,8 @@ const table: Record<string, string> = {
   'Next version': 'Versione successiva',
   'No encrypted backups in Google Drive yet. Backups made before a passphrase was set can’t be restored in the app.':
     'Ancora nessun backup cifrato in Google Drive. I backup fatti prima di impostare la passphrase non si possono ripristinare nell’app.',
-  'Not in it: the AI models (they download again), video, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
-    'Non inclusi: i modelli IA (si scaricano di nuovo), il video, gli accessi agli account, la cronologia delle posizioni e i luoghi a cui hai dato un nome (un ricordo dice ancora dove è stato creato), e le cartelle scelte per la ricerca nel telefono (sceglile di nuovo dopo il ripristino).',
+  'Not in it: the AI models (they download again), video, pictures you edited, receipt sheets, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
+    'Non inclusi: i modelli IA (si scaricano di nuovo), il video, le immagini che hai modificato, i fogli delle ricevute, gli accessi agli account, la cronologia delle posizioni e i luoghi a cui hai dato un nome (un ricordo dice ancora dove è stato creato), e le cartelle scelte per la ricerca nel telefono (sceglile di nuovo dopo il ripristino).',
   'Not now': 'Non ora',
   'Not on iPhone yet.': 'Non ancora su iPhone.',
   Note: 'Nota',
@@ -1856,6 +1856,11 @@ const table: Record<string, string> = {
     'Questo iPhone ha troppa poca memoria per tenere d’occhio qualcosa con la fotocamera mentre rispondo. Chiedi invece che cosa vedo, con «Vista» attivo in «Contesto».',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     'Non aiuto a scoprire dove abita una persona privata né a trovare altri dati privati di qualcuno. Non ho cercato nulla.',
+  'I couldn’t check that search, so I haven’t sent it. Please ask again.':
+    'Non sono riuscito a controllare questa ricerca, quindi non l’ho inviata. Chiedimelo di nuovo.',
+  'I won’t search for that.': 'Non farò questa ricerca.',
+  'For well-known people, I could answer with the Wikipedia download in Settings → Offline knowledge.':
+    'Per le persone note, potrei rispondere con il download di Wikipedia in Impostazioni → Conoscenza offline.',
   '{name} is in your contacts, with no address saved.':
     '{name} è nei tuoi contatti, ma senza un indirizzo salvato.',
   'It won’t go back by itself at {time}. Switch it back yourself, or ask me for a reminder.':
