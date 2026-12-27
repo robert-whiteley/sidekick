@@ -20,6 +20,8 @@ export type MessageThread = {
   system?: boolean;
   /** The phone put its own words in place of the text (a one-time code, Android 15 and later). */
   hidden?: boolean;
+  /** From the phone app in use or Android's telephony: a missed call, a voicemail. */
+  phoneApp?: boolean;
 };
 
 export type NowPlaying = {
