@@ -7,6 +7,8 @@ const table: Record<string, string> = {
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     '実行していません。何も設定、送信、変更していません。別の言い方で試してください。',
   'Nothing was set, sent or changed.': '何も設定、送信、変更していません。',
+  'Correction: your camera’s memory has pictures, and I didn’t look at them for this answer. Ask what the camera saw and I will.':
+    '訂正：カメラの記憶には画像がありますが、この回答では確認していません。「カメラに何が映っていたか」と聞いていただければ確認します。',
   'Correction: I didn’t do that. Nothing was set, sent or changed.':
     '訂正：実行していません。何も設定、送信、変更していません。',
   '1. Here, send a backup straight to the new phone with Quick Share, AirDrop or a cable. Sidekick uploads nothing; the file only goes online if you pick an online app.':
@@ -1782,6 +1784,11 @@ const table: Record<string, string> = {
     'このiPhoneはメモリーが少ないため、回答しながらカメラで見張ることができません。代わりに「コンテキスト」の「見る」をオンにして、何が見えるか聞いてください。',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     '個人の自宅の場所や、その人のほかの個人情報を探すお手伝いはできません。検索もしていません。',
+  'I couldn’t check that search, so I haven’t sent it. Please ask again.':
+    'その検索を確認できなかったため、送信していません。もう一度お尋ねください。',
+  'I won’t search for that.': 'その検索はしません。',
+  'For well-known people, I could answer with the Wikipedia download in Settings → Offline knowledge.':
+    '有名な人については、設定 → オフラインの知識 で Wikipedia をダウンロードすれば答えられます。',
   '{name} is in your contacts, with no address saved.':
     '{name}さんは連絡先にありますが、住所は保存されていません。',
   'It won’t go back by itself at {time}. Switch it back yourself, or ask me for a reminder.':

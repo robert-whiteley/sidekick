@@ -7016,6 +7016,78 @@ Counted benches on the final code (93f365e) against main the same day (75bb62a):
 with held out 48/59 (main 260, 48/59), care words 54/56 (52/56), fill 537/601 (539), multi
 47/53 (46), expect 156/183 with held out 27/31 (151, 27/31), sheet 18/20 (18/20).
 
+## Questions about something seen, with pictures kept (`seen`)
+
+On the emulator (main, 23 Dec) "How many cars crossed the road?" was answered with "I do not have access
+to real-time traffic data" and "Where did I put my sunglasses?" opened the file picker, while the camera's
+memory held the pictures. The sight check stood only behind the sorter's camera picks: it kept others out
+and brought none in.
+
+- **The way in.** With pictures kept, a request sorted to a plain answer, memory, a lookup, or a tool for
+  finding things or places is asked one question of its own: is the answer in the pictures of the
+  person's own day, common knowledge, on the phone, or none of these? Only after the first of these are
+  two more asked, and both must agree: is it about something seen (the sight check), and could only
+  somebody who was there answer it? Most requests cost one short pass (one letter, its prompt on disk), a
+  request that looks up to three, and none when no picture is kept.
+- **The way out.** An answer given without looking is read in the background. If it leaves the question
+  open while pictures are kept, the app's own words take its place: there are pictures, and how to ask for
+  them. It is read only when the first question took the request for something seen.
+  The first wording is on the screen until the check is done.
+
+`seen` bench, local, one run each, the set seen while building:
+
+|                                                   | To the camera (17) | Kept out (14) | Denials caught (8) | Other answers left (8) |
+| ------------------------------------------------- | ------------------ | ------------- | ------------------ | ---------------------- |
+| The sight check's own prompt, asked the other way | 15                 | 7             | 3                  | 8                      |
+| A prompt of its own                               | 14                 | 12            | 8                  | 8                      |
+| With four more worked cases                       | 16                 | 14            | 8                  | 8                      |
+| Three readings must agree                         | 13                 | 14            | 8                  | 8                      |
+
+The first held-back set (seen-held.ts), scored once on the fourth row's code: 23 of 25 to the camera, but only 7 of 15
+ordinary questions kept out ("how many provinces …", a flag's colour); of the model's own answers to the 25,
+20 were caught as denials. That set was then used to choose between ways to mend it, so its numbers below
+are of requests seen while building. Both sets together, the questions alone without the sorter:
+
+| Yes from                                | Camera requests (42) | Ordinary let through (29) |
+| --------------------------------------- | -------------------- | ------------------------- |
+| The first question                      | 39                   | 8                         |
+| And the sight check                     | 38                   | 2                         |
+| And who could answer (used)             | 31                   | 0                         |
+| The first question and who could answer | 32                   | 1                         |
+
+An ordinary question that opens the pictures is the worse fault, so the last-but-one row is used, and more
+camera requests are answered in words: the bench's floors are 97% kept out and, lowered from 85%, 70% to the
+camera. An answer in words to one of those counts as a miss even when it sounds right: it was not taken
+from the pictures.
+
+**New held-back set** (seen-held2.ts, `SEEN_SET=held2`), written before the last two readings were added and scored
+once, local, 24 Dec: **69 of 70 ordinary questions kept out**, 14 of 17 camera requests to the pictures. The one let
+through asks in Spanish how many legs a crab has. The first question alone would have let 33 of the 70 through. Of the
+three camera requests that missed, one was sorted to the phone's place, and two were answered in words with "I do not
+have any information about …".
+
+**The check of the answer** first read the reply alone and caught one of those two. It now reads the question with it and
+says whether the reply leaves it unanswered. The model's own answers to every question of the sets above (seen by
+now; local, one run):
+
+|                      | Camera requests: no answer, caught (59) | Ordinary: real answers taken for none |
+| -------------------- | --------------------------------------- | ------------------------------------- |
+| The reply alone      | 48                                      | 2                                     |
+| The question with it | 58                                      | 0                                     |
+
+The one left is an invented answer (a sign "said Welcome to the Cafe"), which no check of the words can tell. Twenty new
+replies with their questions (`HELD2_REPLIES`), scored once: 10 of 10 without an answer caught, 10 of 10 answers left. The
+two questions above are now both caught. An ordinary question the first reading took for something seen, and the model
+could not answer, gets the same words: they are true, if beside the point.
+
+## What a search wants while phone search is off (`wanted`)
+
+"Find my photos of …" with photo search off opened the phone's file picker at Downloads (emulator, 23 Dec):
+the picker opened for every search but one filled as a photo search. Now one question is asked first: a
+file, photos, or something else? Only a file opens the picker; photos get the words that photo search is
+off and its setting. `wanted` bench, local, one run: 18 of 18 seen while building, 24 of 24 held back
+(`WANTED_SET=held`, written with the bench); the picker opened for nothing but a file.
+
 ## A forecast for the place named; a translation only when asked for (fix/place-forecast, 22 Dec)
 
 Phone rows (Pixel 5, 22 Dec): a walk in a named town got the phone's own town's forecast; a
@@ -7272,6 +7344,42 @@ with minutes: 68 right, and it reads the Polish one wrong as well, so it was not
 Counted benches on 8f4426ac (run 51284044926): fill 537/601 (main 539), expect 155/183 with held out
 27/31 (156, 27/31), decide 258/297 with held out 49/59 (260, 48/59), multi 47/53 (47), support 33/33,
 `spokentimes` 0 wrong, 62 right, 34 asked of 96.
+
+## Advice that depends on the weather (`advice`, 27 Dec 2026, branch fix/advice-weather)
+
+What to wear, whether a day suits a plan outdoors, a chore outdoors (`sky`), and the same kinds of
+question with the weather out of it (`plain`), in nine languages, from the words typed to the place
+and day of the forecast (`bench/llm/advice.ts`). Litert-lm 0.20.0, local, one run, against
+fix/place-forecast (e20ff10b). The held-back set was written before the first probe and scored
+once, on 417f925f; it is tuning from here on. The figures are the same with Online on and off, but
+for the base's seen row (21 and 18 of 30 with it off).
+
+|                                     | Held back, before | Held back, after | Seen, before | Seen, after |
+| ----------------------------------- | ----------------- | ---------------- | ------------ | ----------- |
+| weather advice sent to the forecast | 20/26             | 23/26            | 20/30        | 27/30       |
+| with the right place and day        | 19/26             | 22/26            | 17/30        | 26/30       |
+| answered as advice, not a bare card | 0/26              | 23/26            | 0/30         | 26/30       |
+| other advice wrongly sent there     | 0/26              | **2/26**         | 0/30         | 0/30        |
+
+**Worse than before: two of 26 questions with no weather in them get a forecast** (whether to ring
+or visit a relative on a named day, in German; what to wear to an interview on a named day, in
+Dutch). Both came through the look's letter for the person's own life with the need check's yes. The
+likely cure, not tried here: ask FORECAST_SYSTEM as well on that letter, as is done for a lookup. On
+the seen set that question alone said no to 6 of 25 of the weather questions, so it has a cost.
+
+**At risk.** No prompt is changed. On one processor the 56 care cases get the same pick as the base,
+and the support bench gives the same 181 replies (read as support 33/33, held back 9/10); the latter was
+run on 74e51c95, before the lookup rule.
+
+**The written advice** (seen set, made-up forecasts): with the temperatures by the hour in the rows,
+many answers read them all out, so only the forecast's own words go in. Told "go ahead or not", a
+rainy day at the zoo got "go ahead"; told to say no when it will be wet, stormy or bitterly cold, it
+got a no. A few answers to Dutch and German questions came back in English here; the app's own
+language check, which asks again, is not part of this bench.
+
+Open: "tonight" in some languages (Italian "stasera") is no time the day reader knows; a request the
+sorter gives to translate or directions stays there; the argument step at times copies the whole
+question as the place; a plan asked about while offline gets the forecast later, not the advice.
 
 ## The premise check reads the sources (23 Dec 2026, PR 683)
 
