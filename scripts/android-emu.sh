@@ -748,7 +748,7 @@ flow_language_packs() {
   local line fail=0 want
   line=$(grep -a '\[flows\] {"step":"packs"' "$LOGS/app.log" | tail -1)
   for want in '"early":true' '"offered":"fr"' '"card":"decision"' '"buttons":\["yes","no"\]' \
-    '"queued":0' '"again":true' '"fr":"154 MB, shared with Spanish, German"' '"ja":"656 MB"'; do
+    '"queued":0' '"again":true' '"fr":"207 MB, shared with Spanish, German"' '"ja":"656 MB"'; do
     echo "$line" | grep -q "$want" || { note "packs: no $want in: $line"; fail=1; }
   done
   A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/language-packs'" >/dev/null

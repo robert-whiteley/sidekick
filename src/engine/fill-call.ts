@@ -50,8 +50,8 @@ import {
   withoutClock,
 } from './clock-half-logic';
 import { type Notifying, type ScopeNote, settledNotifications } from './notification-scope-logic';
+import { settledSetting, settledWhose, strayDelete } from './setting-fill-logic';
 import { settledWhen } from './spoken-when';
-import { settledSetting } from './setting-fill-logic';
 import { settingNamedIn } from './settings-registry';
 import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import {
@@ -165,6 +165,10 @@ export type FillContext = {
    * and the call goes on with what code reads of the request (needArgs).
    */
   sure?: boolean;
+  /** The request was read as a delete (decide.ts): a settings call then only deletes. */
+  erase?: boolean;
+  /** A check moved the request to this tool from another pick (Decision.moved). */
+  moved?: boolean;
   /**
    * The apps and people with notifications waiting and the installed apps, read when a clear or
    * snooze came back with no app (notification-scope-logic.ts); nothing known by default.
@@ -260,6 +264,20 @@ export async function thingsAsked(question: string, ask: FillAsk): Promise<strin
  * The model may still decline ({"none":true}) when, seeing the tool's details, it doesn't fit.
  */
 export async function fillCall(
+  question: string,
+  tool: string,
+  ctx: FillContext,
+): Promise<ToolPick | null> {
+  const g = await filledCall(question, tool, ctx);
+  if (!g?.tool || g.error) return g;
+  // A delete of the phone's own data that ended at an unrelated act (setting-fill-logic.ts).
+  const said = await strayDelete(question, g.tool, g.args ?? {}, ctx.ask, ctx.moved);
+  return said
+    ? { ...g, offered: [...g.offered, 'app_setting'], tool: 'app_setting', args: said }
+    : g;
+}
+
+async function filledCall(
   question: string,
   tool: string,
   ctx: FillContext,
@@ -517,7 +535,7 @@ export async function fillCall(
   // delete of everything deletes, and what a switch named with nothing to do is to do
   // (setting-fill-logic.ts). Any other settings call goes on as it is, with no pass.
   if (tool === 'app_setting' && r.args && !r.error && !r.none && !r.asksCan)
-    r = { reply: r.reply, args: await settledSetting(question, r.args, ask) };
+    r = { reply: r.reply, args: await settledSetting(question, r.args, ask, ctx.erase) };
   // A clear or snooze of notifications with no app or person is every one waiting: the request
   // is read twice more before that stands, and an app it names is asked for once more
   // (notification-scope-logic.ts). A call that names one goes on as it is, with no pass.
@@ -575,6 +593,13 @@ export async function fillCall(
   if (needed) return { offered: [tool], tool, args: needed, ms, ...again };
   if (r.none) return { offered: [tool], tool: 'none', args: {}, reply, ms, ...again };
   if (r.asksCan) return { offered: [tool], tool: 'help', args: {}, reply, ms, ...again };
+  // Help about one of the deletes of Sidekick's own data, for a request to delete the phone's
+  // ("delete my call history"): the settings tool says it cannot and where to, not the guide.
+  if (tool === 'help' && !r.error && r.args) {
+    const said = await settledWhose(question, { setting: r.args.setting }, ask);
+    if (typeof said.value === 'string')
+      return { offered: [tool, 'app_setting'], tool: 'app_setting', args: said, ms, ...again };
+  }
   if (!r.error) return { offered: [tool], tool, args: r.args ?? {}, ms, ...again };
   return {
     offered: [tool],
