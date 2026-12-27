@@ -1759,6 +1759,8 @@ const table: Record<string, string> = {
   'Ask Sidekick about this page': 'Perguntar ao Sidekick sobre esta página',
   'Tap a result and I will read it for you.': 'Toca num resultado e eu leio-o por ti.',
   'Reading this page for your question…': 'A ler esta página para a tua pergunta…',
+  'This page asks for a check. You can complete it here yourself, or close this window and carry on without the web answer.':
+    'Esta página pede uma verificação. Podes concluí-la aqui tu mesmo, ou fechar esta janela e continuar sem a resposta da web.',
   'This page asks for a check. Go back and open another result.':
     'Esta página pede uma verificação. Volta atrás e abre outro resultado.',
   'Your question about this page': 'A tua pergunta sobre esta página',
