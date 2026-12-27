@@ -22,7 +22,7 @@ export async function fileFromAttachment(
   ask: FileAsk,
   onStatus: (line: string) => void,
   offRecord: boolean,
-): Promise<{ plan: PlannedAction; update?: Partial<Attachment> }> {
+): Promise<{ plan: PlannedAction; update?: Partial<Attachment>; savedId?: number }> {
   if (a.error) return { plan: say(a.error) };
   let plan: PlannedAction;
   let update: Partial<Attachment> | undefined;
@@ -56,9 +56,13 @@ export async function fileFromAttachment(
     const unread = unreadLine({ ...a, ...update });
     if (unread && plan.kind === 'reply') plan = { ...plan, text: `${plan.text} ${unread}` };
   }
-  if (!offRecord && a.kind !== 'selection' && plan.kind === 'reply')
-    await rememberExchange(`${question} (about ${docLabel(a)})`, plan.text).catch(() => {});
-  return { plan, update };
+  const savedId =
+    !offRecord && a.kind !== 'selection' && plan.kind === 'reply'
+      ? await rememberExchange(`${question} (about ${docLabel(a)})`, plan.text).catch(
+          () => undefined,
+        )
+      : undefined;
+  return { plan, update, savedId };
 }
 
 /** With no name from the model, the attached file's own name (without its ending). */

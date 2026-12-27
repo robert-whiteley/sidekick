@@ -1086,41 +1086,136 @@ export async function rememberExchange(
 
 /** A saved reply's draft card changed (sent, cancelled, edited): its last state is kept. */
 export async function saveShownDraft(id: number, draft: object) {
-  await saveShownPart(id, { draft });
+  await saveShown(id, { draft });
 }
 
-/** A saved reply's picture came after it was saved (web/lead-picture.ts): kept with it. */
-export async function saveShownPicture(id: number, leadPicture: object) {
-  await saveShownPart(id, { leadPicture });
+/** Changes to what saved replies showed run one after the other: each reads what the last wrote. */
+let shownWork: Promise<unknown> = Promise.resolve();
+function inShownTurn<T>(work: () => Promise<T>): Promise<T> {
+  const next = shownWork.then(work);
+  shownWork = next.catch(() => {});
+  return next;
 }
+
+const parsedShown = (raw: unknown): Record<string, unknown> => {
+  try {
+    const v = JSON.parse((raw as string | null) ?? '') as unknown;
+    return v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+};
 
 /** Adds [part] to what saved reply [id] showed besides its words (moments.shown). */
-async function saveShownPart(id: number, part: Record<string, unknown>) {
+export const saveShown = (id: number, part: object): Promise<void> =>
+  inShownTurn(async () => {
+    const db = await getDb();
+    const r = await db.execute('SELECT shown FROM moments WHERE id = ?', [id]);
+    if (r.rows.length === 0) return;
+    await db.execute('UPDATE moments SET shown = ? WHERE id = ?', [
+      JSON.stringify({ ...parsedShown(r.rows[0].shown), ...part }),
+      id,
+    ]);
+  });
+
+/** Takes the offers to search the web out of saved replies whose words [may] no longer go out. */
+export const dropShownOffers = (may: (words: string[]) => boolean): Promise<void> =>
+  inShownTurn(async () => {
+    const db = await getDb();
+    const r = await db.execute(
+      `SELECT id, text, shown FROM moments WHERE shown LIKE '%"webAsk"%' OR shown LIKE '%"lookupOffer"%'`,
+    );
+    for (const row of r.rows) {
+      const { webAsk, lookupOffer, ...rest } = parsedShown(row.shown);
+      if (!webAsk && !lookupOffer) continue;
+      const ask = (webAsk ?? {}) as { question?: string; query?: string };
+      const asked = /^Q: ([\s\S]*?)\nA: /.exec(row.text as string)?.[1] ?? '';
+      if (may([asked, ask.question ?? '', ask.query ?? ''])) continue;
+      await db.execute('UPDATE moments SET shown = ? WHERE id = ?', [
+        JSON.stringify(rest),
+        row.id as number,
+      ]);
+    }
+  });
+
+type SavedMedia = { momentId?: number; momentAt?: number; alternates?: SavedMedia[] };
+
+/**
+ * Moments are being deleted ([where]): the saved replies that showed one of them (its picture,
+ * what was said in it) stop showing it, or it would come back from the reply.
+ */
+async function forgetShownMoments(where: string, params: (number | string)[]) {
   const db = await getDb();
-  const r = await db.execute('SELECT shown FROM moments WHERE id = ?', [id]);
-  const raw = r.rows[0]?.shown as string | null | undefined;
-  if (r.rows.length === 0) return;
-  let shown: Record<string, unknown> = {};
-  try {
-    shown = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
-  } catch {
-    shown = {};
+  const r = await db.execute(`SELECT id, shown FROM moments WHERE shown LIKE '%"momentAt"%'`);
+  if (!r.rows.length) return;
+  const going = await db.execute(`SELECT id, at FROM moments WHERE ${where}`, params);
+  const ids = new Set(going.rows.map((x) => x.id as number));
+  const times = new Set(going.rows.map((x) => x.at as number));
+  const kept = (all: SavedMedia[]): SavedMedia[] =>
+    all
+      .filter((m) => (m.momentId != null ? !ids.has(m.momentId) : !times.has(m.momentAt ?? 0)))
+      .map((m) => (m.alternates ? { ...m, alternates: kept(m.alternates) } : m));
+  for (const row of r.rows) {
+    const shown = parsedShown(row.shown);
+    if (ids.has(row.id as number) || !Array.isArray(shown.media)) continue;
+    const next = JSON.stringify({ ...shown, media: kept(shown.media as SavedMedia[]) });
+    if (next !== row.shown)
+      await db.execute('UPDATE moments SET shown = ? WHERE id = ?', [next, row.id as number]);
   }
-  await db.execute('UPDATE moments SET shown = ? WHERE id = ?', [
-    JSON.stringify({ ...shown, ...part }),
-    id,
-  ]);
 }
 
-/** Another version of a saved answer is shown (Try again kept both): memory holds that one. */
-export async function rewriteExchange(id: number, question: string, answer: string) {
+/** One saved moment, or null when it is gone. */
+export async function momentOf(id: number): Promise<Moment | null> {
   const db = await getDb();
-  // Another version's words: the card kept with the first one no longer matches.
-  await db.execute(
-    "UPDATE moments SET text = ?, card = NULL, shown = NULL, embedded = 0 WHERE id = ? AND kind = 'answer'",
-    [exchangeText(question, answer), id],
-  );
+  const r = await db.execute(`${MOMENT_SELECT} WHERE m.id = ?`, [id]);
+  return r.rows.length ? toMoment(r.rows[0]) : null;
 }
+
+/** A saved fact of the owner by its words, and its words by its id (undefined: gone). */
+export async function factIdOf(text: string): Promise<number | undefined> {
+  const db = await getDb();
+  const r = await db.execute(
+    "SELECT id FROM facts WHERE text = ? AND speaker_id IS NULL AND status = 'saved' LIMIT 1",
+    [text],
+  );
+  return r.rows[0]?.id as number | undefined;
+}
+export async function factOf(id: number): Promise<string | undefined> {
+  const db = await getDb();
+  const r = await db.execute('SELECT text FROM facts WHERE id = ?', [id]);
+  return r.rows[0]?.text as string | undefined;
+}
+
+/**
+ * A saved answer's words are replaced. [shown]: what goes with the new ones, when another version
+ * of the answer is shown (Try again kept both); 'same' when it is the same answer put right, which
+ * keeps its card, sources and buttons.
+ */
+export const rewriteExchange = (
+  id: number,
+  question: string,
+  answer: string,
+  shown: { card?: ResultCard; shown?: object } | 'same' = {},
+): Promise<void> =>
+  inShownTurn(async () => {
+    const db = await getDb();
+    const text = exchangeText(question, answer);
+    if (shown === 'same')
+      await db.execute(
+        "UPDATE moments SET text = ?, embedded = 0 WHERE id = ? AND kind = 'answer'",
+        [text, id],
+      );
+    else
+      await db.execute(
+        "UPDATE moments SET text = ?, card = ?, shown = ?, embedded = 0 WHERE id = ? AND kind = 'answer'",
+        [
+          text,
+          shown.card ? JSON.stringify(shown.card) : null,
+          shown.shown ? JSON.stringify(shown.shown) : null,
+          id,
+        ],
+      );
+  });
 
 /**
  * Saves a fact about the owner. A relative day in it ("my appointment is tomorrow at 9") is
@@ -1578,6 +1673,10 @@ async function deletePhotos(where: string, params: (number | string)[]) {
 
 async function deleteMoments(where: string, params: (number | string)[]) {
   const db = await getDb();
+  // Never in the way of the delete itself.
+  await inShownTurn(() => forgetShownMoments(where, params)).catch((e) =>
+    console.log(`[memory] answers that showed a deleted moment not changed: ${errorLabel(e)}`),
+  );
   await deletePhotos(where, params);
   // Thumbnails and fast vectors of camera and video frames (frame_meta, video_segments and the
   // moments' other rows go with the moments by their foreign keys).

@@ -33,6 +33,10 @@ export type WebSource = {
   record?: boolean;
 };
 
+/** The sources as kept with a saved answer: what the list under it draws, without the pages' text. */
+export const savedWeb = (web: readonly WebSource[]): WebSource[] =>
+  web.map((s) => ({ ...s, text: '' }));
+
 export const LOOKUP_TIMEOUT_MS = 4000;
 /**
  * GDELT gets the normal limit: in Nov 2026 tests (UK) it took 9–11 s and then only replied 429

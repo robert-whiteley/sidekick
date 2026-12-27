@@ -100,7 +100,7 @@ object Voice {
         t = TextToSpeech(ctx) { status ->
           if (status == TextToSpeech.SUCCESS) {
             // The language is set once it is bound (setLanguage before that does nothing).
-            runCatching { t.language = speakLocale(ctx) }
+            useLanguage(t, ctx)
           } else {
             Log.w(TAG, "system voice failed to start ($status)")
           }
@@ -166,7 +166,31 @@ object Voice {
    */
   fun setLanguage(ctx: Context, tag: String) {
     prefs(ctx).edit().putString(KEY_LANGUAGE, tag).apply()
-    system.ready()?.let { t -> runCatching { t.language = speakLocale(ctx) } }
+    system.ready()?.let { useLanguage(it, ctx) }
+  }
+
+  /**
+   * The system voice in the language of answers. The engine may refuse it, or take it with no
+   * voice of it on the phone, and every sentence was then silent: the phone's default voice (or
+   * another one on it) speaks instead. A voice that needs the internet, when that is all there
+   * is for the language, is left to the engine as before.
+   */
+  private fun useLanguage(t: TextToSpeech, ctx: Context) {
+    runCatching {
+        val locale = speakLocale(ctx)
+        val tag = locale.toLanguageTag()
+        val taken = t.setLanguage(locale) >= TextToSpeech.LANG_AVAILABLE
+        val voices = t.voices.orEmpty()
+        val known = voices.map(::voiceCandidate)
+        if (!SpeakVoice.needsOther(known, tag, taken)) return
+        val name =
+          SpeakVoice.order(known, tag, t.defaultVoice?.name, Locale.getDefault().toLanguageTag())
+            .firstOrNull()
+            ?.name
+        val set = voices.firstOrNull { it.name == name }?.let { t.setVoice(it) == TextToSpeech.SUCCESS } == true
+        Log.w(TAG, "no voice for $tag on the phone; ${if (set) "another of its voices speaks" else "no other voice set"}")
+      }
+      .onFailure { Log.w(TAG, "system voice language not set", it) }
   }
 
   private fun speakLocale(ctx: Context): Locale {
@@ -624,6 +648,7 @@ object Voice {
 
       override fun onError(id: String?, code: Int) {
         if (isPrint(id)) return
+        Log.w(TAG, "system voice: sentence not spoken (error $code)")
         systemDone()
         // The engine went away: the next sentence gets a new one; nothing queued on it will end.
         if (code == TextToSpeech.ERROR_SERVICE) {
