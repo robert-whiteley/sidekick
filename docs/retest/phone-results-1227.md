@@ -72,3 +72,81 @@ unless said), phone on USB power, thermal status 0.
 | 8     | R33 locked part             | waiting: needs sound    |                                                          | Its video plays with sound, on the laptop screen.                                                                                                                                                                                                                                                                          |
 | 6     | U5 (typed)                  | PASS                    | first answer 11.9 s to done                              | Full-screen camera; no Share or Save on the own photo; "What colour is it?" answered from it (`look_now`). Seen: with one photo taken, "What is this?" was answered "The four pictures appear to be different angles or crops of the same interior space".                                                                 |
 | 6     | P10                         | PARTIAL                 |                                                          | Flash steps off / when dark / on; tap to focus shows the square and sun slider; a video stopped by itself (0:09) and waited in the box. Not done: pinch and double tap (adb cannot make them here).                                                                                                                        |
+
+## R24 as far as it got: the app's log after "wake word heard" (main e0f2c32, 27 December)
+
+**Set-up.** Listen on, "Instructions only" on, spoken answers off. An owner voice is enrolled (the app
+logged `owner clip sims (of 3)` with one marked match, and once read a line as the owner's). Phrases
+came from the laptop's Windows text-to-speech at full voice volume, laptop speaker 70%: "Microsoft
+Hazel" (woke the app; not the owner to it) and "Microsoft David" (dictation took it word for word; woke
+it once at rate -2). "Microsoft Zira" did not wake it.
+
+**What was logged.** Tags `ReactNativeJS`, `SidekickLlm`, `SidekickMic`, `SidekickCapture`,
+`SidekickPerf` and (from try 2) `SidekickSpeech`, wake word to 20 s after. `MARK-say` and `MARK-said`
+are the test's own marks round the spoken phrase. All times 16:xx on the phone.
+
+Try 1, Hazel, "Hey Sidekick, what's the capital of Peru?" (from the session's output; its file was reused)
+
+```
+12:25.045 MARK-say
+12:27.543 SidekickMic: wake word heard (talking=false)
+12:27.544 SidekickCapture: [wake] mark at 1798387947543, frames=0
+12:27.545 SidekickCapture: [wake] mark at 1798387947545, frames=0
+12:27.545 SidekickMic: reply window seen by the mic loop (talking=false, call input=false, speech check=true)
+12:29.777 MARK-said
+12:35.544 SidekickMic: reply window closed for the mic loop (talking=false, call input=false, speech check=true)
+```
+
+Try 2, Hazel, same sentence
+
+```
+14:15.640 MARK-say
+14:17.945 SidekickMic: wake word heard (talking=false)
+14:17.945 SidekickCapture: [wake] mark at 1798388057945, frames=0
+14:17.947 SidekickMic: reply window seen by the mic loop (talking=false, call input=false, speech check=true)
+14:17.947 SidekickCapture: [wake] mark at 1798388057946, frames=0
+14:20.367 MARK-said
+14:25.953 SidekickMic: reply window closed for the mic loop (talking=false, call input=false, speech check=true)
+```
+
+Try 3, Hazel, "Hey Sidekick." then, 2 s later, "What is the capital of Peru?"
+
+```
+15:42.483 MARK-say
+15:44.983 SidekickMic: wake word heard (talking=false)
+15:44.983 SidekickCapture: [wake] mark at 1798388144983, frames=0
+15:44.985 SidekickMic: reply window seen by the mic loop (talking=false, call input=false, speech check=true)
+15:44.985 SidekickCapture: [wake] mark at 1798388144984, frames=0
+15:45.550 MARK-said
+15:48.021 MARK-say          (the question; spoken inside the window)
+15:52.114 MARK-said
+15:52.984 SidekickMic: reply window closed for the mic loop (talking=false, call input=false, speech check=true)
+15:57.311 ReactNativeJNI: Error ... websocket ... Failed to connect to localhost/127.0.0.1:8081   (debug build looking for a dev server)
+```
+
+Try 4, Hazel, the one-sentence form, after a force-stop and reopen
+
+```
+17:22.780 SidekickMic: wake word heard (talking=false)
+17:22.780 SidekickCapture: [wake] mark at 1798388242780, frames=0
+17:22.782 SidekickCapture: [wake] mark at 1798388242781, frames=0
+17:22.782 SidekickMic: reply window seen by the mic loop (talking=false, call input=false, speech check=true)
+17:25.101 MARK-said
+17:30.789 SidekickMic: reply window closed for the mic loop (talking=false, call input=false, speech check=true)
+```
+
+Other tries without a wake, for comparison: David, the whole sentence, at 19:42 and 20:33: no
+`SidekickMic` line at all. Hazel at 23:33, wake word missed:
+`line not transcribed: Instructions only, and not a question`. One further try was cut off by the
+request for silence and its log was not saved.
+
+**Why the question never appeared: the logs do not say.** What they rule out:
+
+- No segment reached the line handling in tries 1 to 4: every drop path there writes a line
+  (`line dropped: ...`, `line not transcribed: ...`, `wake word alone`, `only the wake word`,
+  `wake handover`, `turn verdict`), and none was written. So the owner check did not drop it.
+- `reply window: speech began` was never written. In `Turns.kt` (`SpeechBurst.feed`,
+  `if (!active && speechProbability < TurnEnd.SPEECH) return null`, `SPEECH = 0.5f`) that needs one
+  chunk scoring 0.5 or more from the speech check while the window is open (`MicLoop.kt:683-689`). So
+  neither that check nor the main VAD took anything after the wake word as speech, although in the
+  missed-wake try the same voice and sentence did make a line.
