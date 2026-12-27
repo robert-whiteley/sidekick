@@ -68,6 +68,7 @@ import { noteToolStarting } from './action-started';
 import { answerCard } from './continue-request';
 import { nameFromModel } from '@/integrations/name-filter';
 import { SNOOZE_DEFAULT_MIN } from './missed-logic';
+import { END_SYSTEM, ON_SYSTEM, STATE_SYSTEM, SWITCH_SYSTEM } from './phone-state-logic';
 import {
   ENGLISH_SYSTEM,
   FROM_SYSTEM,
@@ -396,6 +397,10 @@ const defaultAsk = async (
         system === OWN_NAME_SYSTEM ||
         // Whose notifications, and what a settings request asks for, on the way to their cards.
         system === FROM_SYSTEM ||
+        system === STATE_SYSTEM ||
+        system === END_SYSTEM ||
+        system === ON_SYSTEM ||
+        system === SWITCH_SYSTEM ||
         system === ENGLISH_SYSTEM ||
         system === HOLD_SYSTEM ||
         system === LATER_SYSTEM ||
