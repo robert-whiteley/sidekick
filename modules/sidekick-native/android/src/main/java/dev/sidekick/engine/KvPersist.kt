@@ -32,8 +32,9 @@ object KvPersist {
    * pushed its file out within one session and every restart read it again.
    * 96: four read in at the start, the checks (64 on the evening of 27 Dec, 38 that morning, when
    * this was 64: decide.ts CHECK_PROMPTS) and the argument prompts of the tools used last, under a size together ([MAX_SIDE_BYTES]).
+   * 112: with the checks of the words of a search the list and a dozen tools came to 98.
    */
-  const val MAX_SIDE_FILES = 96
+  const val MAX_SIDE_FILES = 112
 
   /**
    * And their size together. With 16 files and no more, the fixed prompts alone filled the limit
@@ -44,12 +45,12 @@ object KvPersist {
    * same came back once there were 34 checks: every start read the last three of them again (4 to
    * 8 s each, a question waiting behind) and each pushed another out, with every tool's argument
    * prompt (Pixel 5, 27 Dec). 1,280 MB was too little the same evening, with 69 checks about to be
-   * listed (some 1,435 MB, estimated), and 1,536 MB once the words of a search were read too
-   * (some 1,582 MB). The fixed prompts and a dozen tools' argument prompts must fit:
+   * listed (some 1,435 MB, estimated). 1,536 MB was, too, with
+   * five more for settings with an end (some 1,570 MB, estimated). The fixed prompts and a dozen tools' argument prompts must fit:
    * `__tests__/read-ahead-test.ts` fails when the list outgrows this. Past it the least
    * recently used go.
    */
-  const val MAX_SIDE_BYTES = 1664L * 1024 * 1024
+  const val MAX_SIDE_BYTES = 1792L * 1024 * 1024
 
   /**
    * Saved states of the chat's system prompt kept at once: it changes with the chat's summary, so
