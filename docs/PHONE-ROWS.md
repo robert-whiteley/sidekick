@@ -43,11 +43,12 @@ up. `rows.py covers` prints which case answers which row.
 
 ## Not covered by any run
 
-- `perf-first-ask` F8 and F9: they need one build installed over another.
+- `perf-first-ask` F8 and F9: they need one build installed over another. F10: it needs a saved smart home box.
 - W19: it needs an offline maps app.
 - T10: it needs something heard the day before.
 - `fix-english-only-medium` 4 to 7: two people and their consent.
-- `feat-caller-name` 11: a WhatsApp call.
+- `feat-caller-name` 11: a WhatsApp call. 6: this version ships without the permission to answer calls.
+- `feat-read-aloud-parts` 1 and 2: they need another app's long page on screen; the phone's voice block opens one.
 
 ## Checked on the phone
 
