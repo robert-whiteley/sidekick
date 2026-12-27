@@ -85,6 +85,8 @@ export type SharedAnswer = {
   /** A chart drawn for the answer (a sheet's numbers): its file, shown in the chat, and Save. */
   chart?: string;
   links?: ItemLink[];
+  /** The saved exchange, when it was saved here (what it showed is kept with it). */
+  savedId?: number;
 };
 
 /** What the chat attaches for a share (a picture or plain text are handled by the Ask screen). */
@@ -1060,8 +1062,7 @@ export async function answerShared(
         done.text = `${text}\n\n${note}`;
         onText(done.text);
       }
-      if (!offRecord)
-        await rememberExchange(`${q} (about ${docLabel(a)})`, done.text).catch(() => {});
+      done.savedId = await remember(a, q, done.text, offRecord);
       return done;
     }
   }
@@ -1092,7 +1093,7 @@ export async function answerShared(
   }
   if (Object.keys(whole).length) r.update = { ...r.update, ...whole };
   if (!offRecord && a.kind !== 'selection' && !r.waitingOnline && !r.saved)
-    await rememberExchange(`${q} (about ${docLabel(a)})`, r.text).catch(() => {});
+    r.savedId = await remember(a, q, r.text, offRecord);
   return r;
 }
 
@@ -1193,9 +1194,10 @@ export function answerPastedTable(
   return answerSheet(a, [sheet], pasted.question || 'Sum it up.', onText, onStatus, offRecord);
 }
 
-const remember = async (a: Attachment, q: string, text: string, offRecord: boolean) => {
-  if (!offRecord) await rememberExchange(`${q} (about ${docLabel(a)})`, text).catch(() => {});
-};
+const remember = async (a: Attachment, q: string, text: string, offRecord: boolean) =>
+  offRecord
+    ? undefined
+    : rememberExchange(`${q} (about ${docLabel(a)})`, text).catch(() => undefined);
 
 // The formula pass's system prompt (the tool) is kept read in: each question then reads only its
 // own words and the sheet's lines (sheet-query.ts SHEET_SYSTEM). While a file is attached the
@@ -1241,11 +1243,11 @@ async function answerSheet(
     const rows = clipped ? all.slice(0, room) : all;
     const label = clipped ? `${docLabel(a)} (its summary, then only its first rows)` : docLabel(a);
     const x = await answerFromText(label, `${summary}\n\n${rows}`, q, onText, onStatus);
-    await remember(a, q, x.text, offRecord);
-    return { ...x, update: { lastAsk: { q, a: x.text } } };
+    const savedId = await remember(a, q, x.text, offRecord);
+    return { ...x, savedId, update: { lastAsk: { q, a: x.text } } };
   }
   onText(r.text);
-  await remember(a, q, r.text, offRecord);
+  const savedId = await remember(a, q, r.text, offRecord);
   // The question and its answer are kept for a follow-up about the sheet ("and the least?").
   const update: Partial<Attachment> = { lastAsk: { q, a: r.text } };
   if (r.kind === 'answer' && r.sheets)
@@ -1265,13 +1267,14 @@ async function answerSheet(
         return {
           text: r.text,
           ms: Date.now() - t0,
+          savedId,
           update,
           chart: drawn.picture,
           links: drawn.links,
         };
     }
   }
-  return { text: r.text, ms: Date.now() - t0, update };
+  return { text: r.text, ms: Date.now() - t0, savedId, update };
 }
 
 /** "sum of Cost by Team": a chart's title from its table's header (values, then groups). */
@@ -1371,7 +1374,7 @@ async function answerVideo(
     };
   }
   const r = await answerFromText(docLabel(a), body, q, onText, onStatus);
-  await remember(a, q, r.text, offRecord);
+  const savedId = await remember(a, q, r.text, offRecord);
   const read =
     frameNotes !== a.frameNotes || screenText !== a.screenText || screenVectors !== a.screenVectors;
   // The per-video summary: kept in the attachment for the follow-ups and in memory (once), so a
@@ -1382,6 +1385,7 @@ async function answerVideo(
   if (longNote) onText(r.text + longNote);
   return {
     ...r,
+    savedId,
     text: r.text + longNote,
     update: {
       summary,

@@ -102,7 +102,7 @@ import type { ChatTurn } from '../../modules/sidekick-native';
 import { trimTurns, withRecovery } from './llm-recovery';
 import { keptFile } from '@/memory/media-files';
 import { clipCheckWanted, clipOf, speechClipFor } from './speech-clip';
-import { type AnswerSource, givenNotes, sourceOf, usedNote } from './answer-source';
+import { type AnswerSource, type GivenNote, givenNotes, sourceOf, usedNote } from './answer-source';
 import {
   CONTROL_WORDS,
   holdBack,
@@ -113,6 +113,7 @@ import {
   wantsWebOffer,
   webOfferCheckWanted,
   webOfferPrompt,
+  savedWeb,
 } from '@/web/lookup-logic';
 import type { Moment } from '@/memory/store';
 import {
@@ -411,6 +412,11 @@ export type AnswerResult = {
   waitingOnline?: boolean;
   /** The saved exchange (a model answer in the main chat): Edit / Try again can take it back. */
   momentId?: number;
+  /**
+   * The saved exchange of an answer that Edit / Try again can't take back (about a file, a
+   * report): only what it showed is kept with it (features/ask/shown-keep.ts).
+   */
+  savedId?: number;
   /** A picture made on the phone (shown with a Report button; picture.ts). */
   picture?: { prompt: string };
   /** The answer as a typed card (weather, a sum, a conversion, the calendar): cards.ts. */
@@ -912,6 +918,8 @@ export async function chooseAnswerVersion(o: {
   at: number;
   from?: { text: string; momentId?: number };
   to?: string;
+  /** What [to] shows besides its words; 'same': it is the answer shown until now, put right. */
+  shown?: Parameters<typeof rewriteExchange>[3];
 }): Promise<number | undefined> {
   const c = conversation();
   if (c.swapAnswer(o.question, o.from?.text, o.to, o.at)) {
@@ -925,11 +933,13 @@ export async function chooseAnswerVersion(o: {
       await deleteMoment(id);
       return undefined;
     }
-    await rewriteExchange(id, o.question, o.to);
+    await rewriteExchange(id, o.question, o.to, o.shown);
     return id;
   }
   // Shown until now: a failed attempt (nothing saved), so the chosen answer is saved again.
-  return o.from || o.to === undefined ? undefined : rememberExchange(o.question, o.to, o.at);
+  if (o.from || o.to === undefined) return undefined;
+  const kept = o.shown === 'same' ? undefined : o.shown;
+  return rememberExchange(o.question, o.to, o.at, kept?.card, kept?.shown);
 }
 
 /** The Approve card for Online lookup ("Just this once" / "Always allow online"); what to tap. */
@@ -1636,7 +1646,7 @@ async function answerRequest(
      * The note from memory the answer was drawn from (the model says which, after the answer is
      * shown): the chat puts it under the answer as a source line that opens.
      */
-    onSource?: (source: AnswerSource) => void;
+    onSource?: (source: AnswerSource, note: GivenNote) => void;
     /** Run by a routine (routines.ts): no new routines from it, and drafts wait for a tap. */
     routine?: boolean;
     /** Re-run of a request the tool router rewrote: rules only, no second routing pass. */
@@ -2128,7 +2138,8 @@ async function answerRequest(
             done,
             offerOnline,
             queueOnline,
-            remember: rememberExchange,
+            remember: (q, a, web) =>
+              rememberExchange(q, a, undefined, undefined, { web: savedWeb(web ?? []) }),
           });
         // Several searches, pages read on the phone, one report with numbered sources.
         const r = await research(o.topic, onText, status, undefined, !!o.news);
@@ -2150,9 +2161,14 @@ async function answerRequest(
           }
         }
         // Stopped part-way: shown, but not kept as if it were the report.
-        if (saveHere && !r.local && !answerStopped())
-          await rememberExchange(question, r.text).catch(() => {});
+        const savedId =
+          saveHere && !r.local && !answerStopped()
+            ? await rememberExchange(question, r.text, undefined, undefined, {
+                web: savedWeb(r.web ?? []),
+              }).catch(() => undefined)
+            : undefined;
         return {
+          savedId,
           text: r.text,
           usedPhoto: null,
           sources: [],
@@ -2437,7 +2453,14 @@ async function answerRequest(
   const pasted = photoNow || opts?.routed || opts?.attached ? null : pastedTable(question);
   if (pasted) {
     const r = await answerPastedTable(pasted, onText, status, offRecord);
-    return { text: r.text, usedPhoto: null, sources: [], ms: r.ms, ttftMs: 0 };
+    return {
+      text: r.text,
+      usedPhoto: null,
+      sources: [],
+      ms: r.ms,
+      ttftMs: 0,
+      savedId: r.savedId,
+    };
   }
 
   // Links in the question ("summarise https://…", "compare https://a and https://b"): what is
@@ -2459,6 +2482,7 @@ async function answerRequest(
         : undefined;
     return {
       momentId: linkMoment,
+      savedId: r.savedId,
       text: r.text,
       usedPhoto: null,
       sources: [],
@@ -4212,7 +4236,7 @@ async function answerRequest(
     void usedNote(question, text, given, askUsedClip).then((used) => {
       console.log(`[source] answer drawn from ${used ? 'a note' : 'no note'} of ${given.length}`);
       if (!used) return;
-      showSource?.(sourceOf(used));
+      showSource?.(sourceOf(used), used);
       const clip = 'moment' in used && clipWanted ? clipOf(used.moment) : undefined;
       if (clip) show?.(clip);
     });
@@ -4315,6 +4339,7 @@ async function answerRequest(
           at: Date.now(),
           from: { text: said, momentId },
           to,
+          shown: 'same',
         });
       })
       .catch(() => {});
