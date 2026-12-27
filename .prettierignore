@@ -9,3 +9,4 @@ src/content/legal.ts
 .claude/worktrees/
 docs/NEXT-LOCAL-SESSION.md
 docs/research/expected-behaviours.md
+bench/llm/latency-baseline.json

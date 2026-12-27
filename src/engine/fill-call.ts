@@ -75,15 +75,7 @@ import {
   partPrompt,
 } from './free-ask-logic';
 import { moveTime } from './move-time-logic';
-import {
-  CALLER_FILLED,
-  CALLER_SYSTEM,
-  CALLER_TOKENS,
-  callerArgs,
-  callerPrompt,
-  mayBeCallerCall,
-  parseCaller,
-} from './caller-pick-logic';
+import { CALLER_FILLED, callerArgs, mayBeCallerCall, readCaller } from './caller-pick-logic';
 import { isSwitch, readState, readStateTwice, settledChange } from './phone-state-logic';
 import { parseRepeat } from '@/memory/repeat-logic';
 import { parseSteps, PHONE_HELP, STEPS_SYSTEM, STEPS_TOKENS, stepsPrompt } from './steps-logic';
@@ -379,11 +371,7 @@ export async function fillCall(
     // saying callers' names (caller-pick-logic.ts): read once more before it goes any further.
     const to = typeof filled.args.to === 'string' ? filled.args.to.trim() : '';
     const known = to && ctx.contacts ? (await ctx.contacts(to).catch(() => 1)) > 0 : undefined;
-    const names = mayBeCallerCall(tool, filled, known)
-      ? parseCaller(
-          await ctx.ask(callerPrompt(question), CALLER_SYSTEM, CALLER_TOKENS).catch(() => ''),
-        )
-      : null;
+    const names = mayBeCallerCall(tool, filled, known) ? await readCaller(question, ctx.ask) : null;
     if (names)
       return {
         offered: [...filled.offered, 'app_setting'],

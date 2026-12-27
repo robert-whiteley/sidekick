@@ -54,7 +54,7 @@ import { activityData, noteToolResult } from './activity';
 import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
 import { asksNextAlarm, fitCall, ROUTE_MARKS } from './tool-fit-logic';
-import { CALLER_SYSTEM } from './caller-pick-logic';
+import { CALLER_SYSTEM, PAST_SYSTEM } from './caller-pick-logic';
 import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
 import { fillCall, type FillContext, type ToolPick } from './fill-call';
 import {
@@ -73,6 +73,7 @@ import {
   ENGLISH_SYSTEM,
   FROM_SYSTEM,
   HOLD_SYSTEM,
+  LATER_SYSTEM,
   type Notifying,
   whichNotifications,
 } from './notification-scope-logic';
@@ -381,6 +382,7 @@ const defaultAsk = async (
         system === FREE_SYSTEM ||
         system === PART_SYSTEM ||
         system === CALLER_SYSTEM ||
+        system === PAST_SYSTEM ||
         system === SPOKEN_TIME_SYSTEM ||
         system === RECEIVED_SYSTEM ||
         system === PLACE_NAME_SYSTEM ||
@@ -393,6 +395,7 @@ const defaultAsk = async (
         system === SWITCH_SYSTEM ||
         system === ENGLISH_SYSTEM ||
         system === HOLD_SYSTEM ||
+        system === LATER_SYSTEM ||
         system === ACCESS_SYSTEM ||
         system === STOP_SYSTEM ||
         system === WHOSE_SYSTEM ||
