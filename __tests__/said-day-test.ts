@@ -9,8 +9,9 @@ import {
   ASK_REMIND_WHEN,
   REPEAT_SYSTEM,
 } from '@/engine/clarify-logic';
+import { askedField, finishAsked } from '@/engine/asked-back';
 import { fillCall } from '@/engine/fill-call';
-import { parseSaidDay, SAID_DAY_SYSTEM } from '@/engine/said-day';
+import { EVERY_DAY_SYSTEM, parseSaidDay, SAID_DAY_SYSTEM } from '@/engine/said-day';
 import { dayAnswered, settledArgs, SPOKEN_TIME_SYSTEM } from '@/engine/spoken-when';
 import { parseWhen } from '@/memory/followup-logic';
 
@@ -24,13 +25,15 @@ async function call(
   args: object,
   day = 'none',
   repeat = 'no',
+  time = 'none',
 ) {
   const asked: string[] = [];
   const ask = async (_p: string, system: string) => {
     asked.push(system);
     if (system === SAID_DAY_SYSTEM) return day;
-    if (system === SPOKEN_TIME_SYSTEM) return 'none';
+    if (system === SPOKEN_TIME_SYSTEM) return time;
     if (system === REPEAT_SYSTEM) return repeat;
+    if (system === EVERY_DAY_SYSTEM) return repeat === 'yes' ? 'every Monday' : 'on Monday';
     return JSON.stringify({ tool, args });
   };
   const g = await fillCall(q, tool, { ask, now });
@@ -160,6 +163,35 @@ it('a clock time that was lost is asked for, with the day kept', async () => {
   expect([r.ask, r.args.when]).toEqual([ASK_EVENT_CLOCK, 'tomorrow']);
 });
 
+it('a date with its month wins over the weekday the model wrote', async () => {
+  const r = await call('event', 'Am Samstag, 6. März, 19 Uhr Konzert in den Kalender', { title: 'Konzert', when: 'Saturday at 7pm' }, 'Saturday'); // prettier-ignore
+  expect([r.ask, r.day]).toEqual([null, '6.3. 19:00']);
+});
+
+it('next week’s weekday is not this week’s', async () => {
+  const at = async (day: string) => {
+    const r = await call('event', '来週の木曜日の14時に面談を入れて', { title: '面談', when: 'Thursday at 2pm' }, day); // prettier-ignore
+    return r.ask ?? r.day;
+  };
+  expect(await at('next Thursday')).toBe('31.12. 14:00');
+  expect(await at('Thursday')).toBe('When should "面談" be? Say a day and time.');
+});
+
+it('a half beside an hour in digits is not dropped', async () => {
+  const at = async (q: string, when: string, time: string) => {
+    const r = await call('event', q, { title: 'x', when }, 'Thursday', 'no', time);
+    return r.ask ?? r.day;
+  };
+  expect(await at('木曜日の9時半に面談を入れて', 'Thursday at 9am', 'half past nine')).toBe(ASK_EVENT_CLOCK); // prettier-ignore
+  expect(await at('木曜日の9時半に面談を入れて', 'Thursday at 9:30am', 'half past nine')).toBe('24.12. 9:30'); // prettier-ignore
+  expect(await at('Zet donderdag om half 9 de kapper erin', 'Thursday at 8:30am', 'half past nine')).toBe('24.12. 8:30'); // prettier-ignore
+});
+
+it('a start in words nobody reads is not today', async () => {
+  const r = await call('reminder', 'Yarın saat 14:00’te çamaşırları hatırlat', { what: 'çamaşırları hatırlat', when: 'Yarın saat 14:00' }, 'tomorrow'); // prettier-ignore
+  expect([r.ask, r.day]).toEqual([null, '24.12. 14:00']);
+});
+
 it('a clock time in digits is kept when the argument step wrote none', async () => {
   const at = async (q: string, when = '24 December 2026', day = 'tomorrow') => {
     const r = await call('event', q, { title: 'Test', when }, day);
@@ -168,6 +200,8 @@ it('a clock time in digits is kept when the argument step wrote none', async () 
   expect(await at('Zet morgen om 14 uur de kapper in mijn agenda')).toBe('24.12. 14:00');
   expect(await at('Dodaj jutro o 9:00 przegląd')).toBe('24.12. 9:00');
   expect(await at('Zet morgen om 3 uur ’s middags de kapper in mijn agenda')).toBe('24.12. 15:00');
+  // One in the title is told, not the start.
+  expect((await call('reminder', 'Erinnere mich morgen, dass der Zug um 14:25 fährt', { what: 'der Zug fährt um 14:25', when: 'tomorrow' }, 'tomorrow')).day).toBe('24.12. day'); // prettier-ignore
   // Nine has gone by today, and nothing says which nine.
   expect(await at('Zet vandaag om 9 uur de kapper in mijn agenda', 'today', 'today')).toBe(ASK_EVENT_CLOCK); // prettier-ignore
 });
@@ -177,13 +211,30 @@ describe('an alarm, which the phone takes no date for', () => {
     const r = await call('alarm', q, args, day, repeat);
     return r.ask ?? `${r.args.time}${r.args.days ? ` ${r.args.days}` : ''}`;
   };
-  const no = (day: string) => `An alarm can only be set for the next 24 hours, or to repeat. For ${day}, ask me for a reminder instead.`; // prettier-ignore
+  const no = (day: string) => `An alarm can only be set for the next 24 hours, or to repeat. Shall I set a reminder for ${day} at 07:00 instead?`; // prettier-ignore
   const seven = { hour: 7, minute: 0, ampm: 'am' };
 
   it('is set when its day is the next ring', async () => {
     expect(await alarm('Weck mich morgen um 7:00', seven)).toBe('07:00');
     expect(await alarm('Wake me tomorrow at 7am', seven)).toBe('07:00');
     expect(await alarm('Wake me at 7am', seven)).toBe('07:00');
+  });
+
+  it('a yes makes it a reminder at that day and time, and nothing else does', async () => {
+    const q = 'Weck mich übermorgen um 7:00';
+    const r = await call('alarm', q, seven);
+    const w = { tool: 'alarm', args: r.args, question: q, ask: r.ask!, field: askedField('alarm', r.ask!)! }; // prettier-ignore
+    const o = (yes: boolean) => ({ isReply: async () => true, fill: async () => null, agrees: async () => yes }); // prettier-ignore
+    expect(await finishAsked(w, 'Ja', o(true))).toEqual({
+      tool: 'reminder',
+      args: { what: 'Alarm', when: 'Friday 25 December 2026 at 7:00am' },
+      question: q,
+    });
+    expect(await finishAsked(w, 'Nein', o(false))).toBeNull();
+  });
+
+  it('does not repeat on "tomorrow"', async () => {
+    expect(await alarm('Weck mich morgen um 7:00', { ...seven, days: 'tomorrow' })).toBe('07:00');
   });
 
   it('is not set for another day than the one named', async () => {
@@ -205,6 +256,12 @@ it('an event repeats only when the request says so', async () => {
   const q = 'Pon la cena el sábado a las 20:00';
   expect((await call('event', q, args, 'Saturday', 'no')).args.repeat).toBeUndefined();
   expect((await call('event', 'Pon la cena todos los sábados a las 20:00', args, 'Saturday', 'yes')).args.repeat).toBe('weekly'); // prettier-ignore
+});
+
+it('an event every week keeps its repeat when the argument step left it out', async () => {
+  const args = { title: 'Yoga', when: 'Monday at 7pm' };
+  expect((await call('event', 'Trag jeden Montag um 19 Uhr Yoga ein', args, 'Monday', 'yes')).args.repeat).toBe('weekly'); // prettier-ignore
+  expect((await call('event', 'Trag am Montag um 19 Uhr Yoga ein', args, 'Monday', 'no')).args.repeat).toBeUndefined(); // prettier-ignore
 });
 
 it('the pass’s words are read as a day', () => {

@@ -1,7 +1,7 @@
 /**
  * Words the JavaScript engine on the phone does not have, from the phone's own locale data through
  * the native module (LocaleWords.kt, LocaleWords.swift). Hermes has no Intl.RelativeTimeFormat, no
- * Intl.supportedValuesOf, no words for the parts of the day, and marks a unit's word as plain
+ * Intl.supportedValuesOf, no Intl.DisplayNames, no words for the parts of the day, and marks a unit's word as plain
  * text. JSON, or null where the phone cannot say. The tests put the same data behind this file
  * (jest/phone-engine.js).
  */
@@ -29,6 +29,8 @@ export type LocaleWords = {
   days: string[];
   /** Yesterday and the day before; this and last week, month and year. */
   past: Record<'day' | 'week' | 'month' | 'year', string[]>;
+  /** Next week, as the language says it ("来週" has none of its unit's word, "週間"). */
+  nextWeek: string;
   /** The part of the day each hour from 0 to 23 is in. */
   periods: string[];
   /** The unit's word for 1, 2 and 5 of it. */
@@ -38,6 +40,7 @@ export type LocaleWords = {
 const NO_WORDS: LocaleWords = {
   days: [],
   past: { day: [], week: [], month: [], year: [] },
+  nextWeek: '',
   periods: [],
   units: { hour: [], minute: [], day: [], week: [] },
 };
@@ -52,3 +55,7 @@ export const measureWords = (locale: string): string[] =>
 
 /** The currencies' ISO codes. */
 export const currencyCodes = (): string[] => read<string[]>(() => native().currencyCodes?.()) ?? [];
+
+/** The countries' names in [locale], by ISO code. */
+export const countryNames = (locale: string): Record<string, string[]> =>
+  read<Record<string, string[]>>(() => native().countryNames?.(locale)) ?? {};

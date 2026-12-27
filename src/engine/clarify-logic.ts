@@ -217,6 +217,10 @@ export const ASK_WHICH = 'Which one do you mean?';
 export const ASK_SEND_WHEN = 'When should it go? Say a time later today or after.';
 export const FILES_GO_NOW = "I can't schedule a photo or file to send later.";
 
+/** An event to change that the calendar does not hold: said, and which one is asked. */
+export const noSuchEvent = (name: string) =>
+  `There is no event called “${name.trim()}” in your calendar. ${ASK_WHICH}`;
+
 /** The words of [s] of two letters or more, in any script, lower-cased. */
 const wordsOf = (s: string) =>
   s
@@ -659,6 +663,8 @@ export function askBeforeCall(
   if (target) return { ask: target };
   const move = unclearMove(tool, args, o.now);
   if (move) return { ask: move };
+  // The argument step found nobody named (who-named.ts) and left the person out.
+  if (WHO_ARGS[tool] && args[WHO_ARGS[tool]] === '') return { who: '' };
   const who = guessedRecipient(tool, args, question, o.chat ?? (o.chatEmpty ? '' : null));
   return who ? { who } : null;
 }

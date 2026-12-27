@@ -7,8 +7,10 @@ import { answerNotes } from '@/engine/answer-tail';
 import { personOf, unknownWhoReason } from '@/engine/clarify-logic';
 import { pickedLine } from '@/engine/decide-logic';
 import { parseScreenGrab } from '@/engine/entry-points';
+import { CARRIED_SYSTEM, TEXT_SYSTEM } from '@/engine/carried';
 import { fillCall } from '@/engine/fill-call';
 import { SEND_WHEN_SYSTEM } from '@/engine/send-when';
+import { WHO_NAMED_SYSTEM } from '@/engine/who-named';
 import { languageSource } from '@/engine/written-language';
 import {
   ENTRY_GIVE_UP_MS,
@@ -33,6 +35,8 @@ describe('a message to someone the request only points at', () => {
       ask: async (p, system) => {
         // The short pass for a time to send is not the argument pass (send-when.ts).
         if (system === SEND_WHEN_SYSTEM) return 'now';
+        // What the message is to carry is its own pass (carried.ts), not the argument step's.
+        if (system === CARRIED_SYSTEM || system === TEXT_SYSTEM) return 'A';
         prompts.push(p);
         return replies.shift() ?? '';
       },
@@ -64,7 +68,10 @@ describe('a message to someone the request only points at', () => {
         now,
         contacts,
         people,
-        ask: async () => {
+        ask: async (_p, system) => {
+          if (system === CARRIED_SYSTEM || system === TEXT_SYSTEM) return 'A';
+          // Whether it names anyone is its own short pass (who-named.ts), not the argument step's.
+          if (system === WHO_NAMED_SYSTEM) return 'A';
           asks++;
           return reply;
         },

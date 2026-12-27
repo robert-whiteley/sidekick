@@ -33,8 +33,9 @@ import {
   TARGET_ARGS,
   WHO_ARGS,
 } from './clarify-logic';
+import { ASK_WHO_GETS } from './carried';
 import { QUESTION_WINDOW_MS } from './pending-question';
-import { WHICH_DAY } from './said-day';
+import { WHICH_DAY, INSTEAD } from './said-day';
 import { dayAnswered, timeAnswered } from './spoken-when';
 import { ASK_ALARM_TIME } from './tool-fit-logic';
 
@@ -56,11 +57,15 @@ const EVENT_WHEN = askEventTime('').split('"')[0];
 
 /** The argument a question of [tool]'s asks for, or null when it is none of these questions. */
 export function askedField(tool: string, ask: string): string | null {
+  if (tool === 'alarm' && ask.includes(INSTEAD)) return 'instead';
   if ((tool === 'event' && ask.startsWith(EVENT_WHEN)) || ask.endsWith(WHICH_DAY)) return 'day';
+  // Also with why it is asked before it ("There is no event called …", clarify-logic.ts).
+  if (ask.endsWith(ASK_WHICH)) return TARGET_ARGS[tool] ?? null;
   switch (ask) {
     case ASK_ALARM_TIME:
       return tool === 'alarm' ? 'time' : null;
     case ASK_WHO:
+    case ASK_WHO_GETS:
       return WHO_ARGS[tool] ?? null;
     case ASK_SEND_WHEN:
       return tool === 'message' || tool === 'email' ? 'at' : null;
@@ -77,8 +82,6 @@ export function askedField(tool: string, ask: string): string | null {
     case ASK_REMINDER_STOP:
     case ASK_ROUTINE_STOP:
       return 'until';
-    case ASK_WHICH:
-      return TARGET_ARGS[tool] ?? null;
     case ASK_MOVE_TO:
       return 'to';
     default:
@@ -132,9 +135,17 @@ export async function finishAsked(
   o: {
     isReply: (previous: { q: string; a: string }) => Promise<boolean>;
     fill: (previous: { q: string; a: string }) => Promise<Args | null>;
+    /** Whether the reply is a yes to [asked]. */
+    agrees?: (asked: string) => Promise<boolean>;
   },
-): Promise<{ args: Args; question: string } | null> {
+): Promise<{ args: Args; question: string; tool?: string } | null> {
   const previous = { q: w.question, a: w.ask };
+  // A reminder for the day an alarm cannot be set for: its card, on a yes.
+  if (w.field === 'instead') {
+    if (!w.args.instead || !(await o.agrees?.(w.ask))) return null;
+    const args = { what: String(w.args.label || 'Alarm'), when: String(w.args.instead) };
+    return { tool: 'reminder', args, question: w.question };
+  }
   const clock = w.field === 'time' || w.field === 'clock';
   if (!(clock && onlyClock(reply)) && !(await o.isReply(previous))) return null;
   const got = await o.fill(previous);

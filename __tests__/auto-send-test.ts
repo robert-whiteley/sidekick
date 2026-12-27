@@ -1,4 +1,11 @@
-import { AUTO_SEND_MS, autoSend, drafts, holdDraft } from '@/engine/actions';
+import {
+  AUTO_SEND_MS,
+  autoSend,
+  beginReadBack,
+  drafts,
+  holdDraft,
+  holdWaitingDraft,
+} from '@/engine/actions';
 import type { Draft } from '@/integrations/types';
 
 jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
@@ -67,6 +74,31 @@ test('an event counts down only when "Ask before using other apps" is off', asyn
   autoSend('e2');
   expect(drafts.get('e2')?.sendAt).toBeDefined();
   drafts.cancel('e2');
+  mockSettings.askBeforeApps = true;
+});
+
+test('a word from the person stops an event’s countdown, read aloud or not', async () => {
+  mockSettings.askBeforeApps = false;
+  const ev = (id: string): Draft =>
+    ({
+      id,
+      kind: 'event',
+      title: 'Dentist',
+      fields: { title: 'Dentist', start: 1, end: 2, allDay: false, location: '' },
+      integration: 'calendar',
+      status: 'draft',
+      at: 0,
+    }) as Draft;
+  drafts.put(ev('h1'));
+  autoSend('h1');
+  drafts.put(ev('h2'));
+  beginReadBack('h2');
+  holdWaitingDraft();
+  await jest.advanceTimersByTimeAsync(120_000);
+  for (const id of ['h1', 'h2']) {
+    expect(drafts.get(id)?.status).toBe('draft');
+    expect(drafts.get(id)?.sendAt).toBeUndefined();
+  }
   mockSettings.askBeforeApps = true;
 });
 

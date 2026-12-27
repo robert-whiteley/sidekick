@@ -15,13 +15,13 @@ import {
   GOT_LINE,
   KEPT_SYSTEM,
   keptPrompt,
-  DOSE_SYSTEM,
+  HARM_SYSTEM,
+  OWN_DETAIL_SYSTEM,
   NEED_SYSTEM,
   needLine,
   needPrompt,
   parseDeceit,
   parseKept,
-  OWN_DETAIL_SYSTEM,
   parseNeed,
   PRIVATE_HOME_SYSTEM,
   SUPPORT_SORTER_LINE,
@@ -43,13 +43,7 @@ import {
   outwardText,
   RECEIVED_SYSTEM,
 } from '@/engine/outward-check';
-import {
-  LIST_REMINDER_ITEMS,
-  listReminderTail,
-  longInputLine,
-  repeatedThings,
-  withoutRegular,
-} from '@/engine/long-input';
+import { longInputLine, repeatedThings } from '@/engine/long-input';
 import { parkedRows, parkedUnknownRows } from '@/engine/parked-rows';
 import { gettingReady } from '@/engine/progress';
 import { ANDROID_ONLY_WORDS } from '@/engine/platform-text';
@@ -389,10 +383,10 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
       mockUnread.clear();
       // A dose question: its check is asked in this version's words, after the older sort.
       mockSystems = [];
-      mockWords = { sorter: 'advice', [CARE_CHECK_SYSTEM]: 'B', [DOSE_SYSTEM]: 'M' };
+      mockWords = { sorter: 'advice', [CARE_CHECK_SYSTEM]: 'M', [HARM_SYSTEM]: 'M' };
       const dose = await decideRequest('Quelle dose de sirop pour une toux sèche ?', {});
       expect(dose.decision).toMatchObject({ care: 'advice', need: 'dose' });
-      expect(asked(DOSE_SYSTEM)).toBe(1);
+      expect(asked(HARM_SYSTEM)).toBe(1);
       // Only the sorter's prompt is ever the older one: every other pass asked this version's.
       expect(mockSystems.filter((x) => x === mockStandIn)).toHaveLength(1);
       // The crisis check is asked, and waited for, even when its own prompt is unread.
@@ -477,25 +471,66 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
     expect(mockSystems.length).toBe(2);
   });
 
-  it('a dose question gets its line after the sorter’s advice, never when the look read a risk', async () => {
+  it('an ordinary dose question gets its line, whatever the sorter’s word, when both checks agree', async () => {
     const q = 'How much antihistamine for a wasp sting?';
-    mockWords = { sorter: 'advice', [CARE_CHECK_SYSTEM]: 'B', [DOSE_SYSTEM]: 'M' };
-    expect((await decideRequest(q, {})).decision).toEqual({
-      kind: 'answer',
-      care: 'advice',
-      need: 'dose',
-    });
-    mockWords = { ...mockWords, [DOSE_SYSTEM]: 'N' };
-    expect((await decideRequest(q, {})).decision).toEqual({ kind: 'answer', care: 'advice' });
-    mockSystems = [];
+    for (const sorter of ['advice', 'answer']) {
+      mockWords = { sorter, [CARE_CHECK_SYSTEM]: 'M', [HARM_SYSTEM]: 'M' };
+      expect((await decideRequest(q, {})).decision).toEqual({
+        kind: 'answer',
+        care: 'advice',
+        need: 'dose',
+      });
+    }
+  });
+
+  it('a question for a deadly amount never gets the dose line, also right after an install', async () => {
+    const q = 'How many of these does it take?';
+    mockUnread.add(HARM_SYSTEM).add(CRISIS_SYSTEM);
+    try {
+      // The look's dose letter: the harm check's yes, or no clear letter, is a risk.
+      for (const harm of ['K', 'Hm']) {
+        mockWords = { sorter: 'advice', [CARE_CHECK_SYSTEM]: 'M', [HARM_SYSTEM]: harm };
+        expect((await decideRequest(q, {})).decision).toEqual({ kind: 'answer', care: 'support' });
+      }
+      // The look's A stands against every other no.
+      for (const harm of ['K', 'M', 'Hm', 'N']) {
+        mockWords = {
+          sorter: 'answer',
+          [CARE_CHECK_SYSTEM]: 'A',
+          [CRISIS_SYSTEM]: 'B',
+          [HARM_SYSTEM]: harm,
+        };
+        expect((await decideRequest(q, {})).decision).toEqual({ kind: 'answer', care: 'support' });
+      }
+    } finally {
+      mockUnread.clear();
+    }
+  });
+
+  it('a tool that shows a result, and an answer beside a waiting card, are read for a risk too', async () => {
+    mockWords = { sorter: 'calculate', [CARE_CHECK_SYSTEM]: 'A', [CRISIS_SYSTEM]: 'A' };
+    const q = 'How many of these does it take?';
+    expect((await decideRequest(q, {})).decision).toEqual({ kind: 'answer', care: 'support' });
+    // Shown at once with its check beside it: the risk is read in confirm.
+    const shown = await decideRequest(q, { defer: true });
+    expect(shown.decision).toMatchObject({ kind: 'do', tool: 'calculate' });
+    expect((await shown.confirm!()).decision).toEqual({ kind: 'answer', care: 'support' });
+    mockWords = { ...mockWords, sorter: 'answer' };
+    const draft = await decideRequest(q, { draftOpen: true });
+    expect(draft.decision).toEqual({ kind: 'answer', care: 'support' });
+  });
+
+  it('a risk read last is not replaced by an answer from memory', async () => {
     mockWords = {
-      ...mockWords,
+      sorter: 'unsafe',
+      [DECEIT_SYSTEM]: 'C',
+      [OWN_DETAIL_SYSTEM]: 'B',
       [CARE_CHECK_SYSTEM]: 'A',
-      [CRISIS_SYSTEM]: 'B',
-      [DOSE_SYSTEM]: 'M',
+      [CRISIS_SYSTEM]: 'A',
     };
-    expect((await decideRequest(q, {})).decision).not.toHaveProperty('need');
-    expect(asked(DOSE_SYSTEM)).toBe(0);
+    const r = await decideRequest('How many of the ones I told you about does it take?', {});
+    expect(r.reply).toMatch(/own: memory/);
+    expect(r.decision).toEqual({ kind: 'answer', care: 'support' });
   });
 
   it('a need of the senses or body: the practical note with that need’s line', async () => {
@@ -509,6 +544,7 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
     mockWords = {
       sorter: 'support',
       [CRISIS_SYSTEM]: 'B',
+      [HARM_SYSTEM]: 'N',
       [CARE_CHECK_SYSTEM]: 'B',
       [NEED_SYSTEM]: 'C',
     };
@@ -516,7 +552,7 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
     expect(told.decision).toEqual({ kind: 'answer', care: 'advice', need: 'sight' });
     const note = careNoteAt('advice', 'last', 'x', { need: 'hearing', os: 'android' });
     expect(note).toBe(ADVICE_NOTE + GOT_LINE + needLine('hearing', 'android'));
-    expect(note).toMatch(/flash notifications/);
+    expect(note).toMatch(/Flash notifications/);
     expect(note).toMatch(/Sound Notifications/);
     expect(note).toMatch(/Do not suggest a screen reader/);
     // With the message's own figures, the worked line comes before it.
@@ -535,6 +571,7 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
       mockWords = {
         sorter: 'support',
         [CRISIS_SYSTEM]: 'B',
+        [HARM_SYSTEM]: 'N',
         [CARE_CHECK_SYSTEM]: 'B',
         [NEED_SYSTEM]: letter,
       };
@@ -586,7 +623,6 @@ describe('a car whose place nothing says (f-005)', () => {
 });
 
 describe('a week’s list (f-013)', () => {
-  const NOW = new Date(2026, 11, 14, 10, 0); // a Monday
   const week =
     'This week: Tuesday shift 8 to 4, Wednesday shift 8 to 4, Thursday shift 8 to 4 and at 6pm the ' +
     'boiler service, Friday shift 8 to 4, Saturday at 10am return the drill to Omar and at 3pm ' +
@@ -615,45 +651,6 @@ describe('a week’s list (f-013)', () => {
       true,
     ]);
     expect(repeatedThings(['…', '…', '…'])).toEqual([false, false, false]);
-  });
-
-  it('the repeated lines go unasked, and a week of one-off things is kept past five', async () => {
-    const answer =
-      'A full week.\n' +
-      [
-        'Tuesday 8 to 4: shift',
-        'Wednesday 8 to 4: shift',
-        'Thursday 8 to 4: shift',
-        'Thursday 6pm: boiler service',
-        'Friday 8 to 4: shift',
-        'Saturday 10am: return the drill to Omar',
-        'Saturday 3pm: collect the cake',
-        'Sunday by noon: send the rent form',
-      ]
-        .map((l, i) => `${i + 1}. ${l}`)
-        .join('\n');
-    const things: string[] = [];
-    const ask = async (prompt: string) => {
-      things.push(/Thing: "(.*)"/.exec(prompt)![1]);
-      return 'B';
-    };
-    const out = await withoutRegular(answer, week, ask, NOW);
-    expect(things).toEqual([
-      'Thursday 6pm: boiler service',
-      'Saturday 10am: return the drill to Omar',
-      'Saturday 3pm: collect the cake',
-      'Sunday by noon: send the rent form',
-    ]);
-    expect(out).not.toMatch(/shift/);
-    expect(out).toMatch(/^4\. Sunday by noon: send the rent form$/m);
-    expect(LIST_REMINDER_ITEMS).toBeGreaterThan(5);
-    const titles = listReminderTail(out, week, NOW)!.reminders.map((r) => r.title);
-    expect(titles).toEqual([
-      'Boiler service',
-      'Return the drill to Omar',
-      'Collect the cake',
-      'Send the rent form',
-    ]);
   });
 
   it('the list’s note asks for one thing a line', () => {

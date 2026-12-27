@@ -30,6 +30,9 @@ import { localeWords } from './phone-words';
 
 export type Half = 'am' | 'pm';
 
+/** A language's short weekday names with their days, and the whole name of each day. */
+type ShortWeekdays = { names: [string, number][]; whole: string[] };
+
 type Vocabulary = {
   /** Weekday names, plain, with the day of the week (0 = Sunday). */
   weekdays: [string, number][];
@@ -37,7 +40,7 @@ type Vocabulary = {
    * The short weekday names each language's locale data has ("Mon", "Di", "mié"), plain, by
    * language: read only in a list's shape, several of one language together (shortWeekdays).
    */
-  shortWeekdays: [string, number][][];
+  shortWeekdays: ShortWeekdays[];
   /** Month names as written beside a day, plain, with the month (0 = January). */
   months: [string, number][];
   /** Words for a day counted from today (today 0, tomorrow 1, the day after 2). */
@@ -56,6 +59,8 @@ type Vocabulary = {
   /** The words for days and for weeks, as written after a number. */
   days: string[];
   weeks: string[];
+  /** How each language says next week. */
+  nextWeeks: string[];
   /**
    * Words for hours that a language also says the clock with: the same for one hour and for
    * several, in a language with no hour mark of its own ("uur").
@@ -108,11 +113,18 @@ function add<T>(list: [string, T][], word: string, value: T) {
 function vocabularyOf(locale: string, v: Vocabulary) {
   // Weekdays: 4 January 2026 is a Sunday.
   const weekday = tryOr(() => new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }), null); // prettier-ignore
+  const long: string[] = [];
+  const whole: string[] = [];
   if (weekday)
     for (let d = 0; d < 7; d++) {
-      const name = tidy(weekday.format(new Date(Date.UTC(2026, 0, 4 + d))));
+      whole.push(weekday.format(new Date(Date.UTC(2026, 0, 4 + d))));
+      const name = tidy(whole[d]);
+      long.push(name);
       if (name && !/\d/.test(name)) add(v.weekdays, name, d);
     }
+  // A name of two words is said by its first in a week's list ("terça às 9", "quinta jantar").
+  if (long.some((w) => w.includes('-')))
+    v.shortWeekdays.push({ whole, names: long.map((w, d): [string, number] => [w.split('-')[0], d]) }); // prettier-ignore
   // The short names, as people write them in a week's list ("Mon 9am, Tue the vet"). A script
   // that writes them as one character (日, 月) has none worth reading alone.
   const short = tryOr(() => new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }), null); // prettier-ignore
@@ -123,8 +135,24 @@ function vocabularyOf(locale: string, v: Vocabulary) {
       if (name.length >= 2 && !/\d/.test(name) && !UNSPACED.test(name)) add(names, name, d);
     }
     const key = names.map(([w]) => w).join(' ');
-    if (names.length === 7 && !v.shortWeekdays.some((l) => l.map(([w]) => w).join(' ') === key))
-      v.shortWeekdays.push(names);
+    if (
+      names.length === 7 &&
+      !v.shortWeekdays.some((l) => l.names.map(([w]) => w).join(' ').startsWith(key)) // prettier-ignore
+    )
+      // And cut a little later than the locale data cuts them ("Tues", "Thurs").
+      v.shortWeekdays.push({
+        whole,
+        names: [
+          ...names,
+          ...names.flatMap(([w, d]) =>
+            long[d]?.startsWith(w)
+              ? [1, 2]
+                  .map((n): [string, number] => [long[d].slice(0, w.length + n), d])
+                  .filter(([x]) => x.length > w.length && x.length < long[d].length)
+              : [],
+          ),
+        ],
+      });
   }
   // Months, alone and as written beside a day (a language may change the word there).
   for (const options of [
@@ -146,6 +174,8 @@ function vocabularyOf(locale: string, v: Vocabulary) {
   }
   // Today, tomorrow, the day after: a reply in numbers ("in 2 days") is no word for a day.
   const words = localeWords(locale);
+  const nextWeek = tidy(words.nextWeek);
+  if (nextWeek && !/\d/.test(nextWeek)) v.nextWeeks.push(nextWeek);
   words.days.forEach((said, n) => {
     const word = tidy(said);
     if (word && !/\d/.test(word)) add(v.relative, word, n);
@@ -250,6 +280,7 @@ export function vocabulary(extra?: string[]): Vocabulary {
     minutes: [],
     days: [],
     weeks: [],
+    nextWeeks: [],
     clockHours: [],
     past: [],
   };
@@ -342,14 +373,16 @@ export const namesMonth = (text: string): boolean => {
 
 export type Clock = { h: number; m: number; half: Half | null };
 
-export type Mark = { a: number; b: number } & (
-  | { kind: 'weekday'; weekday: number }
-  /** [hours]: the word is also one for a part of the day in one of the languages ("mañana"). */
-  | { kind: 'relative'; days: number; hours?: Set<number> }
-  | { kind: 'date'; month: number; date: number; year?: number }
-  | { kind: 'clock'; clock: Clock }
-  | { kind: 'period'; hours: Set<number> }
-);
+export type Mark = { a: number; b: number } &
+  /** [name]: the whole name of a day written short, as that language's locale data has it. */
+  (
+    | { kind: 'weekday'; weekday: number; name?: string }
+    /** [hours]: the word is also one for a part of the day in one of the languages ("mañana"). */
+    | { kind: 'relative'; days: number; hours?: Set<number> }
+    | { kind: 'date'; month: number; date: number; year?: number }
+    | { kind: 'clock'; clock: Clock }
+    | { kind: 'period'; hours: Set<number> }
+  );
 
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -365,7 +398,7 @@ export const SHORT_WEEKDAYS_TOGETHER = 3;
  * shape, are read. A week's plans written with short names were not seen as a list, and none of
  * their days could be read (blind round 14 Dec, f-013).
  */
-function shortWeekdays(t: string, names: [string, number][]): [number, number, number][] {
+function shortWeekdays(t: string, { names }: ShortWeekdays): [number, number, number][] {
   const out: [number, number, number][] = [];
   for (const [name, weekday] of names)
     for (let i = t.indexOf(name); i >= 0; i = t.indexOf(name, i + 1)) {
@@ -481,8 +514,9 @@ export function marksIn(text: string, extra?: string[]): Mark[] {
     }
   for (const [name, weekday] of v.weekdays)
     for (const [a, b] of found(t, name, true)) put({ a, b, kind: 'weekday', weekday });
-  for (const names of v.shortWeekdays)
-    for (const [a, b, weekday] of shortWeekdays(t, names)) put({ a, b, kind: 'weekday', weekday });
+  for (const short of v.shortWeekdays)
+    for (const [a, b, weekday] of shortWeekdays(t, short))
+      put({ a, b, kind: 'weekday', weekday, name: short.whole[weekday] });
   for (const [word, days] of v.relative)
     for (const [a, b] of found(t, word)) {
       const hours = v.either.find(([w]) => w === word)?.[1];
@@ -668,6 +702,12 @@ export function mayNameTime(text: string, extra?: string[]): boolean {
   return [...v.hours, ...v.minutes].some((w) => found(t, w, true).length > 0);
 }
 
+/** Whether [text] has a word for hours or minutes, with or without a number beside it. */
+export function namesHours(text: string, extra?: string[]): boolean {
+  const v = vocabulary(extra);
+  return [...v.hours, ...v.minutes].some((w) => found(plainText(text), w, true).length > 0);
+}
+
 /**
  * Whether [text] has a word for a length of time (minutes, hours, days, weeks) as the platform
  * writes it after a number, with or without a number before it ("die letzten zehn Minuten",
@@ -738,7 +778,8 @@ export const dayWordIn = (locale: string, back: 0 | 1): string | null =>
 /** Whether [text] has a language's word for weeks, by the locale data's name of the unit. */
 export function namesWeeks(text: string): boolean {
   const t = plainText(text);
-  return vocabulary().weeks.some((w) => found(t, w, true).length > 0);
+  const v = vocabulary();
+  return [...v.weeks, ...v.nextWeeks].some((w) => found(t, w, true).length > 0);
 }
 
 /**

@@ -81,10 +81,12 @@ import { answerFailure, friendlyMessage } from '@/engine/friendly-error';
 import {
   AnswerWatch,
   endsWithin,
+  progressLine,
   STALL_MS,
   STALLED_PHOTO_TEXT,
   STALLED_TEXT,
   STOP_WAIT_MS,
+  woundDown,
 } from './answer-watch';
 import { takeIntroMessage } from '@/features/onboarding/after-setup';
 import { offerAssistant } from '@/features/onboarding/assistant-offer';
@@ -129,10 +131,13 @@ import {
   ensureLlm,
   holdBackground,
   holdSideReads,
+  lastSignOfLife,
+  readingPromptIn,
   releaseBackground,
   releaseSideReads,
   stopAnswer,
 } from '@/engine/llm';
+import { GETTING_READY, THINKING } from '@/engine/progress';
 import { stopResearch } from '@/web/research';
 import { stopPicture } from '@/engine/picture';
 import { readBackDone } from '@/engine/actions';
@@ -161,10 +166,10 @@ import {
   forgetUnagreedVoices,
   ingestJournal,
   learnOwnerVoice,
-  saveShownPicture,
   syncOwnerVoice,
 } from '@/memory/store';
 import { loadChatHistory } from './chat-history';
+import { keepShown, noteRef, withoutBarredOffers } from './shown-keep';
 import {
   dayHeadings,
   sessionDivider,
@@ -216,6 +221,7 @@ import {
   oldestSavedAt,
   partialStatus,
   patchMessage,
+  shownOf,
   quietAfterBargeIn,
   settlePending,
   BARGE_WAIT_MS,
@@ -271,7 +277,7 @@ import { DraftCard } from './DraftCard';
 import { cardSince, setRerunner } from '@/engine/continue-request';
 import { type PartOutcome, skippedText } from '@/engine/multi-run';
 import { Icon } from './Icon';
-import type { AnswerSource } from '@/engine/answer-source';
+import type { AnswerSource, GivenNote } from '@/engine/answer-source';
 import { type MessageAction, MessageBubble } from './MessageBubble';
 import { shareAsPdf } from './share-chat';
 import { showDialog } from '@/ui/Dialog';
@@ -327,7 +333,7 @@ import {
   shareSheet,
   watchRecordings,
 } from '@/engine/shared-doc';
-import { fileMatchesPart, type Attachment } from '@/engine/shared-doc-logic';
+import { fileGist, fileMatchesPart, type Attachment } from '@/engine/shared-doc-logic';
 import { askCameraState, setAskShot, setShooter } from '@/engine/ask-camera';
 import {
   clipName,
@@ -610,6 +616,8 @@ export function AskScreen({
   /** A spoken answer is still being said: background passes are held until the voice is idle. */
   const awaitingVoiceRef = useRef(false);
   const busyRef = useRef(true);
+  /** An answer given up on (nothing happened for STALL_MS) that has not ended yet. */
+  const windingRef = useRef<Promise<void> | null>(null);
   /** A Shortcut waiting for the answer to this question (app-intents-logic.ts answerKey). */
   const intentReplyRef = useRef<{ token: string; q: string } | null>(null);
   const askRef = useRef<(q: string, followUp?: boolean, heard?: Heard) => void>(() => {});
@@ -907,6 +915,13 @@ export function AskScreen({
   /** First use of voice chat or the live camera: what it is, once (listen-intro.ts). */
   const [modeHint, setModeHint] = useState<string | null>(null);
   const noticeList = useNotices();
+  // Undone from the status line (app-settings.ts report): the change is gone, and its line in the
+  // chat with it. An Undo that failed, or that waits for Approve, leaves the line: it holds.
+  useEffect(() => {
+    const undone = (x: ChatMessage) =>
+      !!x.after && noticeList.some((n) => n.key === `${x.after}:done`);
+    setMessages((m) => (m.some(undone) ? m.filter((x) => !undone(x)) : m));
+  }, [noticeList]);
   const dark = useScheme() === 'dark' || offRecord;
   // The keyboard covers the home indicator / navigation bar, so no room is kept for it then.
   const keyboardUp = useKeyboardUp();
@@ -1245,6 +1260,9 @@ export function AskScreen({
         if (bargeWaitRef.current) armBargeWait(bargeWaitRef.current.replyId);
       }),
       SidekickNative.addListener('onQuestion', (e) => {
+        console.log(
+          `[ask] spoken question received${busyRef.current ? ': waits for the answer under way' : ''}`,
+        );
         clearBargeWait();
         // Voice chat: every line is said to Sidekick (no name, nothing to sort out as overheard);
         // one that comes while it answers waits its turn, never dropped.
@@ -2386,7 +2404,8 @@ export function AskScreen({
     busyRef.current = true;
     bargedRef.current = false;
     stopReasonRef.current = null;
-    answerOver();
+    // One given up on may still be ending: it stays stopped, and is waited for below.
+    if (!windingRef.current) answerOver();
     // This is the question a Shortcut is waiting on: its answer is handed back when it ends.
     const replyTo = intentReplyRef.current?.q === q ? intentReplyRef.current : null;
     if (replyTo) intentReplyRef.current = null;
@@ -2532,16 +2551,30 @@ export function AskScreen({
       const showStep = (line: string) => {
         if (answered || gaveUp) return;
         watch.step(line, Date.now());
-        setProgress(line);
+        setProgress(progressLine(line, 0));
       };
-      showStep(imagePath ? 'Looking…' : 'Thinking…');
+      showStep(imagePath ? 'Looking…' : THINKING);
       let giveUp: (r: 'stalled') => void = () => {};
       const stalled = new Promise<'stalled'>((res) => (giveUp = res));
       tick = setInterval(() => {
         const now = Date.now();
-        if (watch.stalled(now, approvalWaiting())) giveUp('stalled');
-        else if (!answered && !gaveUp) setProgress(watch.line(now));
+        const reading = readingPromptIn(now);
+        // Background reads stay behind this question however long the one it waits for takes.
+        if (reading) holdBackground();
+        if (watch.stalled(now, approvalWaiting(), lastSignOfLife(now))) giveUp('stalled');
+        else if (!answered && !gaveUp) {
+          // A bare "Thinking…" while a prompt is read in: it says what it waits for.
+          if (reading && watch.status === THINKING) watch.step(GETTING_READY, now);
+          setProgress(watch.line(now));
+        }
       }, 1000);
+      // The answer before this one was given up on and has not ended yet: until it has, letting
+      // the model answer again would let that one go on too.
+      if (windingRef.current) {
+        await windingRef.current;
+        // Unless Stop was pressed on this one meanwhile.
+        if (!stopReasonRef.current) answerOver();
+      }
       // The background passes are stopped so the question has the model at once. Under the
       // watch, and never waited on for long: a pass that never ended held the question on
       // "Thinking…" for minutes, before it was even sorted (phone, vc17).
@@ -2556,6 +2589,22 @@ export function AskScreen({
         STOP_WAIT_MS,
       );
       if (!passesEnded) console.log(`[ask] background passes still ending; asking anyway`);
+      // What a bubble shows is kept with its saved exchange (shown-keep.ts), so it is there after
+      // the screen is made again or the app was closed. What comes before the answer is saved
+      // waits for it.
+      const savedAt = new Map<string, number>();
+      const early = new Map<string, Partial<ChatMessage>>();
+      const keep = (id: string, patch: Partial<ChatMessage>, asked: string) => {
+        const at = savedAt.get(id);
+        if (at == null) early.set(id, { ...early.get(id), ...patch });
+        else keepShown(at, patch, asked);
+      };
+      const keepResult = (id: string, x: Answer, patch: Partial<ChatMessage>, asked: string) => {
+        const at = x.momentId ?? x.savedId;
+        if (at == null) return;
+        savedAt.set(id, at);
+        keep(id, { ...early.get(id), ...patch }, asked);
+      };
       // offTheRecord: uses all memories, saves nothing (assistant.ts).
       const opts = {
         keepHistory,
@@ -2563,13 +2612,23 @@ export function AskScreen({
         spoken: voiced,
         // Progress as it happens, until the first words of the answer replace it.
         onStatus: showStep,
-        onFound: (media: ChatMedia[]) =>
+        onFound: (media: ChatMedia[]) => {
           setMessages((m) =>
             patchMessage(m, replyId, { media: withoutPosted(media, postedPhotos(m)) }),
-          ),
+          );
+          // Before the answer is there, its own media take their place (resultPatch).
+          if (shownFinal)
+            keep(replyId, { media: withoutPosted(media, postedPhotos(messagesRef.current)) }, q);
+        },
         // The note from memory the answer was drawn from: a source line under it.
-        onSource: (source: AnswerSource) =>
-          setMessages((m) => patchMessage(m, replyId, { source })),
+        onSource: (source: AnswerSource, note: GivenNote) => {
+          setMessages((m) => patchMessage(m, replyId, { source }));
+          void noteRef(note).then((sourceRef) => {
+            if (!sourceRef) return;
+            setMessages((m) => patchMessage(m, replyId, { sourceRef }));
+            keep(replyId, { sourceRef }, q);
+          });
+        },
         ...(again?.lookup ? { forceLookup: true } : {}),
         routine: !!routine,
         voiceAnswer: speak,
@@ -2586,6 +2645,7 @@ export function AskScreen({
             const patch = webOfferPatch(q);
             recordOffers(patch);
             setMessages((m) => patchMessage(m, replyId, patch));
+            keep(replyId, patch, q);
           }
         },
         // The answer said something was done and no tool did it: the correction goes under it.
@@ -2601,7 +2661,7 @@ export function AskScreen({
           bubbleId = id;
           const part = { index: i, of, question };
           answered = false;
-          showStep('Thinking…');
+          showStep(THINKING);
           setPhase('thinking');
           setMessages((m) =>
             i
@@ -2626,16 +2686,14 @@ export function AskScreen({
           if (done.text) saidBefore += `${done.text}\n`;
           const patch = resultPatch(done, o.question);
           recordOffers(patch);
-          setMessages((m) =>
-            patchMessage(m, partId(i), {
-              ...patch,
-              stopped: o.state === 'stopped' || undefined,
-            }),
-          );
+          const stopped = o.state === 'stopped' || undefined;
+          setMessages((m) => patchMessage(m, partId(i), { ...patch, stopped }));
+          keepResult(partId(i), done, { ...patch, stopped }, o.question);
         },
         onPartWebOffer: (i: number, question: string) => {
           recordOffers({ webAsk: { question } });
           setMessages((m) => patchMessage(m, partId(i), { webAsk: { question } }));
+          keep(partId(i), { webAsk: { question } }, question);
         },
       } as Parameters<typeof answerQuestion>[3];
       /** Whether the search window may open by itself now (browser-logic.ts mayOpenSearchWindow). */
@@ -2763,6 +2821,7 @@ export function AskScreen({
           ms: Date.now() - t0,
           ttftMs: 0,
           local: true,
+          savedId: made.savedId,
           links: plan.kind === 'reply' ? plan.links : undefined,
           media:
             plan.kind === 'reply' && plan.picture
@@ -2796,6 +2855,8 @@ export function AskScreen({
           attachedNow: !!manyNow || !!fileNow,
           // A question answered from memory still has the file's best matching parts with it.
           fileMatches: att ? (q: string) => fileMatchesPart(att, q) : undefined,
+          // What a question is read against to see whether it is about the file at all.
+          fileGist: att ? (q: string) => fileGist(att, q) : undefined,
           // What "send this" attaches: the kept file, or the picture itself (share.ts).
           attachedFile: att?.keptPath
             ? { path: att.keptPath, name: att.name }
@@ -2858,11 +2919,19 @@ export function AskScreen({
       watch.finish();
       if (first === 'stalled') {
         // Nothing happened for minutes: stop it and say so, instead of a line that never ends.
+        // Stopped as by the Stop button: its later steps get nothing, so nothing is looked up or
+        // done after the line that says so. It stays stopped until it has ended (windingRef).
         gaveUp = true;
-        answering.catch(() => {});
+        stopAnswer();
+        const winding = woundDown(answering, () => lastSignOfLife(Date.now())).then((ended) => {
+          if (!ended) console.log('[ask] the answer given up on has not ended');
+          if (windingRef.current !== winding) return;
+          windingRef.current = null;
+          if (!busyRef.current) answerOver();
+        });
+        windingRef.current = winding;
         stopResearch();
         stopPicture();
-        cancelLlm();
         const waitedOn = watch.status;
         console.log(`[ask] no progress for ${STALL_MS / 1000} s (${logLabel(waitedOn)}); stopped`);
         const message = t(imagePath ? STALLED_PHOTO_TEXT : STALLED_TEXT);
@@ -2961,8 +3030,21 @@ export function AskScreen({
             : []),
         ]);
       else if (r.quiet) {
-        // The tool's own status line (with Undo) says it: no answer bubble for the question.
-        setMessages((m) => m.filter((x) => x.id !== replyId));
+        // The tool's own status line (with Undo) says it: no answer bubble, but the faint line the
+        // chat keeps after a restart stays under the question, so no request ends with nothing
+        // once the status line has gone (emulator, 23 Dec). Until then it waits (after).
+        const after = notices.fading();
+        setMessages((m) =>
+          r.text.trim()
+            ? patchMessage(m, replyId, {
+                text: r.text,
+                pending: false,
+                info: true,
+                stopped,
+                ...(after ? { after } : {}),
+              })
+            : m.filter((x) => x.id !== replyId),
+        );
         setSpeakingId(null);
       } else {
         const patch = resultPatch(r, q);
@@ -2976,18 +3058,18 @@ export function AskScreen({
             ...(r.picture ? { versions: undefined, version: undefined } : {}),
           }),
         );
+        keepResult(replyId, r, { ...patch, stopped }, q);
       }
       shownFinal = true;
       // Pictures in answers: the lead picture of the Wikipedia article the answer used, with its
       // credit, under the answer once it is there (web/lead-picture.ts; Online and the setting on).
       if (!stopped && !r.quiet && !r.picture && r.web?.length) {
         const web = r.web;
-        const momentId = r.momentId;
         void leadPictureFor(web).then((leadPicture) => {
           if (!leadPicture) return;
           setMessages((m) => patchMessage(m, replyId, { leadPicture }));
           // Kept with the saved reply, so the chat draws it again after a restart.
-          if (momentId != null) void saveShownPicture(momentId, leadPicture).catch(() => {});
+          keep(replyId, { leadPicture }, q);
         });
       }
       // iPhone: the model chose the camera (look) and there is no live camera to look through
@@ -3061,7 +3143,7 @@ export function AskScreen({
         failed: answerFailed,
       });
       stopReasonRef.current = null;
-      answerOver();
+      if (!windingRef.current) answerOver();
       if (replyTo)
         SidekickNative.kvSet(
           answerKey(replyTo.token),
@@ -3203,6 +3285,7 @@ export function AskScreen({
         at: m.at,
         from: m.failed ? undefined : { text: m.text, momentId: m.momentId },
         to: next.failed ? undefined : next.text,
+        shown: { card: next.card, shown: shownOf(withoutBarredOffers(next, q.text)) },
       }).catch((e) => {
         console.log(`[chat] keeping the shown version failed: ${errorLabel(e)}`);
         return m.momentId;
@@ -3528,6 +3611,8 @@ export function AskScreen({
     dropPhoto();
     dropMore();
     setScreen(null);
+    // A text read aloud, or left paused, ends with its chat.
+    reader.current?.stop();
     clearBargeWait();
     setQueue(() => []);
     owedRef.current = [];
