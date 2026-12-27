@@ -6,10 +6,12 @@ import {
   allowApprovals,
   approvalCard,
   approvalsAsked,
+  approvalsLapsed,
   approvalWaiting,
   beginApprovalRequest,
   endApprovalRequest,
   type DraftCard,
+  onApprovalLapsed,
   onApprovalWaiting,
   postDraftCard,
   withdrawApprovalSince,
@@ -51,6 +53,7 @@ import {
   askLlmInBackground,
   askLlmSide,
   backgroundPreemptions,
+  cancelLlm,
   ensureLlm,
   llmLoadCount,
   reloadOnCpu,
@@ -651,7 +654,17 @@ setChatStartSource(() => chatPrompt(conversation().state));
 // A request whose card waits for a tap uses the model for nothing more: the chat's start is read
 // in meanwhile (llm.ts readTurn), so the next answer does not read the history itself.
 // (Optional calls: tests replace these modules with only what they use.)
-onApprovalWaiting?.(setWaitingOnTap?.(approvalWaiting) ?? (() => {}));
+// Not before the check beside the card has asked its passes: a prompt read then went in front of
+// that check (Pixel 5, 27 Dec: `pass=told … queue 7809 ms`).
+let checksBeside = 0;
+const tapAlone = setWaitingOnTap?.(() => approvalWaiting() && !checksBeside) ?? (() => {});
+onApprovalWaiting?.(tapAlone);
+// The person wrote again, so the card closed with nothing done: the check beside it has nothing
+// left to guard. Its pass is stopped and the rest are not asked (confirmNow), so the new message
+// does not wait for them (Pixel 5, 27 Dec: `pass=told` ran in front of the next question's own).
+onApprovalLapsed?.(() => {
+  if (checksBeside) cancelLlm();
+});
 // Forgetting a fact takes it out of the chat too: the turns that carry it and the summary's
 // sentences (memory/forget-scope-logic.ts); the model's chat starts again from what is left.
 afterFactsForgotten?.push((needles) => {
@@ -2723,7 +2736,20 @@ async function answerRequest(
       if (!c) return null;
       const was = decisionLabel(decision);
       const t0 = Date.now();
-      const final = await c().catch(() => null);
+      const lapsed = beside ? approvalsLapsed() : 0;
+      const dropped = () => beside && approvalsLapsed() !== lapsed;
+      if (beside) checksBeside++;
+      const final = await c(dropped)
+        .catch(() => null)
+        .finally(() => {
+          if (!beside) return;
+          checksBeside--;
+          tapAlone();
+        });
+      if (dropped()) {
+        console.log(`[decide] the card closed: its check dropped after ${Date.now() - t0} ms`);
+        return null;
+      }
       const changed = !!final && decisionLabel(final.decision) !== was;
       const where = beside ? 'beside the card' : 'before the tool';
       // Read now, also when the pick stands: not read again after the answer.
@@ -3003,6 +3029,13 @@ async function answerRequest(
         } else startDraft(decision.tool);
         if (draft.card && draft.drawn && !decision.args) await draft.drawn;
         const people = personNow();
+        // The photo sent with the request, else the one the chat's last exchange was about: what
+        // "this photo" is to a message. The card shows it before anything goes.
+        const photoToSend =
+          photoNow ??
+          (opts?.routine || opts?.part || opts?.attachedFile
+            ? null
+            : (chatPicture(offRecord)?.path ?? null));
         const fill: ToolPick | null = decision.args
           ? { offered: [decision.tool], tool: decision.tool, args: decision.args, ms: 0 }
           : await fillTool(question, decision.tool, {
@@ -3022,6 +3055,7 @@ async function answerRequest(
               // two alarms read 275 tokens, the alarm after a start 195).
               recent: fillRecent(recent, !!offeredPrevious, !!decision.previous),
               people,
+              ...(photoToSend || opts?.attachedFile ? { sentFile: true } : {}),
               ...(recentTurn ? { chat: recentTurn } : {}),
               ...(decision.needed ? { sure: true } : {}),
               ...(!photoNow && !opts?.attached && !chatPicture(offRecord)
@@ -3149,7 +3183,7 @@ async function answerRequest(
                 }
               : {}),
             attach: {
-              photo: photoNow,
+              photo: photoToSend,
               file: opts?.attachedFile,
               gathered: gathered?.map((i) => ({ path: i.path!, name: i.name ?? '', mime: i.mime })),
             },

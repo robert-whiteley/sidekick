@@ -206,8 +206,8 @@ The ledger shows a FAIL here and the fix was never checked on a phone. Do these 
 
 ### 1f. Engine and timing
 
-- [ ] **R34** `engine-kv-prefix-cache`: `claude-kv-cache` 1.1-1.2 (the saved-file half is N4). Open once and wait for `sorter prompt at start: prefill done`; force-stop, open, at once "What is
-  17 times 23?", then "Make it shorter". **Pass:** `saved prompt memory: ... loaded in` under 5 s; first
+- [ ] **R34** `engine-kv-prefix-cache`: `claude-kv-cache` 1.1-1.2 (the saved-file half is N4). Open once and wait for `sorter prompt at start: prefill done`; force-stop, open, at once "Who wrote
+  Hamlet?" (not a sum: the calculator does it, with no answer time), then "Make it shorter". **Pass:** `saved prompt memory: ... loaded in` under 5 s; first
   word no slower than the 7 Dec numbers (1.47 s ttft; follow-up 1.45 s).
 - [ ] **R35** `engine-continuous-context`: `claude-kv-cache` 3.1. About 10,000 tokens of talk (a few dozen
   turns), then ask about the first thing said. **Pass:** answered from the summary or memory search; more
@@ -714,7 +714,9 @@ Wi-Fi for downloads, then aeroplane mode (`adb shell cmd connectivity airplane-m
 Start the long runs at the end of a day; read the logs after.
 
 - [ ] **N1** `latency-empty-chat-first-word`: `claude-latency` 1.1. New chat, idle 60 s, "What is the
-  tallest mountain in Scotland?". **Pass:** first word under 3 s (target 2 s); write sorter and answer ttft.
+  tallest mountain in Scotland?". **Pass:** three passes with no `base read` or `queue` line
+  between; write each ttft and the first word (5 to 7 s; under 3 s, the old limit, is out of reach on a
+  Pixel 5 with the look's safety pass in: `perf-phone-1227`).
 - [ ] **N2** `latency-first-word-pixel5`: `claude-latency` 1.3. Compact once (about 12 turns) with a photo,
   a file and two answers recent, then a standalone question. **Pass:** first word under 7 s; no `chat is
   full` line.

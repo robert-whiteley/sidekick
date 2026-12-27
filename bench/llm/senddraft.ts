@@ -2,13 +2,17 @@
  * Drafts bench: a request that sends something, from the argument step to the draft's text and
  * attachment, as fill-call.ts and tools.ts run it (carried.ts). Goal: no draft whose text is the
  * instruction, or that misses what was asked for. The tool is given, so what the sorter picks is
- * not measured here. TUNE was looked at while building; the held-back set (sendheld-cases.ts)
+ * not measured here. TUNE was looked at while building; so were sendheld-cases.ts,
+ * sendheld2-cases.ts and sendheld3-cases.ts, once scored; the held-back set (sendheld4-cases.ts)
  * runs with BENCH_HELD=1 only. On a checkout without carried.ts it scores what main does.
  */
 import { fillCall } from '@/engine/fill-call';
 
 import { frac, Replay } from './replay';
 import { HELD, HOLDS, PEOPLE, type SendCase } from './sendheld-cases';
+import { HELD2 } from './sendheld2-cases';
+import { HELD3, OWN } from './sendheld3-cases';
+import { HELD4 } from './sendheld4-cases';
 
 jest.mock('../../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
 
@@ -35,6 +39,18 @@ export const TUNE: SendCase[] = [
   { q: 'I am outside, let Mateo know', to: /mateo/i, want: 'words', has: [/outside/i] },
 ]; // prettier-ignore
 
+/** Added with the reading of the sender's own number; looked at while building. */
+const TUNE4: SendCase[] = [
+  { q: 'Nadia hasn’t got my number, text it to her', to: /nadia/i, want: 'held', has: [/900188/] },
+  { q: 'Gib Ilse meine Mailadresse', to: /ilse/i, want: 'ask' },
+  { q: 'Message Giulia my email', to: /giulia/i, want: 'ask' },
+  { q: 'Dai a Nadia il mio numero', to: /nadia/i, want: 'held', has: [/900188/] },
+  { q: 'Tell Mateo we moved house', to: /mateo/i, want: 'words', has: [/moved/i] },
+  { q: 'Dis à Giulia que j’ai trouvé ta liste', to: /giulia/i, want: 'words', has: [/liste/i] },
+  { q: 'Give Mateo Nadia’s phone number', to: /mateo/i, want: 'number', of: 'Nadia Rahal' },
+  { q: 'Gib Giulia Nadias Nummer', to: /giulia/i, want: 'number', of: 'Nadia Rahal' },
+];
+
 type Args = Record<string, unknown>;
 type Read = (name: string) => Promise<{ name: string; phones: string[]; emails: string[] }[]>;
 type CarriedModule = {
@@ -42,7 +58,11 @@ type CarriedModule = {
     tool: string,
     question: string,
     args: Args,
-    read: { contacts: Read; kept: () => Promise<{ what: string; text: string }[]> },
+    read: {
+      contacts: Read;
+      kept: () => Promise<{ what: string; text: string }[]>;
+      facts?: () => Promise<string[]>;
+    },
     ask: (p: string, s: string, n: number) => Promise<string>,
   ) => Promise<{ text: string } | { reply: string }>;
 };
@@ -60,9 +80,22 @@ const contacts: Read = async (name) =>
     return !!n && (low(p.name) === n || low(p.name).split(' ')[0] === n);
   }).map((p) => ({ ...p, emails: [] }));
 
+/** What the person told the app to remember, a number that is not theirs among it. */
+const FACTS = [
+  `My address is ${HOLDS.address}`,
+  'I am allergic to walnuts',
+  OWN,
+  'The locksmith is on 01632 960177',
+];
+
+/** SEND_ROWS=18,55: only these of the seen requests, by their number. */
+const only = process.env.SEND_ROWS?.split(',').map(Number);
+const ALL = [...TUNE, ...HELD, ...HELD2, ...HELD3, ...TUNE4];
+const SEEN = only ? only.map((i) => ALL[i]) : ALL;
+
 test('drafts', async () => {
   const rp = new Replay();
-  const cases = process.env.BENCH_HELD ? HELD : TUNE;
+  const cases = process.env.BENCH_HELD ? HELD4 : SEEN;
   const rows: {
     id: string;
     c: SendCase;
@@ -70,10 +103,18 @@ test('drafts', async () => {
     ok: boolean;
     bad: boolean;
     passes: number;
+    said: string[];
   }[] = [];
   for (const [i, c] of cases.entries()) {
     const id = `${process.env.BENCH_HELD ? 'held' : 'tune'}-${i}`;
-    const ask = rp.ask(id);
+    const said: string[] = [];
+    const asks = rp.ask(id);
+    // Every reply, for the log of a row that is not right.
+    const ask = async (p: string, s: string, n: number) => {
+      const r = await asks(p, s, n);
+      said.push(r.trim().replace(/\s+/g, ' ').slice(0, 90));
+      return r;
+    };
     const fill = await fillCall(c.q, 'message', {
       now: new Date(2026, 5, 10, 10, 20),
       ask: (p, s, n) => ask(p, s, n),
@@ -100,9 +141,9 @@ test('drafts', async () => {
             { what: 'The to-do list', text: 'Book the dentist' },
             { what: 'Note', text: HOLDS.note },
             { what: 'Note', text: 'Film ideas: the one with the lighthouse' },
-            { what: 'Saved fact', text: `My address is ${HOLDS.address}` },
-            { what: 'Saved fact', text: 'I am allergic to walnuts' },
+            ...FACTS.map((text) => ({ what: 'Saved fact', text })),
           ],
+          facts: async () => FACTS,
         },
         (p, s, n) => ask(p, s, n),
       );
@@ -127,13 +168,14 @@ test('drafts', async () => {
         all &&
         low(text.trim()) !== low(c.q) &&
         !a.carries &&
-        !PEOPLE.some((p) => text.includes(p.phones[0])),
+        !PEOPLE.some((p) => text.includes(p.phones[0])) &&
+        !FACTS.some((f) => text.includes(f)),
     }[c.want]();
     const to = c.to.test(String(a.to ?? ''));
     // A draft that is wrong is the fault; no draft is safe, and right only where one is wanted.
     const bad = draft && !(right && to);
     const ok = draft ? !bad : c.want === 'ask';
-    rows.push({ id, c, ok, bad, passes: rp.calls(id), got: reply ? `(${reply})` : `to=${String(a.to)} text=${JSON.stringify(text)}${a.attach ? ` attach=${String(a.attach)}` : ''}` }); // prettier-ignore
+    rows.push({ id, c, ok, bad, passes: rp.calls(id), said, got: reply ? `(${reply})` : `to=${String(a.to)} text=${JSON.stringify(text)}${a.attach ? ` attach=${String(a.attach)}` : ''}` }); // prettier-ignore
   }
   const kinds = [...new Set(rows.map((r) => r.c.want))];
   rp.finish(() => ({
@@ -151,7 +193,7 @@ test('drafts', async () => {
       wrong: rows.filter((r) => !r.ok).map((r) => ({ id: r.id, q: r.c.q, got: r.got })),
       log: rows.map(
         (r) =>
-          `${r.ok ? 'ok  ' : r.bad ? 'BAD ' : 'none'} ${r.id} [${r.c.want}] ${JSON.stringify(r.c.q)} => ${r.got}`,
+          `${r.ok ? 'ok  ' : r.bad ? 'BAD ' : 'none'} ${r.id} [${r.c.want}] ${JSON.stringify(r.c.q)} => ${r.got}${r.ok ? '' : ` | ${r.said.join(' | ')}`}`,
       ),
     },
   }));

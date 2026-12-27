@@ -18,7 +18,7 @@
  * "I do not have access to any information about cars crossing a road" while 28 pictures of them
  * were stored (15 main emulator runs, 21 to 23 Dec). A question of its own
  * is asked there (SEEN_SYSTEM). Its yes alone let common knowledge through (8 of 15 held-back
- * ordinary questions, "how many provinces …"), so SIGHT_SYSTEM and then OWN_SYSTEM must agree
+ * ordinary questions, "how many provinces …"), so SIGHT_SYSTEM and then SEEN_OWN_SYSTEM must agree
  * before the pictures are looked through: an ordinary question stays out before anything else.
  *
  * Pure; the call is decide.ts's (aboutSight), and assistant.ts asks it too where a pick did not
@@ -126,7 +126,7 @@ export const seenPrompt = (question: string) =>
  * The last word on a request two readings take for something seen: could only somebody who was there
  * answer it, or anybody with an encyclopedia? Made-up cases, none in a bench.
  */
-export const OWN_SYSTEM =
+export const SEEN_OWN_SYSTEM =
   'You do not answer messages. You only say, with one letter, who could answer a message, whatever its language.\n' +
   'A: only somebody who was there with the person: it is about their own things, or about what was around them at some moment\n' +
   'B: anybody with an encyclopedia or the internet: it is about the world in general, a kind of thing, a famous place or person\n' +

@@ -49,6 +49,11 @@ export function telephonyStatus(): TelephonyStatus {
   }
 }
 
+/** This Android build has no call log permission (a store release): the call log is never read. */
+export function callLogMissing(): boolean {
+  return Platform.OS === 'android' && telephonyStatus().declared === false;
+}
+
 const CARD_KEY = 'telephony.assistantCard.v1';
 
 function kv() {

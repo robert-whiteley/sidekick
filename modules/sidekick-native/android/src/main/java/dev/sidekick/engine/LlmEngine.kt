@@ -286,7 +286,10 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     val keptKind =
       if (opts.scratch) {
         if (opts.system != null && bases[ChatSeed.key(opts.system, emptyList())]?.isAlive == true) "hit" else if (opts.diskSystem) "disk" else "miss"
-      } else if (opts.keepHistory && conversation?.isAlive == true) "chat" else "miss"
+      } else if (opts.keepHistory && conversation?.isAlive == true) "chat"
+      // A chat that starts again: whether its start (system prompt and turns) was read in ahead.
+      else if (bases[ChatSeed.key(opts.system, ChatSeed.exchanges(opts.turns))]?.isAlive == true) "hit"
+      else "miss"
     val conv =
       try {
         if (opts.scratch) {
@@ -462,6 +465,25 @@ class LlmEngine(private val cacheDir: String, private val nativeLibDir: String, 
     val e = engine ?: return false
     baseFor(e, system, ChatSeed.exchanges(turns), side)
     return true
+  }
+
+  /**
+   * Reads [system] (a check's fixed prompt) in and saves its state on disk, keeping nothing in
+   * memory: read as a kept base ([prepare]) each check pushed one of the few kept prompts out, the
+   * chat's history among them, and the next answer read it again (Pixel 5, 27 Dec: `pass=answer
+   * kept=miss prepare=3661ms`). False when no model is loaded or its state can't be saved.
+   */
+  @Synchronized
+  fun readToDisk(system: String): Boolean {
+    val e = engine ?: return false
+    if (hasSavedState(system)) return true
+    readingKey = ChatSeed.key(system, emptyList())
+    try {
+      dispose(fromDisk(e, system) ?: return false, "check prompt")
+    } finally {
+      readingKey = null
+    }
+    return hasSavedState(system)
   }
 
   private fun keepUndoCopy(chat: Conversation, undoable: Boolean, offRecordChat: Boolean) {

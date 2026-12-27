@@ -6,7 +6,7 @@
 import { decideRequest } from '@/engine/decide';
 import { CAMERA_STATE } from '@/engine/decide-logic';
 import {
-  OWN_SYSTEM,
+  SEEN_OWN_SYSTEM,
   parseSight,
   SEEN_SYSTEM,
   SIGHT_SYSTEM,
@@ -100,7 +100,7 @@ describe('pictures kept, and a request sorted elsewhere', () => {
   });
   test.each([
     ['the sight check', SIGHT_SYSTEM],
-    ['who could answer', OWN_SYSTEM],
+    ['who could answer', SEEN_OWN_SYSTEM],
   ])('a no from %s keeps it out, marked as asked about something seen', async (_n, system) => {
     mockNo = system;
     const d = await sort(['answer'], 'A', { device });
