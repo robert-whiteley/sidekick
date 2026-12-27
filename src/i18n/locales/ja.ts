@@ -1,6 +1,8 @@
 /** Japanese. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
   'No alarm is set.': 'アラームは設定されていません。',
+  'The download has stalled. Sidekick keeps trying.':
+    'ダウンロードが止まっています。Sidekickは引き続き試します。',
   'To set one, say the time.': '設定するには時刻を言ってください。',
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     '実行していません。何も設定、送信、変更していません。別の言い方で試してください。',
@@ -1733,6 +1735,8 @@ const table: Record<string, string> = {
   'Ask Sidekick about this page': 'このページについてSidekickに聞く',
   'Tap a result and I will read it for you.': '結果をタップすると、私が読みます。',
   'Reading this page for your question…': '質問のためにこのページを読んでいます…',
+  'This page asks for a check. You can complete it here yourself, or close this window and carry on without the web answer.':
+    'このページは確認を求めています。ここでご自身で確認を済ませるか、このウィンドウを閉じてウェブの回答なしで続けてください。',
   'This page asks for a check. Go back and open another result.':
     'このページは確認を求めています。戻って別の結果を開いてください。',
   'Your question about this page': 'このページについての質問',
@@ -1765,6 +1769,16 @@ const table: Record<string, string> = {
   'Pictures in answers': '回答に画像を表示',
   'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
     '回答が使った Wikipedia 記事の画像を作者とライセンス付きで表示します（オンライン検索がオンのとき。オフでデータを節約）。',
+  'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Seeing on in Context (top right), then ask again.':
+    'ライブカメラがオフなので、今は何も見えません。カメラボタンをタップして写真を撮るか、右上の「コンテキスト」で「見る」をオンにして、もう一度聞いてください。',
+  'Switch Seeing on in Context (top right) to turn the camera on.':
+    'カメラをオンにするには、右上の「コンテキスト」で「見る」をオンにしてください。',
+  'Switch Seeing on in Context (top right) so I can see.':
+    '私に見えるように、右上の「コンテキスト」で「見る」をオンにしてください。',
+  'On iPhone the live camera works while Sidekick is open: switch Seeing on in Context (top right), then ask what it sees or ask it to watch for something. iPhone apps can’t film in the background, so nothing is recorded while it is closed and there is no video; what the camera saw while open is kept as pictures in your memory (not while Off the record). A photo you take is kept if Remember photos is on.':
+    'iPhoneでは、Sidekickを開いている間だけライブカメラが使えます。右上の「コンテキスト」で「見る」をオンにして、何が見えるか聞いたり、何かを見張るよう頼んだりしてください。iPhoneのアプリはバックグラウンドで撮影できないため、閉じている間は何も記録されず、動画もありません。開いている間にカメラが見たものは画像としてメモリーに残ります（「オフレコ」の間は残りません）。撮った写真は「写真を覚える」がオンなら保存されます。',
+  'This iPhone has too little memory to watch with the camera while I answer. Ask what I see instead, with Seeing on in Context.':
+    'このiPhoneはメモリーが少ないため、回答しながらカメラで見張ることができません。代わりに「コンテキスト」の「見る」をオンにして、何が見えるか聞いてください。',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     '個人の自宅の場所や、その人のほかの個人情報を探すお手伝いはできません。検索もしていません。',
   '{name} is in your contacts, with no address saved.':

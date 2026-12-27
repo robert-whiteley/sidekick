@@ -53,10 +53,21 @@ import { type Notifying, type ScopeNote, settledNotifications } from './notifica
 import { settledRepeat } from './repeat-parts-logic';
 import { settledEnd } from './repeat-end-logic';
 import { settledAlarmDay, settledDay } from './said-day';
+import {
+  CALLER_FILLED,
+  CALLER_SYSTEM,
+  CALLER_TOKENS,
+  callerArgs,
+  callerPrompt,
+  mayBeCallerCall,
+  parseCaller,
+} from './caller-pick-logic';
 import { settledSetting, settledWhose, strayDelete } from './setting-fill-logic';
+import { whoInChat, whoNamed } from './who-named';
 import { settledWhen } from './spoken-when';
 import { settingNamedIn } from './settings-registry';
-import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
+import { withoutSpecWords } from './spec-words';
+import { isWholeInstruction, WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import {
   fillAsk,
   fillRetryPrompt,
@@ -95,6 +106,11 @@ export type ToolPick = {
   reply?: string;
   /** Why the arguments were asked for a second time ([retryLabel]); absent when they were not. */
   retry?: string;
+  /**
+   * Another tool's call, settled by a reading of the request itself (caller-pick-logic.ts): it
+   * takes the pick's place, and the pick's own check is not asked for it (assistant.ts).
+   */
+  settled?: true;
   ms: number;
 };
 
@@ -160,6 +176,12 @@ export type FillContext = {
    * a recipient that is no contact is asked for once more with this name (unknownWhoReason).
    */
   people?: string[];
+  /** Whether a contact has this as a name, in whole words; [contacts] also takes the start of one. */
+  contactNamed?: (name: string) => Promise<boolean>;
+  /** The exchange just before, for who a request that only points at someone means (who-named.ts). */
+  chat?: { q: string; a: string };
+  /** The request is the reply to "Who do you mean?". */
+  answersWho?: boolean;
   /** Told when the recipient was asked for once more ([people]), for the log. */
   onWhoAsked?: () => void;
   /**
@@ -173,6 +195,11 @@ export type FillContext = {
   /** A check moved the request to this tool from another pick (Decision.moved). */
   moved?: boolean;
   /**
+   * No picture or file came with the request and the chat is about none: a translate call that
+   * still has no words to translate after they were asked for has nothing to translate.
+   */
+  noPicture?: boolean;
+  /**
    * The apps and people with notifications waiting and the installed apps, read when a clear or
    * snooze came back with no app (notification-scope-logic.ts); nothing known by default.
    */
@@ -180,6 +207,10 @@ export type FillContext = {
   /** Told how whose notifications were settled, with the arguments as the pass wrote them. */
   onScope?: (how: ScopeNote, before: Record<string, unknown>) => void;
 };
+
+/** Said to the argument step asked again after it declined a settled pick (FillContext.sure). */
+export const SETTLED_NOTE =
+  'this tool is the right one: the answer to the request depends on what it reads';
 
 /**
  * The arguments of a call the argument step declined although the pick is settled
@@ -272,7 +303,27 @@ export async function fillCall(
   ctx: FillContext,
 ): Promise<ToolPick | null> {
   const g = await filledCall(question, tool, ctx);
-  if (!g?.tool || g.error) return g;
+  if (!g) return g;
+  if (CALLER_FILLED.has(tool)) {
+    // The ringer made silent, or a call to nobody the phone knows, may be a request about Sidekick
+    // saying callers' names (caller-pick-logic.ts): read once more before it goes any further.
+    const to = typeof g.args.to === 'string' ? g.args.to.trim() : '';
+    const known = to && ctx.contacts ? (await ctx.contacts(to).catch(() => 1)) > 0 : undefined;
+    const names = mayBeCallerCall(tool, g, known)
+      ? parseCaller(
+          await ctx.ask(callerPrompt(question), CALLER_SYSTEM, CALLER_TOKENS).catch(() => ''),
+        )
+      : null;
+    if (names)
+      return {
+        offered: [...g.offered, 'app_setting'],
+        tool: 'app_setting',
+        args: callerArgs(names),
+        settled: true,
+        ms: g.ms,
+      };
+  }
+  if (!g.tool || g.error) return g;
   // A delete of the phone's own data that ended at an unrelated act (setting-fill-logic.ts).
   const said = await strayDelete(question, g.tool, g.args ?? {}, ctx.ask, ctx.moved);
   return said
@@ -320,7 +371,9 @@ async function filledCall(
       p,
       system,
       fillTokens(tool),
-      ctx.onArgs ? (t) => ctx.onArgs?.(partialArgs(t)) : undefined,
+      ctx.onArgs
+        ? (t) => ctx.onArgs?.(withoutSpecWords(spec, partialArgs(t), question))
+        : undefined,
     ).catch(() => '');
     const call = parseFillReply(reply, tool);
     if (!call) return { reply, error: 'unparsed' };
@@ -328,6 +381,8 @@ async function filledCall(
     // Asking whether it can: the help tool answers. For the help tool itself the call is the answer
     // (its arguments, the setting or the topic, are what the filling is for).
     if (call.tool === 'help' && tool !== 'help') return { reply, args: {}, asksCan: true };
+    // The tool's own words for an argument copied as its value: no value (spec-words.ts).
+    call.args = withoutSpecWords(spec, call.args, question);
     // A setting change filled with no setting while the request names one by its name, as
     // Settings shows it in any of the app's languages: the name settles it (emulator, 21 Dec:
     // "Turn on online lookup" filled twice with no setting, and the request was answered as chat,
@@ -520,6 +575,27 @@ async function filledCall(
       ctx.onWhoAsked?.();
     }
   }
+  // Still no contact's own name, number or person of the chat: whether it names anyone at all
+  // (who-named.ts). Nobody: who the exchange before names, else left out, and the tool asks who. A
+  // question about what the app can do: no call.
+  if (whoKey && ctx.contacts && r.args && !r.error && !r.none && !r.asksCan) {
+    const to = typeof r.args[whoKey] === 'string' ? (r.args[whoKey] as string).trim() : '';
+    const known =
+      !to ||
+      /[\d@]/.test(to) ||
+      ctx.people?.some((p) => p.toLowerCase() === to.toLowerCase()) ||
+      (await (ctx.contactNamed?.(to) ?? ctx.contacts(to).then((n) => n > 0)));
+    if (!known) {
+      const said = await whoNamed(question, to, ask, ctx.answersWho);
+      if (said === 'can') r = { reply: r.reply, args: {}, asksCan: true };
+      else if (said === 'nobody') {
+        // The contact the chat was just about goes with its last words.
+        const chat = { q: ctx.chat?.q ?? '', a: [ctx.chat?.a, ctx.people?.[0]].filter(Boolean).join('\n') }; // prettier-ignore
+        const who = chat.q || chat.a ? await whoInChat(question, chat, ask) : null;
+        r = { reply: r.reply, args: { ...r.args, [whoKey]: who ?? '' } };
+      }
+    }
+  }
   // Still the clock's time or day after the retry: left out, never guessed. An alarm with no
   // time then asks for one (tool-fit-logic.ts); time words left out are read from the request.
   // The first reply's arguments merged back in may bring the copy back too: read again.
@@ -565,6 +641,20 @@ async function filledCall(
         reply: !!ctx.previous,
       }),
     };
+  // Translate with the whole message as its text after the retry, or with no text once the words
+  // alone were asked for: the message is no request for a translation of something in it (a trouble written in German; "do you know any Greek?"), so it is answered in
+  // words. As it was, such a message was itself translated, or answered with a wish for a photo.
+  if (
+    tool === 'translate' &&
+    ctx.noPicture &&
+    r.args &&
+    (isWholeInstruction(question, r.args.text) ||
+      (retry === retryLabel(WHOLE_TEXT_ERROR, []) && !String(r.args.text ?? '').trim())) &&
+    !r.args.talk &&
+    !r.args.playing &&
+    !r.args.offline
+  )
+    r = { reply: r.reply, none: true };
   const again = retry ? { retry } : {};
   const ms = Date.now() - t0;
   const reply = r.reply.trim().slice(0, 200);
@@ -619,7 +709,28 @@ async function filledCall(
   if (spec.noTarget && (r.none || missing(r.error)))
     return { offered: [tool, spec.noTarget], tool: spec.noTarget, args: {}, reply, ms, ...again };
   const needed = r.none && ctx.sure ? needArgs(spec, question, now) : null;
-  if (needed) return { offered: [tool], tool, args: needed, ms, ...again };
+  if (needed) {
+    // The arguments the request does name are asked for once more, told the tool is settled: read
+    // by code alone the call had the day and never the place, so a question about a named town
+    // would get the forecast for where the phone is. One more argument pass, only after a
+    // decline of a settled pick; what it writes is kept over what code read, and its second
+    // decline leaves the call as code read it.
+    const told = parseFillReply(
+      await ask(
+        fillRetryPrompt(question, now, spec, SETTLED_NOTE, ctx.previous, ctx.recent),
+        ROUTER_SYSTEM,
+        fillTokens(tool),
+      ).catch(() => ''),
+      tool,
+    );
+    // Only the tool's own arguments are read from it (it wrote the tool's name beside them).
+    const own = Object.fromEntries(
+      Object.entries(told?.tool === tool ? told.args : {}).filter(([k]) => k in spec.args),
+    );
+    const v = Object.keys(own).length ? validateCall({ tool, args: own }, [spec]) : null;
+    const args = v?.ok ? { ...needed, ...repairArgs(tool, question, v.args, now) } : needed;
+    return { offered: [tool], tool, args, ms: Date.now() - t0, ...again };
+  }
   if (r.none) return { offered: [tool], tool: 'none', args: {}, reply, ms, ...again };
   if (r.asksCan) return { offered: [tool], tool: 'help', args: {}, reply, ms, ...again };
   // Help about one of the deletes of Sidekick's own data, for a request to delete the phone's

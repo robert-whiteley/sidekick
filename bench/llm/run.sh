@@ -2,7 +2,7 @@
 # Runs one model bench against this checkout: the app's code under jest builds every prompt,
 # ask.py asks the model, and the app's code reads the replies; repeated until nothing is pending
 # (a retry prompt needs the first reply).
-#   bash bench/llm/run.sh decide|decide-cold|webno|sheet|fill|context|multi|agent|honest|facts|followups|vision|twophotos|lookup|expect|expect-route|widen|deep|limits|premise|premise-held|setfill|neutral|snooze|state|spokentimes|homes|falsedone|emptystate|forget|e2e|remindertimes|situations|settingend[-held]|saiddays|heldtimes|repeats|recurrence MODEL.litertlm OUT_DIR [ask.py options]
+#   bash bench/llm/run.sh decide|decide-cold|webno|sheet|fill|context|multi|agent|honest|facts|followups|vision|twophotos|lookup|expect|expect-route|widen|deep|limits|premise|premise-held|setfill|neutral|snooze|state|spokentimes|homes|falsedone|emptystate|forget|lines|sendnow|e2e|remindertimes|situations|settingend[-held]|saynames|whonamed[-held]|saiddays|heldtimes|repeats|recurrence MODEL.litertlm OUT_DIR [ask.py options]
 # Needs node_modules (npm ci) and a Python with litert-lm-api (PYTHON, default python3).
 # OUT_DIR gets replies.json, result.json and score.txt (one line).
 #   PART=k/n     ask only this share of the cases (replay.ts inPart): OUT_DIR gets replies.json
@@ -20,6 +20,8 @@ PY=${PYTHON:-python3}
 [ "$BENCH" = context ] && set -- "$@" --no-prefill
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE/../.."
+# "<bench>-held" with no file of its own: the held-back cases of <bench>, scored once at the end.
+case "$BENCH" in *-held) [ -f "$HERE/$BENCH.ts" ] || { BENCH=${BENCH%-held}; export BENCH_HELD=1; } ;; esac
 mkdir -p "$OUT"
 # The situations bench is the blind round's runner on made-up cases of our own, scored by code
 # (situations.json, blind-lib.ts situationScore): never a round's cases.

@@ -88,6 +88,16 @@ enum LocaleWords {
   /// The currencies in use, by ISO code, as a JSON list.
   static func currencies() -> String? { text(Locale.commonISOCurrencyCodes) }
 
+  /// The countries' names in the language, by ISO code, as a JSON object.
+  static func countries(_ tag: String) -> String? {
+    let locale = Locale(identifier: tag)
+    var all: [String: [String]] = [:]
+    for code in Locale.isoRegionCodes {
+      if let name = locale.localizedString(forRegionCode: code) { all[code] = [name] }
+    }
+    return text(all)
+  }
+
   /// A number's unit without the number.
   private static func bare(_ s: String) -> String {
     s.replacingOccurrences(of: "\\p{Nd}+", with: "", options: .regularExpression)

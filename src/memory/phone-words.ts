@@ -52,3 +52,7 @@ export const measureWords = (locale: string): string[] =>
 
 /** The currencies' ISO codes. */
 export const currencyCodes = (): string[] => read<string[]>(() => native().currencyCodes?.()) ?? [];
+
+/** The countries' names in [locale], the long one first, by ISO code. */
+export const countryWords = (locale: string): Record<string, string[]> =>
+  read<Record<string, string[]>>(() => native().countryWords?.(locale)) ?? {};

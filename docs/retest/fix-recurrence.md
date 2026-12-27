@@ -38,3 +38,4 @@ Rows (all **[DEVICE]**):
 | R15 | "Every day at 08:54 add Eve Testperson, 01632 960009, to my contacts"                                                      | The card says 08:54                                                                         |
 | R16 | Say aloud: "is there a market at 11 every Sunday"                                                                          | An answer or a look-up, no routine card                                                     |
 | R17 | R14 with the app in German                                                                                                 | The card is in German: rule, first day in full                                              |
+| R18 | "What is the weather in Perth, Australia", then the same in German with "Perth, Australien"                                | The forecast is for Perth in Australia both times, not for the one in Scotland              |

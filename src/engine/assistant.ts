@@ -22,6 +22,7 @@ import {
   beginReadBack,
   draftSummary,
   drafts,
+  holdWaitingDraft,
   planLens,
 } from '@/engine/actions';
 import { readBackOn } from './hands-free';
@@ -195,6 +196,7 @@ import { askedBack, finishAsked } from './asked-back';
 import { pendingQuestions } from './pending-question';
 import type { ResultCard } from './cards';
 import { pendingRequests } from './pending-request';
+import type { ToolPick } from './fill-call';
 import { fillTool, isContact, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
 import {
@@ -253,7 +255,7 @@ import { keptState } from './kept-state';
 import { currentRegion } from './region';
 import { supportLanguage, supportReply } from './support-reply';
 import { languageSource } from './written-language';
-import { personOf } from './clarify-logic';
+import { ASK_WHO, personOf } from './clarify-logic';
 import {
   addReferent,
   dropReferentsIn,
@@ -876,6 +878,10 @@ function offerOnline(question: string): string {
 export async function answer(...args: Parameters<typeof answerRequest>): Promise<AnswerResult> {
   const [question, photoNow, , opts] = args;
   if (opts?.routed) return answerRequest(...args);
+  // The person spoke while an event counted down: it waits for their OK from here on. Not a part
+  // of a longer request, whose earlier part may have made the event a moment ago.
+  if (!opts?.routine && !opts?.part && !opts?.agentStep && !opts?.inTask && !opts?.callerSaves)
+    holdWaitingDraft();
   // The chat comes first: a task step running now ends before this starts (chat-priority.ts), and
   // the wait says so when it is more than a second. A step of a request is never made to wait.
   // A step of a task (a part run as a request of its own) holds a step slot: it never waits for
@@ -2152,7 +2158,10 @@ async function answerRequest(
     toolData = (await parkedAnswerData(new Date()).catch(() => null)) ?? toolData;
   }
   if (opts?.routed && !opts.fileShape) {
-    const loc = await answerLocation(question, { offRecord }).catch(() => null);
+    const loc = await answerLocation(question, {
+      offRecord,
+      ...(opts.asked ? { asked: opts.asked } : {}),
+    }).catch(() => null);
     // Where the car is: what I told it (facts, notes) and the location track are read together,
     // the newest wins, whichever way the question got here (parked-data.ts).
     const parkedData = loc?.parked ? await parkedAnswerData(new Date()).catch(() => null) : null;
@@ -2430,7 +2439,11 @@ async function answerRequest(
         isReply: (previous) => repliesTo(question, previous),
         agrees: (said) => agreesTo(said, question),
         fill: async (previous) => {
-          const f = await fillTool(question, asked.tool, { previous, people: personNow() });
+          const f = await fillTool(question, asked.tool, {
+            previous,
+            people: personNow(),
+            answersWho: asked.ask === ASK_WHO,
+          });
           return f?.args ?? null;
         },
       }).catch(() => null);
@@ -2454,7 +2467,7 @@ async function answerRequest(
       }
     }
     // The draft waiting in the chat, as it is read back: the sorter is told one waits, and the
-    // draft's own pass reads a reply against these words (decide.ts draftReply).
+    // message is read against these words after the sorter's pick (decide.ts situationOf).
     const openDraft = drafts.latestOpen();
     const draftOpen = !!openDraft;
     // A confirmation card waiting for the user's OK ("Delete 1 reminder…?"): the sorter reads its
@@ -2891,7 +2904,7 @@ async function answerRequest(
         } else startDraft(decision.tool);
         if (draft.card && draft.drawn && !decision.args) await draft.drawn;
         const people = personNow();
-        const fill = decision.args
+        const fill: ToolPick | null = decision.args
           ? { offered: [decision.tool], tool: decision.tool, args: decision.args, ms: 0 }
           : await fillTool(question, decision.tool, {
               // The exchange just before goes with it when the reply pass said the request replies
@@ -2910,7 +2923,11 @@ async function answerRequest(
               // two alarms read 275 tokens, the alarm after a start 195).
               recent: fillRecent(recent, !!offeredPrevious, !!decision.previous),
               people,
+              ...(recentTurn ? { chat: recentTurn } : {}),
               ...(decision.needed ? { sure: true } : {}),
+              ...(!photoNow && !opts?.attached && !chatPicture(offRecord)
+                ? { noPicture: true }
+                : {}),
               ...(decision.erase ? { erase: true } : {}),
               ...(decision.moved ? { moved: true } : {}),
               ...(opts?.part && opts.whole ? { whole: opts.whole } : {}),
@@ -2918,6 +2935,20 @@ async function answerRequest(
                 console.log('[decide] the recipient is no contact: asked once more'),
               ...(draft.card ? { onArgs: draft.card.update } : {}),
             }).catch(() => null);
+        // Read as Sidekick's own setting (caller-pick-logic.ts), not the picked tool: it is the
+        // decision now, and the check of the pick has nothing left to say.
+        if (fill?.settled && fill.tool) {
+          console.log(`[decide] ${decision.tool} > ${logWord(fill.tool)} (settled)`);
+          draft.card?.end();
+          draft.card = null;
+          // Its one thing left to say: a person who may be at risk is answered as such.
+          const checked = await confirmNow(false);
+          if (checked?.decision.kind === 'answer' && checked.decision.care) {
+            take(checked);
+            break;
+          }
+          decision = { kind: 'do', tool: fill.tool, args: fill.args };
+        }
         // What was filled, never the words: choices, flags and text lengths ("do=forget fact=16ch"),
         // and whether the last exchange went with it (phone, vc18: "remember args remember" did
         // not show that a forget came back as a remember).
@@ -2996,6 +3027,7 @@ async function answerRequest(
           const outcome = await runTool(fill.tool, fill.args, question, {
             routine: opts?.routine,
             offRecord,
+            ...(decision.kind === 'do' && decision.care === 'reading' ? { trouble: true } : {}),
             // A search opens only once the check beside its card has read the request.
             ...(checking && SEARCH_TOOLS.has(fill.tool)
               ? { cleared: () => checking.then(() => !vetoed) }
@@ -3326,7 +3358,9 @@ async function answerRequest(
           ? IPHONE.takePhotoFirst
           : liveNow()
             ? 'The live camera has no picture yet. Try again in a moment.'
-            : 'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Live on there, then ask again.',
+            : t(
+                'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Seeing on in Context (top right), then ask again.',
+              ),
       ),
       // iPhone: no live camera (ADR 0006): the chat opens its camera, the shutter sends the question.
       openCamera: (onIphone() && !liveNow()) || undefined,
@@ -3422,7 +3456,9 @@ async function answerRequest(
               ? bundlePrompt({ mode: 'live', at: [], frames: 1, lines: [] }, Date.now())
               : '')) +
     (other?.line ?? '') +
-    ((lookNow || photoNow) && image ? VIEW_ANSWER_LINE : '') +
+    // Not with the feed's last picture: its open questions ("what was in front of me?") got a "No."
+    // in front of a right answer (recent-view-logic.ts viewLine).
+    ((lookNow || photoNow) && image && !kept?.feed ? VIEW_ANSWER_LINE : '') +
     (image ? PHOTO_CLUES_LINE : '');
   // A question about the app: the guide and the app's state now, written into the answer by
   // the model. The chat so far is in the model's context, so "what more?" carries on.

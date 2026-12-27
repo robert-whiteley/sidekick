@@ -17,6 +17,7 @@ const real = globalThis.__realIntl ?? {
   NumberFormat: Intl.NumberFormat,
   RelativeTimeFormat: Intl.RelativeTimeFormat,
   supportedValuesOf: Intl.supportedValuesOf,
+  DisplayNames: Intl.DisplayNames,
 };
 
 if (!globalThis.__realIntl) {
@@ -94,5 +95,18 @@ jest.mock('../src/memory/phone-words', () => {
             .supportedValuesOf('unit')
             .flatMap((u) => [1, 5].map((n) => real.unitWord(locale, u, n))),
     currencyCodes: () => (none() ? [] : real.supportedValuesOf('currency')),
+    countryWords: (locale) => {
+      const all = {};
+      if (none()) return all;
+      const names = ['long', 'short'].map(
+        (style) => new real.DisplayNames([locale], { type: 'region', style, fallback: 'none' }),
+      );
+      for (let i = 0; i < 26 * 26; i++) {
+        const code = String.fromCharCode(65 + Math.floor(i / 26), 65 + (i % 26));
+        const said = names.map((n) => n.of(code)).filter(Boolean);
+        if (said.length) all[code] = said;
+      }
+      return all;
+    },
   };
 });

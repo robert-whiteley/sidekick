@@ -147,6 +147,7 @@ class SidekickNativeModule : Module() {
     Function("localeWords") { tag: String -> LocaleWords.json(tag) }
     Function("measureWords") { tag: String -> LocaleWords.measures(tag) }
     Function("currencyCodes") { LocaleWords.currencies() }
+    Function("countryWords") { tag: String -> LocaleWords.countries(tag) }
 
     Function("getDeviceInfo") {
       val mem = ActivityManager.MemoryInfo()

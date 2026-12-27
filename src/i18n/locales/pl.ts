@@ -1,6 +1,7 @@
 /** Polish. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
   'No alarm is set.': 'Nie ma ustawionego żadnego budzika.',
+  'The download has stalled. Sidekick keeps trying.': 'Pobieranie stanęło. Sidekick próbuje dalej.',
   'To set one, say the time.': 'Aby go ustawić, podaj godzinę.',
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'Nie zostało to zrobione: nic nie zostało ustawione, wysłane ani zmienione. Spróbuj powiedzieć to inaczej.',
@@ -1760,6 +1761,8 @@ const table: Record<string, string> = {
   'Ask Sidekick about this page': 'Zapytaj Sidekick o tę stronę',
   'Tap a result and I will read it for you.': 'Dotknij wyniku, a przeczytam go dla ciebie.',
   'Reading this page for your question…': 'Czytam tę stronę, by odpowiedzieć na twoje pytanie…',
+  'This page asks for a check. You can complete it here yourself, or close this window and carry on without the web answer.':
+    'Ta strona wymaga sprawdzenia. Możesz przejść je tutaj samodzielnie albo zamknąć to okno i kontynuować bez odpowiedzi z sieci.',
   'This page asks for a check. Go back and open another result.':
     'Ta strona wymaga sprawdzenia. Wróć i otwórz inny wynik.',
   'Your question about this page': 'Twoje pytanie o tę stronę',
@@ -1794,6 +1797,16 @@ const table: Record<string, string> = {
   'Pictures in answers': 'Obrazy w odpowiedziach',
   'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
     'Pokazuje obraz z artykułu w Wikipedii użytego w odpowiedzi, z autorem i licencją (wyszukiwanie online włączone; wyłączone oszczędza dane).',
+  'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Seeing on in Context (top right), then ask again.':
+    'Aparat na żywo jest wyłączony, więc teraz nic nie widzę. Dotknij przycisku aparatu, aby zrobić zdjęcie, albo włącz „Wzrok” w „Kontekst” (prawy górny róg), a potem zapytaj ponownie.',
+  'Switch Seeing on in Context (top right) to turn the camera on.':
+    'Włącz „Wzrok” w „Kontekst” (prawy górny róg), aby włączyć aparat.',
+  'Switch Seeing on in Context (top right) so I can see.':
+    'Włącz „Wzrok” w „Kontekst” (prawy górny róg), żebym mógł widzieć.',
+  'On iPhone the live camera works while Sidekick is open: switch Seeing on in Context (top right), then ask what it sees or ask it to watch for something. iPhone apps can’t film in the background, so nothing is recorded while it is closed and there is no video; what the camera saw while open is kept as pictures in your memory (not while Off the record). A photo you take is kept if Remember photos is on.':
+    'Na iPhonie aparat na żywo działa, gdy Sidekick jest otwarty: włącz „Wzrok” w „Kontekst” (prawy górny róg), a potem zapytaj, co widzi, albo poproś, by na coś uważał. Aplikacje na iPhonie nie mogą nagrywać w tle, więc nic nie jest nagrywane, gdy aplikacja jest zamknięta, i nie ma wideo; to, co aparat widział przy otwartej aplikacji, zostaje jako obrazy w Twojej pamięci (nie przy „Poufne”). Zrobione zdjęcie zostaje zachowane, jeśli „Zapamiętuj zdjęcia” jest włączone.',
+  'This iPhone has too little memory to watch with the camera while I answer. Ask what I see instead, with Seeing on in Context.':
+    'Ten iPhone ma za mało pamięci, by wypatrywać czegoś aparatem, gdy odpowiadam. Zapytaj zamiast tego, co widzę, z włączonym „Wzrok” w „Kontekst”.',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     'Nie pomagam ustalać, gdzie mieszka osoba prywatna, ani szukać innych prywatnych danych o kimś. Niczego nie wyszukałem.',
   '{name} is in your contacts, with no address saved.':
