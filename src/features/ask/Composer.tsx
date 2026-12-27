@@ -228,6 +228,8 @@ export function Composer({
           ]}
         >
           <TextInput
+            // The emulator flows find the box and its Send by these ids, never by their words.
+            testID="ask-box"
             ref={input}
             // The box is drawn and takes typing: the model is not needed for it (start-times.ts).
             onLayout={() => startTimes.mark('input ready')}
@@ -373,6 +375,7 @@ export function Composer({
             feedback="dim"
             hitSlop={0}
             onPress={onSend}
+            testID="ask-send"
             style={[primary, { backgroundColor: theme.accent }]}
             accessibilityRole="button"
             accessibilityLabel={t('Send')}
