@@ -140,11 +140,11 @@ R21, NLS 1c. Needs a music app playing and notification access.
 
 ## Off the phone list under the approved rule
 
-- An emulator can show them, and flows for them come after #669: `perf-first-ask` F8 to F11, NLS N3, W19, R16;
-  `feat-read-aloud-parts` 1, 2, 9; the screen reader rows (`feat-answer-layout` 5, `feat-answer-pictures` 3,
+- An emulator can show them, and flows for them come after #669: NLS N3, R16; `feat-read-aloud-parts` 9; the screen reader rows (`feat-answer-layout` 5, `feat-answer-pictures` 3,
   `feat-in-app-browser-1215` 9); `feat-places-hours` 11.
 - NLS T10 needs something heard the day before. An emulator has nothing to hear with, but the kept text can be put in: not built yet.
 - Dropped: the comparison with other assistants (NLS W22, W23, `web-search-h2h-1215`).
-- Calls: `feat-caller-name` 1 to 10 run on the emulator with made-up calls, once #702 is green. Row 11 (a WhatsApp call) can't be made there: a known limit.
+- Calls: made-up calls on the emulator, in the `calls` group. Not covered there: `feat-caller-name` 4, 6 and 11, and parts of `fix-caller-name`.
+- Not covered by any run: `perf-first-ask` F8 to F11, W19, `feat-read-aloud-parts` 1 and 2. The reasons are in `docs/PHONE-ROWS.md`.
 - NLS R36 only confirms which processor each model runs on (20 minutes). I would skip it.
 - Known limit, not tested: consent with two people, `fix-english-only-medium` 4 to 7.

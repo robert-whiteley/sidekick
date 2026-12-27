@@ -80,7 +80,7 @@ import {
   timeline,
 } from './deep-research-logic';
 import { declinedReply } from '@/engine/declined-reply';
-import { mayGoOut } from '@/engine/outward-gate';
+import { mayGoOut, riskRead } from '@/engine/outward-gate';
 import { bytesFetched, defaultDeps, type ResearchDeps, stopCount, stopResearch } from './research';
 
 export type DeepDeps = ResearchDeps & {
@@ -179,6 +179,7 @@ async function deepResearchRun(
     };
   };
   // A declined request is never researched, whoever asks for it (outward-gate.ts).
+  await riskRead();
   if (!mayGoOut(topic)) return empty(declinedReply(topic));
   if (!deps.enabled()) return empty(RESEARCH_OFFLINE, { off: true });
   if (!(await deps.online())) return empty(RESEARCH_NO_INTERNET, { offline: true });

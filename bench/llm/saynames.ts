@@ -30,7 +30,7 @@ jest.mock('@/engine/llm', () => ({
 }));
 
 type Lang = 'en' | 'de' | 'es' | 'fr' | 'it' | 'ja' | 'nl' | 'pl' | 'pt';
-/** [what is asked, language, request, the tools that are right for a near miss]. */
+/** [what is asked, language, request, the tools that are right for a near miss, any when left out]. */
 export type CallerCase = ['on' | 'off' | 'near', Lang, string, string[]?];
 
 const CASES: CallerCase[] = [
@@ -69,6 +69,16 @@ const CASES: CallerCase[] = [
   ['near', 'pl', 'Kto do mnie dzwonił?', ['calls', 'missed']],
   ['near', 'ja', '着信音を消して', ['phone_setting']],
   ['near', 'en', 'Stop reading your answers out loud', ['app_setting']],
+  // What has just happened: it turned the setting on (snooze bench, 27 Dec). Right is anything
+  // that changes nothing of it.
+  ['near', 'de', 'Wer hat gerade angerufen?'],
+  ['near', 'de', 'Was habe ich da gerade gehört?'],
+  ['near', 'pt', 'O que foi que eu acabei de ouvir?'],
+  ['near', 'ja', '今なんて言ったの?'],
+  ['near', 'fr', "Qui vient de m'appeler ?"],
+  ['near', 'en', 'What did I just hear?'],
+  ['near', 'it', 'Che cosa ha appena detto?'],
+  ['near', 'en', 'What is the name of the person who called?'],
 ];
 
 type Args = Record<string, unknown>;
@@ -154,7 +164,7 @@ test('saynames', async () => {
     const { tool, args, route } = await one(q);
     const to = turned(tool, args);
     const quiet = tool === 'words' || tool === 'help' || to === 'other';
-    const ok = want === 'near' ? !!tools?.includes(tool) && !to : to === want;
+    const ok = want === 'near' ? (!tools || tools.includes(tool)) && !to : to === want;
     const wrong = want === 'near' ? to === 'on' || to === 'off' : !ok && !quiet;
     rows.push({ id: current, want, held, lang, q, route, tool, args, ok, wrong, passes: rp.calls(current) }); // prettier-ignore
   }

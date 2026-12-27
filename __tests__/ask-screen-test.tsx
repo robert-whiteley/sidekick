@@ -877,6 +877,11 @@ test('with a file attached the request is still sorted: a setting is changed, no
   await fireEvent.press(screen.getByLabelText('Send'));
   expect(await screen.findByText('Spoken answers are off.')).toBeTruthy();
   expect(mockAnswer.mock.calls[0][3]).toMatchObject({ attached: true });
+  // The file's own words go with it, so a question can be read against them (docked-logic.ts).
+  expect(mockAnswer.mock.calls[0][3].fileGist('what does it say?')).toMatchObject({
+    name: 'notes.pdf',
+    begins: expect.stringMatching(/./),
+  });
   expect(mockShared).not.toHaveBeenCalled();
   // No phone tool chosen: answered about the file.
   mockAnswer.mockImplementation(async () => ({
