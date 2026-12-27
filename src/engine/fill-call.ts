@@ -63,6 +63,18 @@ import {
   settledNotifications,
 } from './notification-scope-logic';
 import {
+  asksEvents,
+  FREE_SYSTEM,
+  FREE_TOKENS,
+  freePrompt,
+  noHours,
+  parseFree,
+  parsePart,
+  PART_SYSTEM,
+  partPrompt,
+} from './free-ask-logic';
+import { moveTime } from './move-time-logic';
+import {
   CALLER_FILLED,
   CALLER_SYSTEM,
   CALLER_TOKENS,
@@ -91,6 +103,7 @@ import {
   unreadWhen,
   validateCall,
   withFirstArgs,
+  freeAsk,
 } from './tools-logic';
 
 /** The tools whose `when` is one time: a reminder, a to-do, a calendar event. */
@@ -688,6 +701,27 @@ async function filledCall(
         ...(ctx.moved ? { moved: true } : {}),
       }),
     };
+  // The calendar asked for events: whether free time was meant is read once more
+  // (free-ask-logic.ts); a part of the day said comes with the answer.
+  if (tool === 'calendar' && r.args && !r.error && !r.none && !r.asksCan) {
+    const one = (prompt: string, system: string) =>
+      ask(prompt, system, FREE_TOKENS).catch(() => '');
+    if (asksEvents(r.args) && parseFree(await one(freePrompt(question), FREE_SYSTEM))) {
+      // A name written for the free time itself ("free", "time") is no event to look for.
+      const { about: _about, ...rest } = r.args;
+      r = { reply: r.reply, args: freeAsk({ ...rest, want: 'free' }) };
+    }
+    if (r.args?.free === true && noHours(r.args)) {
+      const part = parsePart(await one(partPrompt(question), PART_SYSTEM));
+      if (part) r = { reply: r.reply, args: freeAsk({ ...r.args, part }) };
+    }
+  }
+  // A move's new time the time reader cannot read as written ("4", "um 16 Uhr"): read here, so
+  // it is not asked for again (move-time-logic.ts).
+  if (tool === 'move_event' && r.args && !r.error && typeof r.args.to === 'string') {
+    const to = await moveTime(r.args.to, question, now, ask);
+    if (to) r = { reply: r.reply, args: { ...r.args, to } };
+  }
   // Translate with the whole message as its text after the retry, or with no text once the words
   // alone were asked for: the message is no request for a translation of something in it (a trouble written in German; "do you know any Greek?"), so it is answered in
   // words. As it was, such a message was itself translated, or answered with a wish for a photo.
