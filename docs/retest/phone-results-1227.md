@@ -34,3 +34,4 @@ Times are from a log marker at Send. In R34, N1, Q3, Q6 and the first Q1 run it 
 the guarded tap, so those times may be up to about 0.5 s long; later rows write it just after the tap.
 Seen in passing: `base read ... turns=0 ... savedMemory=saved` lines of 4 to 8 s come again after each
 force-stop (chars 1120, 1174, 1995, 1043), and a question typed early waits behind them.
+| 1 | N2 | PASS | first word 5.8 s (limit 7 s) | `[chat] compacting (size): 0 turns, ~2612 tokens` before it; no `chat is full` line; a photo and a PDF earlier in the chat, two long answers just before. While the PDF stayed attached ("Stop asking about this" shown), 16 general questions were all answered from the document ("It does not say." where it had nothing); those turns did not count. |
