@@ -1,6 +1,9 @@
 package dev.sidekick.engine.integrations
 
+import android.app.Notification
 import android.content.Context
+import android.service.notification.StatusBarNotification
+import dev.sidekick.engine.Downloads
 
 /**
  * Which other apps' notifications Sidekick may read at all: live reads (NotificationHub), the
@@ -45,4 +48,15 @@ object NotificationRules {
     val seen = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(KEY_SEEN, null) ?: emptySet()
     return seen + blocked(ctx)
   }
+
+  /** Whether [sbn] is the system downloader's notice of a download Sidekick started (NotificationFilter.ownDownload). */
+  fun ownDownload(ctx: Context, sbn: StatusBarNotification): Boolean =
+    NotificationFilter.ownDownload(
+      sbn.packageName,
+      sbn.tag,
+      sbn.notification?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
+      ctx.packageName,
+      { Downloads.ownIds(ctx) },
+      { Downloads.ownTitles(ctx) },
+    )
 }

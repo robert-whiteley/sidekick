@@ -830,6 +830,28 @@ describe('running a tool', () => {
     expect(gateTool).not.toHaveBeenCalled();
   });
 
+  it('the card of a switch asked for an hour says it will not go back by itself', async () => {
+    jest.mocked(gateTool).mockResolvedValueOnce({ ok: false, text: 'Okay.' });
+    await runTool(
+      'phone_setting',
+      { setting: 'wifi', on: false },
+      'Disable Wi-Fi for the next hour',
+      {
+        ask: async (p: string) => (p.includes('The letter:') ? 'B' : '60'),
+      },
+      NOW,
+    );
+    expect(gateTool).toHaveBeenLastCalledWith(
+      'phone_setting',
+      { setting: 'wifi', on: false },
+      expect.objectContaining({
+        note: expect.stringMatching(/won’t go back by itself at \d\d:\d\d.*reminder/),
+      }),
+      undefined,
+      [],
+    );
+  });
+
   it("a shared contact's number goes into the text", async () => {
     jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'Done.' } as never);
     jest

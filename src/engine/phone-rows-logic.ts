@@ -40,7 +40,7 @@ export function notificationRows(threads: MessageThread[]): string[] {
     .slice(0, ROW_LIMITS.notifications)
     .map((t) => {
       const who = t.conversation || t.sender;
-      return `Notification from ${t.app}${who ? ` (${who})` : ''}, shown ${rowTime(t.at)}: ${clean(t.text)}`;
+      return `Notification from ${t.app}${who ? ` (${who})` : ''}, shown ${rowTime(t.at)}: ${t.hidden ? '(the phone hides its text from you)' : clean(t.text)}`;
     });
 }
 

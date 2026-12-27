@@ -1115,6 +1115,12 @@ const table: Record<string, string> = {
   'From your memory · {label}': 'あなたの記憶から · {label}',
   'Front camera': '前面カメラ',
   'Getting ready, sends by itself': '準備中。自動で送信されます',
+  'Getting ready…': '準備中…',
+  'Getting ready, about {n} s…': '準備中、あと約{n}秒…',
+  'Thinking…': '考え中…',
+  'Loading the model…': 'モデルを読み込み中…',
+  'Loading model…': 'モデルを読み込み中…',
+  'Testing {chip} (first run only)…': '{chip}をテスト中（初回のみ）…',
   'How can I help?': 'どうしましたか?',
   'I couldn’t make the file.': 'ファイルを作成できませんでした。',
   'I couldn’t read that to answer. Try sending it again.':
@@ -1763,6 +1769,10 @@ const table: Record<string, string> = {
     '個人の自宅の場所や、その人のほかの個人情報を探すお手伝いはできません。検索もしていません。',
   '{name} is in your contacts, with no address saved.':
     '{name}さんは連絡先にありますが、住所は保存されていません。',
+  'It won’t go back by itself at {time}. Switch it back yourself, or ask me for a reminder.':
+    '{time} になっても自動では元に戻りません。自分で戻すか、リマインダーを頼んでください。',
+  'Your phone hides what some notifications say from me ({apps}). Open the app to read them.':
+    '一部の通知の内容は、スマートフォンの設定により私には見えません（{apps}）。アプリを開いて確認してください。',
   'every day': '毎日',
   'Monday to Friday': '月曜日から金曜日',
   'every month': '毎月',
