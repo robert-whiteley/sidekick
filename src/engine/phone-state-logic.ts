@@ -124,12 +124,31 @@ export const SWITCH_SYSTEM =
 export const parseSwitch = (reply: string): string | null =>
   SWITCHES.find(([letter]) => letter === letterOf(reply))?.[1] ?? null;
 
-export const ON_SYSTEM =
-  'You read whether a request wants one setting of the phone on or off for now, in any language. One letter.\n' +
-  'A: on\nB: off';
+const onCase = (request: string, words: string) =>
+  `Request: ${JSON.stringify(short(request))}\nSetting: ${words}\nLetter:`;
 
-export const onPrompt = (question: string, words: string) =>
-  `Request: ${JSON.stringify(short(question))}\nSetting: ${words}\nLetter:`;
+/** Made up; none is a bench line. */
+const ON_CASES: [string, string, string][] = [
+  ['Wi-Fi', 'Kill the Wi-Fi till lunch', 'B'],
+  ['hotspot', 'Hotspot an für zehn Minuten', 'A'],
+  ['Bluetooth', 'Désactive le Bluetooth ce matin', 'B'],
+  ['location, GPS', 'GPS on for the next hour', 'A'],
+  ['mobile data', 'Quita los datos hasta luego', 'B'],
+  ['Bluetooth', 'Accendi il Bluetooth fino a cena', 'A'],
+  ['airplane (flight) mode', 'Flugzeugmodus rein bis zur Landung', 'A'],
+  ['airplane (flight) mode', 'Flight mode off till we board', 'B'],
+  ['Wi-Fi', 'Włącz Wi-Fi na kwadrans', 'A'],
+  ['location, GPS', '位置情報を1時間切って', 'B'],
+  ['airplane (flight) mode', 'Avión hasta la noche', 'A'],
+];
+
+/** With no cases it read "off for half an hour" as on in four languages (until bench, 27 Dec). */
+export const ON_SYSTEM =
+  'You read whether a request turns a setting of the phone on or off, in any language. Its end or its length changes nothing. One letter.\n' +
+  'A: turn it on\nB: turn it off\n\n' +
+  ON_CASES.map(([words, q, letter]) => `${onCase(q, words)} ${letter}`).join('\n\n');
+
+export const onPrompt = onCase;
 
 const wordsOf = (setting: string) => SWITCHES.find(([, id]) => id === setting)?.[2];
 

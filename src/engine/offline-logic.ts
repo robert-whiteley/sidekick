@@ -61,6 +61,8 @@ const CASES: [string, string][] = [
   ['ネットを使わずに答えるようにして', 'A'],
   ['Turn off my wifi', 'D'],
   ['ネットで映画の時間を調べて', 'C'],
+  ['Hör auf, dir Orte zu merken', 'D'],
+  ['No more vibrating when you reply', 'D'],
 ];
 
 export const OFFLINE_SYSTEM =
@@ -68,7 +70,7 @@ export const OFFLINE_SYSTEM =
   'A: the assistant is to stop searching or going online from now on, or the online search is to be off\n' +
   'B: the assistant is to search online again from now on, or the online search is to be on\n' +
   'C: something is to be looked up or found now\n' +
-  'D: anything else: the phone’s own internet connection, a question, a page\n\n' +
+  'D: anything else: the phone’s own internet connection, a question, a page, or how the assistant shows, says or keeps things\n\n' +
   CASES.map(([q, letter]) => `${offlineCase(q)} ${letter}`).join('\n\n');
 
 export const OFFLINE_TOKENS = 2;
