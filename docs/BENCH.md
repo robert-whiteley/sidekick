@@ -2356,6 +2356,26 @@ heard and then turned away as not the owner's voice), no impostor or near-miss a
 phone's own noise suppressor on the mic input (`NoiseSuppressor`, log `mic noise suppressor: on`)
 can only be measured on the phone.
 
+## Wake word heard, question lost (27 Dec 2026, branch fix/wake-question-lost)
+
+On the Pixel 5 a laptop voice said "Hey Sidekick" and a question; the log had `wake word heard` and
+then no line until the reply window closed, four times. Could the wake-word spotter hear a voice
+that the voice detector (VAD) does not? `bench/voice/wake_level.py` runs the app's two models and
+settings on files: 24 asks (6 made voices, 4 sentences) for each speech level (-30 to -65 dBFS) and
+noise level (-75 and -65 dBFS), through five kinds of sound. 288 clips a row, one run.
+
+| Sound                                    | Spotter fired, a line came | Spotter fired, no line at all | Spotter fired, only lines before it | Spotter silent |
+| ---------------------------------------- | -------------------------- | ----------------------------- | ----------------------------------- | -------------- |
+| a mild room                              | 159                        | 0                             | 0                                   | 129            |
+| a small speaker's band (400 Hz to 4 kHz) | 110                        | 0                             | 0                                   | 178            |
+| a long echo, little direct sound         | 0                          | 0                             | 0                                   | 288            |
+| a noise suppressor (a stand-in)          | 143                        | 0                             | 1                                   | 144            |
+| 45 s of the room's noise first           | 189                        | 0                             | 0                                   | 99             |
+
+So the phone's log was not reproduced: as the level falls the spotter goes deaf first, and whenever
+it fired the detector made a line. A quiet voice alone does not explain it. Not covered: the
+phone's own sound processing, the Windows voices, and anything that stops the audio on the phone.
+
 ## Short replies and the owner's voice (7 Dec 2026, branch claude/quiet-hours-owner-voice)
 
 **Why.** On the phone (build d00fc85) the owner's "Sam Lee." scored 0.16 against their voiceprint, under the short-line floor
