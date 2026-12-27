@@ -44,11 +44,12 @@ object KvPersist {
    * same came back once there were 34 checks: every start read the last three of them again (4 to
    * 8 s each, a question waiting behind) and each pushed another out, with every tool's argument
    * prompt (Pixel 5, 27 Dec). 1,280 MB was too little the same evening, with 69 checks about to be
-   * listed (some 1,435 MB, estimated). The fixed prompts and a dozen tools' argument prompts must fit:
+   * listed (some 1,435 MB, estimated). 1,536 MB was, too, with
+   * five more for settings with an end (some 1,570 MB, estimated). The fixed prompts and a dozen tools' argument prompts must fit:
    * `__tests__/read-ahead-test.ts` fails when the list outgrows this. Past it the least
    * recently used go.
    */
-  const val MAX_SIDE_BYTES = 1536L * 1024 * 1024
+  const val MAX_SIDE_BYTES = 1792L * 1024 * 1024
 
   /**
    * The part of the side prompts' room (one of so many) that the unnamed states used last keep, ahead
