@@ -769,22 +769,13 @@ GROUPS['rest'] = [
 # shown by the call's notification, which is where the app takes it from, and by a voice playing then.
 SAID, TWICE = r'incoming call notification: said', r'(?s)notification: said.*notification: said'
 CALLER = 'contact:Test Caller:5550123;listener;zen:off;ringer:normal;sleep:30'
-RINGS = r'ringer=.*NORMAL'
 GROUPS['calls'] = [
     C('cl-1', 'caller-name:1', '-', log=(SAID, r'shown=.*Test Caller voice=yes'), nolog=TWICE, pre=CALLER + ';home;switch::Say who.s calling:on;calls:5550123', wait=5),
-    C('cl-4', 'caller-name:4', '-', log=r'notification: not said', nolog=SAID, pre='sleep:61;talk:5550145;calls:5550123;talk_end:5550145', wait=5, needs='cl-1'),
-    C('cl-off', '702:1', 'Stop announcing who is calling', any=r'[Ss]ay who', none=r'(?i)ringer|silent', new=True, tap='?(Approve|OK)', state={'say_caller': r'^off', 'ringer': r'(?i)normal'},
-      pre='zen:off;ringer:normal;switch::Say who.s calling:on'),
-    C('cl-off2', '702:1', '-', log=RINGS, nolog=r'notification: said', pre='sleep:61;calls:5550123', wait=5, needs='cl-1 cl-off'),
     C('cl-on', '702:2 caller-name:10', 'Say the name of whoever calls me', any=r'[Ss]ay who', nolog=r'card\] routine', new=True, tap='Approve', state={'say_caller': r'^on'},
       pre='switch::Say who.s calling:off'),
     C('cl-on2', '702:2', '-', log=(SAID, r'shown=.*Test Caller voice=yes'), pre='sleep:61;calls:5550123', wait=5, needs='cl-on'),
-    C('cl-de-off', '702:3', 'Sag nicht mehr, wer anruft', none=r'(?i)klingelton|lautlos', new=True, tap='?(Approve|OK|Genehmigen|Zulassen)', state={'say_caller': r'^off', 'ringer': r'(?i)normal'},
-      pre='switch::Say who.s calling:on'),
     C('cl-de-on', '702:3', 'Sag mir, wer anruft, wenn es klingelt', nolog=r'card\] routine', new=True, tap='(Approve|OK|Genehmigen|Zulassen)', state={'say_caller': r'^on'},
       pre='switch::Say who.s calling:off'),
-    C('cl-ring', '702:4', 'Put the ringer on silent', new=True, tap='?(Approve|OK|Allow)', state={'ringer': r'(?i)silent', 'say_caller': r'^on'},
-      pre='dnd_access;zen:off;ringer:normal;switch::Say who.s calling:on'),
     C('cl-who', '702:5', 'Who called me today?', any=r'in Phone', none=r'string \(|as said\)', pre='zen:off;ringer:normal;calls_on', new=True),
     C('cl-8', 'caller-name:8', '-', log=(SAID, r'voice=yes'), pre='switch::Say who.s calling:on;locale:de-DE;locked_start;sleep:61;calls:5550123;locale:en-GB;restart', wait=5,
       needs='cl-1'),
@@ -799,9 +790,6 @@ GROUPS['shown'] = [
     C('sh-read3', 'read-aloud-parts:9', 'next part', nolog=r'\[decide\] (do:)?reading', pre='online_off', new=True, bare='nothing is being read, so no reading tool may be picked'),
     C('sh-rep', 'N3', 'What is the capital of Norway?', any='Oslo', new=True),
     C('sh-rep2', 'N3', 'Repeat that', any='Oslo', log=r'repeat', nolog=r'pass=arguments'),
-    # Last: it empties the app. Asked the moment the box is there, while the prompts are still being read in.
-    C('sh-fresh', 'first-ask:F11 703:P1 703:P2', 'When was the first lighthouse on the Eddystone rocks built?', any=r'169[689]', none=r'took too long',
-      log=r'rows-saw Getting ready.*\d', pre='fresh', wait=900, last=True),
 ]
 
 

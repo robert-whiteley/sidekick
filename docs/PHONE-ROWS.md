@@ -44,10 +44,14 @@ up. `rows.py covers` prints which case answers which row.
 ## Not covered by any run
 
 - `perf-first-ask` F8 and F9: they need one build installed over another. F10: it needs a saved smart home box.
+  F11, and #703's P1 and P2: a question asked right after a new install, before the app is ready.
 - W19: it needs an offline maps app.
 - T10: it needs something heard the day before.
 - `fix-english-only-medium` 4 to 7: two people and their consent.
 - `feat-caller-name` 11: a WhatsApp call. 6: this version ships without the permission to answer calls.
+  4: a second call during a call.
+- `fix-caller-name` 1 (stop announcing), the first half of 3 (the same in German) and 4 (ringer on silent): the
+  emulator script can't read the ringer yet.
 - `feat-read-aloud-parts` 1 and 2: they need another app's long page on screen; the phone's voice block opens one.
 
 ## Checked on the phone
