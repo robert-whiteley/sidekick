@@ -462,6 +462,22 @@ export const LOOKUP_HINT =
   'looking up: answer those yourself.\n';
 
 /**
+ * LOOKUP_HINT with Online on. A fact the model is sure of can have changed since it was trained:
+ * asked only whether it was sure, it named an earlier Pope, a former film lead and a past winner
+ * (emulator and docs/BENCH.md "Facts that can have changed", 27 Dec). So it is told which kinds of
+ * fact are out of date, and which stay the same and are answered at once. One line of the
+ * answer's own prompt, no pass more. With Online off LOOKUP_HINT stands: there is nothing to check
+ * a fact in.
+ */
+export const LOOKUP_NOW_HINT =
+  'Reply with only the word LOOKUP if the question asks who or what is something now, or the ' +
+  'last or latest (an office, a company’s head, a film role, a champion, a product, a record, a ' +
+  'table, a price): what you know of it is out of date. Also if you are not sure of a fact it ' +
+  'needs (a name, date or number). What happened in a named year, who made or was first at ' +
+  'something, science, ideas, suggestions, writing, opinions and advice need no looking up: ' +
+  'answer those yourself.\n';
+
+/**
  * Said instead of LOOKUP_HINT when the model asked for a lookup with Online lookup off and nothing
  * on the phone to look in: it answers what it can from what it knows, and asks for the lookup
  * again only for a fact it can't give. A gift idea came back as "That needs the internet" with
@@ -474,7 +490,8 @@ export const LOOKUP_OFF_HINT =
 
 /**
  * The words in capitals an answer prompt lets the model reply with to ask the app for something
- * (LOOKUP_HINT, webContext's SEARCH): requests for the app, never part of an answer. Every answer
+ * (LOOKUP_HINT, LOOKUP_NOW_HINT, webContext's SEARCH): requests for the app, never part of an
+ * answer. Every answer
  * that may hold one is shown and returned without it (withoutControlWords), whatever pass wrote
  * it: a reply of only "LOOKUP" was once the whole answer to a medicine question (Pixel 5, 20 Dec).
  */
@@ -547,17 +564,25 @@ export function fitSources(sources: WebSource[], budget = ANSWER_SOURCE_CHARS): 
   return out;
 }
 
+/**
+ * What may still be said when nothing could be checked: a fact that can have changed is not given
+ * from memory as if it were so today; one that stays the same is, with that it was not checked.
+ */
+const UNCHECKED =
+  'If that can have changed (who or what is something now, the latest, a record, a table, a ' +
+  'price), say you could not check it and give none from memory; else answer from what you know ' +
+  'and say it is not checked.';
+
 /** The search ran and came back empty. [query]: the words searched for, named in the answer. */
 export function lookupFailedNote(query?: string): string {
   const q = query?.trim();
   return (
     `An online search for this question just ran${q ? ` (searched for: ${q})` : ''} and found ` +
-    'nothing. Say that the search found nothing, then answer from what you know and say you ' +
-    'could not check it; the internet was reached, so never say you have no access to it.\n'
+    `nothing. Say that the search found nothing. ${UNCHECKED} The internet was reached: never say ` +
+    'you have no access.\n'
   );
 }
 
-/** No search could run (no connection, or the requests reached no server). */
 /**
  * The model chose a web lookup with Online off: said in code, in one sentence, instead of an
  * offline answer that claimed it couldn't search at all (owner's phone, 30 Nov).
@@ -567,9 +592,10 @@ export const LOOKUP_OFF_REPLY_CARD = 'That needs the internet, and Online lookup
 export const LOOKUP_OFF_REPLY =
   "I'm offline, so tap Offline above the chat to go Online and I'll search the web.";
 
+/** No search could run (no connection, or the requests reached no server). */
 export const LOOKUP_OFFLINE_NOTE =
-  'The online lookup could not run: the internet could not be reached just now. Answer from ' +
-  'what you know and say you could not check it online.\n';
+  'The online lookup could not run: the internet could not be reached just now. Say so. ' +
+  `${UNCHECKED}\n`;
 
 /** Gemma writes the search words; a fresh, memory-free chat sees only this and the question. */
 export const MODEL_QUERY_BUDGET_MS = 1500;
