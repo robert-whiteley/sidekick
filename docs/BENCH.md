@@ -84,6 +84,11 @@ the request to the call. WRONG is anything done that was not asked.
 The three wrong ones held back turned listening on; none touched the ringer. Listening was then
 added to the picks read again, and that set is seen since.
 
+Questions about a call that came, or about something just heard, turned the setting on (snooze bench,
+27 Dec). Branch fix/caller-question reads an "on" once more: run 52153379809, held back WRONG 1; 3/5,
+4/5, 4/6 (its second held-back set), seen WRONG 3; 17/21, 13/21, 26/34 with eight such questions added,
+all eight right. The off path is unchanged.
+
 Counted benches on f19e2f5 (main ae84c00 in brackets): decide 260/297 (258), held out 48/59 (49);
 fill 537/601 (537); multi 47/53 (47); expect 156/183; support 33/33, held back 10/10. What is worse:
 near misses 7/12 for 9/12 on the seen set, each ending in words, not in another action.
