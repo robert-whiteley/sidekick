@@ -3,6 +3,27 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## How-to answers, 27 Dec 2026 (branch fix/help-steps)
+
+Of 24 how-to answers read on main, 8 named a button that is not there or denied a feature the app has.
+`bench=howto`, run 52123586429 (3790692). The held-back questions in `bench/llm/howto-cases.ts` were
+scored once, there; seen now.
+
+| Set                                                     | held back | seen  |
+| ------------------------------------------------------- | --------- | ----- |
+| about Sidekick: answered with its guide                 | 11/15     | 37/44 |
+| about the phone: not answered from Sidekick's guide     | 13/15     | 33/36 |
+| a question that switched something instead of answering | 1         | 8     |
+
+- Read by hand, the 24 questions of main's 8 wrong answers now have about 4.
+- Held answers still wrong or vague: sharing an answer (denied), the chat's text size (speech speed
+  told), backup, finding an old chat, a person's name, the model's download, the widget; for the phone,
+  freeing space (Sidekick's storage told) and the screen lock.
+- Worse than main: "lock the app with a fingerprint" (it) opens the phone's settings, not App lock.
+- Known limit: some how-to questions still act (the ringtone, saved photos), as on main.
+- Counted benches: decide 259/297 with held out 48/59, the same misses as main; fill 538/601 (537);
+  honest: no invented path 30/30. The decide score is red only for its timing check on a slow runner.
+
 ## Free time, moves, working hours and a card that has gone, 27 Dec 2026 (branch fix/free-time)
 
 "Am I free tomorrow afternoon?" listed the day's events, a move to "4" asked for the time again,
@@ -313,11 +334,11 @@ From the phone's rows for the round before (build 59f7444, 22 Dec):
 - **The saved states had no room.** The phone kept 16 side prompts' files, and the fixed prompts
   alone are 16 (about 360 MB), so each tool's argument prompt saved after them pushed one out:
   the crisis check's was read again for 6.9 s in front of a first word, an argument prompt for
-  10 s, while the note kept here still said "read". Now 40 files and 768 MB at most, least
+  10 s, while the note kept here still said "read". Now 64 files and 1.25 GB at most (40 and 768 MB until 27 Dec), least
   recently used out; whether a check's prompt is saved is asked of the phone, so one pushed out
   is read again in the background and a pass asked before that says it is getting ready.
 - **The room follows the free space** (23 Dec): the side prompts' states together take a quarter
-  of the free space plus what they already take, and never over 768 MB (`KvPersist.budget`): 1 GB
+  of the free space plus what they already take, and never over 1.25 GB (`KvPersist.budget`): 1 GB
   free with the 360 MB of fixed prompts leaves 340 MB, a full phone next to nothing. What goes
   first is any state not named by this version (a tool's argument prompt, an older version's
   prompt), least recently used first; of the named ones the last named, so the sorter's, the

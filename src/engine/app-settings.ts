@@ -927,7 +927,7 @@ export function settingsGuide(section?: string, setting?: string): string {
       .map((d) => {
         const choices = (runtimeChoices(d) ?? []).map((c) => c.label).join(', ');
         return (
-          `${d.name} (Settings → ${SECTION_NAMES[d.section]}): ${d.desc}.` +
+          `${d.name} (More, top right → Settings → ${SECTION_NAMES[d.section]}): ${d.desc}.` +
           (d.detail ? ` ${d.detail}` : '') +
           (d.type === 'action' ? ' It is an action, done when asked.' : ` Now: ${value(d)}.`) +
           (choices ? ` Choices: ${choices}.` : '')

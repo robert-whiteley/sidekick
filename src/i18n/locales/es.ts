@@ -1833,6 +1833,16 @@ const table: Record<string, string> = {
   'first {when}': 'la primera vez {when}',
   'Sends {when}': 'Se envía: {when}',
   'no day or time, so I won’t remind you': 'sin día ni hora, así que no te avisaré',
+  'This version of Sidekick can’t see your call history.':
+    'Esta versión de Sidekick no puede ver tu historial de llamadas.',
+  'With notification access, under Settings → Connections → Notifications, I can read out missed-call notifications. Your Phone app has the full list.':
+    'Con acceso a las notificaciones (Ajustes → Conexiones → Notificaciones), puedo leerte las notificaciones de llamadas perdidas. La lista completa está en tu aplicación Teléfono.',
+  'I see no notification from your phone app that answers this. Your Phone app has the full list.':
+    'No veo ninguna notificación de tu aplicación de teléfono que responda a esto. La lista completa está en tu aplicación Teléfono.',
+  'Your phone app’s notifications show:':
+    'Las notificaciones de tu aplicación de teléfono muestran:',
+  'This version of Sidekick can’t see your call history, so I can’t tell who rang last. Tell me who to call.':
+    'Esta versión de Sidekick no puede ver tu historial de llamadas, así que no sé quién llamó el último. Dime a quién llamo.',
 };
 
 export default table;

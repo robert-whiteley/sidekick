@@ -270,6 +270,15 @@ export function allowApprovals() {
   withheld = false;
 }
 
+/** How many cards closed because the person wrote again, and who is told of each. */
+let lapses = 0;
+export const approvalsLapsed = () => lapses;
+const lapseListeners = new Set<() => void>();
+export function onApprovalLapsed(l: () => void): () => void {
+  lapseListeners.add(l);
+  return () => lapseListeners.delete(l);
+}
+
 /**
  * The person wrote again while a card waited for their tap: the card is taken away and nothing is
  * done (as Cancel), so the new message is answered now instead of waiting behind the card. Its
@@ -284,6 +293,8 @@ export function lapseApproval(now = Date.now()): boolean {
   shown = null;
   lapsed = { ...card, until: now + LAPSED_MS };
   settle('denied');
+  lapses++;
+  for (const l of lapseListeners) l();
   return true;
 }
 

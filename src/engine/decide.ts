@@ -100,6 +100,7 @@ import {
   type WaitingCard,
   decisionLabel,
 } from './decide-logic';
+import { parseSteps, STEPS_SYSTEM, STEPS_TOKENS, stepsPrompt } from './steps-logic';
 import { isListInput, isLongInput } from './long-input';
 import {
   KEPT_SIGHT_TOOLS,
@@ -108,6 +109,16 @@ import {
   SIGHT_TOKENS,
   sightPrompt,
 } from './look-gate-logic';
+import {
+  CARRIED_SYSTEM,
+  GETS_SYSTEM,
+  NUMBER_OF_SYSTEM,
+  OWN_SYSTEM,
+  OWNER_NAME_SYSTEM,
+  STATEMENT_SYSTEM,
+  TEXT_SYSTEM,
+  WORDS_SYSTEM,
+} from './carried';
 import { PASTED_LINE_SYSTEM, PASTED_SYSTEM, pastedList } from './pasted-list';
 import { WHO_IN_CHAT_SYSTEM, WHO_NAMED_SYSTEM } from './who-named';
 import {
@@ -266,6 +277,14 @@ export const CHECK_PROMPTS: readonly string[] = [
   LOOK_NOW_SYSTEM,
   // On the way to every message's and email's card (tools.ts).
   OUTWARD_SYSTEM,
+  CARRIED_SYSTEM,
+  NUMBER_OF_SYSTEM,
+  WORDS_SYSTEM,
+  GETS_SYSTEM,
+  TEXT_SYSTEM,
+  STATEMENT_SYSTEM,
+  OWN_SYSTEM,
+  OWNER_NAME_SYSTEM,
   // Asked of every message shaped as a list of short things.
   PASTED_SYSTEM,
   PASTED_LINE_SYSTEM,
@@ -317,6 +336,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   STRAY_SYSTEM,
   ACCESS_SYSTEM,
   STOP_SYSTEM,
+  // A question about how something is done: Sidekick's screens or the phone's.
+  STEPS_SYSTEM,
 ];
 
 /**
@@ -952,9 +973,10 @@ export type Decided = {
    * With [defer]: the tool picked was not yet checked against the message (askedForPick). This
    * runs the decision again with that check, from the passes already asked (only the check and
    * what follows from it reach the model), so its result is the one decideRequest gives without
-   * [defer]. Undefined when nothing was left to check.
+   * [defer]. Undefined when nothing was left to check. [dropped]: the card the check guards has
+   * closed; no further pass is asked for it, and its result means nothing.
    */
-  confirm?: () => Promise<Decided>;
+  confirm?: (dropped?: () => boolean) => Promise<Decided>;
 };
 
 /** How the reply pass is asked: a few tokens, its system prompt kept read in. */
@@ -1051,6 +1073,8 @@ export async function decideRequest(
      * the pick as it stands without the check.
      */
     defer?: boolean;
+    /** What this decides is no longer wanted (confirm, its card closed): no pass is asked. */
+    dropped?: () => boolean;
     /** The passes asked so far for this request (confirm): asked again, each is read from here. */
     memo?: PassMemo;
   } = {},
@@ -1062,6 +1086,7 @@ export async function decideRequest(
   // A check whose prompt this phone has not read in yet reads it now, before it answers: the
   // chat says it is getting ready, not a bare "Thinking…" (Pixel 5, 22 Dec: 17 s before a sum).
   const side: SideAsk = (prompt, o) => {
+    if (opts.dropped?.()) return Promise.reject(new Error('the check is no longer wanted'));
     if (o.system && unread(o.system))
       opts.onGettingReady?.(
         typeof sideReadLeftMs === 'function' ? (sideReadLeftMs(o.system) ?? undefined) : undefined,
@@ -2155,7 +2180,27 @@ export async function decideRequest(
           false,
           side,
         ).catch(() => null);
-    if (asked === false) {
+    // A question about Sidekick is answered from its own guide: the plain answer knows nothing of
+    // the app and denied what it has ("answers are only text"; probe, 23 Dec). One letter more, on
+    // a help pick this check turned down; what is about neither the app nor the phone goes on.
+    const guided =
+      (asked === false || asked === 'cannot') &&
+      r.decision.kind === 'do' &&
+      r.decision.tool === 'help' &&
+      ['app', 'phone'].includes(
+        await side(stepsPrompt(question), {
+          system: STEPS_SYSTEM,
+          pass: 'asked',
+          maxTokens: STEPS_TOKENS,
+          scratch: true,
+          diskSystem: true,
+        })
+          .then((x) => parseSteps(x.text) ?? '')
+          .catch(() => ''),
+      );
+    if (guided) {
+      r.reply = `${r.reply} > guide`;
+    } else if (asked === false) {
       if (r.decision.kind === 'do') takenBack = r.decision.tool;
       r.decision = { kind: 'answer' };
       r.reply = `${r.reply} > not asked`;
@@ -2674,10 +2719,11 @@ export async function decideRequest(
     ...(sight ? { sight } : {}),
     ...(deferred && memo
       ? {
-          confirm: () =>
+          confirm: (dropped?: () => boolean) =>
             decideRequest(question, {
               ...opts,
               defer: false,
+              dropped,
               memo,
               onPick: undefined,
               onGettingReady: undefined,

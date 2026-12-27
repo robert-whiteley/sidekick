@@ -97,6 +97,9 @@ class NotificationFilterTest {
     assertFalse(NotificationFilter.message(dialer, dialer, true, "msg", false))
     assertFalse(NotificationFilter.message("com.android.phone", null, false, "msg", false))
     assertFalse(NotificationFilter.message("com.example.shop", dialer, false, "promo", false))
+    assertTrue(NotificationFilter.phoneApp(dialer, dialer))
+    assertTrue(NotificationFilter.phoneApp("com.android.server.telecom", null))
+    assertFalse(NotificationFilter.phoneApp("com.example.shop", dialer))
     assertTrue(NotificationFilter.message("com.example.chat", dialer, true, null, false))
     assertTrue(NotificationFilter.message("com.example.sms", dialer, false, "msg", false))
     // One app for calls and texts: its texts stay.
