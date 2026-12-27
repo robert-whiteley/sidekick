@@ -5055,6 +5055,41 @@ lookup bench's false-premise rows (17/38 against 18/38 correct) and cost its amb
 premise is not challenged). The h2h emulator run now starts a new chat for tasks whose setup says fresh
 conversation (K01, G16), as the tasks say; before, the task before it was read as what "it" and "there" meant.
 
+## A camera question about now (27 Dec 2026, perf/camera-args)
+
+On a Pixel 5 (27 Dec) typed questions about what is in view took 29 to 39 s, 10 to 14.6 s of it writing
+the `look` tool's arguments, and one took 68.8 s with the arguments asked twice. `look_now` has no
+arguments, but the sorter picked it for 1 of 59 such questions: the line that tells it the camera is on
+says a question about what is in front of it "is look".
+
+`looknow` (bench/llm/looknow.ts: questions with the camera on, 59 about now and 61 about before, in nine
+languages; `bash bench/llm/run.sh looknow MODEL OUT`, cloud CPU, the app's model, one run):
+
+| Way                                                    | Tuning set (19 now, 21 before)            |
+| ------------------------------------------------------ | ----------------------------------------- |
+| the state line names `look_now` for now, `look` before | 17 now without arguments, 10 before wrong |
+| one letter after the pick, "now or before"             | 18, 5 wrong                               |
+| the same as "past or present tense" (kept)             | 19, 0 wrong                               |
+
+The last two rows are the letter alone, not through the sorter. The first held-back set then had 2 of
+20 about before read as now, so the past was described more widely, and a request that names a day, a
+time or a stretch of time is not asked at all (its arguments hold it). Through the app's sorter, on the
+final code:
+
+| Set                             | now, no arguments | before taken for now |
+| ------------------------------- | ----------------- | -------------------- |
+| tuning                          | 15/19             | 0/21                 |
+| held back, read once, then seen | 14/20             | 0/20                 |
+| second held back, scored once   | 15/20             | 0/20                 |
+
+Of the 15 about now that did not skip the arguments, 11 were not sorted to the camera (the sorter is not
+changed here) and 4 were filled as before. The letter is one short pass (0.4 s on that computer). On a
+Pixel 5 it should take about 1 to 1.5 s in place of 10 to 14.6 s: an estimate, not measured.
+
+The `look` prompt itself is as long as it was (about 1,470 characters, read whole for each request):
+keeping it read in scored worse on the fill bench (15 Dec), so questions about before are not faster,
+except that a clock copied into `when` no longer costs a second pass when the request names no time.
+
 ## Live camera on a card, captions, time zone (8 Dec 2026, Pixel 5 build 25 follow-up)
 
 Build 25 sent "What's the Wi-Fi password?" to `phone_setting` (C03), a menu price to the chat (C06) and
