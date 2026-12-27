@@ -7182,3 +7182,55 @@ list. A pasted list costs three short passes more than the sorter; not timed on 
 
 Known limits: things typed on one line with only spaces between them are not seen as a list, nor is a
 list with a question mark in it, nor one sent as a reply to the last exchange.
+
+## A file that stays attached (27 Dec 2026, branch fix/document-general-question)
+
+With a PDF docked, 16 general questions in a row were answered from it (Pixel 5, 27 Dec, N2). It was
+so by decision: a question about a file's text can sort like a general one and went to the web
+(emulator h2h F01, F02), so whatever the sorter left as words was read from the file. Now one short
+pass reads the message beside a little of the file (`src/engine/docked-logic.ts`); the model's word
+that it has nothing to do with the file answers it as if none were attached.
+
+Tried on the seen set (23 general, 20 the file answers, 18 it is silent on), the check alone:
+
+| Check                                                 | general | says  | silent |
+| ----------------------------------------------------- | ------- | ----- | ------ |
+| The state check's kept prompt, with a line for a file | 21/23   | 17/20 | 10/18  |
+| About it or not, A or B, a prompt of its own          | 22/23   | 18/20 | 3/18   |
+| Would a stranger have to ask what is meant            | 10/23   | 5/20  | 17/18  |
+| Three letters: says it, leaves it out, general        | 14/23   | 20/20 | 18/18  |
+| **Three words: said, unsaid, world**                  | 21/23   | 19/20 | 17/18  |
+
+Asked "about it or not", the model answers whether the file says it, so what a file leaves out left
+the file. The whole path (sort, check, the file's answer) on the seen set: 21/23, 16/20, 16/18.
+
+**Held-back set** (`DOCKED_SET=held`: 48 questions, 6 other documents, 8 languages), scored once,
+local, one run. The bar was 85% of each kind, and **it is missed in all three**:
+
+| Kind                                  | This branch | Main, worked out |
+| ------------------------------------- | ----------- | ---------------- |
+| general: not answered from the file   | 13/16 (81%) | 1/16             |
+| the file answers it                   | 12/16 (75%) | 10 to 12 of 16   |
+| about the file, which does not say it | 13/16 (81%) | 11/16            |
+
+Main's column was not run: its sort and its file pass are the same, so its rows follow from these
+(everything not sorted to a tool or to memory is read from the file; two rows would need asking).
+
+What the rows show:
+
+- general: three stayed with the file and got "It does not say."; no document fact was given as
+  the answer to a general question.
+- the file answers it: two were called general (a drill that stopped, drilling concrete); one was
+  sorted as memory and the check did not say it was about the file; one went to the weather tool, so
+  the check was never asked.
+- silent: one went to the weather tool ("is hail covered?"); two got a wrong fact from the document
+  (the car's type for its colour, the employer for the boss). Both are the file pass, unchanged here.
+- The code scores one silent row right that is not: asked about parking, the answer was that the lift
+  keeps running. Read by hand, silent is 12/16. "No" for a thing the file does not mention counts as
+  right three times.
+
+The decide and expect benches were not run: `decideRequest` and the file prompt are unchanged, and the
+prompts both benches ask in their first round are byte for byte main's.
+
+Time: a question about the file waits for one more short pass. A general one no longer waits for the
+file to be read, but is sorted twice. Not measured on a phone.
