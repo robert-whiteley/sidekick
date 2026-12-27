@@ -91,6 +91,7 @@ object LocaleWords {
           .put("month", gone(AbsoluteUnit.MONTH))
           .put("year", gone(AbsoluteUnit.YEAR)),
       )
+      .put("nextWeek", said(Direction.NEXT, AbsoluteUnit.WEEK))
       .put("periods", JSONArray(periods))
       .put(
         "units",

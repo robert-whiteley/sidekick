@@ -57,6 +57,7 @@ jest.mock('../src/memory/phone-words', () => {
         return {
           days: [],
           past: { day: [], week: [], month: [], year: [] },
+          nextWeek: '',
           periods: [],
           units: { hour: [], minute: [], day: [], week: [] },
         };
@@ -77,6 +78,7 @@ jest.mock('../src/memory/phone-words', () => {
           month: said('month', 0, -1),
           year: said('year', 0, -1),
         },
+        nextWeek: said('week', 1)[0],
         periods: Array.from(
           { length: 24 },
           (_, h) =>

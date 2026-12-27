@@ -51,6 +51,7 @@ enum LocaleWords {
         "month": [said(0, .month), said(-1, .month)],
         "year": [said(0, .year), said(-1, .year)],
       ],
+      "nextWeek": said(1, .weekOfMonth),
       "periods": periods,
       "units": [
         "hour": unit(.hour, 3600),

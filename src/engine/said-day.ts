@@ -17,7 +17,17 @@ import { parseRepeat } from '@/memory/repeat-logic';
 import { statedDate } from '@/memory/stated-date';
 
 import { parseRepeats, REPEAT_SYSTEM, REPEAT_TOKENS, repeatPrompt } from './clarify-logic';
-import { clockWords, dayIn, dayNamed, dayWords, readWhen } from './spoken-when';
+import {
+  clockWords,
+  dayIn,
+  dayNamed,
+  dayWords,
+  parseSpokenTime,
+  readWhen,
+  SPOKEN_TIME_SYSTEM,
+  SPOKEN_TIME_TOKENS,
+  spokenTimePrompt,
+} from './spoken-when';
 
 type Args = Record<string, unknown>;
 type Ask = (prompt: string, system: string, maxTokens: number) => Promise<string>;
@@ -59,12 +69,20 @@ export const SAID_DAY_TOKENS = 12;
 
 const dayStart = (at: number) => new Date(at).setHours(0, 0, 0, 0);
 
-/** The pass's reply: the day's start, null for no day, undefined for words that name none it reads. */
-export function parseSaidDay(reply: string, now: Date): number | null | undefined {
+/**
+ * The pass's reply: the day's start, null for no day, undefined for words that name none it reads.
+ * [weeks]: the request says a week beside its weekday, so "next Friday" is next week's, and a bare
+ * Friday has left the week out.
+ */
+export function parseSaidDay(reply: string, now: Date, weeks = false): number | null | undefined {
   const words = reply.trim().split('\n')[0].replace(/^Day:/i, '').replace(/["'.]/g, '').trim();
   if (/^none\b/i.test(words)) return null;
   if (!words || words.length > 40) return undefined;
-  const read = parseWhen(words, now);
+  if (weeks && !/\b(?:next|weeks?)\b/i.test(words)) return undefined;
+  const read = parseWhen(
+    weeks ? words.replace(/^(?:on )?next (\w+day)$/i, '$1 next week') : words,
+    now,
+  );
   return read ? dayStart(read.at) : undefined;
 }
 
@@ -82,6 +100,25 @@ function numberLeft(args: Args, question: string): boolean {
       !known.some((m) => n.index >= m.a && n.index < m.b) &&
       !new RegExp(`(?<!\\p{Nd})${n[0]}(?!\\p{Nd})`, 'u').test(kept),
   );
+}
+
+/**
+ * Whether an hour in digits has more said beside it than the start written has ("8時半", put in at
+ * eight): the time said again in English is another. A half is the same half from either side, as
+ * languages count it from the hour before or after ("half 9").
+ */
+async function hourAtOdds(args: Args, at: number, question: string, ask: Ask): Promise<boolean> {
+  const plain = plainText(question);
+  if (!/\p{Nd}/u.test(plain) || /\d\s?[:.h]\s?\d\d(?!\d)/.test(plain)) return false;
+  if (splitWhen(question).whenText || clockIsTold(args, question)) return false;
+  const marks = marksIn(question).flatMap((m) => (m.kind === 'clock' ? [m.clock] : []));
+  if (marks.length > 1 || (marks[0] && (marks[0].m !== 0 || marks[0].h > 12))) return false;
+  const said = parseSpokenTime(await ask(spokenTimePrompt(question), SPOKEN_TIME_SYSTEM, SPOKEN_TIME_TOKENS).catch(() => '')); // prettier-ignore
+  if (!said) return false;
+  const d = new Date(at);
+  const face = (d.getHours() % 12) * 60 + d.getMinutes();
+  const off = Math.abs(face - (said.at % 720));
+  return !(off === 0 || (said.half && d.getMinutes() === 30 && (off === 60 || off === 660)));
 }
 
 /**
@@ -206,14 +243,18 @@ export async function settledDay(
   const unreadDay = at !== undefined && dayStart(at) === today && !saysDay(when);
   const written = at === undefined || unreadDay ? undefined : dayStart(at);
   // A date said with its month is the day, whatever weekday stands beside it (stated-date.ts).
-  const read = statedDate(question, now)?.day?.getTime() ?? dayNamed(question, at, now);
+  const stated = statedDate(question, now);
+  const read = stated?.day?.getTime() ?? dayNamed(question, at, now);
   const local = typeof read === 'number' ? dayStart(read) : read;
   const unread: Args = { ...args, when: clock, unsure: 'when' };
 
   let day: number | undefined;
-  if (local !== undefined && local !== null && local === written) day = local;
+  // The one day in the request is a date with its month, read by its own words and digits.
+  const days = marksIn(question).filter((m) => m.kind === 'weekday' || m.kind === 'date' || m.kind === 'relative'); // prettier-ignore
+  const dateAlone = !!stated?.day && days.every((m) => m.kind === 'date' || (m.kind === 'weekday' && m.weekday === stated.weekday)); // prettier-ignore
+  if (typeof local === 'number' && (dateAlone || local === written)) day = local;
   else {
-    const said = parseSaidDay(await ask(saidDayPrompt(question), SAID_DAY_SYSTEM, SAID_DAY_TOKENS).catch(() => ''), now); // prettier-ignore
+    const said = parseSaidDay(await ask(saidDayPrompt(question), SAID_DAY_SYSTEM, SAID_DAY_TOKENS).catch(() => ''), now, local === null); // prettier-ignore
     if (said === undefined) return unread;
     if (said === null) {
       // No day in the request: a day written must be the next such time, not one made up.
@@ -221,7 +262,8 @@ export async function settledDay(
       if (written !== undefined && written !== today && !(own && isNext(own, now))) return unread;
     } else {
       const readings = [written, local].filter((d) => d !== undefined && d !== null);
-      if (readings.length && !readings.includes(said)) return unread;
+      // The week beside a weekday is seen by the locale data and said by the pass: two readings.
+      if (local !== null && readings.length && !readings.includes(said)) return unread;
       day = said;
     }
   }
@@ -247,6 +289,8 @@ export async function settledDay(
     if (!heard.sure && (on ?? today) + heard.min * 60_000 < now.getTime()) return { ...out, when: said, unsure: 'time' }; // prettier-ignore
     out = { ...out, when: `${said} ${clock}`.trim() };
   } else if (day !== undefined && day !== written) out = { ...out, when: `${dayWords(day)} ${clock}`.trim() }; // prettier-ignore
+  if (wrote && (await hourAtOdds(args, own.at, question, ask)))
+    return { ...out, when: dayWords(day ?? own.at), unsure: 'time' };
   const start = readWhen(String(out.when ?? ''), now);
   if ((!start || start.allDay) && numberLeft(args, question))
     return start && day !== undefined ? { ...out, unsure: 'time' } : unread;

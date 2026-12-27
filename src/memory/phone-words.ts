@@ -29,6 +29,8 @@ export type LocaleWords = {
   days: string[];
   /** Yesterday and the day before; this and last week, month and year. */
   past: Record<'day' | 'week' | 'month' | 'year', string[]>;
+  /** Next week, as the language says it ("来週" has none of its unit's word, "週間"). */
+  nextWeek: string;
   /** The part of the day each hour from 0 to 23 is in. */
   periods: string[];
   /** The unit's word for 1, 2 and 5 of it. */
@@ -38,6 +40,7 @@ export type LocaleWords = {
 const NO_WORDS: LocaleWords = {
   days: [],
   past: { day: [], week: [], month: [], year: [] },
+  nextWeek: '',
   periods: [],
   units: { hour: [], minute: [], day: [], week: [] },
 };
