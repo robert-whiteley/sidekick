@@ -10,6 +10,7 @@
  * In memory only, one card at a time. Tested in __tests__/closed-card-test.ts.
  */
 import { marksIn } from '@/memory/moment-words';
+import { riskOf } from './approval-logic';
 import {
   parseSpokenTime,
   SPOKEN_TIME_SYSTEM,
@@ -134,14 +135,62 @@ export async function closedArgs(question: string, args: Args | null, ask: Ask):
 }
 
 /**
+ * Whose the message after a closed card is, once the letter above said it is about the card. The
+ * letter mixes up a change and a new request of the same kind ("wake me at 7" after a card for an
+ * alarm; Pixel 5, 27 Dec), but the sorter, which never sees the card, does not: it picks the card's
+ * own tool for a request said in full, and mostly another or none for a few words that change one
+ * (closedagain bench, 27 Dec: 24 of 24 requests, 1 of 7 changes, which got the right card too).
+ *
+ * - refused: the card is given up ("cancel that"). There is nothing to undo.
+ * - own: a request of its own. It gets its own card, with nothing of the old one on it.
+ * - change: a change to the card.
+ */
+export async function closedReading(
+  c: ClosedCard,
+  o: {
+    /** The tool the sorter picked for the message alone, or null. */
+    pick: string | null;
+    /** The card's own pass read the message already (a card that closed as it was written). */
+    read: boolean;
+    /** Whether the message can be a bare yes or no (decide-logic.ts goneCardMayTake). */
+    bare: boolean;
+    /** The card's pass: whether the message is its Cancel. */
+    refuses: () => Promise<boolean>;
+  },
+): Promise<'refused' | 'own' | 'change'> {
+  if (!c.call) return 'change';
+  if (c.how === 'cancelled' && !o.read && o.bare && (await o.refuses())) return 'refused';
+  return o.pick === c.call.tool ? 'own' : 'change';
+}
+
+/** A call that takes back what the same tool sets at a time (an alarm's cancel, its snooze). */
+const takesBack = (tool: string, args: Args) =>
+  !!riskOf(tool).timed && !!riskOf(tool).propose && !riskOf(tool, args).propose;
+
+/**
  * The call [c] waited on, with what the reply gives over it; null when it gives nothing new. The
  * reply's own words come after the request's, for what a tool reads in them.
  */
-export function changedCall(c: { args: Args; question: string }, got: Args | null): Args | null {
+export function changedCall(
+  c: { tool?: string; args: Args; question: string },
+  got: Args | null,
+): Args | null {
   // Its own time not read: asked for, never put on the card.
   if (got?.unsure) return null;
   const said = Object.entries(got ?? {}).filter(
     ([k, v]) => v !== undefined && v !== null && v !== '' && v !== c.args[k],
   );
-  return said.length ? { ...c.args, ...Object.fromEntries(said) } : null;
+  if (!said.length) return null;
+  // A card that takes an alarm back, and a new time for it with no taking back in the reply: the
+  // time is one to set. Kept as a cancel, "make it 8" asked to cancel an alarm at 8 (Pixel 5, 27 Dec).
+  const was = c.tool && takesBack(c.tool, c.args) && !got?.do && got?.time ? {} : c.args;
+  return { ...was, ...Object.fromEntries(said) };
 }
+
+/** Whether [args] keep nothing the closed call had: then the message was no change to it. */
+export const keepsNothing = (c: { args: Args }, args: Args): boolean =>
+  !Object.entries(c.args).some(([k, v]) => v !== '' && v != null && args[k] === v);
+
+/** Whether [args] only take back what the closed card never did (nothing was set). */
+export const undoesClosed = (c: { tool: string; args: Args }, args: Args): boolean =>
+  !!riskOf(c.tool, c.args).propose && takesBack(c.tool, args);

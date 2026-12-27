@@ -327,6 +327,11 @@ export type RouteContext = {
   /** The chat holds nothing a "there" or an "it" could mean (a new chat, nothing recent). */
   chatEmpty?: boolean;
   /**
+   * The message replies to the exchange before; [dealtWith]: this tool was used lately in the chat.
+   * What it points at is then that, never something else on the phone.
+   */
+  pointsBack?: { dealtWith: boolean };
+  /**
    * The chat's words a request may point back to (the exchange before and the recent things),
    * when known: a thing to act on that neither they nor the request name is a guess.
    */
@@ -617,6 +622,27 @@ async function moveNextAlarm(
   return outcome;
 }
 
+/** Said to a "cancel that" when nothing of the chat's is left to cancel. */
+export const NOTHING_TO_CANCEL =
+  'There is nothing here waiting to be cancelled. To turn off an alarm, say which one.';
+
+/**
+ * Whether a call cancels an alarm nobody spoke of: it names none, and the message only replies to
+ * an exchange that set none ([RouteContext.pointsBack]), or the phone has none set. "Cancel that"
+ * with no card up put up a card to cancel an alarm in Clock (Pixel 5, 27 Dec). A request of its
+ * own ("turn off my alarm") goes to the Clock app as before, also while one rings.
+ */
+function cancelsNothing(tool: string, a: Record<string, unknown>, ctx: RouteContext): boolean {
+  if (tool !== 'alarm' || a.do !== 'cancel' || !ctx.pointsBack) return false;
+  if ([a.time, a.hour, a.label].some((v) => v != null && v !== '')) return false;
+  if (!ctx.pointsBack.dealtWith) return true;
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const status =
+    require('@/integrations/phone-status') as typeof import('@/integrations/phone-status');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  return status.nextAlarmAt() === 0;
+}
+
 /**
  * One validated call → what to do. Where every tool finishes: an action that was carried out
  * at once (or failed) is written to the record of what Sidekick did (activity.ts), unless the
@@ -686,6 +712,7 @@ export async function runTool(
   // A place, a thing or a person the request only points at, or that the model made up: asked
   // before any card, so a card never shows a guess (clarify-logic.ts askBeforeCall).
   if (!ctx.routine) {
+    if (cancelsNothing(name, a, ctx)) return { kind: 'reply', text: NOTHING_TO_CANCEL };
     const first = askBeforeCall(name, a, question, {
       chatEmpty: !!ctx.chatEmpty,
       ...(ctx.chatText !== undefined ? { chat: ctx.chatText } : {}),

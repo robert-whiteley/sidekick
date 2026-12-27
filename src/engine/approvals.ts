@@ -299,10 +299,12 @@ export function lapseApproval(now = Date.now()): boolean {
 }
 
 /** The card the next message may be answering: the one waiting, or one that just lapsed. */
-export function approvalCard(now = Date.now()): ApprovalCard | null {
+export function approvalCard(now = Date.now()): (ApprovalCard & { gone: boolean }) | null {
   if (lapsed && now >= lapsed.until) lapsed = null;
   const c = shown ?? lapsed;
-  return c ? { text: c.text, question: c.question, yes: c.yes, no: c.no, at: c.at } : null;
+  return c
+    ? { text: c.text, question: c.question, yes: c.yes, no: c.no, at: c.at, gone: !shown }
+    : null;
 }
 
 /** Said when a "yes" in words answers an approval card: only a tap allows (module header). */
