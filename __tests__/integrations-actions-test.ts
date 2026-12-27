@@ -284,7 +284,10 @@ describe('clear and snooze notifications', () => {
       now,
     );
     expect(native.dismissNotifications).toHaveBeenCalledWith([]);
-    expect(r).toMatchObject({ kind: 'reply', text: 'No notifications from Nobody to clear.' });
+    expect(r).toMatchObject({
+      kind: 'reply',
+      text: expect.stringContaining('No notifications from Nobody are waiting'),
+    });
   });
   it('needs Notification access and the switch', async () => {
     native.notificationAccess.mockReturnValueOnce(false);

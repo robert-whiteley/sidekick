@@ -72,6 +72,11 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    */
   llmHasSavedState?(system: string): boolean;
   /**
+   * Reads a side prompt in and saves its state on disk, keeping nothing in memory (llmPrepareAside
+   * keeps it, and pushes a kept prompt out). False when it can't be saved. Android only.
+   */
+  llmReadToDisk?(system: string): Promise<boolean>;
+  /**
    * Names the side prompts whose saved states are kept longest when the phone's room runs short,
    * the first longest; any other state goes before them. Android only.
    */

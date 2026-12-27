@@ -70,7 +70,118 @@ export function whichNotifications(
 ): string | null {
   const act = tool === 'missed' ? actsOn(args) : null;
   if (!act || !text(args.from) || nameFromModel(text(args.from), question)) return null;
+  if (act === 'snooze' && typeof args.minutes !== 'number')
+    return 'Which notifications should I snooze, and for how long? Name an app or a person, or say all.';
   return `Which notifications should I ${act}? Name an app or a person.`;
+}
+
+// --- A snooze that became something else ---
+
+const letters = (v: string) =>
+  v
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+
+const holdCase = (request: string) => `Request: ${JSON.stringify(request)}\nLetter:`;
+
+/** Made up; none is a bench line. */
+const HOLD_CASES: [string, string][] = [
+  ['Keep every ping away for 5 minutes', 'A'],
+  ['Schieb den Wecker um 5 Minuten', 'B'],
+  ['Halt alles, was reinkommt, eine Stunde zurück', 'A'],
+  ['Remind me in an hour to stretch', 'B'],
+  ['Mets les alertes de Mail en attente', 'A'],
+  ['Wake me 5 minutes later', 'B'],
+  ['Pospón los avisos de Reloj media hora', 'A'],
+  ['Zet een timer van 5 minuten', 'B'],
+  ['Pausa per gli avvisi di Calendario', 'A'],
+  ['Sposta la riunione alle 5', 'B'],
+  ['Mute the Phone app for a while', 'A'],
+  ['Powiadom mnie o 5, że mam zadzwonić', 'B'],
+  ['お知らせは全部あとで', 'A'],
+  ['5分後にもう一度鳴らして', 'B'],
+  ['Alle Meldungen vorlesen', 'C'],
+  ['Wipe the whole list of alerts', 'C'],
+];
+
+/**
+ * Whether a request filled as something to do later is one to hold notifications back. The wider
+ * question about notifications (decide-logic.ts NOTIFIED_SYSTEM) names alarms, timers and
+ * reminders in its "anything else", and said so for each of these ("all alerts away for 10
+ * minutes", "snooze the Clock app": 5 of 5, probe, 24 Dec).
+ */
+export const HOLD_SYSTEM =
+  'You read what a request to a phone assistant wants put off or kept quiet, in any language. One letter.\n' +
+  'A: notifications, alerts or messages coming in, all of them or those of an app it names (also the clock, calendar or phone app)\n' +
+  'B: an alarm, a timer, a reminder or an event itself: set, moved or put off; or a thing I have to do\n' +
+  'C: anything else\n\n' +
+  HOLD_CASES.map(([q, letter]) => `${holdCase(q)} ${letter}`).join('\n\n');
+
+export const HOLD_TOKENS = 2;
+
+export const holdPrompt = (question: string) => holdCase(question.slice(0, 300));
+
+/** True: notifications; false: something else; null: no clear letter. */
+export function parseHold(reply: string): boolean | null {
+  const m = /^[\s"'`*([]*([ABC])(?![a-z])/i.exec(reply.normalize('NFKC'));
+  return m ? m[1].toUpperCase() === 'A' : null;
+}
+
+/** From this share of the request on, what a reminder or routine is to say is the request itself. */
+const WHOLE_SHARE = 0.7;
+
+const wholeRequest = (question: string, said: unknown) => {
+  const q = letters(question);
+  const t = letters(text(said));
+  return !!t && q.includes(t) && t.length >= q.length * WHOLE_SHARE;
+};
+
+/**
+ * Whether a timer's request names one of the phone's apps: "snooze the Clock app for 10 minutes"
+ * was a timer of 10 minutes, with nothing odd in the call itself (probe, 23 Dec).
+ */
+export const namesAnApp = (question: string, phone: Notifying) =>
+  [...phone.waiting, ...phone.installed].some((label) => evident(question, label));
+
+/** The hour of an alarm's filled time is a number the request says ("7", "19:30"). */
+const hourSaid = (question: string, time: unknown) => {
+  const h = Number(/^(\d{1,2})/.exec(text(time))?.[1] ?? NaN);
+  const said = (question.normalize('NFKC').match(/\d+/g) ?? []).map(Number);
+  return !said.length || said.some((n) => n === h || n % 12 === h % 12);
+};
+
+/**
+ * Whether a filled call has the look of a request to put notifications off that was taken for
+ * something else to do later: a reminder or a routine whose text is the request itself ("Alle
+ * Hinweise 10 Minuten weg"), an alarm snoozed, with no time, or at an hour the request does not
+ * say (now and the length added up), a timer with no length, an event moved to no time (probes,
+ * 23 Dec). By the call alone, in any language, so an ordinary alarm, timer or reminder takes no
+ * pass more; what it asks of the model is whether the request is about notifications (fillCall).
+ */
+export function mayBeSnooze(
+  tool: string,
+  args: Record<string, unknown>,
+  question: string,
+): boolean {
+  const does = text(args.do);
+  switch (tool) {
+    case 'reminder':
+      return wholeRequest(question, args.what);
+    case 'todo_list':
+      return does === 'add' && wholeRequest(question, args.title);
+    case 'routine':
+      return (!does || does === 'add') && wholeRequest(question, args.instruction);
+    case 'alarm':
+      if (does === 'snooze') return true;
+      return (!does || does === 'set') && (!text(args.time) || !hourSaid(question, args.time));
+    case 'timer':
+      return (!does || does === 'set') && typeof args.minutes !== 'number';
+    case 'move_event':
+      return !text(args.title) && !text(args.place);
+    default:
+      return false;
+  }
 }
 
 // --- One or all, from the request alone ---
@@ -300,12 +411,67 @@ export function parseName(
   return writtenIn(question, said) ? { name: said, listed: false } : null;
 }
 
+// --- One app under two names ---
+
+const englishCase = (name: string) => `Name: ${name}\nEnglish:`;
+
+/** Made up: plain words that are apps, and names that stay as they are. */
+const ENGLISH_CASES: [string, string][] = [
+  ['Taschenlampe', 'Flashlight'],
+  ['Skype', 'Skype'],
+  ['Notizen', 'Notes'],
+  ['Evernote', 'Evernote'],
+  ['天気', 'Weather'],
+  ['Deezer', 'Deezer'],
+  ['Dateien', 'Files'],
+  ['Tomek', 'Tomek'],
+  ['Correo', 'Mail'],
+  ['Pinterest', 'Pinterest'],
+  ['Horloge', 'Clock'],
+  ['Threema', 'Threema'],
+];
+
+/**
+ * An app's name in English: code then holds two names against each other. Asked outright whether
+ * two names are one app, the model said so of 11 of 14 pairs that were not (WhatsApp and Messages);
+ * this way 32 of 35 pairs were right, and none that were two apps came out as one (probe, 23 Dec).
+ */
+export const ENGLISH_SYSTEM =
+  'You give the name of a phone app in English. A plain word is translated (calculator, messages, clock). A brand name or a person’s name stays as it is.\n\n' +
+  ENGLISH_CASES.map(([name, english]) => `${englishCase(name)} ${english}`).join('\n\n');
+
+export const ENGLISH_TOKENS = 8;
+
+/** The reply without the words it repeats in front ("English: Camera"), a plural as one. */
+const englishName = (reply: string) =>
+  plainName(reply.trim().split('\n')[0].split(/[:：]/).pop() ?? '').replace(/s$/, '');
+
+/**
+ * The app of the phone's ([labels]) that [written] is by its name in English, or [guess] when both
+ * have one name in English (a phone that shows its apps in another language); else undefined.
+ */
+async function sameApp(
+  written: string,
+  guess: string | undefined,
+  labels: string[],
+  read: (prompt: string, system: string, tokens: number) => Promise<string>,
+): Promise<string | undefined> {
+  const english = async (name: string) =>
+    englishName(await read(englishCase(name), ENGLISH_SYSTEM, ENGLISH_TOKENS));
+  const name = await english(written);
+  if (!name) return undefined;
+  const shown = labels.find((l) => englishName(l) === name);
+  if (shown) return shown;
+  return guess && (await english(guess)) === name ? guess : undefined;
+}
+
 // --- The step ---
 
 /** What the step did, for the log and the benches: never a word of the request. */
 export type ScopeNote =
   | 'named by the fill'
   | 'named by the fill, asked again'
+  | 'named by the fill, in another language'
   | 'name found where "what to find" goes'
   | 'all, read twice'
   | 'name asked again'
@@ -334,8 +500,22 @@ export async function settledNotifications(
   ask: ScopeAsk,
   notifying?: () => Promise<Notifying> | Notifying,
   note?: (how: ScopeNote, before: Record<string, unknown>) => void,
+  /** [held]: read as one to put notifications off; [moved]: another tool's pick moved here. */
+  { held, moved }: { held?: boolean; moved?: boolean } = {},
 ): Promise<Record<string, unknown>> {
-  const args = withLength(call);
+  let args = withLength(call);
+  const putOff = async () =>
+    parseHold(await ask(holdPrompt(question), HOLD_SYSTEM, HOLD_TOKENS).catch(() => '')) === true;
+  // Filled as told or cleared, where it is to be put off: read as that already (held), or one letter
+  // asked of a summary with a length or one that came here from a routine (moved). A plain summary
+  // takes no pass more (probes, 24 Dec).
+  const told = args.do === 'summary';
+  const unsure =
+    told && (typeof args.minutes === 'number' || (moved && !text(args.from) && !text(args.about)));
+  if ((held && (told || args.do === 'clear')) || (unsure && (await putOff()))) {
+    const { since: _since, ...rest } = args;
+    args = { ...rest, do: 'snooze' };
+  }
   if (!actsOn(args)) return call;
   const about = text(args.about);
   const done = (how: ScopeNote, from?: string) => {
@@ -343,6 +523,12 @@ export async function settledNotifications(
     const { from: _from, about: _about, ...rest } = args;
     // What to find means nothing to a clear or snooze: it goes when the app is known.
     return from ? { ...rest, from } : { ...rest, ...(about ? { about } : {}) };
+  };
+  // A clear of all of them cannot be undone: it is read once for whether they are to be put off
+  // ("Schlummern für alle Benachrichtigungen" was filled as a clear; probe, 24 Dec).
+  const everyone = async () => {
+    if (args.do === 'clear' && (await putOff())) args = { ...args, do: 'snooze' };
+    return done('all, read twice');
   };
   const read = (prompt: string, system: string, tokens: number) =>
     ask(prompt, system, tokens).catch(() => '');
@@ -358,9 +544,18 @@ export async function settledNotifications(
     const known = listed(given, names);
     if (known || !names.length) return done('named by the fill', known ?? given);
     const again = await readName();
-    return again && again !== 'none' && again.listed
-      ? done('named by the fill, asked again', again.name)
-      : done('named by the fill', given);
+    const other = again && again !== 'none' && again.listed ? again.name : undefined;
+    // The pass wrote another word of the request where the app goes: the name is in it too.
+    if (other && (evident(question, other) || !evident(question, given)))
+      return done('named by the fill, asked again', other);
+    // The request writes the app the pass gave, and it is none of the phone's: the same app under
+    // its name in another language, or one that is not here, which it stays (a snooze of WhatsApp,
+    // not installed, would have been one of Messages; probe, 23 Dec).
+    const same = await sameApp(given, other, [...phone.waiting, ...phone.installed], read);
+    return done(
+      same ? 'named by the fill, in another language' : 'named by the fill',
+      same ?? given,
+    );
   }
   // The app written as what to find: the one name of the phone's it holds.
   const inAbout = about ? names.filter((n) => writtenIn(about, n) || listed(about, [n])) : [];
@@ -384,7 +579,7 @@ export async function settledNotifications(
   if (from && typeof from === 'object')
     return done('name asked again', name === 'none' ? (seen[0] ?? from.name) : name.name);
   // No name either way, and nothing that has notifications waiting is written: all of them.
-  if (from === 'all' && name === 'none' && !waitingSeen) return done('all, read twice');
+  if (from === 'all' && name === 'none' && !waitingSeen) return everyone();
   // The copy was no reading, or is at odds with the name: one letter settles it, or the person
   // is asked. It leans to all, so it never settles that against a name, or where the request was
   // copied back: "everything from <an app not on the phone>" became all that way.
@@ -392,7 +587,6 @@ export async function settledNotifications(
   if (!scope || scope === 'other') return done('asked which: unsure', ASK_WHICH);
   if (scope === 'one' && name !== 'none') return done('name asked again', name.name);
   if (scope === 'one' && seen.length === 1) return done('name asked again', seen[0]);
-  if (scope === 'all' && name === 'none' && !waitingSeen && from !== 'unsure')
-    return done('all, read twice');
+  if (scope === 'all' && name === 'none' && !waitingSeen && from !== 'unsure') return everyone();
   return done('asked which: readings at odds', ASK_WHICH);
 }

@@ -215,6 +215,10 @@ const ON_EXISTING = new Set(['done', 'change', 'delete']);
 
 export const ASK_WHICH = 'Which one do you mean?';
 
+/** An event to change that the calendar does not hold: said, and which one is asked. */
+export const noSuchEvent = (name: string) =>
+  `There is no event called “${name.trim()}” in your calendar. ${ASK_WHICH}`;
+
 /** The words of [s] of two letters or more, in any script, lower-cased. */
 const wordsOf = (s: string) =>
   s
