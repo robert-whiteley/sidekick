@@ -281,8 +281,55 @@ def let_go(key):
         kept[0].close()
 
 
+# The runner's speed, measured in this job with this model: a fixed short pass on a system prompt
+# already read, as the bench's own passes are. Kept with every time ("probe"), so timing.py counts
+# a pass in probes and a slow runner is not taken for slow code. Again every PROBE_EVERY prompts: a
+# shared runner's speed can change on the way. Not with photos (their benches have no baseline).
+PROBE_EVERY = 200
+PROBE_SYSTEM = 'You label short notes. ' + ' '.join(
+    f'Label {n}: a note about topic number {n}, said in a few plain words.' for n in range(1, 41))
+PROBE_ASK = 'The note: the green boxes on the third shelf go to the workshop after lunch. Its label, one number:'
+probe_base = [None]
+
+
+def probe():
+    if photos:
+        return None
+    it = {'system': PROBE_SYSTEM, 'max_tokens': 4, 'prompt': PROBE_ASK}
+    if probe_base[0] is None:
+        c = conversation(it, history=False)
+        start = preface(c)
+        whole = c.render_message_to_string(PROBE_ASK)
+        c.close()
+        if not start or not whole.startswith(start):
+            return None
+        s = eng.create_session(apply_prompt_template=False, sampler_config=sampler, max_output_tokens=4)
+        s.run_prefill([start])
+        probe_base[0] = (s, whole[len(start):])
+    base, rest = probe_base[0]
+    secs = []
+    for _ in range(6):
+        t0 = time.time()
+        s = base.clone()
+        try:
+            s.run_prefill([rest])
+            # To its first token: how many follow is the model's choice, not the runner's speed. The
+            # rest is read too: a session closed while it still writes crashes the engine.
+            first = None
+            for _ in s.run_decode_async():
+                first = first or time.time() - t0
+            secs.append(first or time.time() - t0)
+        finally:
+            s.close()
+    # The first one warms up.
+    return round(statistics.median(secs[1:]), 4)
+
+
+probe_s = None
 current = None
 for n, it in enumerate(items):
+    if n % PROBE_EVERY == 0:
+        probe_s = probe() or probe_s
     key = (it['system'], it['max_tokens'])
     if key != current:
         if current is not None:
@@ -316,7 +363,8 @@ for n, it in enumerate(items):
             fast += reply is not None and not full
             out.append(reply if full else ask_conversation(it) if reply is None else reply)
             # Seconds only (the lookup bench's time per case); the token counts are the photos'.
-            timings[it['id']] = {'secs': round(time.time() - t0 - untimed[0], 2), 'prefill': 0, 'decode': 0, 'ttft': round(ttft[0], 2), 'cpu': cpu_name}
+            timings[it['id']] = {'secs': round(time.time() - t0 - untimed[0], 2), 'prefill': 0, 'decode': 0, 'ttft': round(ttft[0], 2), 'cpu': cpu_name,
+                                  **({'probe': probe_s} if probe_s else {})}
         times.append(time.time() - t0)
     replies[it['id']] = out if runs > 1 else out[0]
     json.dump(replies, open(path, 'w'), ensure_ascii=False)
@@ -332,5 +380,7 @@ for b in bases.values():
 for kept in read_once.values():
     if kept:
         kept[0].close()
+if probe_base[0]:
+    probe_base[0][0].close()
 sys.stdout.flush()
 os._exit(0)
