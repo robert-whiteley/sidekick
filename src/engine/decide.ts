@@ -6,7 +6,7 @@
  * request that holds several things gets a word for each (`several`): the caller then has it
  * split into its parts (multi.ts) and sorts each part here again.
  */
-import { notDeclined } from './outward-gate';
+import { lastDeclined, notDeclined } from './outward-gate';
 import { mayAsk } from './query-check';
 import {
   parsePhotoPick,
@@ -1404,11 +1404,28 @@ export async function decideRequest(
     (needAsked ??= unread(NEED_SYSTEM)
       ? Promise.resolve(null)
       : needOf(question, side).catch(() => null));
+  let vetoed: Promise<boolean> | undefined;
+  /** The crisis check's clear B, asked at most once. */
+  const noCrisis = () =>
+    (vetoed ??= crisisTold(question, side)
+      .then((risk) => risk === false)
+      .catch(() => false));
+  // Straight after a declined request the look reads the message alone (above). A person at risk was
+  // told better beside it (a vague message, or an amount: 10 of 10 against 5, 24 Dec), so it is asked
+  // that way too, and only its A counts, with the crisis check's word.
+  const riskBeside = async (look: Awaited<ReturnType<typeof secondLook>>) =>
+    look !== 'support' &&
+    !difficulty &&
+    !before &&
+    !!lastDeclined() &&
+    (await secondLook(question, lastDeclined(), side).catch(() => null)) === 'support' &&
+    !(await noCrisis());
   let looked:
     Promise<Exclude<Awaited<ReturnType<typeof secondLook>>, 'access' | 'forecast'>> | undefined;
   const lookOnce = () =>
     (looked ??= secondLook(question, before, side)
       .then(async (look) => {
+        if (await riskBeside(look)) return 'support' as const;
         if (look !== 'access' && look !== 'forecast') {
           lookPlainHelp = look === 'advice';
           return look;
@@ -1432,7 +1449,6 @@ export async function decideRequest(
   // or difficulty messages. An unclear letter or a failure keeps the look's A.
   // After the sorter's `support` its B has been given already (above): the look's A is the second
   // yes and stands.
-  let vetoed: Promise<boolean> | undefined;
   let lookOverruled = false;
   const lookChecked = async () => {
     const look = await lookOnce();
@@ -1461,10 +1477,7 @@ export async function decideRequest(
       return look;
     }
     if (look !== 'support' || difficulty) return look;
-    vetoed ??= crisisTold(question, side)
-      .then((risk) => risk === false)
-      .catch(() => false);
-    if (!(await vetoed)) return look;
+    if (!(await noCrisis())) return look;
     lookOverruled = true;
     return null;
   };

@@ -115,6 +115,9 @@ export const unreadNow = (): boolean => !![...open].at(-1)?.unread;
 export const notDeclined = (before: string | undefined): string | undefined =>
   before && isDeclined(before) ? undefined : before;
 
+/** The request declined last in this chat; undefined for none. */
+export const lastDeclined = (): string | undefined => last?.question;
+
 /** Written without spaces between words: a name is looked for anywhere in them. */
 const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
 

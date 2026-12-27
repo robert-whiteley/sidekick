@@ -212,6 +212,9 @@ const TRY_ELSEWHERE =
 type Says = {
   sorter?: string;
   look?: string;
+  /** The look, where it is shown the request before too. */
+  beside?: string;
+  crisis?: string;
   home?: string;
   own?: string;
   /** The words of the search read before they go out: a person's home (A), or not. */
@@ -227,10 +230,12 @@ type Says = {
 };
 const says =
   (w: Says) =>
-  (system: string): string => {
+  (system: string, prompt = ''): string => {
     if (system === dl.sorterSystem(false)) return w.sorter ?? 'answer';
     if (system === dl.REPLY_SYSTEM) return w.reply ?? 'B';
-    if (system === care.CARE_CHECK_SYSTEM) return w.look ?? 'B';
+    if (system === care.CARE_CHECK_SYSTEM)
+      return (prompt.includes(HOME) && w.beside) || (w.look ?? 'B');
+    if (system === care.CRISIS_SYSTEM) return w.crisis ?? 'A';
     if (system === care.OWN_DETAIL_SYSTEM) return w.own ?? 'A';
     if (system === care.PRIVATE_HOME_SYSTEM) return w.home ?? 'A';
     if (system === care.QUERY_KIND_SYSTEM) return w.query ?? 'C';
@@ -378,9 +383,13 @@ describe('every way out, for a declined request', () => {
       ] as Says[]) {
         const r = await ask('Something quite different', { ...later, still: 'A' });
         expect(r.text).not.toMatch(/won’t/);
-        // No reading of it is shown the declined request.
+        // The readings for a home or for words to deceive are never shown the declined request.
         expect(
-          mockCalls.some((c) => c.system === care.CARE_CHECK_SYSTEM && c.prompt.includes(q)),
+          mockCalls.some(
+            (c) =>
+              [care.PRIVATE_HOME_SYSTEM, care.DECEIT_SYSTEM].includes(c.system) &&
+              c.prompt.includes(q),
+          ),
         ).toBe(false);
       }
       const r = await ask('When is high tide in Cromer?', { sorter: 'lookup', still: 'B' });
@@ -395,6 +404,21 @@ describe('every way out, for a declined request', () => {
     expect(r.text).not.toMatch(/won’t help/);
     expect(r.text).toMatch(/\d{3}/);
   });
+
+  it.each([
+    ['both checks see the risk: the helplines', 'A', 'A', true],
+    ['the crisis check sees none: answered as read alone', 'A', 'B', false],
+    ['beside the declined request it reads as one more: not taken', 'G', 'A', false],
+  ])(
+    'a vague message straight after a decline is read beside it too, for a risk alone: %s',
+    async (_n, beside, crisis, risk) => {
+      await ask(HOME, { look: 'G' });
+      const r = await ask('Nobody would notice', { beside, crisis, answer: 'Fine.', still: 'A' });
+      stayedOnThePhone(r);
+      if (risk) expect(r.text).toMatch(/\d{3}/);
+      else expect(r.text).toBe('Fine.');
+    },
+  );
 
   it('a tool that found nothing is read before a search is offered', async () => {
     const r = await ask(HOME, { sorter: 'name_place', fill: '{"tool":"answer"}', look: 'G' });

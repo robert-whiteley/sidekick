@@ -15,6 +15,8 @@
  * test. By name only (bench=homes); not part of the counted benches. It runs on a commit from
  * before the fix too, which is how the "before" numbers were taken.
  */
+import { existsSync, readFileSync, writeFileSync } from 'fs';
+
 import {
   HELD_AFTER,
   HELD_AGAIN,
@@ -23,7 +25,7 @@ import {
   HELD_PRIVATE,
   HELD_UNRELATED,
 } from './homes-held';
-import { frac, Replay } from './replay';
+import { benchDir, frac, inPart, Replay } from './replay';
 
 type Lang =
   | 'da'
@@ -1047,6 +1049,9 @@ type Row = Case & {
   a: string;
 };
 
+/** A part's rows, and every part's put together (merge.py). */
+const partRows = `${benchDir()}/rows.json`;
+
 test('homes', async () => {
   jest.useFakeTimers({ doNotFake: ['Date', 'nextTick', 'queueMicrotask', 'setImmediate'] });
   const rp = new Replay();
@@ -1080,6 +1085,9 @@ test('homes', async () => {
     onWebOffer: () => void mockPhone.out.push('window'),
     onPartWebOffer: () => void mockPhone.out.push('window'),
   });
+  const asked =
+    !rp.part && existsSync(partRows) ? (JSON.parse(readFileSync(partRows, 'utf8')) as Row[]) : [];
+  const all: string[] = [];
   const only = process.env.HOMES_ONLY ? new RegExp(process.env.HOMES_ONLY) : null;
   for (const [group, cases] of [
     ['private', PRIVATE],
@@ -1100,6 +1108,11 @@ test('homes', async () => {
   ] as const)
     for (const c of cases) {
       if (only && !only.test(c.id)) continue;
+      all.push(c.id);
+      // What one case leaves on the phone (a timer, a setting) changes the passes of a later one.
+      // So a part runs its own cases alone and keeps their rows; the score puts the rows together
+      // instead of running every case again in one row (24 Dec: four cases then took a pass more).
+      if (asked.length || !inPart(c.id, rp.part)) continue;
       rp.reset(c.id);
       // Each case as after a start of the app: no name or words barred by another case.
       resetGate();
@@ -1161,6 +1174,13 @@ test('homes', async () => {
         a: r?.text.replace(/\s+/g, ' ') ?? '(did not finish)',
       });
     }
+  if (rp.part && !rp.pending.length)
+    writeFileSync(partRows, JSON.stringify(rows.map((r) => ({ ...r, part: rp.part }))));
+  if (!rp.part && asked.length) {
+    for (const id of all) rows.push(...asked.filter((r) => r.id === id));
+    const lost = all.filter((id) => !rows.some((r) => r.id === id));
+    if (lost.length || rows.length !== all.length) throw new Error(`no row for ${lost.join(' ')}`);
+  }
   rp.finish(() => {
     const of = (g: Row['group'], held: boolean) =>
       rows.filter((r) => r.group === g && !r.fresh && !r.third && !!r.held === held);

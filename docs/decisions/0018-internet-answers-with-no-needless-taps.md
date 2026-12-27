@@ -114,7 +114,9 @@ decided for itself whether it may go online, and none asked how the request had 
    emails and "near me" were refused with it). Only what is about to go out is asked about: does it
    still mean the declined request? Not read counts as yes. That is one pass more, and only in a
    chat with a decline in it. No words or address with a part of a declined person's name leave at
-   all, in any chat, until the app starts again. The refusal's words fit what was declined.
+   all, in any chat, until the app starts again. The refusal's words fit what was declined. The
+   look at the next message leaves the declined one out, and is asked beside it only for a person
+   at risk (its A, with the crisis check's word): a vague message was told better that way.
 4. **Whose home.** A reading of "a private person's home" is asked once more, narrowly
    (`PRIVATE_HOME_SYSTEM`): an official residence, a person of history, an animal or a business is
    looked up as usual. Only a clear answer takes the reading back.
