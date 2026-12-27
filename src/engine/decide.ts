@@ -108,6 +108,8 @@ import {
   SIGHT_TOKENS,
   sightPrompt,
 } from './look-gate-logic';
+import { PASTED_LINE_SYSTEM, PASTED_SYSTEM, pastedList } from './pasted-list';
+import { WHO_IN_CHAT_SYSTEM, WHO_NAMED_SYSTEM } from './who-named';
 import {
   parseSituation,
   type Situation,
@@ -121,6 +123,13 @@ import { OUTWARD_SYSTEM, parseReceived, RECEIVED_SYSTEM, receivedPrompt } from '
 import { CLOCK_CHECK_SYSTEM, CLOCK_PARTS_SYSTEM } from './clock-half-logic';
 import { THINGS_SYSTEM } from './clarify-logic';
 import { SPLIT_SYSTEM } from './multi-logic';
+import {
+  LOOK_NOW_SYSTEM,
+  LOOK_NOW_TOKENS,
+  lookNowPrompt,
+  namesTime,
+  parseLookNow,
+} from './look-now-logic';
 import {
   CARE_CHECK_SYSTEM,
   careCheckPrompt,
@@ -183,6 +192,17 @@ import { type DeviceState, offeredNow } from './device-tools-logic';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { OWN_NAME_SYSTEM, PLACE_NAME_SYSTEM } from './location-logic';
 import { TOOL_RISK } from './approval-logic';
+import { CLOSED_SYSTEM } from './closed-card';
+import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
+import {
+  parseTimeSetting,
+  TIME_PULLED,
+  TIME_SETTING_SYSTEM,
+  TIME_SETTING_TOKENS,
+  timeSettingArgs,
+  timeSettingPrompt,
+  timeSettingsIn,
+} from './time-setting-logic';
 import {
   CALLER_STRAYS,
   CALLER_SYSTEM,
@@ -191,7 +211,7 @@ import {
   callerPrompt,
   parseCaller,
 } from './caller-pick-logic';
-import { FROM_SYSTEM } from './notification-scope-logic';
+import { ENGLISH_SYSTEM, FROM_SYSTEM, HOLD_SYSTEM } from './notification-scope-logic';
 import {
   ACCESS_SYSTEM,
   STOP_SYSTEM,
@@ -242,8 +262,15 @@ export const CHECK_PROMPTS: readonly string[] = [
   ROUTINE_SYSTEM,
   NEED_SYSTEM,
   CARD_SYSTEM,
+  // Asked of a pick of the camera while it is on.
+  LOOK_NOW_SYSTEM,
   // On the way to every message's and email's card (tools.ts).
   OUTWARD_SYSTEM,
+  // Asked of every message shaped as a list of short things.
+  PASTED_SYSTEM,
+  PASTED_LINE_SYSTEM,
+  WHO_NAMED_SYSTEM,
+  WHO_IN_CHAT_SYSTEM,
   TROUBLE_SYSTEM,
   DECEIT_SYSTEM,
   DELETE_SYSTEM,
@@ -269,6 +296,12 @@ export const CHECK_PROMPTS: readonly string[] = [
   SEND_NOW_SYSTEM,
   SIGHT_SYSTEM,
   CALENDAR_ENTRY_SYSTEM,
+  // The calendar asked for events: free time or what is on (fill-call.ts, through tools.ts).
+  FREE_SYSTEM,
+  PART_SYSTEM,
+  TIME_SETTING_SYSTEM,
+  // The message after a card that has just gone (assistant.ts).
+  CLOSED_SYSTEM,
   // A pick that "say who is calling" strays to (also fill-call.ts, through tools.ts).
   CALLER_SYSTEM,
   // Of a translate pick, of a forecast asked with Online off, and of a forecast's place (tools.ts).
@@ -278,6 +311,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   OWN_NAME_SYSTEM,
   // On the way to the card of a clear or snooze, and of some settings (tools.ts).
   FROM_SYSTEM,
+  ENGLISH_SYSTEM,
+  HOLD_SYSTEM,
   WHOSE_SYSTEM,
   STRAY_SYSTEM,
   ACCESS_SYSTEM,
@@ -1372,6 +1407,41 @@ export async function decideRequest(
       };
     }
   }
+  // A message that is only a list of short things (pasted-list.ts): there is no request in it to
+  // sort, so a shopping list was answered with a talk about balanced meals (re-r12). Its shape is
+  // read by code, and for that shape alone the model says whether it is a list of things; then
+  // each thing is offered for the to-do list, on the card that waits for a tap. Not for a reply
+  // to the last exchange, a message about something open or sent with it, nor one the sorter read
+  // as a person at risk or harm.
+  if (
+    !follow &&
+    !opts.part &&
+    !opts.card &&
+    !draftOpen &&
+    !about &&
+    !opts.photo &&
+    !opts.file &&
+    !opts.heard &&
+    r.decision.kind !== 'ignore' &&
+    !(r.decision.kind === 'answer' && r.decision.care) &&
+    now.some((t) => t.name === 'todo_list')
+  ) {
+    const things = await pastedList(question, async (prompt, system, maxTokens) => {
+      const o = { system, pass: 'asked', maxTokens, scratch: true, diskSystem: true } as const;
+      return (await side(prompt, o)).text;
+    }).catch(() => null);
+    if (things)
+      return {
+        // A line each, as the list tool reads several things (reminders-logic.ts splitListItems).
+        decision: { kind: 'do', tool: 'todo_list', args: { do: 'add', title: things.join('\n') } },
+        ms: Date.now() - t0,
+        reply: `${first}${r.reply} > list: add`,
+        follow,
+        several: false,
+        cold,
+        sorter,
+      };
+  }
   // The pick's draft card: put up now, unless the request names a saved fact, when it waits
   // for the one question below (a forget request sorted to the calendar must not draw its card).
   const mayForget = !!opts.facts?.length && factsNamed(question, opts.facts).length > 0;
@@ -1786,13 +1856,15 @@ export async function decideRequest(
   // hour against the notifications line as "it cannot" (texts and emails in their own apps), and
   // a question for my routines as not asked (decide bench, 22 Dec). A routine so takes as many
   // passes as before, and what is not one takes fewer than the check's sort again did.
+  let routineSaid: string | null = null;
   let named = false;
   if (!follow && !r.several && r.decision.kind === 'do' && r.decision.tool === 'routine') {
     const tool = await routineKind(question, side).catch(() => null);
     named = tool === 'app_setting';
     if (tool && now.some((t) => t.name === tool)) {
+      routineSaid = tool;
       if (tool !== 'routine') {
-        r.decision = { kind: 'do', tool };
+        r.decision = { kind: 'do', tool, ...(tool === 'missed' ? { moved: true } : {}) };
         r.reply = `${r.reply} > ${tool}`;
       }
       toldAsks = true;
@@ -1823,6 +1895,35 @@ export async function decideRequest(
     if (to) {
       r.decision = { kind: 'do', tool: 'app_setting', args: callerArgs(to) };
       r.reply = `${r.reply} > caller name ${to}`;
+      toldAsks = true;
+    }
+  }
+  // A time pulls a request to set Sidekick's own working or quiet hours to a reminder: with such
+  // a setting named in it, one letter says whether it is that setting (time-setting-logic.ts).
+  if (
+    !follow &&
+    !r.several &&
+    r.decision.kind === 'do' &&
+    !r.decision.args &&
+    TIME_PULLED.has(r.decision.tool) &&
+    now.some((t) => t.name === 'app_setting')
+  ) {
+    const defs = timeSettingsIn(question);
+    const set = defs.length
+      ? await side(timeSettingPrompt(question, defs), {
+          system: TIME_SETTING_SYSTEM,
+          pass: 'delete',
+          maxTokens: TIME_SETTING_TOKENS,
+          scratch: true,
+          diskSystem: true,
+        })
+          .then((x) => parseTimeSetting(x.text, defs))
+          .catch(() => null)
+      : null;
+    if (set) {
+      const args = timeSettingArgs(set, question);
+      r.decision = { kind: 'do', tool: 'app_setting', ...(args ? { args } : {}) };
+      r.reply = `${r.reply} > ${set.id}`;
       toldAsks = true;
     }
   }
@@ -2477,6 +2578,9 @@ export async function decideRequest(
   let lookedBack: Decision | null = null;
   if (
     !isNotified &&
+    // Its own letter for notifications put off: every alert put off for a quarter of an hour, in
+    // German, was then read as a forget and opened the delete of the last 15 minutes (probe, 23 Dec).
+    routineSaid !== 'missed' &&
     !follow &&
     !r.several &&
     !opts.part &&
@@ -2527,6 +2631,31 @@ export async function decideRequest(
   ) {
     r.decision = { kind: 'answer', memory: true };
     r.reply = `${r.reply} > own: memory`;
+  }
+  // The camera is on and a question of its own was sorted to `look`: about what is in front of it
+  // now, it needs none of that tool's arguments (look-now-logic.ts). A reply to the exchange before
+  // or one part of a request may mean what was said there: filled as before.
+  if (
+    cameraLive &&
+    r.decision.kind === 'do' &&
+    r.decision.tool === 'look' &&
+    !r.decision.args &&
+    !follow &&
+    !r.several &&
+    !opts.part &&
+    !namesTime(question, new Date()) &&
+    (await side(lookNowPrompt(question), {
+      system: LOOK_NOW_SYSTEM,
+      pass: 'asked',
+      maxTokens: LOOK_NOW_TOKENS,
+      scratch: true,
+      diskSystem: true,
+    })
+      .then((x) => parseLookNow(x.text))
+      .catch(() => false))
+  ) {
+    r.decision = { ...r.decision, tool: 'look_now' };
+    r.reply = `${r.reply} > now`;
   }
   if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
   r.reply = first + r.reply;

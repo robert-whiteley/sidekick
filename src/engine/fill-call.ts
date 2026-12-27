@@ -30,6 +30,7 @@ import {
   withAskedRepeat,
   withoutUnsaidRepeat,
 } from './clarify-logic';
+import { namesTime } from './look-now-logic';
 import { HALF_SYSTEM, halfPrompt, isLongInput, parseHalf } from './long-input';
 import {
   englishMisses,
@@ -49,7 +50,30 @@ import {
   withAlarmHalf,
   withoutClock,
 } from './clock-half-logic';
-import { type Notifying, type ScopeNote, settledNotifications } from './notification-scope-logic';
+import {
+  ASK_WHICH,
+  HOLD_SYSTEM,
+  HOLD_TOKENS,
+  holdPrompt,
+  parseHold,
+  mayBeSnooze,
+  namesAnApp,
+  type Notifying,
+  type ScopeNote,
+  settledNotifications,
+} from './notification-scope-logic';
+import {
+  asksEvents,
+  FREE_SYSTEM,
+  FREE_TOKENS,
+  freePrompt,
+  noHours,
+  parseFree,
+  parsePart,
+  PART_SYSTEM,
+  partPrompt,
+} from './free-ask-logic';
+import { moveTime } from './move-time-logic';
 import {
   CALLER_FILLED,
   CALLER_SYSTEM,
@@ -60,6 +84,7 @@ import {
   parseCaller,
 } from './caller-pick-logic';
 import { settledSetting, settledWhose, strayDelete } from './setting-fill-logic';
+import { whoInChat, whoNamed } from './who-named';
 import { settledWhen } from './spoken-when';
 import { settingNamedIn } from './settings-registry';
 import { withoutSpecWords } from './spec-words';
@@ -78,6 +103,7 @@ import {
   unreadWhen,
   validateCall,
   withFirstArgs,
+  freeAsk,
 } from './tools-logic';
 
 /** The tools whose `when` is one time: a reminder, a to-do, a calendar event. */
@@ -136,6 +162,21 @@ export function retryLabel(error: string, argNames: string[]): string {
 }
 
 /**
+ * [args] of the camera's look without time words that are only the prompt's own clock, when the
+ * request names no time in any language: nothing to ask again, as [withoutCopiedDay]. The second
+ * pass was half of a 34 s argument step (Pixel 5, 27 Dec: "asked again: clock copied").
+ */
+export function withoutCopiedWhen(
+  args: Record<string, unknown>,
+  copied: string[],
+  question: string,
+  now: Date,
+): Record<string, unknown> | null {
+  if (copied.length !== 1 || copied[0] !== 'when' || namesTime(question, now)) return null;
+  return Object.fromEntries(Object.entries(args).filter(([k]) => k !== 'when'));
+}
+
+/**
  * [args] without a repeat day that is only the prompt's own clock, when the request names no day
  * at all: nothing to ask again, the day is left out. Asking again could only get the same call
  * without the day, for one more whole argument pass (3.5 s and more on a Pixel 5). A copied
@@ -172,6 +213,12 @@ export type FillContext = {
    * a recipient that is no contact is asked for once more with this name (unknownWhoReason).
    */
   people?: string[];
+  /** Whether a contact has this as a name, in whole words; [contacts] also takes the start of one. */
+  contactNamed?: (name: string) => Promise<boolean>;
+  /** The exchange just before, for who a request that only points at someone means (who-named.ts). */
+  chat?: { q: string; a: string };
+  /** The request is the reply to "Who do you mean?". */
+  answersWho?: boolean;
   /** Told when the recipient was asked for once more ([people]), for the log. */
   onWhoAsked?: () => void;
   /**
@@ -184,6 +231,8 @@ export type FillContext = {
   erase?: boolean;
   /** A check moved the request to this tool from another pick (Decision.moved). */
   moved?: boolean;
+  /** Read as a request to put notifications off (notification-scope-logic.ts HOLD_SYSTEM). */
+  held?: boolean;
   /**
    * No picture or file came with the request and the chat is about none: a translate call that
    * still has no words to translate after they were asked for has nothing to translate.
@@ -293,6 +342,31 @@ export async function fillCall(
   ctx: FillContext,
 ): Promise<ToolPick | null> {
   const g = await filledCall(question, tool, ctx);
+  const odd =
+    !!g?.tool &&
+    !ctx.previous &&
+    (mayBeSnooze(g.tool, g.args ?? {}, question) ||
+      (g.tool === 'timer' && !!ctx.notifying && (await timesAnApp(question, ctx.notifying))));
+  if (g && odd) {
+    // Notifications put off that would have become a reminder, a routine or an alarm
+    // (notification-scope-logic.ts): read once more, and theirs is the call. No clear reading, or
+    // no usable call: the person is asked which, and for how long; nothing else is set up.
+    const about = parseHold(
+      await ctx.ask(holdPrompt(question), HOLD_SYSTEM, HOLD_TOKENS).catch(() => ''),
+    );
+    // An alarm with no time sets nothing: it asks for the time, unless the request reads as theirs.
+    const asksItself = g.tool === 'alarm' && !g.args.time;
+    if (about || (about === null && !asksItself)) {
+      const m = about ? await filledCall(question, 'missed', { ...ctx, held: true }) : null;
+      const usable = m?.tool === 'missed' && !m.error && Object.keys(m.args).length > 0;
+      return {
+        offered: [...g.offered, 'missed'],
+        tool: 'missed',
+        args: usable ? m.args : { do: 'snooze', from: ASK_WHICH },
+        ms: g.ms + (m?.ms ?? 0),
+      };
+    }
+  }
   if (!g) return g;
   if (CALLER_FILLED.has(tool)) {
     // The ringer made silent, or a call to nobody the phone knows, may be a request about Sidekick
@@ -320,6 +394,14 @@ export async function fillCall(
     ? { ...g, offered: [...g.offered, 'app_setting'], tool: 'app_setting', args: said }
     : g;
 }
+
+const timesAnApp = async (question: string, notifying: NonNullable<FillContext['notifying']>) => {
+  try {
+    return namesAnApp(question, await notifying());
+  } catch {
+    return false;
+  }
+};
 
 async function filledCall(
   question: string,
@@ -400,8 +482,11 @@ async function filledCall(
       ? nowCopied(tool === 'alarm' ? withAlarmHalf(v.args, now) : v.args, question, now, parseDays)
       : [];
     if (v.ok && copied.length) {
-      // Only today's day, with no day in the request: left out here, not asked again.
-      const kept = withoutCopiedDay(v.args, copied, question);
+      // Only today's day, or a look's time, with none in the request: left out, not asked again.
+      const kept =
+        tool === 'look'
+          ? withoutCopiedWhen(v.args, copied, question, now)
+          : withoutCopiedDay(v.args, copied, question);
       const again = kept ? validateCall({ tool, args: kept }, [spec]) : null;
       if (again?.ok) return { reply, args: repairArgs(tool, question, again.args, now) };
       return { reply, error: NOW_COPIED_ERROR, args: v.args };
@@ -560,6 +645,27 @@ async function filledCall(
       ctx.onWhoAsked?.();
     }
   }
+  // Still no contact's own name, number or person of the chat: whether it names anyone at all
+  // (who-named.ts). Nobody: who the exchange before names, else left out, and the tool asks who. A
+  // question about what the app can do: no call.
+  if (whoKey && ctx.contacts && r.args && !r.error && !r.none && !r.asksCan) {
+    const to = typeof r.args[whoKey] === 'string' ? (r.args[whoKey] as string).trim() : '';
+    const known =
+      !to ||
+      /[\d@]/.test(to) ||
+      ctx.people?.some((p) => p.toLowerCase() === to.toLowerCase()) ||
+      (await (ctx.contactNamed?.(to) ?? ctx.contacts(to).then((n) => n > 0)));
+    if (!known) {
+      const said = await whoNamed(question, to, ask, ctx.answersWho);
+      if (said === 'can') r = { reply: r.reply, args: {}, asksCan: true };
+      else if (said === 'nobody') {
+        // The contact the chat was just about goes with its last words.
+        const chat = { q: ctx.chat?.q ?? '', a: [ctx.chat?.a, ctx.people?.[0]].filter(Boolean).join('\n') }; // prettier-ignore
+        const who = chat.q || chat.a ? await whoInChat(question, chat, ask) : null;
+        r = { reply: r.reply, args: { ...r.args, [whoKey]: who ?? '' } };
+      }
+    }
+  }
   // Still the clock's time or day after the retry: left out, never guessed. An alarm with no
   // time then asks for one (tool-fit-logic.ts); time words left out are read from the request.
   // The first reply's arguments merged back in may bring the copy back too: read again.
@@ -590,8 +696,32 @@ async function filledCall(
   if (tool === 'missed' && r.args && !r.error && !r.none && !r.asksCan)
     r = {
       reply: r.reply,
-      args: await settledNotifications(question, r.args, ask, ctx.notifying, ctx.onScope),
+      args: await settledNotifications(question, r.args, ask, ctx.notifying, ctx.onScope, {
+        ...(ctx.held ? { held: true } : {}),
+        ...(ctx.moved ? { moved: true } : {}),
+      }),
     };
+  // The calendar asked for events: whether free time was meant is read once more
+  // (free-ask-logic.ts); a part of the day said comes with the answer.
+  if (tool === 'calendar' && r.args && !r.error && !r.none && !r.asksCan) {
+    const one = (prompt: string, system: string) =>
+      ask(prompt, system, FREE_TOKENS).catch(() => '');
+    if (asksEvents(r.args) && parseFree(await one(freePrompt(question), FREE_SYSTEM))) {
+      // A name written for the free time itself ("free", "time") is no event to look for.
+      const { about: _about, ...rest } = r.args;
+      r = { reply: r.reply, args: freeAsk({ ...rest, want: 'free' }) };
+    }
+    if (r.args?.free === true && noHours(r.args)) {
+      const part = parsePart(await one(partPrompt(question), PART_SYSTEM));
+      if (part) r = { reply: r.reply, args: freeAsk({ ...r.args, part }) };
+    }
+  }
+  // A move's new time the time reader cannot read as written ("4", "um 16 Uhr"): read here, so
+  // it is not asked for again (move-time-logic.ts).
+  if (tool === 'move_event' && r.args && !r.error && typeof r.args.to === 'string') {
+    const to = await moveTime(r.args.to, question, now, ask);
+    if (to) r = { reply: r.reply, args: { ...r.args, to } };
+  }
   // Translate with the whole message as its text after the retry, or with no text once the words
   // alone were asked for: the message is no request for a translation of something in it (a trouble written in German; "do you know any Greek?"), so it is answered in
   // words. As it was, such a message was itself translated, or answered with a wish for a photo.

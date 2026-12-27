@@ -54,7 +54,11 @@ describe('a camera pick with no camera open', () => {
 
 test('an open camera is looked at without the question; the last photo is still asked about', async () => {
   const device = { cameraOn: true };
-  expect((await sort(['look'], 'C', { device })).decision).toEqual({ kind: 'do', tool: 'look' });
+  // Read as about now (look-now-logic.ts): the live look.
+  expect((await sort(['look'], 'C', { device })).decision).toEqual({
+    kind: 'do',
+    tool: 'look_now',
+  });
   expect(sightAsked()).toBe(0);
   expect((await sort(['last_photo', 'answer'], 'C', { device })).decision.kind).toBe('answer');
 });

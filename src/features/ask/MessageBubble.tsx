@@ -18,6 +18,7 @@ import type { ChatMessage } from './chat-logic';
 import { copyText } from './copy';
 import { Icon } from './Icon';
 import { MediaMoment } from './MediaMoment';
+import { useNotices } from './NoticeLines';
 import { groupablePhotos, PhotoGroup } from './PhotoGroup';
 import { reportPicture } from './picture-report';
 import { ReplyError, ReplyProgress } from './ReplyState';
@@ -418,10 +419,15 @@ const Bubble = memo(function Bubble({
   );
 });
 
-/** A quiet tool reply drawn again after a restart: a faint small line, no bubble. */
+/** A quiet tool reply: a faint small line, no bubble, once its status line has gone. */
 export const MessageBubble = memo(function MessageBubble(props: ComponentProps<typeof Bubble>) {
-  const { m, theme } = props;
-  if (!m.info) return <Bubble {...props} />;
+  const { m } = props;
+  return m.info ? <InfoLine m={m} theme={props.theme} /> : <Bubble {...props} />;
+});
+
+function InfoLine({ m, theme }: Pick<ComponentProps<typeof Bubble>, 'm' | 'theme'>) {
+  const waits = useNotices().some((n) => n.key === m.after);
+  if (waits) return null;
   return (
     <View style={styles.info}>
       <AppText variant="caption" style={{ color: theme.faint }}>
@@ -429,7 +435,7 @@ export const MessageBubble = memo(function MessageBubble(props: ComponentProps<t
       </AppText>
     </View>
   );
-});
+}
 
 const styles = StyleSheet.create({
   info: { alignSelf: 'center', paddingVertical: space.xxs },

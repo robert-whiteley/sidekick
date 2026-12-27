@@ -20,6 +20,7 @@ import {
   answerReadBack,
   autoSend,
   beginReadBack,
+  closedDraftPlan,
   draftSummary,
   drafts,
   holdWaitingDraft,
@@ -193,6 +194,16 @@ import {
   otherViewLine,
 } from '@/memory/recall-logic';
 import { askedBack, finishAsked } from './asked-back';
+import {
+  changedCall,
+  CLOSED_ASK,
+  closedArgs,
+  CLOSED_SYSTEM,
+  CLOSED_TOKENS,
+  closedCard,
+  closedPrompt,
+  parseClosed,
+} from './closed-card';
 import { pendingQuestions } from './pending-question';
 import type { ResultCard } from './cards';
 import { pendingRequests } from './pending-request';
@@ -254,7 +265,7 @@ import { keptState } from './kept-state';
 import { currentRegion } from './region';
 import { supportLanguage, supportReply } from './support-reply';
 import { languageSource } from './written-language';
-import { personOf } from './clarify-logic';
+import { ASK_WHO, personOf } from './clarify-logic';
 import {
   addReferent,
   dropReferentsIn,
@@ -445,6 +456,11 @@ let lastExchange: { q: string; a: string } | undefined;
 let lastUsedPicture = false;
 /** What the last camera look was about ("the towel"): "show me the image of it" finds it again. */
 let lastLookThing = '';
+/**
+ * A look at the live view since then that named no thing (look_now takes no arguments): its thing is
+ * filled in only when "show me the image of it" needs it.
+ */
+let lastLookAsked = '';
 /** What the chat dealt with lately (photo, file, answer, tool reply), for "that" and "it". */
 let referents: Referent[] = [];
 const noteReferent = (kind: string, q: string, a: string, offRecord: boolean, path?: string) => {
@@ -732,6 +748,7 @@ export function forgetConversation() {
   lastExchange = undefined;
   lastUsedPicture = false;
   lastLookThing = '';
+  lastLookAsked = '';
   referents = [];
   lastAction = undefined;
   lastPerson = undefined;
@@ -754,6 +771,7 @@ export function startNewChat(now = Date.now()) {
   lastExchange = undefined;
   lastUsedPicture = false;
   lastLookThing = '';
+  lastLookAsked = '';
   referents = [];
   lastAction = undefined;
   lastPerson = undefined;
@@ -772,6 +790,7 @@ export function startNewChat(now = Date.now()) {
   }
   pendingQuestions.clear();
   askedBack.clear();
+  closedCard.clear();
   // The old chat's cards and lines (an Allow card, "Deleted 1 reminder", Listen notes) and the
   // request waiting on a card go with it; the app's own notices stay (notices.ts `app`).
   forgetChatCards();
@@ -1691,14 +1710,17 @@ async function answerRequest(
     let text =
       plan.kind === 'reply'
         ? plan.text
-        : draftSummary(plan.draft, opts?.routine ? 'ask' : undefined);
+        : plan.again
+          ? `${plan.again} ${draftSummary(plan.draft, 'ask')}`
+          : draftSummary(plan.draft, opts?.routine ? 'ask' : undefined);
     const photoCard = plan.kind === 'draft' && plan.draft.kind === 'lens';
-    if (draftId && !photoCard && !opts?.routine && readBackOn(!!opts?.spoken)) {
+    const again = plan.kind === 'draft' && !!plan.again;
+    if (draftId && !photoCard && !again && !opts?.routine && readBackOn(!!opts?.spoken)) {
       const said = beginReadBack(draftId);
       if (said) [text, readBackId] = [said, draftId];
     }
     // A task never sends on a timer: its drafts wait for the user's tap, whatever the setting.
-    if (draftId && !readBackId && !opts?.routine && !taskContext()) autoSend(draftId);
+    if (draftId && !readBackId && !again && !opts?.routine && !taskContext()) autoSend(draftId);
     if (!opts?.routine && !opts?.agentStep && !opts?.inTask) noteAction(question, text);
     onText(text);
     return {
@@ -2419,11 +2441,20 @@ async function answerRequest(
       opts?.routine || opts?.part || opts?.agentStep || opts?.inTask || photoNow || opts?.attached
         ? null
         : askedBack.take();
+    // The card that has just gone, for this message only (closed-card.ts).
+    const closed =
+      opts?.routine || opts?.part || opts?.agentStep || opts?.inTask || photoNow || opts?.attached
+        ? null
+        : closedCard.take();
     if (asked && !phoneLocked()) {
       const finished = await finishAsked(asked, question, {
         isReply: (previous) => repliesTo(question, previous),
         fill: async (previous) => {
-          const f = await fillTool(question, asked.tool, { previous, people: personNow() });
+          const f = await fillTool(question, asked.tool, {
+            previous,
+            people: personNow(),
+            answersWho: asked.ask === ASK_WHO,
+          });
           return f?.args ?? null;
         },
       }).catch(() => null);
@@ -2683,6 +2714,69 @@ async function answerRequest(
       own = !!final.own;
       wasRead ||= !!final.looked;
     };
+    // A card has just gone, and nothing else waits: whether this message is about it comes before
+    // anything the sorter picked, so a change to it never goes on to a search (closed-card.ts).
+    if (
+      closed &&
+      !openDraft &&
+      !several &&
+      !phoneLocked() &&
+      decision.kind !== 'ignore' &&
+      !(decision.kind === 'answer' && decision.care) &&
+      !(decision.kind === 'do' && decision.tool === 'card')
+    ) {
+      const about = await askLlm(closedPrompt(question, closed.text), null, () => {}, {
+        system: CLOSED_SYSTEM,
+        maxTokens: CLOSED_TOKENS,
+        scratch: true,
+        diskSystem: true,
+        pass: 'card',
+      })
+        .then((x) => parseClosed(x.text))
+        .catch(() => null);
+      console.log(
+        `[card] gone (${closed.how === 'done' ? 'done' : 'cancelled'}): the message is ${about ? 'about it' : 'its own'}`,
+      );
+      // The check left to here is read first: a person who may be at risk is answered as such,
+      // whatever card came before.
+      const checked = about ? await confirmNow(false) : null;
+      const care = checked?.decision.kind === 'answer' && !!checked.decision.care;
+      if (checked && care) take(checked);
+      if (about && !care) {
+        draft.card?.end();
+        draft.card = null;
+        if (opts?.dryActions) return done('[dry] closed card');
+        const previous = { q: closed.call?.question ?? '', a: closed.text };
+        const f = await fillTool(question, closed.call?.tool ?? 'draft', {
+          previous,
+          people: personNow(),
+        }).catch(() => null);
+        const got = f && !f.error && f.tool === (closed.call?.tool ?? 'draft') ? f.args : null;
+        if (closed.draft) {
+          const args = await closedArgs(question, got, (p, system, maxTokens) =>
+            askLlm(p, null, () => {}, {
+              system,
+              maxTokens,
+              scratch: true,
+              diskSystem: true,
+              pass: 'card',
+            }).then((x) => x.text),
+          );
+          const plan = await closedDraftPlan(closed.draft, args, new Date());
+          return finishPlan(plan);
+        }
+        const args = closed.call ? changedCall(closed.call, got) : null;
+        const outcome =
+          args && closed.call
+            ? await runTool(closed.call.tool, args, `${closed.call.question}\n${question}`, {
+                offRecord,
+                chatText: `${closed.call.question}\n${closed.text}`,
+              }).catch(() => null)
+            : null;
+        const r = outcome ? await routed(outcome) : null;
+        return r ?? done(CLOSED_ASK);
+      }
+    }
     // Ready now: the line that said so gives way to the answer's own steps.
     if (gettingReady || waitAtStart != null) status(THINKING);
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
@@ -2897,6 +2991,7 @@ async function answerRequest(
               // two alarms read 275 tokens, the alarm after a start 195).
               recent: fillRecent(recent, !!offeredPrevious, !!decision.previous),
               people,
+              ...(recentTurn ? { chat: recentTurn } : {}),
               ...(decision.needed ? { sure: true } : {}),
               ...(!photoNow && !opts?.attached && !chatPicture(offRecord)
                 ? { noPicture: true }
@@ -3188,6 +3283,17 @@ async function answerRequest(
   // look was about, never answered from whichever picture the chat used last (owner phone test,
   // 10 Dec: "I cannot show you an image of the towel because the current image is trees").
   const showNow = asksToSee(question) && !photoNow && !opts?.routine && !opts?.part;
+  if (showNow && !lookWanted.thing.trim()) {
+    // Asked with no arguments (look_now), this request or the look before it: they are filled now.
+    for (const asked of [lookNow && !lookWanted.earlier ? question : '', lastLookAsked]) {
+      const filled = asked ? await fillTool(asked, 'look', {}).catch(() => null) : null;
+      if (!filled || filled.error || !lookArgs(filled.args).thing) continue;
+      if (asked === question) lookWanted = lookArgs(filled.args);
+      else lastLookThing = lookArgs(filled.args).thing;
+      break;
+    }
+    lastLookAsked = '';
+  }
   if (showNow && (lookNow || lastLookThing)) {
     lookNow = true;
     lookWanted = {
@@ -3669,7 +3775,10 @@ async function answerRequest(
     );
   const web = looked.web.length ? looked.web : toolWeb;
   if (lookNow) {
-    if (lookWanted.thing.trim()) lastLookThing = lookWanted.thing.trim();
+    if (lookWanted.thing.trim()) {
+      lastLookThing = lookWanted.thing.trim();
+      lastLookAsked = '';
+    } else if (!lookWanted.earlier) lastLookAsked = question;
     stages.mark('answer');
     console.log(`[stages] ${stages.text(stats.ttftMs)}`);
   }
