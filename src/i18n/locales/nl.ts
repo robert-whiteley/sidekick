@@ -1819,6 +1819,11 @@ const table: Record<string, string> = {
     'Deze iPhone heeft te weinig geheugen om met de camera op iets te letten terwijl ik antwoord. Vraag in plaats daarvan wat ik zie, met ‘Zien’ aan onder ‘Context’.',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     'Ik help niet om uit te zoeken waar een privépersoon woont, of om andere privégegevens van iemand te vinden. Ik heb er niet naar gezocht.',
+  'I couldn’t check that search, so I haven’t sent it. Please ask again.':
+    'Ik kon die zoekopdracht niet controleren en heb hem daarom niet verstuurd. Vraag het nog eens.',
+  'I won’t search for that.': 'Daar zoek ik niet naar.',
+  'For well-known people, I could answer with the Wikipedia download in Settings → Offline knowledge.':
+    'Over bekende mensen zou ik kunnen antwoorden met de Wikipedia-download in Instellingen → Offline kennis.',
   '{name} is in your contacts, with no address saved.':
     '{name} staat in je contacten, maar zonder opgeslagen adres.',
   'It won’t go back by itself at {time}. Switch it back yourself, or ask me for a reminder.':

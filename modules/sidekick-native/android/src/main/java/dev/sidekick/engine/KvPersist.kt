@@ -32,8 +32,9 @@ object KvPersist {
    * pushed its file out within one session and every restart read it again.
    * 96: four read in at the start, the checks (64 on the evening of 27 Dec, 38 that morning, when
    * this was 64: decide.ts CHECK_PROMPTS) and the argument prompts of the tools used last, under a size together ([MAX_SIDE_BYTES]).
+   * 112: with the checks of the words of a search the list and a dozen tools came to 98.
    */
-  const val MAX_SIDE_FILES = 96
+  const val MAX_SIDE_FILES = 112
 
   /**
    * And their size together. With 16 files and no more, the fixed prompts alone filled the limit
