@@ -7,7 +7,7 @@ import { span } from '@/integrations/phone-status-logic';
 
 jest.mock('../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
 jest.mock('@/memory/db', () => ({ closeDb: jest.fn() }));
-jest.mock('@/memory/store', () => ({ deleteEverything: jest.fn(), exportEverything: jest.fn() }));
+jest.mock('@/memory/store', () => ({ deleteEverything: jest.fn(), writeMemoryJson: jest.fn() }));
 jest.mock('@/engine/assistant', () => ({ forgetConversation: jest.fn() }));
 
 afterEach(() => setLanguageForTest('en'));

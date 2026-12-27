@@ -642,7 +642,23 @@ const table: Record<string, string> = {
   'Everything works with no internet, even in airplane mode. Only web search goes online, and only if you turn it on.':
     'インターネットがなくても、機内モードでもすべて使えます。オンラインになるのはウェブ検索だけで、オンにした場合に限ります。',
   'Export everything first': '先にすべて書き出す',
-  'Export failed.': '書き出しに失敗しました。',
+  '1 file could not be read and is not in it.': '1個のファイルは読み取れず、含まれていません。',
+  '{n} files could not be read and are not in it.':
+    '{n}個のファイルは読み取れず、含まれていません。',
+  'Export stopped. Nothing was saved.': '書き出しを中止しました。何も保存されていません。',
+  'There is not enough free storage for the export, so nothing was saved. Free some space or pick another folder, then try again.':
+    '書き出しに必要な空き容量が足りないため、何も保存されませんでした。空き容量を増やすか別のフォルダを選んで、もう一度お試しください。',
+  'The export could not be written, so nothing was saved. Try again, or pick another folder.':
+    '書き出しを保存できなかったため、何も保存されませんでした。もう一度試すか、別のフォルダを選んでください。',
+  'Stopping the export…': '書き出しを中止しています…',
+  'Exporting: {done} of {total} files.': '書き出し中：{total}個中{done}個のファイル。',
+  'Keep Sidekick open until it is done: in the background the phone may pause or end the export.':
+    '終わるまでSidekickを開いたままにしてください。バックグラウンドでは、スマートフォンが書き出しを一時停止または終了することがあります。',
+  'Stop the export': '書き出しを中止',
+  'The last export was cut off because Sidekick was closed. Export again. If its folder has a file that ends in “.part”, delete that file.':
+    'Sidekickが閉じられたため、前回の書き出しは途中で終わりました。もう一度書き出してください。フォルダに「.part」で終わるファイルがあれば削除してください。',
+  'Stopped. Nothing was changed.': '中止しました。何も変更されていません。',
+  'Saving the backup in the folder…': 'バックアップをフォルダに保存しています…',
   'Exported {n} files to “{folder}”.': '{n}個のファイルを「{folder}」に書き出しました。',
   'Exported 1 file to “{folder}”.': '1個のファイルを「{folder}」に書き出しました。',
   'Filling it in…': '補完中…',

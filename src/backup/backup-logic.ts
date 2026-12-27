@@ -148,6 +148,7 @@ export const KV_THIS_PHONE: Record<string, string> = {
   'telephony.assistantCard.v1': 'a notice already shown',
   'integrations.v1': 'connections need their sign-in or permission again on a new phone',
   'steps.samples.v1': 'this phone’s step counter',
+  'export.running.v1': 'whether an export was being made on this phone',
   'driveBackup.fileId': 'Drive file ids of this install',
   'driveBackup.fileId.1': 'Drive file ids of this install',
   'driveBackup.nextSlot': 'Drive file ids of this install',
@@ -388,7 +389,14 @@ export function backupFileName(now = new Date()): string {
 export const isBackupName = (name: string) => name.toLowerCase().endsWith(`.${BACKUP_EXT}`);
 
 export type BackupFailure =
-  'wrong-passphrase' | 'not-a-backup' | 'newer' | 'damaged' | 'no-space' | 'needs-update' | 'io';
+  | 'wrong-passphrase'
+  | 'not-a-backup'
+  | 'newer'
+  | 'damaged'
+  | 'no-space'
+  | 'needs-update'
+  | 'stopped'
+  | 'io';
 
 /** A code from the native module as one of the failures the app has words for. */
 export function failureCode(code: string): BackupFailure {
@@ -410,6 +418,7 @@ export const FAILURE_TEXT: Record<BackupFailure, string> = {
   damaged: 'The backup file is damaged or incomplete. Nothing was changed.',
   'no-space': 'There is not enough free storage on the phone for this.',
   'needs-update': 'This version of the app can’t do backups yet. Update Sidekick from the store.',
+  stopped: 'Stopped. Nothing was changed.',
   io: 'The phone couldn’t read or write the file. Nothing was changed.',
 };
 

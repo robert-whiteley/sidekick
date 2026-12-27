@@ -489,4 +489,24 @@ export type FrameJournalEntry = JournalPlace & {
 
 /** not-a-backup, newer, wrong-passphrase, damaged, or io (the phone could not read or write). */
 /** `detail` (Android, code "io"): the kind of error the phone threw, for the log only. */
+/** Long file work that can be watched and stopped (`save` counts in MB, the others in files). */
+export type FileJobName = 'export' | 'save' | 'backup' | 'restore';
+
+export type ExportZip = {
+  /** The address of the picked folder, or `file://…`. */
+  folder: string;
+  name: string;
+  /** Single files: their names in the zip and where they are. */
+  names: string[];
+  paths: string[];
+  /** Whole folders, the same way; one that is not there is skipped. */
+  dirNames: string[];
+  dirs: string[];
+};
+
+/** `missing`: files that were there and could not be read. `code`: 'stopped', 'no-space' or 'io'. */
+export type SavedFile =
+  | { ok: true; name: string; files?: number; missing?: number }
+  | { ok: false; code: string; detail?: string };
+
 export type BackupStep = { ok: true; files: number } | { ok: false; code: string; detail?: string };

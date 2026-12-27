@@ -248,7 +248,16 @@ const REVIEWED: Record<string, string[]> = {
   // counts, seconds and the thermal level (cool | warm | hot).
   // what: which step (save, pick, restore); counts of rows and files; the backup layout's number.
   'src/backup/backup-ui.ts': ['what'],
-  'src/backup/backup.ts': ['total', 'opened.files', 'manifest.dataVersion', 'rows', 'files'],
+  'src/backup/backup.ts': [
+    'total',
+    'opened.files',
+    'manifest.dataVersion',
+    'rows',
+    'files',
+    'lost',
+  ],
+  // How many files, how many of them unread, and a code of ours (stopped, no-space, io).
+  'src/engine/data-export.ts': ['r.files', 'r.missing', 'why'],
   'src/engine/background-budget.ts': [
     'kind',
     'why',

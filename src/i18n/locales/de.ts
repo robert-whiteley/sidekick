@@ -655,7 +655,24 @@ const table: Record<string, string> = {
   'Everything works with no internet, even in airplane mode. Only web search goes online, and only if you turn it on.':
     'Alles funktioniert ohne Internet, sogar im Flugmodus. Nur die Websuche geht online, und nur, wenn du sie einschaltest.',
   'Export everything first': 'Zuerst alles exportieren',
-  'Export failed.': 'Export fehlgeschlagen.',
+  '1 file could not be read and is not in it.':
+    '1 Datei konnte nicht gelesen werden und fehlt darin.',
+  '{n} files could not be read and are not in it.':
+    '{n} Dateien konnten nicht gelesen werden und fehlen darin.',
+  'Export stopped. Nothing was saved.': 'Export angehalten. Es wurde nichts gespeichert.',
+  'There is not enough free storage for the export, so nothing was saved. Free some space or pick another folder, then try again.':
+    'Für den Export ist nicht genug Speicher frei, deshalb wurde nichts gespeichert. Gib Speicher frei oder wähle einen anderen Ordner und versuche es noch einmal.',
+  'The export could not be written, so nothing was saved. Try again, or pick another folder.':
+    'Der Export konnte nicht geschrieben werden, deshalb wurde nichts gespeichert. Versuche es noch einmal oder wähle einen anderen Ordner.',
+  'Stopping the export…': 'Export wird angehalten…',
+  'Exporting: {done} of {total} files.': 'Export: {done} von {total} Dateien.',
+  'Keep Sidekick open until it is done: in the background the phone may pause or end the export.':
+    'Lass Sidekick geöffnet, bis er fertig ist: Im Hintergrund kann das Telefon den Export anhalten oder beenden.',
+  'Stop the export': 'Export anhalten',
+  'The last export was cut off because Sidekick was closed. Export again. If its folder has a file that ends in “.part”, delete that file.':
+    'Der letzte Export wurde abgebrochen, weil Sidekick geschlossen wurde. Exportiere noch einmal. Liegt im Ordner eine Datei, die auf „.part“ endet, lösche sie.',
+  'Stopped. Nothing was changed.': 'Angehalten. Es wurde nichts geändert.',
+  'Saving the backup in the folder…': 'Backup wird im Ordner gespeichert…',
   'Exported {n} files to “{folder}”.': '{n} Dateien nach „{folder}“ exportiert.',
   'Exported 1 file to “{folder}”.': '1 Datei nach „{folder}“ exportiert.',
   'Filling it in…': 'Wird aufgefüllt …',

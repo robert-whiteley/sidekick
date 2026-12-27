@@ -660,7 +660,24 @@ const table: Record<string, string> = {
   'Everything works with no internet, even in airplane mode. Only web search goes online, and only if you turn it on.':
     'Alles werkt zonder internet, ook in vliegtuigmodus. Alleen zoeken op het web gaat online, en alleen als je dat aanzet.',
   'Export everything first': 'Eerst alles exporteren',
-  'Export failed.': 'Exporteren mislukt.',
+  '1 file could not be read and is not in it.':
+    '1 bestand kon niet worden gelezen en zit er niet in.',
+  '{n} files could not be read and are not in it.':
+    '{n} bestanden konden niet worden gelezen en zitten er niet in.',
+  'Export stopped. Nothing was saved.': 'Export gestopt. Er is niets opgeslagen.',
+  'There is not enough free storage for the export, so nothing was saved. Free some space or pick another folder, then try again.':
+    'Er is niet genoeg vrije opslag voor de export, dus er is niets opgeslagen. Maak ruimte vrij of kies een andere map en probeer het opnieuw.',
+  'The export could not be written, so nothing was saved. Try again, or pick another folder.':
+    'De export kon niet worden geschreven, dus er is niets opgeslagen. Probeer het opnieuw of kies een andere map.',
+  'Stopping the export…': 'Export wordt gestopt…',
+  'Exporting: {done} of {total} files.': 'Exporteren: {done} van {total} bestanden.',
+  'Keep Sidekick open until it is done: in the background the phone may pause or end the export.':
+    'Houd Sidekick open tot het klaar is: op de achtergrond kan de telefoon de export pauzeren of beëindigen.',
+  'Stop the export': 'Export stoppen',
+  'The last export was cut off because Sidekick was closed. Export again. If its folder has a file that ends in “.part”, delete that file.':
+    'De vorige export is afgebroken omdat Sidekick werd gesloten. Exporteer opnieuw. Staat er in de map een bestand dat eindigt op ‘.part’, verwijder dat dan.',
+  'Stopped. Nothing was changed.': 'Gestopt. Er is niets gewijzigd.',
+  'Saving the backup in the folder…': 'Back-up wordt in de map opgeslagen…',
   'Exported {n} files to “{folder}”.': '{n} bestanden geëxporteerd naar ‘{folder}’.',
   'Exported 1 file to “{folder}”.': '1 bestand geëxporteerd naar ‘{folder}’.',
   'Filling it in…': 'Wordt opgevuld…',

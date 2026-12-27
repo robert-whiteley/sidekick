@@ -59,5 +59,7 @@ Pod::Spec.new do |s|
   s.source_files = '*.swift', 'LiteRTLM/*.swift'
   s.vendored_frameworks = 'vendor/CLiteRTLM.xcframework'
   s.resource_bundles = { 'SidekickGeo' => ['Resources/places500.bin'] }
+  # The checksum in a zip (ExportZip.swift); part of iOS.
+  s.libraries = 'z'
   s.frameworks = 'Speech', 'Vision', 'PDFKit', 'AVFoundation', 'ImageIO', 'CryptoKit', 'Photos', 'HealthKit', 'WebKit', 'MediaPlayer', 'AuthenticationServices'
 end

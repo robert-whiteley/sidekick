@@ -23,7 +23,7 @@ import {
 import { EMBED_DIMS, getDb, vecParam } from './db';
 import { deleteActivity } from './activity';
 import { containsExact, likeOf, needlesOf } from './forget-scope-logic';
-import { collectExport } from './export-json';
+import { type ExportPhoto, writeExport } from './export-json';
 import { afterMomentsDeleted, beforeMomentsDeleted, clearTimeline } from './timeline';
 import { appendSeen, captureText } from './photo-text';
 import { OCR_FOUND, OCR_NO_TEXT, readPendingPhotoText, readTextOf } from './photo-ocr';
@@ -1740,25 +1740,31 @@ export async function applyRetention(now = Date.now()) {
 }
 
 /**
- * Everything as JSON + original photos in one zip; returns the file path. What is in it, and what
- * is not and why: kept-data.ts. [forDrive]: the smaller plain zip for Google Drive.
+ * Gives the words of "Export everything" (memory.json) to [write], a piece at a time, and returns the
+ * photos that go with it. What is in it, and what is not and why: kept-data.ts. [folders]: where the
+ * exported folders are on this phone. [forDrive]: the smaller one for the plain zip in Google Drive.
  */
-export async function exportEverything(opts: { forDrive?: boolean } = {}): Promise<string> {
+export async function writeMemoryJson(
+  write: (text: string) => void,
+  folders: Record<string, string>,
+  opts: { forDrive?: boolean; check?: () => void } = {},
+): Promise<ExportPhoto[]> {
   const db = await getDb();
-  const filesDir = SidekickNative.getDeviceInfo().filesDir;
-  const { data, photos } = await collectExport(
+  return writeExport(
     {
-      rows: async (sql) => (await db.execute(sql)).rows as Record<string, unknown>[],
+      rows: async (sql, params) => {
+        opts.check?.();
+        return (await db.execute(sql, params)).rows as Record<string, unknown>[];
+      },
       kv: (k) => SidekickNative.kvGet(k),
       settings: getSettings(),
-      filesDir,
+      folders,
       withScreen: getSettings().screenInBackup,
       appsNotRead: opts.forDrive ? [] : appsNotRead(),
     },
+    write,
     opts.forDrive,
   );
-  const dest = `${filesDir}/exports/sidekick-export-${Date.now()}.zip`;
-  return SidekickNative.exportZip(JSON.stringify(data, null, 2), photos, dest);
 }
 
 /** The apps whose notifications the person told Sidekick not to read. */

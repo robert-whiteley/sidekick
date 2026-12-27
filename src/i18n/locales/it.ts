@@ -659,7 +659,23 @@ const table: Record<string, string> = {
   'Everything works with no internet, even in airplane mode. Only web search goes online, and only if you turn it on.':
     'Tutto funziona senza internet, anche in modalità aereo. Solo la ricerca sul web va online, e solo se la attivi.',
   'Export everything first': 'Esporta prima tutto',
-  'Export failed.': 'Esportazione non riuscita.',
+  '1 file could not be read and is not in it.': '1 file non è stato letto e non è incluso.',
+  '{n} files could not be read and are not in it.':
+    '{n} file non sono stati letti e non sono inclusi.',
+  'Export stopped. Nothing was saved.': 'Esportazione interrotta. Non è stato salvato nulla.',
+  'There is not enough free storage for the export, so nothing was saved. Free some space or pick another folder, then try again.':
+    'Non c’è abbastanza spazio libero per l’esportazione, quindi non è stato salvato nulla. Libera spazio o scegli un’altra cartella, poi riprova.',
+  'The export could not be written, so nothing was saved. Try again, or pick another folder.':
+    'Non è stato possibile scrivere l’esportazione, quindi non è stato salvato nulla. Riprova o scegli un’altra cartella.',
+  'Stopping the export…': 'Interruzione dell’esportazione…',
+  'Exporting: {done} of {total} files.': 'Esportazione: {done} file su {total}.',
+  'Keep Sidekick open until it is done: in the background the phone may pause or end the export.':
+    'Tieni aperto Sidekick fino alla fine: in background il telefono può sospendere o chiudere l’esportazione.',
+  'Stop the export': 'Interrompi l’esportazione',
+  'The last export was cut off because Sidekick was closed. Export again. If its folder has a file that ends in “.part”, delete that file.':
+    'L’ultima esportazione si è interrotta perché Sidekick è stato chiuso. Esporta di nuovo. Se nella cartella c’è un file che termina con «.part», eliminalo.',
+  'Stopped. Nothing was changed.': 'Interrotto. Non è stato modificato nulla.',
+  'Saving the backup in the folder…': 'Salvataggio del backup nella cartella…',
   'Exported {n} files to “{folder}”.': 'Esportati {n} file in «{folder}».',
   'Exported 1 file to “{folder}”.': 'Esportato 1 file in «{folder}».',
   'Filling it in…': 'Riempimento…',

@@ -9,7 +9,6 @@
 type TableExport = {
   /** Its name in memory.json. */
   as: string;
-  orderBy: string;
   /** Columns left out, each with the reason. */
   omit?: Record<string, string>;
   /**
@@ -25,12 +24,10 @@ const DONE_MARK = 'an internal mark: which step has read the row';
 export const EXPORTED_TABLES: Record<string, TableExport> = {
   activity: {
     as: 'activity',
-    orderBy: 'at',
     drive: ['at', 'tool', 'kind', 'app', 'item', 'status', 'note', 'by'],
   },
   frame_meta: {
     as: 'frames',
-    orderBy: 'moment_id',
     drive: [
       'moment_id',
       'src',
@@ -49,7 +46,6 @@ export const EXPORTED_TABLES: Record<string, TableExport> = {
   },
   scenes: {
     as: 'scenes',
-    orderBy: 'start_at',
     drive: [
       'id',
       'start_at',
@@ -65,7 +61,6 @@ export const EXPORTED_TABLES: Record<string, TableExport> = {
   },
   video_sources: {
     as: 'videos',
-    orderBy: 'id',
     drive: [
       'id',
       'kind',
@@ -80,12 +75,10 @@ export const EXPORTED_TABLES: Record<string, TableExport> = {
   },
   video_segments: {
     as: 'videoSegments',
-    orderBy: 'source_id, t_start_ms',
     drive: ['moment_id', 'source_id', 't_start_ms', 't_end_ms'],
   },
   moments: {
     as: 'moments',
-    orderBy: 'at',
     omit: {
       embedded: DONE_MARK,
       image_embedded: DONE_MARK,
@@ -94,21 +87,19 @@ export const EXPORTED_TABLES: Record<string, TableExport> = {
     },
     drive: ['id', 'kind', 'at', 'text', 'speaker_id', 'photo_path'],
   },
-  moment_people: { as: 'momentPeople', orderBy: 'moment_id, speaker_id' },
-  photo_descriptions: { as: 'photoDescriptions', orderBy: 'moment_id' },
+  moment_people: { as: 'momentPeople' },
+  photo_descriptions: { as: 'photoDescriptions' },
   speakers: {
     as: 'people',
-    orderBy: 'id',
     omit: {
       centroid:
         'the voice as numbers, which can recognise a person: it stays in the encrypted backup and out of a file anyone can read',
     },
     drive: ['id', 'name', 'is_owner', 'consented_at', 'label_no', 'description', 'notes'],
   },
-  facts: { as: 'facts', orderBy: 'id', drive: ['id', 'text', 'status', 'at', 'speaker_id'] },
+  facts: { as: 'facts', drive: ['id', 'text', 'status', 'at', 'speaker_id'] },
   followups: {
     as: 'followups',
-    orderBy: 'id',
     drive: [
       'id',
       'kind',
@@ -121,9 +112,9 @@ export const EXPORTED_TABLES: Record<string, TableExport> = {
       'person_id',
     ],
   },
-  named_places: { as: 'namedPlaces', orderBy: 'name' },
-  location_track: { as: 'locationTrack', orderBy: 'at' },
-  outbox: { as: 'waitingToSend', orderBy: 'created_at' },
+  named_places: { as: 'namedPlaces' },
+  location_track: { as: 'locationTrack' },
+  outbox: { as: 'waitingToSend' },
 };
 
 export const TABLES_NOT_EXPORTED: Record<string, string> = {
@@ -207,6 +198,7 @@ export const KV_NOT_EXPORTED: Record<string, string> = {
   'onboarding.assistantOffer.v1': SEEN,
   'whatsNew.lastSeenVersion': SEEN,
   'telephony.assistantCard.v1': SEEN,
+  'export.running.v1': 'whether an export was being made, to say so if the app was closed',
   'driveBackup.fileId': 'the id of a backup file in Google Drive',
   'driveBackup.fileId.1': 'the id of a backup file in Google Drive',
   'driveBackup.nextSlot': 'which backup file in Google Drive is written next',
@@ -266,7 +258,7 @@ export const NATIVE_PREFS_NOT_EXPORTED: Record<string, string> = {
   plan: 'the routines as the phone’s alarm clock needs them; the routines are exported',
 };
 
-/** Folders of the app copied beside memory.zip, by the name they get in the export. */
+/** Folders of the app that go into the export whole, by the name they get in it. */
 export const EXPORTED_FOLDERS: Record<string, string> = {
   video: 'camera/video',
   stills: 'camera/stills',
@@ -288,8 +280,8 @@ export const IPHONE_FOLDERS_OUTSIDE: Record<string, 'support' | 'documents'> = {
 
 export const FOLDERS_NOT_EXPORTED: Record<string, string> = {
   data: 'the parts of it are listed one by one; the memory itself is memory.json',
-  'data/photos': 'in memory.zip, under photos',
-  'data/pictures': 'in memory.zip, under photos',
+  'data/photos': 'in the export, under photos',
+  'data/pictures': 'in the export, under photos',
   'data/recordings': 'recordings being read now; what they say goes to memory',
   'data/recent-view': 'the camera’s last few pictures, kept a short time',
   'data/search-tmp': 'pictures being indexed now',
@@ -301,6 +293,7 @@ export const FOLDERS_NOT_EXPORTED: Record<string, string> = {
   'camera/pending': 'pictures on their way into memory',
   exports: 'an export or backup being made',
   'backup-work': 'a backup being made',
+  'backup-work/export': 'the words of an export being made',
   models: 'the AI models, which download again',
 };
 

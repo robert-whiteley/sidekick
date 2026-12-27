@@ -245,6 +245,11 @@ describe('every setting is in the registry', () => {
     noteAppLabel: 'read',
     problemText: 'read',
     exportedText: 'read',
+    exportFailedText: 'read',
+    exportProgress: 'read',
+    exportCutOff: 'read',
+    // Ends what "Export everything" on the same page began.
+    stopExport: 'export_data',
     deleteFollowup: 'item',
     dismissFollowup: 'item',
     updateFollowup: 'item',

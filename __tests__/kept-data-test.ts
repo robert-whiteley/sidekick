@@ -22,7 +22,13 @@ const { DatabaseSync } = (
 const mockSqlite = new DatabaseSync(':memory:');
 const mockKv = new Map<string, string>();
 const mockDeleted: string[] = [];
-const mockZip: { json: string; photos: string[] }[] = [];
+const mockZip: import('../modules/sidekick-native').ExportZip[] = [];
+/** memory.json as the app wrote it, and how many pieces it came in. */
+let mockJson = '';
+let mockPieces = 0;
+let mockExportEnds: () => Promise<import('../modules/sidekick-native').SavedFile>;
+const mockFolderCalls: string[] = [];
+const mockStops: string[] = [];
 let mockPassphrase: string | null = 'kept';
 
 jest.mock('../modules/sidekick-native', () => ({
@@ -33,10 +39,12 @@ jest.mock('../modules/sidekick-native', () => ({
       kvGet: (k: string) => mockKv.get(k) ?? null,
       kvSet: (k: string, v: string | null) => (v === null ? mockKv.delete(k) : mockKv.set(k, v)),
       deleteFile: (p: string) => mockDeleted.push(p) > 0,
-      exportZip: async (json: string, photos: string[], dest: string) => {
-        mockZip.push({ json, photos });
-        return dest;
+      exportZip: (o: import('../modules/sidekick-native').ExportZip) => {
+        mockZip.push(o);
+        return mockExportEnds();
       },
+      fileJob: () => ({ done: 40, total: 100 }),
+      fileJobStop: (job: string) => void mockStops.push(job),
       journalDrain: () => '[]',
       wipeAllData: () => false,
     } as Record<string, unknown>,
@@ -61,8 +69,28 @@ jest.mock('@/memory/db', () => {
 });
 const mockCacheGone: string[] = [];
 jest.mock('expo-file-system', () => ({
-  Directory: class {},
-  File: class {},
+  Directory: class {
+    static pickDirectoryAsync: () => Promise<unknown> = async () => ({
+      uri: 'content://picked/tree/a',
+      // What the export must not do in a picked folder: each of these costs more the fuller it is.
+      createDirectory: () => mockFolderCalls.push('createDirectory'),
+      createFile: () => mockFolderCalls.push('createFile'),
+      list: () => mockFolderCalls.push('list'),
+    });
+  },
+  File: class {
+    create() {
+      mockJson = '';
+      mockPieces = 0;
+    }
+    writeSync(text: string) {
+      mockJson += text;
+      mockPieces++;
+    }
+    copy() {
+      mockFolderCalls.push('copy');
+    }
+  },
   Paths: {
     document: { uri: 'file:///phone/Documents/' },
     cache: {
@@ -96,7 +124,18 @@ import { BackHandler, Platform } from 'react-native';
 // eslint-disable-next-line import/first
 import { KV_BACKED_UP, TABLES, TABLES_THIS_PHONE } from '@/backup/backup-logic';
 // eslint-disable-next-line import/first
-import { deleteAllData } from '@/engine/data-export';
+import {
+  deleteAllData,
+  driveZip,
+  exportAllData,
+  exportCutOff,
+  exportedText,
+  exportFailedText,
+  exportProgress,
+  stopExport,
+} from '@/engine/data-export';
+// eslint-disable-next-line import/first
+import { setLanguageForTest } from '@/i18n';
 // eslint-disable-next-line import/first
 import { MIGRATIONS, SCHEMA } from '@/memory/db';
 // eslint-disable-next-line import/first
@@ -116,8 +155,6 @@ import {
   SECRETS,
   TABLES_NOT_EXPORTED,
 } from '@/memory/kept-data';
-// eslint-disable-next-line import/first
-import { exportEverything } from '@/memory/store';
 
 const ROOT = path.join(__dirname, '..');
 const NATIVE = path.join(ROOT, 'modules/sidekick-native/android/src/main/java');
@@ -402,12 +439,16 @@ describe('the lists name everything the code keeps', () => {
 });
 
 describe('what the export holds', () => {
-  const read = async (opts?: { forDrive?: boolean }) => {
-    await exportEverything(opts);
-    const { json, photos } = mockZip.pop()!;
-    return { json, photos, data: JSON.parse(json) as Record<string, any> };
+  const read = async (forDrive = false) => {
+    await (forDrive ? driveZip() : exportAllData());
+    const zip = mockZip.pop()!;
+    return { json: mockJson, zip, data: JSON.parse(mockJson) as Record<string, any> };
   };
+  const phone = Platform.OS;
+  afterEach(() => Object.defineProperty(Platform, 'OS', { value: phone, configurable: true }));
   beforeEach(() => {
+    mockExportEnds = async () => ({ ok: true, name: 'All.zip', files: 7, missing: 0 });
+    Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
     for (const t of [...PLAIN].reverse()) mockSqlite.exec(`DELETE FROM ${t}`);
     for (const t of [...VEC, 'meta']) mockSqlite.exec(`DELETE FROM ${t}`);
     mockKv.clear();
@@ -415,7 +456,7 @@ describe('what the export holds', () => {
   });
 
   test('all of it, with files where the export puts them', async () => {
-    const { data, photos, json } = await read();
+    const { data, zip, json } = await read();
     for (const { as } of Object.values(EXPORTED_TABLES)) expect(data[as].length).toBeGreaterThan(0);
     for (const as of Object.values(EXPORTED_KV)) expect(data[as]).toBeDefined();
     expect(data.namedPlaces[0]).toMatchObject({ name: 'Boathouse', lat: 3.5 });
@@ -432,14 +473,24 @@ describe('what the export holds', () => {
     expect(data.settings).toMatchObject({ wakePhrase: 'hello boat' });
     expect(data.notificationAppsNotRead).toEqual(['Bank']);
     // A photo in memory twice is in the zip once (a second entry of one name fails the zip).
-    expect(photos).toEqual(['/app/files/data/photos/1.jpg']);
+    expect([zip.names, zip.paths]).toEqual([
+      ['memory.json', 'photos/1.jpg'],
+      ['/app/files/backup-work/export/memory.json', '/app/files/data/photos/1.jpg'],
+    ]);
+    // Every folder on the list goes in whole.
+    expect(zip.dirNames).toEqual(Object.keys(EXPORTED_FOLDERS));
+    expect(zip.dirs.length).toBe(zip.dirNames.length);
+    expect(zip).toMatchObject({
+      folder: 'content://picked/tree/a',
+      name: expect.stringMatching(/^Sidekick export .*\.zip$/),
+    });
     // Never: screen text (off), voice patterns, passwords in an address, where the app's files are.
     for (const no of ['Screen words', '0.75', 'pw@', 'token=', 'key=', '/app/files'])
       expect(json).not.toContain(no);
   });
 
   test('the plain zip for Google Drive holds no positions, places, settings or waiting messages', async () => {
-    const { data, json } = await read({ forDrive: true });
+    const { data, json } = await read(true);
     expect(data.moments).toHaveLength(4);
     expect(Object.keys(data.moments[0])).toEqual([
       'id',
@@ -453,6 +504,96 @@ describe('what the export holds', () => {
       expect(data[k]).toBeUndefined();
     for (const no of ['Boathouse', 'Running late', 'hello boat', 'Bank'])
       expect(json).not.toContain(no);
+  });
+
+  test('on an iPhone the camera’s folder and the sheets are found where they are there', async () => {
+    Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
+    const { zip } = await read();
+    const at = Object.fromEntries(zip.dirNames.map((n, i) => [n, zip.dirs[i]]));
+    expect(at).toMatchObject({
+      thumbs: '/app/camera/thumbs',
+      audio: '/app/files/data/audio',
+      sheets: '/phone/Documents/sheets',
+    });
+  });
+
+  test('5,500 pictures go into one native call, and nothing is copied into the folder by itself', async () => {
+    mockSqlite.exec(`
+      WITH RECURSIVE n(i) AS (SELECT 1000 UNION ALL SELECT i + 1 FROM n WHERE i < 6499)
+      INSERT INTO moments (id, kind, at, text, photo_path)
+        SELECT i, 'photo', i, 'Picture', '/app/files/data/photos/p' || i || '.jpg' FROM n;
+      INSERT INTO moments (id, kind, at, text, photo_path) VALUES
+        (7000, 'photo', 1, 'Same name', '/app/files/data/pictures/p1000.jpg'),
+        (7001, 'photo', 1, 'A still', '/app/files/camera/stills/h/5.jpg');
+    `);
+    mockFolderCalls.length = 0;
+    const t0 = Date.now();
+    const { data, zip } = await read();
+    expect(Date.now() - t0).toBeLessThan(10_000);
+    // Copying them one by one asked Android for the folder's whole list before each.
+    expect(mockFolderCalls).toEqual([]);
+    expect(zip.names).toHaveLength(2 + 5500 + 1); // memory.json, the photo there was, these
+    // Two photos of one name are both there; a still is in its own folder, once.
+    expect(new Set(zip.names).size).toBe(zip.names.length);
+    const row = (id: number) =>
+      (data.moments as { id: number; photo_path: string }[]).find((m) => m.id === id)!;
+    expect(zip.paths[zip.names.indexOf(row(7000).photo_path)]).toBe(
+      '/app/files/data/pictures/p1000.jpg',
+    );
+    expect(row(7001).photo_path).toBe('stills/h/5.jpg');
+    // The words come in pieces, never as one text.
+    expect(mockPieces).toBeGreaterThan(5500 / 500);
+    expect(data.moments).toHaveLength(Number(count('moments')) - 1);
+  });
+
+  test('it shows how far it is, can be stopped, and says why there is none', async () => {
+    jest.useFakeTimers();
+    let end: (r: { ok: false; code: string }) => void = () => {};
+    setLanguageForTest('en');
+    mockExportEnds = () => new Promise((done) => (end = done));
+    const said = exportAllData().then(
+      () => 'done',
+      (e: unknown) => exportFailedText(e),
+    );
+    await jest.advanceTimersByTimeAsync(600);
+    expect(exportProgress()).toEqual({ done: 40, total: 100, stopping: false });
+    expect(mockKv.get('export.running.v1')).toBe('1');
+    // A second tap waits for the same one.
+    void exportAllData().catch(() => {});
+    await jest.advanceTimersByTimeAsync(10);
+    expect(mockZip.splice(0)).toHaveLength(1);
+    stopExport();
+    expect(exportProgress()?.stopping).toBe(true);
+    expect(mockStops).toContain('export');
+    end({ ok: false, code: 'stopped' });
+    expect(await said).toBe('Export stopped. Nothing was saved.');
+    jest.useRealTimers();
+    expect(exportProgress()).toBeNull();
+    expect(exportCutOff()).toBe(false);
+    expect(mockDeleted).toContain('/app/files/backup-work/export');
+
+    for (const [code, words] of [
+      ['no-space', /not enough free storage/],
+      ['io', /could not be written/],
+    ] as const) {
+      mockExportEnds = async () => ({ ok: false, code });
+      expect(await exportAllData().catch(exportFailedText)).toMatch(words);
+    }
+  });
+
+  test('an export cut off by the app being closed is said once, and its words are removed', () => {
+    mockKv.set('export.running.v1', '1');
+    mockDeleted.length = 0;
+    expect(exportCutOff()).toBe(true);
+    expect(mockDeleted).toEqual(['/app/files/backup-work/export']);
+    expect(exportCutOff()).toBe(false);
+  });
+
+  test('files that could not be read are said', () => {
+    setLanguageForTest('en');
+    expect(exportedText({ files: 9, folder: 'A.zip', missing: 2 })).toBe(
+      'Exported 9 files to “A.zip”. 2 files could not be read and are not in it.',
+    );
   });
 
   test('"Delete everything" leaves nothing of it', async () => {
@@ -497,6 +638,8 @@ describe('what the export holds', () => {
     );
     expect(addressWithoutSecrets('')).toBe('');
     expect(settingsToExport({ offTheRecord: true, fps: 2 })).toEqual({ fps: 2 });
-    expect(exportedPath('/app/files/data/pictures/9.png', '/app/files/')).toBe('photos/9.png');
+    expect(exportedPath('/app/files/data/pictures/9.png', { audio: '/app/files/data/audio' })).toBe(
+      'photos/9.png',
+    );
   });
 });

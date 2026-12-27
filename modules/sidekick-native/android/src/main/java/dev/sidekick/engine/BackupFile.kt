@@ -163,7 +163,8 @@ object BackupFile {
 
   /**
    * Writes [entries] (name in the backup, file on the phone) into [dest], sealed with
-   * [passphrase]. A file that is gone is left out. Returns how many files went in.
+   * [passphrase]. A file that is gone is left out. Returns how many files went in. [job] counts
+   * them and can end it: then, as on any failure, nothing is left behind.
    */
   fun write(
     dest: File,
@@ -172,7 +173,9 @@ object BackupFile {
     iterations: Int = ITERATIONS,
     chunk: Int = CHUNK,
     random: SecureRandom = SecureRandom(),
+    job: FileJob = FileJob(),
   ): Int {
+    job.total = entries.size
     for ((name, _) in entries) require(SAFE_NAME.matches(name)) { "bad backup entry name" }
     val salt = ByteArray(16).also { random.nextBytes(it) }
     val prefix = ByteArray(7).also { random.nextBytes(it) }
@@ -187,6 +190,7 @@ object BackupFile {
       DataOutputStream(Sealer(raw, key(passphrase, salt, iterations), prefix, header, chunk)).use { out ->
         val buf = ByteArray(1 shl 16)
         for ((name, file) in entries) {
+          job.step()
           if (!file.isFile) continue
           val bytes = name.toByteArray(Charsets.UTF_8)
           val size = file.length()
@@ -201,6 +205,7 @@ object BackupFile {
               if (got < 0) break
               out.write(buf, 0, got)
               left -= got
+              job.check()
             }
           }
           if (left > 0) {
@@ -226,7 +231,7 @@ object BackupFile {
    * Opens [src] with [passphrase] and writes its files under [destDir]. Every chunk is verified;
    * on any failure [destDir] is removed and a [BackupError] says why. Returns the file count.
    */
-  fun read(src: File, passphrase: String, destDir: File): Int {
+  fun read(src: File, passphrase: String, destDir: File, job: FileJob = FileJob()): Int {
     var count = 0
     try {
       src.inputStream().buffered().use { raw ->
@@ -263,9 +268,11 @@ object BackupFile {
                 if (got < 0) throw EOFException()
                 out.write(buf, 0, got)
                 left -= got
+                job.check()
               }
             }
             count++
+            job.step()
           }
           // Nothing may follow the end mark, and the last chunk must have been the marked one.
           if (input.read() >= 0) throw BackupError("damaged", "The backup file is damaged or incomplete.")
@@ -281,4 +288,14 @@ object BackupFile {
     }
     return count
   }
+
+  /** Puts a restored file in its place, over the one that is there; false when it could not be. */
+  fun moveInto(from: File, to: File): Boolean =
+    try {
+      to.parentFile?.mkdirs()
+      // Within the app's own storage a move is a new name, not a copy.
+      from.renameTo(to) || run { from.copyTo(to, overwrite = true); from.delete(); true }
+    } catch (e: java.io.IOException) {
+      false
+    }
 }

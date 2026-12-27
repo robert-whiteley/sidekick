@@ -664,7 +664,23 @@ const table: Record<string, string> = {
   'Everything works with no internet, even in airplane mode. Only web search goes online, and only if you turn it on.':
     'Tout fonctionne sans internet, même en mode avion. Seule la recherche web passe par internet, et seulement si vous l’activez.',
   'Export everything first': 'Tout exporter d’abord',
-  'Export failed.': 'Échec de l’export.',
+  '1 file could not be read and is not in it.': '1 fichier n’a pas pu être lu et n’y figure pas.',
+  '{n} files could not be read and are not in it.':
+    '{n} fichiers n’ont pas pu être lus et n’y figurent pas.',
+  'Export stopped. Nothing was saved.': 'Export arrêté. Rien n’a été enregistré.',
+  'There is not enough free storage for the export, so nothing was saved. Free some space or pick another folder, then try again.':
+    'Il n’y a pas assez d’espace libre pour l’export, rien n’a donc été enregistré. Libérez de l’espace ou choisissez un autre dossier, puis réessayez.',
+  'The export could not be written, so nothing was saved. Try again, or pick another folder.':
+    'L’export n’a pas pu être écrit, rien n’a donc été enregistré. Réessayez ou choisissez un autre dossier.',
+  'Stopping the export…': 'Arrêt de l’export…',
+  'Exporting: {done} of {total} files.': 'Export : {done} fichiers sur {total}.',
+  'Keep Sidekick open until it is done: in the background the phone may pause or end the export.':
+    'Gardez Sidekick ouvert jusqu’à la fin : en arrière-plan, le téléphone peut suspendre ou interrompre l’export.',
+  'Stop the export': 'Arrêter l’export',
+  'The last export was cut off because Sidekick was closed. Export again. If its folder has a file that ends in “.part”, delete that file.':
+    'Le dernier export a été interrompu parce que Sidekick a été fermé. Relancez l’export. Si le dossier contient un fichier qui se termine par « .part », supprimez-le.',
+  'Stopped. Nothing was changed.': 'Arrêté. Rien n’a été modifié.',
+  'Saving the backup in the folder…': 'Enregistrement de la sauvegarde dans le dossier…',
   'Exported {n} files to “{folder}”.': '{n} fichiers exportés vers « {folder} ».',
   'Exported 1 file to “{folder}”.': '1 fichier exporté vers « {folder} ».',
   'Filling it in…': 'Remplissage…',

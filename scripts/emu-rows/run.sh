@@ -350,10 +350,11 @@ PY
       home >/dev/null
       ;;
     ringer) A shell dumpsys audio | tr -d '\r' | grep -m1 -i 'ringer mode' ;;
-    export) # what the newest Export everything folder holds, a line a thing
-      a=$(A shell 'ls -d /sdcard/Documents/Sidekick\ export* | tail -1' | tr -d '\r')
+    export) # what the newest Export everything zip holds, a line a thing
+      a=$(A shell 'ls -d /sdcard/Documents/Sidekick\ export*.zip | tail -1' | tr -d '\r')
       rm -rf "$LOGS/rows/export"
-      A pull "$a" "$LOGS/rows/export" >/dev/null 2>&1
+      mkdir -p "$LOGS/rows/export"
+      A pull "$a" "$LOGS/rows/export/export.zip" >/dev/null 2>&1
       python3 - "$LOGS/rows/export" <<'PY'
 import datetime, json, os, sys, zipfile
 flat = lambda x: ' '.join(str(x or '').split())[:300]

@@ -657,7 +657,24 @@ const table: Record<string, string> = {
   'Everything works with no internet, even in airplane mode. Only web search goes online, and only if you turn it on.':
     'Wszystko działa bez internetu, nawet w trybie samolotowym. Online działa tylko wyszukiwanie w sieci, i tylko jeśli je włączysz.',
   'Export everything first': 'Najpierw wyeksportuj wszystko',
-  'Export failed.': 'Eksport się nie udał.',
+  '1 file could not be read and is not in it.':
+    'Nie udało się odczytać 1 pliku i nie ma go w eksporcie.',
+  '{n} files could not be read and are not in it.':
+    'Nie udało się odczytać plików ({n}) i nie ma ich w eksporcie.',
+  'Export stopped. Nothing was saved.': 'Eksport zatrzymany. Nic nie zapisano.',
+  'There is not enough free storage for the export, so nothing was saved. Free some space or pick another folder, then try again.':
+    'Za mało wolnego miejsca na eksport, więc nic nie zapisano. Zwolnij miejsce lub wybierz inny folder i spróbuj ponownie.',
+  'The export could not be written, so nothing was saved. Try again, or pick another folder.':
+    'Nie udało się zapisać eksportu, więc nic nie zapisano. Spróbuj ponownie lub wybierz inny folder.',
+  'Stopping the export…': 'Zatrzymywanie eksportu…',
+  'Exporting: {done} of {total} files.': 'Eksportowanie plików: {done} z {total}.',
+  'Keep Sidekick open until it is done: in the background the phone may pause or end the export.':
+    'Nie zamykaj Sidekicka, dopóki eksport się nie skończy: w tle telefon może go wstrzymać lub przerwać.',
+  'Stop the export': 'Zatrzymaj eksport',
+  'The last export was cut off because Sidekick was closed. Export again. If its folder has a file that ends in “.part”, delete that file.':
+    'Ostatni eksport został przerwany, bo Sidekick został zamknięty. Wyeksportuj ponownie. Jeśli w folderze jest plik z końcówką „.part”, usuń go.',
+  'Stopped. Nothing was changed.': 'Zatrzymano. Nic nie zmieniono.',
+  'Saving the backup in the folder…': 'Zapisywanie kopii w folderze…',
   'Exported {n} files to “{folder}”.': 'Wyeksportowano pliki ({n}) do „{folder}”.',
   'Exported 1 file to “{folder}”.': 'Wyeksportowano 1 plik do „{folder}”.',
   'Filling it in…': 'Wypełnianie…',

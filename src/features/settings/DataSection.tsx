@@ -1,10 +1,16 @@
-import { friendlyMessage } from '@/engine/friendly-error';
 import { router } from 'expo-router';
 import { useState } from 'react';
 
-import { deleteAllData, exportAllData, exportedText } from '@/engine/data-export';
+import {
+  deleteAllData,
+  exportAllData,
+  exportCutOff,
+  exportedText,
+  exportFailedText,
+} from '@/engine/data-export';
 import { askToDelete } from '@/engine/delete-plans';
 import { deleteRange } from '@/memory/store';
+import { ExportProgress, useExport } from './ExportProgress';
 import { DeleteBySource } from './SourcesSection';
 import { st } from './registry-text';
 import { Button, Section } from './ui';
@@ -12,7 +18,14 @@ import { AppText } from '@/ui';
 import { t } from '@/i18n';
 
 export function DataSection({ onChanged }: { onChanged: () => void }) {
-  const [msg, setMsg] = useState('');
+  const exporting = useExport();
+  const [msg, setMsg] = useState(() =>
+    exportCutOff()
+      ? t(
+          'The last export was cut off because Sidekick was closed. Export again. If its folder has a file that ends in “.part”, delete that file.',
+        )
+      : '',
+  );
 
   const exportAll = async () => {
     setMsg(t('Choose a folder for the export…'));
@@ -20,7 +33,7 @@ export function DataSection({ onChanged }: { onChanged: () => void }) {
       const r = await exportAllData();
       setMsg(r ? exportedText(r) : '');
     } catch (e) {
-      setMsg(`${t('Export failed.')} ${friendlyMessage(e)}`);
+      setMsg(exportFailedText(e));
     }
   };
 
@@ -33,7 +46,12 @@ export function DataSection({ onChanged }: { onChanged: () => void }) {
   return (
     <Section title="Your data">
       <Button title={st('backup').label} onPress={() => router.push('/settings/backup')} />
-      <Button title={st('export_data').label} onPress={() => void exportAll()} />
+      <Button
+        title={st('export_data').label}
+        disabled={!!exporting}
+        onPress={() => void exportAll()}
+      />
+      <ExportProgress />
       <AppText variant="bodySmall" tone="muted">
         {t('The export is not encrypted. Voiceprints, passwords, keys and sign-ins are not in it.')}
       </AppText>
@@ -67,8 +85,8 @@ export function DataSection({ onChanged }: { onChanged: () => void }) {
         title={st('delete_everything').label}
         onPress={() => void askToDelete({ kind: 'everything' }, deleteAllData)}
       />
-      {msg ? (
-        <AppText variant="bodySmall" tone="muted">
+      {msg && !exporting ? (
+        <AppText variant="bodySmall" tone="muted" accessibilityLiveRegion="polite">
           {msg}
         </AppText>
       ) : null}

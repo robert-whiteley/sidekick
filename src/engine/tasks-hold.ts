@@ -36,9 +36,45 @@ const native = () =>
     .default;
 
 let holding = false;
+/** The task engine has a task running. */
+let tasks = false;
+/** Long file work going on now (an export, a backup, a restore); it holds the app like a task. */
+const fileWork = new Set<Promise<unknown>>();
+
+/**
+ * Runs [work] with the app held for it. The hold has the limits above: when they are over the phone
+ * may pause the work (it goes on when Sidekick is opened) or close the app.
+ */
+export async function holdWhile<T>(work: () => Promise<T>): Promise<T> {
+  hold();
+  const p = work();
+  fileWork.add(p);
+  try {
+    return await p;
+  } finally {
+    fileWork.delete(p);
+    release();
+  }
+}
+
+/** Resolves when no file work is going on (the Android service that holds the app waits for it). */
+export async function fileWorkDone(): Promise<void> {
+  while (fileWork.size) await Promise.allSettled([...fileWork]);
+}
 
 /** A task starts: ask the system to keep the app alive while tasks run. */
 export function holdForTasks(): boolean {
+  tasks = true;
+  return hold();
+}
+
+/** No task is running any more. */
+export function releaseTasks() {
+  tasks = false;
+  release();
+}
+
+function hold(): boolean {
   if (holding) return true;
   try {
     const ok =
@@ -56,9 +92,8 @@ export function holdForTasks(): boolean {
   }
 }
 
-/** No task is running any more. */
-export function releaseTasks() {
-  if (!holding) return;
+function release() {
+  if (!holding || tasks || fileWork.size) return;
   holding = false;
   try {
     if (Platform.OS === 'ios') native().taskHoldEnd?.();

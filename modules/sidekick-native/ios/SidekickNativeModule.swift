@@ -3,6 +3,17 @@ import ExpoModulesCore
 import UIKit
 import os
 
+/// What to export (ExportZip.swift): single files and whole folders, by the names they get in the zip.
+struct ExportZipRecord: Record {
+  /// The folder it goes to, "file://…" from the folder picker.
+  @Field var folder: String = ""
+  @Field var name: String = ""
+  @Field var names: [String] = []
+  @Field var paths: [String] = []
+  @Field var dirNames: [String] = []
+  @Field var dirs: [String] = []
+}
+
 /// The iPhone side of the native module. It covers what the iPhone can do: the chat model and
 /// memory search (LiteRT-LM, CPU), push-to-talk (Apple's on-device speech recognizer), photo text
 /// and QR codes (Vision), PDFs (PDFKit), files, downloads' checks and device state. Android-only
@@ -115,22 +126,71 @@ public class SidekickNativeModule: Module {
     // iPhone: wipes files, settings and keychain; JS then restarts the app (data-export.ts).
     Function("wipeAllData") { () -> Bool in Files.wipeAll() }
 
-    AsyncFunction("exportZip") { (json: String, files: [String], destPath: String) throws -> String in
-      try Files.exportZip(json: json, files: files, destPath: destPath)
+    // --- Long file work (FileJob): one job at a time, off the queue the other calls share ---
+    // How far a job is; nil when it is not running.
+    Function("fileJob") { (job: String) -> [String: Int]? in FileJob.find(job)?.progress }
+
+    Function("fileJobStop") { (job: String) in
+      if let running = FileJob.find(job) { running.stop() }
     }
 
-    // The encrypted backup file (Backup.swift): sealing and opening run off the JS thread.
-    AsyncFunction("backupWrite") {
-      (destPath: String, passphrase: String, names: [String], paths: [String]) -> [String: Any] in
-      Backup.result {
-        try Backup.write(dest: destPath, passphrase: passphrase, entries: Array(zip(names, paths)))
+    // Data export: everything in one zip, written straight into the folder the person picked.
+    AsyncFunction("exportZip") { (o: ExportZipRecord) -> [String: Any] in
+      FileJob.run("export") { job in
+        FileJob.result {
+          try ExportZip.run(
+            folder: o.folder, name: o.name, files: Array(zip(o.names, o.paths)),
+            dirs: Array(zip(o.dirNames, o.dirs)), job)
+        }
       }
     }
+    .runOnQueue(FileJob.queue)
+
+    // A finished file (a backup) into a folder the person picked.
+    AsyncFunction("saveFile") { (path: String, folder: String, name: String) -> [String: Any] in
+      FileJob.run("save") { job in
+        FileJob.result {
+          let got = try SaveTo.save(
+            try SaveTo.folder(folder), name, needs: UInt64(Files.size(path)), job
+          ) { out in try SaveTo.copy(path, out, job) }
+          return ["name": got]
+        }
+      }
+    }
+    .runOnQueue(FileJob.queue)
+
+    // A restore's files into place, in one call. False for each that could not be moved.
+    AsyncFunction("moveFiles") { (from: [String], to: [String]) -> [Bool] in
+      zip(from, to).map { Files.moveInto($0, $1) }
+    }
+    .runOnQueue(FileJob.queue)
+
+    // The encrypted backup file (Backup.swift).
+    AsyncFunction("backupWrite") {
+      (destPath: String, passphrase: String, names: [String], paths: [String]) -> [String: Any] in
+      FileJob.run("backup") { job in
+        FileJob.result {
+          [
+            "files": try Backup.write(
+              dest: destPath, passphrase: passphrase, entries: Array(zip(names, paths)), job: job)
+          ]
+        }
+      }
+    }
+    .runOnQueue(FileJob.queue)
 
     AsyncFunction("backupRead") {
       (srcPath: String, passphrase: String, destDir: String) -> [String: Any] in
-      Backup.result { try Backup.read(src: srcPath, passphrase: passphrase, destDir: destDir) }
+      FileJob.run("restore") { job in
+        FileJob.result {
+          [
+            "files": try Backup.read(
+              src: srcPath, passphrase: passphrase, destDir: destDir, job: job)
+          ]
+        }
+      }
     }
+    .runOnQueue(FileJob.queue)
 
     // The offline place-name pack bundled with the app (see geo-pack.ts).
     Function("geoPack") { () -> Data? in
