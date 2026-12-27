@@ -332,7 +332,7 @@ import {
   shareSheet,
   watchRecordings,
 } from '@/engine/shared-doc';
-import { fileMatchesPart, type Attachment } from '@/engine/shared-doc-logic';
+import { fileGist, fileMatchesPart, type Attachment } from '@/engine/shared-doc-logic';
 import { askCameraState, setAskShot, setShooter } from '@/engine/ask-camera';
 import {
   clipName,
@@ -2828,6 +2828,8 @@ export function AskScreen({
           attachedNow: !!manyNow || !!fileNow,
           // A question answered from memory still has the file's best matching parts with it.
           fileMatches: att ? (q: string) => fileMatchesPart(att, q) : undefined,
+          // What a question is read against to see whether it is about the file at all.
+          fileGist: att ? (q: string) => fileGist(att, q) : undefined,
           // What "send this" attaches: the kept file, or the picture itself (share.ts).
           attachedFile: att?.keptPath
             ? { path: att.keptPath, name: att.name }

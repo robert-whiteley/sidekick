@@ -41,6 +41,24 @@ sent texts). A `SETUP` result is the test's own failure, not the app's. A failed
 `ONEOFF` passed both times, `FAIL` did not. The rows that lock the app or delete its data are asked once. People, numbers and events are made
 up. `rows.py covers` prints which case answers which row.
 
+## Not covered by any run
+
+- `perf-first-ask` F8 and F9: they need one build installed over another. F10: it needs a saved smart home box.
+  F11, and #703's P1 and P2: a question asked right after a new install, before the app is ready.
+- W19: it needs an offline maps app.
+- T10: it needs something heard the day before.
+- `fix-english-only-medium` 4 to 7: two people and their consent.
+- `feat-caller-name` 11: a WhatsApp call. 6: this version ships without the permission to answer calls.
+  4: a second call during a call.
+- `fix-caller-name` 1 (stop announcing), the first half of 3 (the same in German) and 4 (ringer on silent): the
+  emulator script can't read the ringer yet.
+- `feat-read-aloud-parts` 1 and 2: they need another app's long page on screen; the phone's voice block opens one.
+
+## Checked on the phone
+
+- Export everything, backup and restore (`fix-export-all-data` X1 to X3, `qol-export-delete`). The `export` group
+  is left out of the full run: its own steps are not right yet, so it proves nothing.
+
 ## The phone session, shortest order
 
 About 15 hours of Pixel time in all, and 38 minutes of it before a release. These are estimates,
