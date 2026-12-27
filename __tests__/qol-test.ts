@@ -69,11 +69,11 @@ describe('online once (qol-online-once)', () => {
 });
 
 describe('quiet actions (qol-quiet-actions)', () => {
-  it('a reply marked quiet gets no bubble and no model words', () => {
+  it('a reply marked quiet gets no bubble and no model words, but its faint line stays', () => {
     const a = source('src/engine/assistant.ts');
     expect(a).toMatch(/if \(o\.quiet\)[\s\S]{0,300}quiet: true/);
     expect(source('src/features/ask/AskScreen.tsx')).toMatch(
-      /else if \(r\.quiet\) \{[\s\S]{0,200}filter\(\(x\) => x\.id !== replyId\)/,
+      /else if \(r\.quiet\) \{[\s\S]{0,500}info: true[\s\S]{0,80}filter\(\(x\) => x\.id !== replyId\)/,
     );
   });
 

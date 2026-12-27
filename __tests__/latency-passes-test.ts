@@ -212,7 +212,8 @@ function label(c: Call): string {
   if (c.system === care.NEED_SYSTEM) return 'need';
   if (c.system === care.DOSE_SYSTEM) return 'dose';
   if (c.system.startsWith(tl.ROUTER_SYSTEM)) return 'fill';
-  if (c.system === premiseLogic.PREMISE_SYSTEM) return 'premise';
+  if (c.system === premiseLogic.CLAIM_SYSTEM) return 'premise';
+  if (c.system === premiseLogic.VERDICT_SYSTEM) return 'premise verdict';
   if (c.system === clockHalf.CLOCK_PARTS_SYSTEM) return 'clock read';
   if (c.system === clockHalf.CLOCK_CHECK_SYSTEM) return 'clock check';
   if (c.system === claims.CLAIM_SYSTEM) return 'claim';
@@ -346,8 +347,8 @@ const model =
     if (system === dl.ASKED_SYSTEM) return 'A';
     if (system === care.TOLD_SYSTEM) return 'A';
     if (system.startsWith(tl.ROUTER_SYSTEM)) return fill ?? '{}';
-    // The premise check's reply is one short check and its answer.
-    if (system === premiseLogic.PREMISE_SYSTEM) return 'Was there a World Cup in 2022? Yes.';
+    // The premise check's statement: a question that states nothing comes back as it was.
+    if (system === premiseLogic.CLAIM_SYSTEM) return 'Who won the 2022 World Cup?';
     // An alarm said with no digits is taken apart: the hour named and what stands beside it.
     if (system === clockHalf.CLOCK_PARTS_SYSTEM) return 'en; 7; 0';
     if (system === clockHalf.CLOCK_CHECK_SYSTEM) return 'English; whole hour';
@@ -661,6 +662,33 @@ describe('phone round 21 Dec: nothing in front of the answer or the card that it
     expect(answers).toHaveLength(1);
     expect(answers[0].prompt).toContain(lookupLogic.LOOKUP_OFF_HINT);
     expect(answers[0].prompt).not.toContain(lookupLogic.LOOKUP_HINT);
+  });
+
+  test('a plain answer the model turns into a lookup: its statement is checked, also with a note that only shapes the answer', async () => {
+    // Phone, 22 Dec: "the model was not sure", then no `[lookup] premise` line.
+    global.fetch = jest.fn(async () => {
+      throw new Error('offline');
+    }) as never;
+    for (const [note, look] of [
+      ['none', 'B'],
+      ['advice', 'E'],
+      ['personal', 'F'],
+    ] as const) {
+      mockWeb = true;
+      startNewChat(0);
+      const r = await run('Who won the 2022 World Cup?', (system, prompt) =>
+        prompt.includes(lookupLogic.LOOKUP_HINT)
+          ? 'LOOKUP'
+          : system === care.CARE_CHECK_SYSTEM
+            ? look
+            : model('answer')(system),
+      );
+      mockWeb = false;
+      expect([note, r.passes.map((p) => p.name)]).toEqual([
+        note,
+        expect.arrayContaining(['premise']),
+      ]);
+    }
   });
 
   test('Online off: a web question takes only the notes that really match it, two at most', async () => {

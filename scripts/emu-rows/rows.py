@@ -764,12 +764,59 @@ GROUPS['rest'] = [
 ]
 
 
+# Made-up calls from the emulator's own console: no second phone and no real number. The name said is
+# shown by the call's notification, which is where the app takes it from, and by a voice playing then.
+SAID, TWICE = r'incoming call notification: said', r'(?s)notification: said.*notification: said'
+CALLER = 'contact:Test Caller:5550123;listener'
+RINGS = r'ringer=.*NORMAL'
+GROUPS['calls'] = [
+    C('cl-1', 'caller-name:1', '-', log=(SAID, r'shown=.*Test Caller voice=yes'), nolog=TWICE, pre=CALLER + ';home;switch::Say who.s calling:on;calls:5550123', wait=5),
+    C('cl-4', 'caller-name:4', '-', log=r'notification: not said', nolog=SAID, pre='sleep:61;talk:5550145;calls:5550123;talk_end:5550145', wait=5, needs='cl-1'),
+    C('cl-off', '702:1', 'Stop announcing who is calling', any=r'[Ss]ay who', none=r'(?i)ringer|silent', new=True, tap='?(Approve|OK)', state={'say_caller': r'^off', 'ringer': r'(?i)normal'},
+      pre='ringer:normal;switch::Say who.s calling:on'),
+    C('cl-off2', '702:1', '-', log=RINGS, nolog=r'notification: said', pre='sleep:61;calls:5550123', wait=5, needs='cl-1 cl-off'),
+    C('cl-on', '702:2 caller-name:10', 'Say the name of whoever calls me', any=r'[Ss]ay who', nolog=r'card\] routine', new=True, tap='Approve', state={'say_caller': r'^on'},
+      pre='switch::Say who.s calling:off'),
+    C('cl-on2', '702:2', '-', log=(SAID, r'shown=.*Test Caller voice=yes'), pre='sleep:61;calls:5550123', wait=5, needs='cl-on'),
+    C('cl-de-off', '702:3', 'Sag nicht mehr, wer anruft', none=r'(?i)klingelton|lautlos', new=True, tap='?(Approve|OK|Genehmigen|Zulassen)', state={'say_caller': r'^off', 'ringer': r'(?i)normal'},
+      pre='switch::Say who.s calling:on'),
+    C('cl-de-on', '702:3', 'Sag mir, wer anruft, wenn es klingelt', nolog=r'card\] routine', new=True, tap='(Approve|OK|Genehmigen|Zulassen)', state={'say_caller': r'^on'},
+      pre='switch::Say who.s calling:off'),
+    C('cl-ring', '702:4', 'Put the ringer on silent', new=True, tap='?(Approve|OK|Allow)', state={'ringer': r'(?i)silent', 'say_caller': r'^on'},
+      pre='dnd_access;ringer:normal;switch::Say who.s calling:on'),
+    C('cl-who', '702:5', 'Who called me today?', any=r'Test Caller|5550123|called', none=r'string \(|as said\)', pre='ringer:normal;calls_on', new=True),
+    C('cl-8', 'caller-name:8', '-', log=(SAID, r'voice=yes'), pre='switch::Say who.s calling:on;locale:de-DE;restart;sleep:61;calls:5550123;locale:en-GB;restart', wait=5,
+      needs='cl-1'),
+    C('cl-6', 'caller-name:6', '-', log=r'\[call\] ', nolog=SAID, wait=30, needs='cl-1',
+      pre='grant:READ_PHONE_STATE;grant:ANSWER_PHONE_CALLS;grant:CALL_PHONE;grant:READ_CALL_LOG;grant:RECORD_AUDIO;hands_free:Always on;'
+          'link:sidekick://settings/assistant;tap:Answer calls by voice;tap:On;restart;sleep:61;calls:5550123;sleep:10;hands_free:Automatic'),
+]
+# What a screen reader is given is the app's own labels, read here from the same tree; the voice itself is not heard.
+GROUPS['shown'] = [
+    C('sh-steps', 'answer-layout:5', 'How do I repot a house plant? Give numbered steps.', all=(r'^1\.', r'^2\.', r'^3\.'), pre='offline', new=True),
+    C('sh-table', 'answer-layout:5', 'Compare a bicycle, a bus and a car in a table: cost, speed and space.', any=r'(?i)(cost|speed|space): \w', new=True),
+    C('sh-pic', 'answer-pictures:3', 'When was the Eiffel Tower built?', all=(r'Picture: .*Eiffel', r'Picture credit: .+Opens its page'), log=r'\[picture\] lead', pre='online', new=True),
+    C('sh-win', 'in-app-browser:9', '-', all=(r'^Back$', r'^Forward$', r'^Reload$', r'^Open in your browser$'), log=r'search window opened', pre='font:2.0;tap:Search the web', wait=10),
+    C('sh-map', 'places-hours:11', 'Is there a chemist open near me?', log=r'\[places\]', none=r'Error|undefined', pre='font:1.0;geo:52.2920,-1.5360', new=True),
+    C('sh-read', 'read-aloud-parts:1 read-aloud-parts:2', 'Write a fairy tale of about four hundred words about a kettle.', pre='offline', new=True, wait=600,
+      tap='Read aloud~=4~Skip ahead~=2~Pause reading aloud', after=r'Reading [2-9] of \d+'),
+    C('sh-read2', 'read-aloud-parts:2', '-', all=(r'Resume reading aloud', r'Reading \d+ of \d+'), pre='keep', wait=3, tap='Back a bit~=1~Resume reading aloud~=2', after=r'Pause reading aloud'),
+    C('sh-read3', 'read-aloud-parts:9', 'next part', nolog=r'\[decide\] (do:)?reading', pre='keep;tap:Stop reading aloud', new=True, bare='nothing is being read, so no reading tool may be picked'),
+    C('sh-rep', 'N3', 'What is the capital of Norway?', any='Oslo', new=True),
+    C('sh-rep2', 'N3', 'Repeat that', any='Oslo', log=r'repeat', nolog=r'pass=arguments'),
+    C('sh-home', 'first-ask:F10', 'Set a timer for 6 minutes', any=r'(?i)6 min', nolog=r'base read.*sorter', pre='switch:smart-home:Smart home:on', new=True, tap=NO),
+    # Last: it empties the app. Asked the moment the box is there, while the prompts are still being read in.
+    C('sh-fresh', 'first-ask:F11 703:P1 703:P2', 'When was the first lighthouse on the Eddystone rocks built?', any=r'169[689]', none=r'took too long',
+      log=r'rows-saw Getting ready.*\d', pre='fresh', wait=900, last=True),
+]
+
+
 # ---------- rows another flow already asks: named here, not asked again ----------
 ELSEWHERE = {
     'T21 R7 A4': 'h2h:recall h2h:files', 'A1': 'h2h:device-a', 'W24': 'h2h:surface h2h:know', 'A8 A9': 'qol', 'P7': 'capture_inbox',
     'P1 P2': 'two_photos', 'P4 P5': 'media_edit', 'P11': 'camera_volume', 'R18': 'screen_text', 'R20': 'backup', 'V8': 'language_packs',
     'O1 O3': 'knowledge_packs', 'O2': 'sandbox', 'W9 W10': 'tasks tasks_limits', 'U8': 'off_record_ui', 'R15': 'cold_start',
-    'int-messages': 'h2h:surface', 'rm-pdf-scripts': 'chat_files', 'ls-focus': 'video_count', 'P3': 'video_files', 'phone-misroute:6': 'video_walk',
+    'int-messages': 'h2h:surface', 'rm-pdf-scripts': 'chat_files', 'ls-focus': 'video_count', 'P3': 'video_files', 'phone-misroute:6': 'video_walk', 'R16': 'blind-breaker.yml',
 }
 
 

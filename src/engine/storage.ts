@@ -7,6 +7,7 @@
  * tight the oldest video goes first, then camera stills older than their keep period; text,
  * vectors and photos the user asked about are never deleted without asking.
  */
+import { isArchive } from './models';
 
 export type StorageKind = 'video' | 'stills' | 'photos' | 'audio' | 'text' | 'models';
 
@@ -185,8 +186,10 @@ export function formatBytes(n: number): string {
 }
 
 /** Space a set of downloads needs, incl. unpacking archives (about twice their size briefly). */
-export function spaceNeeded(files: { bytes: number; unpackedCheck?: string }[]): number {
-  return files.reduce((n, f) => n + (f.unpackedCheck ? f.bytes * 2.5 : f.bytes), 0);
+export function spaceNeeded(
+  files: { bytes: number; unpackedCheck?: string; parts?: unknown[] }[],
+): number {
+  return files.reduce((n, f) => n + (isArchive(f) ? f.bytes * 2.5 : f.bytes), 0);
 }
 
 // --- What a keep period costs (docs: live-video plan 5.2, 5.3) ---

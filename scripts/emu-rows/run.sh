@@ -236,11 +236,40 @@ rows_step() {
       sleep 4
       ;;
     sleep:*) sleep "${s#sleep:}" ;;
-    calls:*) # calls:<number>: rings the phone for eight seconds
+    calls:*) # calls:<number>: rings the phone for eight seconds; who the phone names and whether a voice speaks go to the log
       A emu gsm call "${s#calls:}" >/dev/null
-      sleep 8
+      p='' b=no
+      for _ in 1 2 3 4 5 6 7 8; do
+        sleep 1
+        A shell dumpsys audio | grep -a 'state:started' | grep -aq USAGE_ASSISTANCE_ACCESSIBILITY && b=yes
+        [ -n "$p" ] || p=$(rows_read waiting | grep -aiE 'dialer|telecom' | head -1)
+      done
+      echo "SidekickCallName ring ${s#calls:}: shown=$p voice=$b ringer=$(rows_read ringer)" >>"$ROWS_NATIVE"
       A emu gsm cancel "${s#calls:}" >/dev/null
       sleep 3
+      ;;
+    talk:*) # talk:<number>: a call taken, so that the next one waits (talk_end ends it)
+      A emu gsm call "${s#talk:}" >/dev/null
+      sleep 3
+      A shell input keyevent KEYCODE_CALL
+      sleep 4
+      A emu gsm list | grep -q active || { note 'the first call was not taken'; return 1; }
+      ;;
+    talk_end:*) A emu gsm cancel "${s#talk_end:}" >/dev/null; sleep 3 ;;
+    fresh) # a new install: no data, the model files as they were, then the setup as a person goes through it
+      A shell "rm -rf /sdcard/rows-keep; mv '$EXT/models' /sdcard/rows-keep" || return 1
+      A shell pm clear "$PKG" >/dev/null
+      A shell "mkdir -p '$EXT' && mv /sdcard/rows-keep '$EXT/models' && touch '$EXT/bench-links'" || return 1
+      flow_first_run
+      ;;
+    font:*) A shell settings put system font_scale "${s#font:}"; sleep 3 ;;
+    hands_free:*) # hands_free:<Always on|Automatic>: driving and walking mode, in Settings > Assistant
+      A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/assistant'" >/dev/null 2>&1
+      rows_find 'Driving and walking mode.*' && tap '^Driving and walking mode' || return 1
+      sleep 2
+      has "^${s#hands_free:}" && tap "^${s#hands_free:}"
+      sleep 2
+      home >/dev/null
       ;;
     ringer:*) A shell cmd audio set-ringer-mode "$(tr '[:lower:]' '[:upper:]' <<<"${s#ringer:}")" >/dev/null 2>&1; sleep 1 ;;
     zen:*) A shell cmd notification set_dnd "${s#zen:}"; sleep 1 ;;
@@ -423,6 +452,9 @@ rows_case() {
     while [ $SECONDS -lt $end ]; do
       sleep 3
       [ "$(answers)" -ge "$n" ] && { r=answer; break; }
+      # What the bubble says while the app still reads its prompts in goes to the case's log, once.
+      s=$(grep -oE 'Getting ready[^"]*' "$DUMP" | head -1)
+      [ -z "$s" ] || grep -q 'rows-saw' <(tail -n +"$((m0 + 1))" "$ROWS_NATIVE") || echo "rows-saw $s" >>"$ROWS_NATIVE"
       # The phone asks for its PIN before the app can answer.
       [ "$taps" = '#pin' ] && has 'cancel authentication' && rows_step pin
       # A card that waits for a tap holds the answer back. The check beside it may still take it
@@ -478,7 +510,7 @@ rows_case() {
     shot "row-$id$sfx-after"
   fi
   tail -n +"$((l0 + 1))" "$LOGS/app.log" | grep -aE "$ROWS_LOG" | cut -c1-320 >"$dir/$id.log"
-  tail -n +"$((m0 + 1))" "$ROWS_NATIVE" | grep -aE 'pass=|CallName' | cut -c1-320 >>"$dir/$id.log"
+  tail -n +"$((m0 + 1))" "$ROWS_NATIVE" | grep -aE 'pass=|CallName|rows-saw' | cut -c1-320 >>"$dir/$id.log"
   if [ "$readers" != - ]; then
     IFS=',' read -r -a rs <<<"$readers"
     for r in "${rs[@]}"; do rows_read "$r" >"$dir/$id.state.$r" 2>&1; done

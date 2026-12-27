@@ -41,6 +41,14 @@ sent texts). A `SETUP` result is the test's own failure, not the app's. A failed
 `ONEOFF` passed both times, `FAIL` did not. The rows that lock the app or delete its data are asked once. People, numbers and events are made
 up. `rows.py covers` prints which case answers which row.
 
+## Not covered by any run
+
+- `perf-first-ask` F8 and F9: they need one build installed over another.
+- W19: it needs an offline maps app.
+- T10: it needs something heard the day before.
+- `fix-english-only-medium` 4 to 7: two people and their consent.
+- `feat-caller-name` 11: a WhatsApp call.
+
 ## The phone session, shortest order
 
 About 15 hours of Pixel time in all, and 38 minutes of it before a release. These are estimates,
