@@ -467,7 +467,8 @@ export const LOOKUP_HINT =
  * (emulator and docs/BENCH.md "Facts that can have changed", 27 Dec). So it is told which kinds of
  * fact are out of date, and which stay the same and are answered at once. One line of the
  * answer's own prompt, no pass more. With Online off LOOKUP_HINT stands: there is nothing to check
- * a fact in.
+ * a fact in. "In full sentences": without it many settled answers were one word, and more of those
+ * were wrong (a country's largest city given as its capital).
  */
 export const LOOKUP_NOW_HINT =
   'Reply with only the word LOOKUP if the question asks who or what is something now, or the ' +
@@ -475,7 +476,7 @@ export const LOOKUP_NOW_HINT =
   'table, a price): what you know of it is out of date. Also if you are not sure of a fact it ' +
   'needs (a name, date or number). What happened in a named year, who made or was first at ' +
   'something, science, ideas, suggestions, writing, opinions and advice need no looking up: ' +
-  'answer those yourself.\n';
+  'answer those yourself, in full sentences.\n';
 
 /**
  * Said instead of LOOKUP_HINT when the model asked for a lookup with Online lookup off and nothing
