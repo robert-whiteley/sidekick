@@ -681,6 +681,8 @@ class SpeechBurst(
   /** True for the chunk on which a burst began (for the log). */
   var began = false
     private set
+  /** Speech so far in a burst no line was cut for yet (0: none), for the log when the window closes on it. */
+  val waitingMs: Int get() = if (active && !covered) speechMs else 0
 
   /** One chunk's speech probability; [lineCut]: the VAD (or Smart Turn) gave a line this chunk. */
   fun feed(speechProbability: Float, lineCut: Boolean): Ended? {

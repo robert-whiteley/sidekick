@@ -826,6 +826,16 @@ class SpeechBurstTest {
   }
 
   @Test
+  fun speechStillWithoutALineIsKnownWhenTheWindowCloses() {
+    val b = SpeechBurst()
+    assertEquals(0, b.waitingMs)
+    b.run(10, 0.9f)
+    assertEquals(320, b.waitingMs)
+    b.feed(0.9f, lineCut = true)
+    assertEquals(0, b.waitingMs)
+  }
+
+  @Test
   fun quietBeforeAnySpeechIsNothing() {
     val b = SpeechBurst()
     assertTrue(b.run(100, 0.05f).isEmpty())

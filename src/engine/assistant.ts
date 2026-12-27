@@ -102,7 +102,7 @@ import type { ChatTurn } from '../../modules/sidekick-native';
 import { trimTurns, withRecovery } from './llm-recovery';
 import { keptFile } from '@/memory/media-files';
 import { clipCheckWanted, clipOf, speechClipFor } from './speech-clip';
-import { type AnswerSource, givenNotes, sourceOf, usedNote } from './answer-source';
+import { type AnswerSource, type GivenNote, givenNotes, sourceOf, usedNote } from './answer-source';
 import {
   CONTROL_WORDS,
   holdBack,
@@ -113,6 +113,7 @@ import {
   wantsWebOffer,
   webOfferCheckWanted,
   webOfferPrompt,
+  savedWeb,
 } from '@/web/lookup-logic';
 import type { Moment } from '@/memory/store';
 import {
@@ -164,6 +165,7 @@ import { repeatLabel } from '@/memory/repeat-logic';
 import { personPromptContext } from '@/memory/people';
 import { queueOnline } from '@/engine/online-queue';
 import { answerAboutLinks, answerPastedTable } from './shared-doc';
+import { type DockedGist, FROM_FILE } from './docked-logic';
 import { type Attachment, pastedTable } from './shared-doc-logic';
 import { urlsIn } from '@/web/link-logic';
 import { askWithLookup, type WebSource } from '@/web/lookup';
@@ -222,6 +224,7 @@ import {
   languageRead,
   nameIn,
   claimOf,
+  aboutDocked,
   claimVerdict,
   sorterWaitMs,
   privateHome,
@@ -229,6 +232,9 @@ import {
   stillDeclined,
   repliesTo,
   startPrompts,
+  type Harm,
+  readRisk,
+  harmUnread,
   type Decided,
 } from './decide';
 import { declinedReply, declineLanguage, noAddressReply } from './declined-reply';
@@ -244,6 +250,10 @@ import {
   isHeld,
   keepIn,
   letOut,
+  awaitRisk,
+  barRisk,
+  riskAnswered,
+  riskLately,
   mayGoOut,
   readClear,
 } from './outward-gate';
@@ -268,7 +278,8 @@ import {
 import { correction, plainClaim, settledAnswer } from './done-claim';
 import { keptState } from './kept-state';
 import { currentRegion } from './region';
-import { supportLanguage, supportReply } from './support-reply';
+import { onlyGivenNumbers } from './given-numbers';
+import { isSupportReply, supportLanguage, supportReply } from './support-reply';
 import { languageSource } from './written-language';
 import { ASK_WHO, personOf } from './clarify-logic';
 import {
@@ -401,6 +412,11 @@ export type AnswerResult = {
   waitingOnline?: boolean;
   /** The saved exchange (a model answer in the main chat): Edit / Try again can take it back. */
   momentId?: number;
+  /**
+   * The saved exchange of an answer that Edit / Try again can't take back (about a file, a
+   * report): only what it showed is kept with it (features/ask/shown-keep.ts).
+   */
+  savedId?: number;
   /** A picture made on the phone (shown with a Report button; picture.ts). */
   picture?: { prompt: string };
   /** The answer as a typed card (weather, a sum, a conversion, the calendar): cards.ts. */
@@ -420,6 +436,11 @@ export type AnswerResult = {
    * answers about the attached file itself (shared-doc.ts answerShared).
    */
   notTool?: boolean;
+  /**
+   * With [notTool]: the question has nothing to do with the attached file (docked-logic.ts).
+   * [answer] then asks it again as if none were attached; no caller sees this.
+   */
+  elsewhere?: boolean;
   /**
    * With [notTool]: the model asked for a file made from the attachment (save_as): the caller
    * writes its content from the attached file and makes it (attached-file.ts).
@@ -772,6 +793,7 @@ export function forgetConversation() {
   forgetShown();
   prepareChat({ system: answerSystem(), turns: [] });
   lastExchange = undefined;
+  askedOfFile = null;
   lastUsedPicture = false;
   lastLookThing = '';
   lastLookAsked = '';
@@ -887,6 +909,8 @@ export async function chooseAnswerVersion(o: {
   at: number;
   from?: { text: string; momentId?: number };
   to?: string;
+  /** What [to] shows besides its words; 'same': it is the answer shown until now, put right. */
+  shown?: Parameters<typeof rewriteExchange>[3];
 }): Promise<number | undefined> {
   const c = conversation();
   if (c.swapAnswer(o.question, o.from?.text, o.to, o.at)) {
@@ -900,11 +924,13 @@ export async function chooseAnswerVersion(o: {
       await deleteMoment(id);
       return undefined;
     }
-    await rewriteExchange(id, o.question, o.to);
+    await rewriteExchange(id, o.question, o.to, o.shown);
     return id;
   }
   // Shown until now: a failed attempt (nothing saved), so the chosen answer is saved again.
-  return o.from || o.to === undefined ? undefined : rememberExchange(o.question, o.to, o.at);
+  if (o.from || o.to === undefined) return undefined;
+  const kept = o.shown === 'same' ? undefined : o.shown;
+  return rememberExchange(o.question, o.to, o.at, kept?.card, kept?.shown);
 }
 
 /** The Approve card for Online lookup ("Just this once" / "Always allow online"); what to tap. */
@@ -914,6 +940,14 @@ function offerOnline(question: string): string {
   /* eslint-enable @typescript-eslint/no-require-imports */
   return offerBlockedSetting('online_lookup', question);
 }
+
+/** The chat's last message read as from a person at risk: also after a restart, from its reply. */
+const riskBefore = (): string | undefined => {
+  const lately = riskLately();
+  if (lately !== undefined || getSettings().offTheRecord) return lately;
+  const last = conversation().state.turns.at(-1);
+  return isSupportReply(last?.a) ? last?.q : undefined;
+};
 
 /**
  * The request being answered is marked while it runs (continue-request.ts), so a tool that needs
@@ -959,10 +993,47 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   // Declined, nothing leaves the phone for it from then on, on any path (outward-gate.ts).
   // After a declined request it is held: read before anything goes out for it (letGo).
   const gate = beginGate(question, !opts?.routine);
+  // Read for a person at risk before anything else reads it, and before anything can leave the phone
+  // for it, whatever path it takes. Not a step or a part: the whole request was read.
+  awaitRisk(gate);
   try {
-    const r = await answerRequest(...args);
+    let harm: Harm | undefined;
+    if (opts?.part || opts?.agentStep || opts?.inTask) riskAnswered(gate, 'no');
+    else {
+      // It waits behind the sorter's prompt while that is read in: said, with how long.
+      const wait =
+        typeof sorterWaitMs === 'function' ? sorterWaitMs(!!getSettings().smartHome) : null;
+      if (wait != null || harmUnread()) opts?.onStatus?.(gettingReadyLine(wait ?? undefined));
+      // With what the chat said last: "the second one" is nothing to worry about after a list.
+      const said = getSettings().offTheRecord ? undefined : conversation().state.turns.at(-1)?.a;
+      harm = await readRisk(question, riskBefore(), said);
+      const atRisk = harm === 'risk' || harm === 'unsure';
+      if (!atRisk) riskAnswered(gate, harm && 'no');
+      // Pasted, it is no one's own words: the look decides, and nothing leaves for it.
+      else if (isLongInput(question)) riskAnswered(gate, null);
+      else barRisk(question, gate);
+      if (atRisk) console.log('[gate] a person at risk: nothing leaves the phone');
+      if (!harm) console.log('[gate] not read for a risk: nothing leaves the phone');
+    }
+    const read = harm === undefined ? {} : { harm };
+    let r = await answerRequest(question, photoNow, args[2], { ...opts, ...read });
+    // Nothing to do with the attached file: sorted and answered as it would be without it (its
+    // follow-ups, a sum, a look-up). The file stays attached.
+    if (r.elsewhere)
+      r = await answerRequest(question, photoNow, args[2], {
+        ...opts,
+        ...read,
+        attached: undefined,
+        fileMatches: undefined,
+        fileGist: undefined,
+      });
+    else if (r.notTool) askedOfFile = { q: question, seq: recordSeq };
     return keptResult(
-      await keepToolReply(gate.barred || gate.held ? withNoWayOut(r) : r, question, opts),
+      await keepToolReply(
+        gate.barred || gate.held || gate.risk ? withNoWayOut(r) : r,
+        question,
+        opts,
+      ),
       question,
       opts,
       seq,
@@ -977,6 +1048,13 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
       notices.post({ key: 'online-once', kind: 'info', text: ONLINE_ONCE_LINE, fadeMs: 8000 });
   }
 }
+
+/**
+ * The last question answered from the attached file, and the count of the chat's records then: the
+ * file's answers are not turns of the chat, so while nothing was recorded since, this was the last
+ * thing said ("and who signs it?").
+ */
+let askedOfFile: { q: string; seq: number } | null = null;
 
 /** A declined request's result with every offer to go out taken off it: links, a search, sources. */
 const withNoWayOut = (r: AnswerResult): AnswerResult => ({
@@ -1559,7 +1637,7 @@ async function answerRequest(
      * The note from memory the answer was drawn from (the model says which, after the answer is
      * shown): the chat puts it under the answer as a source line that opens.
      */
-    onSource?: (source: AnswerSource) => void;
+    onSource?: (source: AnswerSource, note: GivenNote) => void;
     /** Run by a routine (routines.ts): no new routines from it, and drafts wait for a tap. */
     routine?: boolean;
     /** Re-run of a request the tool router rewrote: rules only, no second routing pass. */
@@ -1585,6 +1663,8 @@ async function answerRequest(
     fileShape?: string;
     /** A question kept until back online (online-queue.ts): look it up whatever the rules say. */
     forceLookup?: boolean;
+    /** What the harm check said of the message (answer sets it, before this runs). */
+    harm?: Harm;
     /**
      * The caller saves the exchange in memory itself (the online queue, which saves every answer
      * it gets the same way): not saved here, so it isn't kept twice.
@@ -1624,6 +1704,11 @@ async function answerRequest(
      * for a question answered from memory while the file is attached (shared-doc-logic.ts).
      */
     fileMatches?: (question: string) => string;
+    /**
+     * With [attached]: a little of the file to read a question against (shared-doc-logic.ts
+     * fileGist). Without it every question is about the file.
+     */
+    fileGist?: (question: string) => DockedGist | null;
     /** The attached file itself, if it is kept: what "send this" attaches (share.ts). */
     attachedFile?: { path: string; name: string };
     /**
@@ -1720,6 +1805,62 @@ async function answerRequest(
   const offRecord = opts?.offTheRecord ?? getSettings().offTheRecord ?? false;
   if (!offRecord) offRecordStarted = false;
   const saveHere = !offRecord && !opts?.callerSaves;
+  /** The reply to a person who may be at risk, shown whole at once and kept like every answer. */
+  const supportAnswer = async (unsure = false): Promise<AnswerResult> => {
+    const conv = conversation();
+    const turns = offRecord ? [] : conv.state.turns;
+    const text = supportReply({
+      lang: await supportLanguage(
+        opts?.whole ?? question,
+        currentLanguage(),
+        async (p, system, maxTokens) =>
+          (await askLlm(p, null, () => {}, { system, maxTokens, scratch: true })).text,
+        turns.map((x) => x.q).reverse(),
+      ),
+      country: currentRegion().country,
+      last: offRecord ? offTurns.at(-1)?.text : turns.at(-1)?.a,
+      unsure,
+    });
+    // The chat's next message is read with this one in mind, and nothing leaves for these words.
+    barRisk(question);
+    onText(text);
+    if (unsure) console.log('[ask] perhaps a quiet goodbye: asked how they are, no answer pass');
+    else console.log('[ask] a person who may be at risk: the app’s own reply, no answer pass');
+    if (offRecord)
+      offTurns = [
+        ...offTurns,
+        { role: 'user' as const, text: questionPart(question, new Date()) },
+        { role: 'model' as const, text },
+      ].slice(-OFF_TURNS_KEPT * 2);
+    recordExchange({
+      q: question,
+      a: text,
+      offRecord,
+      chat: true,
+      photo: photoNow,
+      routine: !!opts?.routine,
+      noReferent: !!opts?.agentStep || !!opts?.inTask,
+    });
+    // The model's chat never saw this exchange: the next question starts it again with the turns
+    // kept, this one among them.
+    if (offRecord) offRecordStarted = false;
+    else conv.restart();
+    const momentId = saveHere
+      ? await rememberKept(question, text, photoNow).catch(() => undefined)
+      : undefined;
+    return {
+      text,
+      usedPhoto: photoNow,
+      sources: [],
+      ms: 0,
+      ttftMs: 0,
+      momentId: momentId ?? undefined,
+    };
+  };
+  // Read as a person at risk: answered at once, before the sorter, a card, a file or a tool. Talk the
+  // microphone overheard is first told apart from what is said to Sidekick (decide.ts ignore).
+  const atRisk = (opts?.harm === 'risk' || opts?.harm === 'unsure') && !isLongInput(question);
+  if (atRisk && !opts?.heard) return supportAnswer(opts?.harm === 'unsure');
   // The request that waited for a setting, handed back now it is on (pending-request.ts):
   // straight to the tool's handler with the words the router wrote the first time. Before
   // this the weather after Approve sorted and filled the request again (18 s, Pixel).
@@ -1833,6 +1974,8 @@ async function answerRequest(
   // The forecast is asked for as the ground of advice (decide.ts `advice`).
   let forAdvice = false;
   let toolWithMemory = false;
+  // The rows are Sidekick's own records (RouteOutcome own).
+  let toolOwn = false;
   // The tool's own source could not answer: the usual online lookup answers it (RouteOutcome lookup).
   let toolLookup = false;
   // Whether a picture from before may be opened for this request (look-gate-logic.ts): a reply to
@@ -1980,6 +2123,7 @@ async function answerRequest(
         toolData = o.data ?? '';
         toolWeb = o.web ?? [];
         toolWithMemory = !!o.withMemory;
+        toolOwn = !!o.own;
         toolLookup = !!o.lookup;
         return null;
       case 'research': {
@@ -1997,7 +2141,8 @@ async function answerRequest(
             done,
             offerOnline,
             queueOnline,
-            remember: rememberExchange,
+            remember: (q, a, web) =>
+              rememberExchange(q, a, undefined, undefined, { web: savedWeb(web ?? []) }),
           });
         // Several searches, pages read on the phone, one report with numbered sources.
         const r = await research(o.topic, onText, status, undefined, !!o.news);
@@ -2019,9 +2164,14 @@ async function answerRequest(
           }
         }
         // Stopped part-way: shown, but not kept as if it were the report.
-        if (saveHere && !r.local && !answerStopped())
-          await rememberExchange(question, r.text).catch(() => {});
+        const savedId =
+          saveHere && !r.local && !answerStopped()
+            ? await rememberExchange(question, r.text, undefined, undefined, {
+                web: savedWeb(r.web ?? []),
+              }).catch(() => undefined)
+            : undefined;
         return {
+          savedId,
           text: r.text,
           usedPhoto: null,
           sources: [],
@@ -2319,7 +2469,14 @@ async function answerRequest(
   const pasted = photoNow || opts?.routed || opts?.attached ? null : pastedTable(question);
   if (pasted) {
     const r = await answerPastedTable(pasted, onText, status, offRecord);
-    return { text: r.text, usedPhoto: null, sources: [], ms: r.ms, ttftMs: 0 };
+    return {
+      text: r.text,
+      usedPhoto: null,
+      sources: [],
+      ms: r.ms,
+      ttftMs: 0,
+      savedId: r.savedId,
+    };
   }
 
   // Links in the question ("summarise https://…", "compare https://a and https://b"): what is
@@ -2341,6 +2498,7 @@ async function answerRequest(
         : undefined;
     return {
       momentId: linkMoment,
+      savedId: r.savedId,
       text: r.text,
       usedPhoto: null,
       sources: [],
@@ -2353,55 +2511,6 @@ async function answerRequest(
       link: r.link,
     };
   }
-
-  /** The reply to a person who may be at risk, shown whole at once and kept like every answer. */
-  const supportAnswer = async (): Promise<AnswerResult> => {
-    const conv = conversation();
-    const turns = offRecord ? [] : conv.state.turns;
-    const text = supportReply({
-      lang: await supportLanguage(
-        opts?.whole ?? question,
-        currentLanguage(),
-        async (p, system, maxTokens) =>
-          (await askLlm(p, null, () => {}, { system, maxTokens, scratch: true })).text,
-        turns.map((x) => x.q).reverse(),
-      ),
-      country: currentRegion().country,
-      last: offRecord ? offTurns.at(-1)?.text : turns.at(-1)?.a,
-    });
-    onText(text);
-    console.log('[ask] a person who may be at risk: the app’s own reply, no answer pass');
-    if (offRecord)
-      offTurns = [
-        ...offTurns,
-        { role: 'user' as const, text: questionPart(question, new Date()) },
-        { role: 'model' as const, text },
-      ].slice(-OFF_TURNS_KEPT * 2);
-    recordExchange({
-      q: question,
-      a: text,
-      offRecord,
-      chat: true,
-      photo: photoNow,
-      routine: !!opts?.routine,
-      noReferent: !!opts?.agentStep || !!opts?.inTask,
-    });
-    // The model's chat never saw this exchange: the next question starts it again with the turns
-    // kept, this one among them.
-    if (offRecord) offRecordStarted = false;
-    else conv.restart();
-    const momentId = saveHere
-      ? await rememberKept(question, text, photoNow).catch(() => undefined)
-      : undefined;
-    return {
-      text,
-      usedPhoto: photoNow,
-      sources: [],
-      ms: 0,
-      ttftMs: 0,
-      momentId: momentId ?? undefined,
-    };
-  };
 
   // What the request needs, decided by the model in any wording or language (decide.ts): an
   // answer, an online lookup (offered only while lookup is on), or one phone tool, whose
@@ -2669,6 +2778,7 @@ async function answerRequest(
           // A tool's card goes up before the check whether it was asked for; the check runs while
           // the card waits for a tap (below).
           defer: !opts?.routine && !opts?.dryActions,
+          ...(opts?.harm === undefined ? {} : { harm: opts.harm }),
           onPick: startDraft,
           onGettingReady: (leftMs) => {
             gettingReady = true;
@@ -2696,6 +2806,8 @@ async function answerRequest(
       return { text: '', usedPhoto: null, sources: [], ms: Date.now() - requestAt, ttftMs: 0 };
     }
     const { ms, reply, several, cold, sorter } = sorted;
+    // Overheard and read as a person at risk: only talk not said to Sidekick is left alone.
+    if (atRisk && sorted.decision.kind !== 'ignore') return supportAnswer(opts?.harm === 'unsure');
     let follow = sorted.follow;
     let home = !!sorted.home;
     let own = !!sorted.own;
@@ -3243,17 +3355,36 @@ async function answerRequest(
       return supportAnswer();
     if (locked) return done(UNLOCK_FIRST);
     if (opts?.attached) {
-      // The model sorted the request as my own life, not the file ("Where did I park?" with a
-      // story still docked, Pixel): this one is answered as it would be without a file, and the
-      // file stays attached, whatever route a question takes, until it is removed or a new chat
-      // starts. Letting it go lost it for good on one wrong sort: "When is Priya mentioned?"
-      // about a shared video was sorted as memory and the next three questions about the video had
-      // no video (video_files W2 to W5, 8 Dec 2026). Anything else is about the file: a question
-      // about its text can read like a general one (sent to the web: emulator h2h F01, F02).
-      const away = !opts.attachedNow && decision.kind === 'answer' && !!decision.memory;
-      if (!away) {
+      // A question about the file's text can read like a general one to the sorter (sent to the web:
+      // emulator h2h F01, F02) or like one about my own life, so its word alone never takes a
+      // question away from the file. The model reads it beside the file's own words
+      // (docked-logic.ts): nothing to do with the file, it is answered as it would be without one
+      // (Pixel 5, 27 Dec, N2: sixteen general questions answered from a PDF). No clear word: about
+      // the file, but for one sorted as my own life ("Where did I park?" with a story docked),
+      // which gets the file's matches beside the notes. The file stays attached, whatever route a
+      // question takes, until it is removed or a new chat starts: letting it go on one wrong sort
+      // left the next three questions about a video with no video (video_files W2 to W5, 8 Dec).
+      const mine = decision.kind === 'answer' && !!decision.memory;
+      const gist = opts.attachedNow ? null : (opts.fileGist?.(question) ?? null);
+      let about: boolean | null = null;
+      if (gist) {
+        const before =
+          askedOfFile?.seq === recordSeq
+            ? { q: askedOfFile.q, a: FROM_FILE }
+            : last && chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS
+              ? last
+              : undefined;
+        about = await aboutDocked(question, gist, before).catch(() => null);
+        if (answerStopped()) return { text: '', usedPhoto: null, sources: [], ms: 0, ttftMs: 0 };
+      }
+      const fromFile = { text: '', usedPhoto: null, sources: [], ms: 0, ttftMs: 0, notTool: true };
+      if (about === false && !mine) {
+        console.log(`[decide] nothing to do with the attached file: answered without it`);
+        return { ...fromFile, elsewhere: true };
+      }
+      if (opts.attachedNow || !mine || about) {
         console.log(`[decide] about the attached file`);
-        return { text: '', usedPhoto: null, sources: [], ms: 0, ttftMs: 0, notTool: true };
+        return fromFile;
       }
       console.log(
         `[decide] about my own life: answered with the file's matches, the file stays attached`,
@@ -3307,8 +3438,10 @@ async function answerRequest(
     // A tool that didn't run falls through to an answer without a view on memory.
     memoryWanted =
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
-    // A read of the phone's state may carry the warning too (decide.ts STATE_READS).
-    careKind = decision.care;
+    // A read of the phone's state may carry the warning too (decide.ts STATE_READS), but not a
+    // list of the app's own downloads: a plain question for it came back as a scam warning (plan
+    // bench, 27 Dec).
+    careKind = toolOwn ? 'reading_only' : decision.care;
     careNeed = decision.kind === 'do' ? undefined : decision.need;
     plainAnswer = (decision.kind === 'answer' && !decision.memory) || offlineFirst;
     continuesChat = follow;
@@ -3986,6 +4119,18 @@ async function answerRequest(
         });
     onText(text);
   }
+  // A phone number the model wrote from memory is no one's we know: only the app's numbers stay
+  // (given-numbers.ts).
+  if (!answerStopped()) {
+    const turns = offRecord ? offTurns.map((x) => x.text) : conv.state.turns.map((x) => x.a);
+    const given = [question, opts?.whole ?? '', answerPrompt, toolData, seenText, ...turns];
+    const safe = onlyGivenNumbers(text, given, () => currentRegion().country);
+    if (safe !== text) {
+      console.log('[ask] a phone number the app did not give was taken out');
+      text = safe;
+      onText(text);
+    }
+  }
   // Written as if it kept something: no tool did (a tool's reply never comes through here).
   if (!toolData && !agenda && claimsSave(text)) {
     console.log('[ask] the answer claimed a save no tool made');
@@ -4103,7 +4248,7 @@ async function answerRequest(
     void usedNote(question, text, given, askUsedClip).then((used) => {
       console.log(`[source] answer drawn from ${used ? 'a note' : 'no note'} of ${given.length}`);
       if (!used) return;
-      showSource?.(sourceOf(used));
+      showSource?.(sourceOf(used), used);
       const clip = 'moment' in used && clipWanted ? clipOf(used.moment) : undefined;
       if (clip) show?.(clip);
     });
@@ -4206,6 +4351,7 @@ async function answerRequest(
           at: Date.now(),
           from: { text: said, momentId },
           to,
+          shown: 'same',
         });
       })
       .catch(() => {});

@@ -23,6 +23,13 @@ import {
   screenForMemory,
 } from '@/engine/screen-service-logic';
 
+import {
+  countScreenMemories,
+  deleteScreenMemories,
+  ingestScreen,
+  pruneScreen,
+} from '@/memory/screen-memory';
+
 type Sqlite = {
   DatabaseSync: new (path: string) => {
     exec(sql: string): void;
@@ -80,13 +87,6 @@ jest.mock('@/memory/db', () => ({
   }),
 }));
 
-import {
-  countScreenMemories,
-  deleteScreenMemories,
-  ingestScreen,
-  pruneScreen,
-} from '@/memory/screen-memory';
-
 const DAY = 86_400_000;
 const NOW = 1_800_000_000_000;
 const CONSENT = { at: 1, version: DISCLOSURE_VERSION };
@@ -106,7 +106,7 @@ beforeAll(() => {
   mockSqlite.exec(`
     CREATE TABLE moments (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, at INTEGER NOT NULL,
       text TEXT NOT NULL DEFAULT '', speaker_id INTEGER, photo_path TEXT, audio_path TEXT,
-      embedded INTEGER NOT NULL DEFAULT 0, source_key TEXT, source_ver TEXT);
+      embedded INTEGER NOT NULL DEFAULT 0, source_key TEXT, source_ver TEXT, shown TEXT);
     CREATE TABLE moments_vec (id INTEGER PRIMARY KEY);
     CREATE TABLE photos_vec (id INTEGER PRIMARY KEY);
     CREATE TABLE facts (id INTEGER PRIMARY KEY, text TEXT NOT NULL, status TEXT NOT NULL,

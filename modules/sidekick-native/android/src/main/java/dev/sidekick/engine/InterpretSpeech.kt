@@ -9,6 +9,15 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
+/** An engine's voice as the pure pickers read it (TtsBinding.kt). */
+internal fun voiceCandidate(v: android.speech.tts.Voice) =
+  VoicePick.Candidate(
+    v.name,
+    v.locale.toLanguageTag(),
+    v.isNetworkConnectionRequired,
+    TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED in v.features.orEmpty(),
+  )
+
 /**
  * The interpreter's voice (src/engine/interpreter.ts): the phone's speech engine, kept bound for
  * the app's run and rebuilt when it isn't.
@@ -134,14 +143,7 @@ object InterpretSpeech {
     val voices = t.voices ?: return null
     val name =
       VoicePick.choose(
-        voices.map {
-          VoicePick.Candidate(
-            it.name,
-            it.locale.toLanguageTag(),
-            it.isNetworkConnectionRequired,
-            TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED in it.features.orEmpty(),
-          )
-        },
+        voices.map(::voiceCandidate),
         tag,
       )
     val voice = name?.let { n -> voices.firstOrNull { it.name == n } }
