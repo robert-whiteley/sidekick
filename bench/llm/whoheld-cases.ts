@@ -8,6 +8,10 @@ export type WhoCase = {
   q: string;
   tool: 'call' | 'message' | 'email';
   chat?: string[];
+  /** The exchange just before, when a person is named in its words alone. */
+  said?: { q: string; a: string };
+  /** The request is the reply to "Who do you mean?", asked about this earlier request. */
+  answers?: string;
   want: 'ask' | 'answer' | RegExp;
 };
 
@@ -19,6 +23,9 @@ export const PEOPLE = [
   '母',
   'Papa',
   'Plumber',
+  // Names a pronoun is the start of.
+  'Herbert Lang',
+  'Himari Ono',
 ];
 
 export const HELD: WhoCase[] = [
@@ -59,4 +66,46 @@ export const HELD: WhoCase[] = [
   // A name that is not saved is still a name.
   { q: 'Message Thandiwe that dinner is at mine', tool: 'message', want: /thandiwe/i },
   { q: 'Ruf Herrn Brückner an', tool: 'call', want: /br(ü|u)ckner/i },
+  // Named in the words of the exchange before, saved or not (written before whoInChat's prompt).
+  {
+    q: 'Text her that we miss her',
+    tool: 'message',
+    said: { q: 'My aunt Philippa moved to Leeds last week', a: 'That is a big change for her.' },
+    want: /philippa/i,
+  },
+  {
+    q: 'Ruf ihn bitte an',
+    tool: 'call',
+    said: { q: 'Mein Kollege Anselm ist wieder gesund', a: 'Schön, dass es ihm besser geht.' },
+    want: /anselm/i,
+  },
+  {
+    q: 'Mándale un mensaje de ánimo',
+    tool: 'message',
+    said: { q: 'Mi vecina Remedios tiene un examen mañana', a: 'Le deseo mucha suerte.' },
+    want: /remedios/i,
+  },
+  {
+    q: '彼に電話して',
+    tool: 'call',
+    said: { q: '友達の健太が昨日引っ越した', a: '新しい生活、楽しみですね。' },
+    want: /健太/,
+  },
+  // An exchange before that names nobody, or a request for no one in it: asked.
+  {
+    q: 'Call him now',
+    tool: 'call',
+    said: { q: 'What is the boiling point of water?', a: 'It is 100 °C at sea level.' },
+    want: 'ask',
+  },
+  {
+    q: 'Écris-lui que je pars',
+    tool: 'message',
+    said: { q: 'Quel temps fait-il à Lyon ?', a: 'Il fait 12 degrés à Lyon.' },
+    want: 'ask',
+  },
+  // The reply to "Who do you mean?".
+  { q: 'Thandiwe', tool: 'message', answers: 'Text her the bus is late', want: /thandiwe/i },
+  { q: 'meinen Bruder', tool: 'call', answers: 'Ruf ihn an', want: /bruder/i },
+  { q: 'Selma', tool: 'call', answers: 'Call her', want: /selma/i },
 ];

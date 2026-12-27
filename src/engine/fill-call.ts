@@ -51,7 +51,7 @@ import {
 } from './clock-half-logic';
 import { type Notifying, type ScopeNote, settledNotifications } from './notification-scope-logic';
 import { settledSetting, settledWhose, strayDelete } from './setting-fill-logic';
-import { whoNamed } from './who-named';
+import { whoInChat, whoNamed } from './who-named';
 import { settledWhen } from './spoken-when';
 import { settingNamedIn } from './settings-registry';
 import { WHOLE_TEXT_ERROR } from '@/integrations/translate';
@@ -158,6 +158,12 @@ export type FillContext = {
    * a recipient that is no contact is asked for once more with this name (unknownWhoReason).
    */
   people?: string[];
+  /** Whether a contact has this as a name, in whole words; [contacts] also takes the start of one. */
+  contactNamed?: (name: string) => Promise<boolean>;
+  /** The exchange just before, for who a request that only points at someone means (who-named.ts). */
+  chat?: { q: string; a: string };
+  /** The request is the reply to "Who do you mean?". */
+  answersWho?: boolean;
   /** Told when the recipient was asked for once more ([people]), for the log. */
   onWhoAsked?: () => void;
   /**
@@ -513,19 +519,25 @@ async function filledCall(
       ctx.onWhoAsked?.();
     }
   }
-  // Still no contact, number or person of the chat: whether it names anyone at all (who-named.ts).
-  // Nobody: left out, and the tool asks who. A question about what the app can do: no call.
+  // Still no contact's own name, number or person of the chat: whether it names anyone at all
+  // (who-named.ts). Nobody: who the exchange before names, else left out, and the tool asks who. A
+  // question about what the app can do: no call.
   if (whoKey && ctx.contacts && r.args && !r.error && !r.none && !r.asksCan) {
     const to = typeof r.args[whoKey] === 'string' ? (r.args[whoKey] as string).trim() : '';
-    if (
-      to &&
-      !/[\d@]/.test(to) &&
-      !ctx.people?.some((p) => p.toLowerCase() === to.toLowerCase()) &&
-      (await ctx.contacts(to)) === 0
-    ) {
-      const said = await whoNamed(question, to, ask);
+    const known =
+      !to ||
+      /[\d@]/.test(to) ||
+      ctx.people?.some((p) => p.toLowerCase() === to.toLowerCase()) ||
+      (await (ctx.contactNamed?.(to) ?? ctx.contacts(to).then((n) => n > 0)));
+    if (!known) {
+      const said = await whoNamed(question, to, ask, ctx.answersWho);
       if (said === 'can') r = { reply: r.reply, args: {}, asksCan: true };
-      else if (said === 'nobody') r = { reply: r.reply, args: { ...r.args, [whoKey]: '' } };
+      else if (said === 'nobody') {
+        // The contact the chat was just about goes with its last words.
+        const chat = { q: ctx.chat?.q ?? '', a: [ctx.chat?.a, ctx.people?.[0]].filter(Boolean).join('\n') }; // prettier-ignore
+        const who = chat.q || chat.a ? await whoInChat(question, chat, ask) : null;
+        r = { reply: r.reply, args: { ...r.args, [whoKey]: who ?? '' } };
+      }
     }
   }
   // Still the clock's time or day after the retry: left out, never guessed. An alarm with no

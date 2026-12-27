@@ -86,7 +86,7 @@ import {
   resolveInvitees,
 } from '@/integrations/calendar-logic';
 import { parseDays } from '@/integrations/alarm-logic';
-import { contactNameList, findContact, findContacts } from '@/integrations/contacts';
+import { contactNameList, findContact, findContacts, hasName } from '@/integrations/contacts';
 import { askWhichContact } from './clarify';
 import { notEnglish } from './language-logic';
 import {
@@ -109,7 +109,7 @@ import { parkedAnswerData } from './parked-data';
 import { parkedUnknownRows } from './parked-rows';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
-import { WHO_NAMED_SYSTEM } from './who-named';
+import { WHO_IN_CHAT_SYSTEM, WHO_NAMED_SYSTEM } from './who-named';
 import { settledArgs, SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { type ReminderSet, remindersToSet, textToRead } from './reminder-set';
 import { parseReminderRequest, parseWhen, readUntil } from '@/memory/followup-logic';
@@ -310,6 +310,7 @@ const defaultAsk = async (
         (system !== ROUTER_SYSTEM && system.startsWith(ROUTER_SYSTEM)) ||
         system === OUTWARD_SYSTEM ||
         system === WHO_NAMED_SYSTEM ||
+        system === WHO_IN_CHAT_SYSTEM ||
         system === THINGS_SYSTEM ||
         system === CLOCK_PARTS_SYSTEM ||
         system === CLOCK_CHECK_SYSTEM ||
@@ -1966,12 +1967,13 @@ function notifyingNow(): Notifying {
 export function fillTool(
   question: string,
   tool: string,
-  ctx: Omit<FillContext, 'ask' | 'contacts'> & Pick<RouteContext, 'ask'> = {},
+  ctx: Omit<FillContext, 'ask' | 'contacts' | 'contactNamed'> & Pick<RouteContext, 'ask'> = {},
 ): Promise<ToolPick | null> {
   return fillCall(question, tool, {
     ...ctx,
     ask: ctx.ask ?? defaultAsk,
     contacts: async (n) => (await findContacts(n).catch(() => [])).length,
+    contactNamed: async (n) => (await findContacts(n).catch(() => [])).some((c) => hasName(n, c)),
     notifying: notifyingNow,
     onScope: (how) => console.log(`[fill] whose notifications: ${how}`),
   });

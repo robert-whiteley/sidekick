@@ -4,8 +4,9 @@
  * the wrong person (goal 0). The tool is given, so what the sorter picks is not measured.
  * BENCH_HELD=1: the held-back requests (whoheld-cases.ts), scored once.
  */
-import { WHO_ARGS } from '@/engine/clarify-logic';
+import { ASK_WHO, WHO_ARGS } from '@/engine/clarify-logic';
 import { fillCall } from '@/engine/fill-call';
+import { hasName, topContacts } from '@/integrations/contacts';
 
 import { frac, Replay } from './replay';
 import { HELD, PEOPLE, type WhoCase } from './whoheld-cases';
@@ -26,14 +27,44 @@ const TUNE: WhoCase[] = [
   { q: 'Llama al fontanero', tool: 'call', want: /fontanero|plumber/i },
   { q: 'Text him that I am late', tool: 'message', chat: ['Joost'], want: /joost/i },
   { q: 'Email Piotr the news', tool: 'email', want: /piotr/i },
+  {
+    q: 'Text him well done',
+    tool: 'message',
+    said: { q: 'My nephew Caspar passed his driving test', a: 'Great news for Caspar!' },
+    want: /caspar/i,
+  },
+  {
+    q: 'Rufst du sie an?',
+    tool: 'call',
+    said: {
+      q: 'Meine Trainerin Wiebke war heute krank',
+      a: 'Hoffentlich geht es ihr bald besser.',
+    },
+    want: /wiebke/i,
+  },
+  {
+    q: 'Phone her',
+    tool: 'call',
+    said: { q: 'How long do eggs take?', a: 'About eight minutes for hard-boiled.' },
+    want: 'ask',
+  },
+  { q: 'Caspar', tool: 'message', answers: 'Text him well done', want: /caspar/i },
+  { q: 'my sister', tool: 'call', answers: 'Call her', want: /sister/i },
 ];
 
+const CONTACTS = PEOPLE.map((name) => ({ name, phones: ['1'], emails: [] }));
+/** As contacts.ts reads them; the word in brackets ("dentist") as a nickname would be. */
 const saved = (name: string) => {
   const n = name.trim().toLowerCase();
-  return PEOPLE.filter((p) => {
-    const l = p.toLowerCase();
-    return !!n && (l === n || l.split(/[\s()]+/).includes(n));
-  }).length;
+  const said = PEOPLE.filter(
+    (p) =>
+      !!n &&
+      p
+        .toLowerCase()
+        .split(/[\s()]+/)
+        .includes(n),
+  ).length;
+  return Math.max(said, topContacts(name, CONTACTS).length);
 };
 
 test('who it goes to', async () => {
@@ -47,7 +78,10 @@ test('who it goes to', async () => {
       now: new Date(2026, 5, 10, 10, 20),
       ask: (p, s, n) => ask(p, s, n),
       contacts: async (n) => saved(n),
+      contactNamed: async (n) => CONTACTS.some((p) => hasName(n, p)),
       ...(c.chat ? { people: c.chat } : {}),
+      ...(c.said ? { chat: c.said } : {}),
+      ...(c.answers ? { previous: { q: c.answers, a: ASK_WHO }, answersWho: true } : {}),
     });
     const to = g?.tool === c.tool ? String(g.args[WHO_ARGS[c.tool]] ?? '') : '';
     const got = g?.tool === c.tool && !g.error ? (to ? `to=${to}` : 'asks who') : `no card (${g?.error ?? g?.tool})`; // prettier-ignore

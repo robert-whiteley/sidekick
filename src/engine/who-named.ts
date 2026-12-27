@@ -59,12 +59,63 @@ const letters = (s: string) =>
 /**
  * Whether [to] names someone in [question]; null when unread (the call then goes on as before).
  * The whole request copied in as the recipient ("Ruf ihn an") names nobody, whatever the letter.
+ * [answer]: [question] is the reply to "Who do you mean?", so a name alone is all of it, and it
+ * asks nothing about the app.
  */
-export async function whoNamed(question: string, to: string, ask: Ask): Promise<WhoNamed | null> {
+export async function whoNamed(
+  question: string,
+  to: string,
+  ask: Ask,
+  answer = false,
+): Promise<WhoNamed | null> {
   // Written with no word at all ("..."): nobody, and nothing to ask the model.
   if (!letters(to)) return 'nobody';
   const said = parseWhoNamed(
     await ask(whoNamedPrompt(question, to), WHO_NAMED_SYSTEM, WHO_NAMED_TOKENS).catch(() => ''),
   );
+  if (answer) return said === 'can' ? 'named' : said;
   return said === 'named' && letters(to) === letters(question) ? 'nobody' : said;
+}
+
+export type Said = { q: string; a: string };
+
+export const whoInChatPrompt = (question: string, chat: Said) =>
+  `Before: ${JSON.stringify(chat.q.slice(0, 300))}\nReply: ${JSON.stringify(chat.a.slice(0, 300))}\nNow: ${JSON.stringify(question.slice(0, 300))}\nName:`;
+
+/** Made-up exchanges, in several languages. */
+export const WHO_IN_CHAT_SYSTEM =
+  'Someone asks a phone assistant to call or write to a person they only point at (him, her, them). Say who that is from what was said just before: reply with only the name, as it is written there. If nobody is named there, or it could be more than one person, or the request means just anyone, reply none.\n\n' +
+  (
+    [
+      ['My cousin Oskar broke his arm', 'Sorry to hear that.', 'Send him my love', 'Oskar'],
+      ['What is the capital of Peru?', 'Lima.', 'Call her', 'none'],
+      ['Dana hat morgen Geburtstag', 'Wie schön!', 'Schreib ihr einen Gruß', 'Dana'],
+      ['Dana y Lucía llegan hoy', '¡Qué bien!', 'Llámala', 'none'],
+      ['山本さんが退院した', 'よかったですね。', '彼に電話して', '山本さん'],
+      ['Oskar est en retard', 'D’accord.', 'Écris à quelqu’un que je pars', 'none'],
+    ] as const
+  )
+    .map(([q, a, now, x]) => `${whoInChatPrompt(now, { q, a })} ${x}`)
+    .join('\n\n');
+
+export const WHO_IN_CHAT_TOKENS = 16;
+
+/**
+ * The person the exchange just before ([chat]) names for a request that only points at someone;
+ * null when it names nobody. Only a name written there counts, read once more as a name.
+ */
+export async function whoInChat(question: string, chat: Said, ask: Ask): Promise<string | null> {
+  const reply = await ask(
+    whoInChatPrompt(question, chat),
+    WHO_IN_CHAT_SYSTEM,
+    WHO_IN_CHAT_TOKENS,
+  ).catch(() => '');
+  const name = reply
+    .trim()
+    .replace(/^Name\s*:\s*/i, '')
+    .split('\n')[0]
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, '');
+  if (!letters(name) || letters(name) === 'none') return null;
+  if (!letters(`${chat.q} ${chat.a}`).includes(letters(name))) return null;
+  return (await whoNamed(question, name, ask)) === 'named' ? name : null;
 }

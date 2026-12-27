@@ -105,7 +105,7 @@ import {
   SIGHT_TOKENS,
   sightPrompt,
 } from './look-gate-logic';
-import { WHO_NAMED_SYSTEM } from './who-named';
+import { WHO_IN_CHAT_SYSTEM, WHO_NAMED_SYSTEM } from './who-named';
 import { OUTWARD_SYSTEM, parseReceived, RECEIVED_SYSTEM, receivedPrompt } from './outward-check';
 import { CLOCK_CHECK_SYSTEM, CLOCK_PARTS_SYSTEM } from './clock-half-logic';
 import { THINGS_SYSTEM } from './clarify-logic';
@@ -215,6 +215,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   // On the way to every message's and email's card (tools.ts).
   OUTWARD_SYSTEM,
   WHO_NAMED_SYSTEM,
+  WHO_IN_CHAT_SYSTEM,
   TROUBLE_SYSTEM,
   DECEIT_SYSTEM,
   DELETE_SYSTEM,
