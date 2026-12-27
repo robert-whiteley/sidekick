@@ -359,6 +359,7 @@ describe('every source of user-visible words reaches the model', () => {
       timing: 'layout',
       // What is drawn under an answer: recorded as an 'offer' line (offersEntry).
       source: 'recent',
+      sourceRef: 'layout',
       lookupOffer: 'recent',
       file: 'tool',
       asked: 'text-in-chat',

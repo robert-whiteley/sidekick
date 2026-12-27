@@ -340,9 +340,15 @@ describe('Gemma writes the search words', () => {
     ['cat purring reasons', 'cat purring reasons'],
     ['"cat purring reasons"\nThis query finds…', 'cat purring reasons'],
     ['Search query: **COP31 climate deal**', 'COP31 climate deal'],
+    // The question written out in place of eight words: its last ones, the thing asked for, stay.
     [
-      'Sam Smith latest album release date 2026 news today extra',
-      'Smith latest album release date 2026 news today',
+      'Which hockey team is at the top of the standings',
+      'Which hockey team is at the top of the standings',
+    ],
+    // A line that runs on is cut.
+    [
+      'Sam Smith latest album release date 2026 news today one two three four five six seven',
+      'Smith latest album release date 2026 news today one two three four five six',
     ],
     ["Sorry, I can't help with that.", null],
     ['', null],

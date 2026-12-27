@@ -7345,3 +7345,61 @@ prompts both benches ask in their first round are byte for byte main's.
 
 Time: a question about the file waits for one more short pass. A general one no longer waits for the
 file to be read, but is sorted twice. Not measured on a phone.
+
+## Facts that can have changed (27 Dec 2026, branch fix/facts-looked-up, PR 713)
+
+With Online on, a question the sorter sends to a plain answer carries a line that lets the model
+ask for a search. It asked only whether the model was unsure, so facts it was sure of came from
+memory, years old. The line now names the kinds of fact that go out of date, and those that do
+not (`LOOKUP_NOW_HINT`). When the search finds nothing or cannot run, the note no longer invites
+an answer from memory for such a fact. The search words are kept to 14, not 8: a question written
+out lost its last words ("standings").
+
+`changing`: questions in nine languages, half about facts that change, half settled, through the
+whole path with a web in which every search comes back empty. On a laptop-class CPU, the
+held-back set scored once a side, on a1f2510c, before the last change of wording (below):
+
+| Held back (26 + 26)                      | main    | this branch |
+| ---------------------------------------- | ------- | ----------- |
+| changing: looked up                      | 23/26   | 25/26       |
+| of those, no fact stated from memory     | 23/23   | 25/25       |
+| settled: answered with no lookup         | 22/26   | 23/26       |
+| median time, changing / settled, seconds | 3.4/1.6 | 3.2/1.8     |
+
+Worked-on set (24 + 24): looked up 20/24 on main, 23/24 here; settled with no lookup 20/24 and
+21/24 (the same on the runner and after merging main).
+
+The last change: the line made many settled answers one word long, some of them newly wrong. 60
+other settled questions in nine languages, the answer pass alone, scored by code:
+
+| 60 settled questions | main's line | without "in full sentences" | with it (kept) |
+| -------------------- | ----------- | --------------------------- | -------------- |
+| right                | 38          | 39                          | 39             |
+| wrong                | 18          | 16                          | 15             |
+| asked for a search   | 4           | 5                           | 6              |
+| under 16 characters  | 1           | 20                          | 5              |
+
+It asks for a search as often as before: 69/72 changing, 9/72 settled (main's line 51/72, 9/72).
+
+Counted on the runner at a1f2510c (the sorter's and the care prompts are unchanged):
+
+| Counted                  | main        | this branch               |
+| ------------------------ | ----------- | ------------------------- |
+| decide                   | 257-260/297 | 260/297, care words 54/56 |
+| support, read as support | -           | 33/33, held back 10/10    |
+| lookup, Online on (102)  | 40/14/48    | 39/15/48                  |
+| lookup, `current` (22)   | 12/0/10     | 9/0/13                    |
+
+Lookup is correct/wrong/not sure on the live web. Counted again on the final wording (b926b469):
+lookup 38/15/49, `current` 10/0/12; `changing` 23/24 looked up, no fact stated 23/23, settled with no
+lookup 21/24. In both runs every question scored differently from main had the same search words and
+other Wikipedia pages came back, but for one. That one is this branch's: the capital of the largest
+US state, answered from memory (Austin) where main says Juneau, 10 times of 10 each; the last
+wording does not change it.
+
+Cost: the longer line is about 0.85 s more to read on a Pixel 5 (estimate), for a plain answer with
+Online on. Not measured on a phone.
+
+Known limits: a company's head or a team's manager is still answered from memory at times; a settled
+fact sent to a search that finds nothing is often left unanswered; the "found nothing" reply is
+often in English to a question in another language (main too).
