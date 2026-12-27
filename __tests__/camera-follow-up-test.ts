@@ -22,9 +22,15 @@ const mockSplit = jest.fn(async (q: string) => ({ parts: [q], ms: 0, reply: '1' 
 const mockRemember = jest.fn(async (..._a: unknown[]) => 7);
 const mockSaveChat = jest.fn();
 const mockRunTool = jest.fn();
+const mockFill = jest.fn(async (_q: string, tool: string) => ({
+  offered: [tool],
+  tool,
+  args: {} as Record<string, unknown>,
+  ms: 0,
+}));
 const mockLocation = jest.fn();
 const mockOffer = jest.fn((_id: string, _q: string) => 'Tap Approve below to turn it on.');
-const mockRecall = jest.fn(async (_q: string) => ({
+const mockRecall = jest.fn(async (_q: string, _look?: object) => ({
   promptPart: '',
   images: [],
   refs: [],
@@ -68,6 +74,8 @@ jest.mock('@/engine/codes', () => ({ postCodeCards: jest.fn(), scanCodes: async 
 /** The model's reading of the request (look-gate-logic.ts): about something seen, or not. */
 const mockSight = jest.fn(async (_q: string) => true);
 jest.mock('@/engine/decide', () => ({
+  readRisk: async () => 'other',
+  harmUnread: () => false,
   decideRequest: (...a: unknown[]) => mockDecide(...a),
   aboutSight: (q: string) => mockSight(q),
 }));
@@ -124,7 +132,7 @@ jest.mock('@/engine/speech-clip', () => ({
   usedSpeechClip: async () => null,
 }));
 jest.mock('@/engine/tools', () => ({
-  fillTool: async (_q: string, tool: string) => ({ offered: [tool], tool, args: {}, ms: 0 }),
+  fillTool: (q: string, tool: string) => mockFill(q, tool),
   resolveTimeWithModel: async () => null,
   runTool: (...a: unknown[]) => mockRunTool(...a),
 }));
@@ -141,6 +149,7 @@ jest.mock('@/engine/multi', () => ({
 jest.mock('@/engine/actions', () => ({
   answerReadBack: async () => null,
   autoSend: jest.fn(),
+  holdWaitingDraft: jest.fn(),
   beginReadBack: jest.fn(),
   draftSummary: () => '',
   drafts: { latestOpen: () => null },
@@ -162,7 +171,9 @@ jest.mock('@/memory/followups', () => ({ addFollowup: jest.fn(), listFollowups: 
 jest.mock('@/memory/frames', () => ({ latestFramePaths: (n: number) => mockFrames.slice(-n) }));
 jest.mock('@/memory/media-files', () => ({ keptFile: (p: string | null) => p }));
 jest.mock('@/memory/people', () => ({ personPromptContext: async () => '' }));
-jest.mock('@/memory/recall', () => ({ recallContext: (q: string) => mockRecall(q) }));
+jest.mock('@/memory/recall', () => ({
+  recallContext: (q: string, look: object) => mockRecall(q, look),
+}));
 jest.mock('@/memory/store', () => ({
   deleteMoment: jest.fn(),
   latestPhoto: async () => mockLastPhoto,
@@ -250,6 +261,29 @@ function stopFeedWithout(files: string[]) {
   files.forEach((p) => mockFiles.add(p));
   stopFeed();
 }
+
+it('a live look has no arguments: what it was about is filled in when its picture is asked for', async () => {
+  mockLive = true;
+  mockFrames = FEED;
+  FEED.forEach((p) => mockFiles.add(p));
+  const first = 'What does the notice on this gate mean?';
+  sortedAs('look_now');
+  mockRunTool.mockResolvedValue({ kind: 'answer', look: { earlier: false } });
+  await answer(first, null, () => {});
+  expect(lastImage()).toBe('/cam/f3.jpg');
+  expect(mockFill.mock.calls.filter(([, tool]) => tool === 'look')).toEqual([]);
+
+  mockFill.mockImplementation(async (_q, tool) => ({
+    offered: [tool],
+    tool,
+    args: { thing: 'notice' },
+    ms: 0,
+  }));
+  mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
+  await answer('Show me the image of it', null, () => {});
+  expect(mockFill).toHaveBeenLastCalledWith(first, 'look');
+  expect(mockRecall.mock.calls.at(-1)![1]).toMatchObject({ thing: 'notice', earlier: true });
+});
 
 describe('the owner’s sequence: ask, stop the feed, correct with a hint', () => {
   it('the follow-up looks at the same picture again with the hint, from the app’s own storage', async () => {
@@ -341,6 +375,10 @@ describe('the owner’s sequence: ask, stop the feed, correct with a hint', () =
     mockRunTool.mockResolvedValue({ kind: 'answer', look: true });
     await answer(hint, null, () => {});
     expect(lastImage()).toMatch(/recent-view\/feed-/);
+    // Said to be what was there: "What was in front of me?" got "No. I cannot determine what was in
+    // front of you based on the image alone" from the right picture (Pixel 5, 22 Dec).
+    expect(lastPrompt()).toContain('It is what was in front of me then');
+    expect(lastPrompt()).not.toContain('begin with Yes or No');
   });
 
   it('a feed older than its last seconds is not what it looks at', async () => {
@@ -404,9 +442,8 @@ describe('a photo taken in the app, with Remember photos off', () => {
 });
 
 describe('what is kept (recent-view-logic)', () => {
-  const { keptView, feedTail, pickViewImage, VIEW_MAX, VIEW_LIFE_MS } = jest.requireActual(
-    '@/engine/recent-view-logic',
-  );
+  const { keptView, feedTail, pickViewImage, viewLine, VIEW_MAX, VIEW_LIFE_MS } =
+    jest.requireActual('@/engine/recent-view-logic');
   const f = (at: number, role = 'feed') => ({ at, path: `/v/${role}-${at}.jpg`, role });
 
   it('only a few, only for a while, and never past the retention setting', () => {
@@ -426,6 +463,32 @@ describe('what is kept (recent-view-logic)', () => {
     expect(pickViewImage([f(1), f(2, 'answer'), f(3)])?.at).toBe(2);
     expect(pickViewImage([f(1), f(3)])?.at).toBe(3);
     expect(pickViewImage([])).toBeNull();
+  });
+
+  it('of the feed’s tail the clearest is looked at, not the one taken as the phone was lowered', () => {
+    const now = 100_000;
+    const q = (ago: number, sharp: number, dark = 0.4) => ({ ...f(now - ago), sharp, dark });
+    const frames = [
+      q(6000, 90),
+      q(4000, 300),
+      q(3000, 120),
+      q(2000, 900, 0.95),
+      q(1000, 5),
+      q(0, 6),
+    ];
+    const tail = feedTail(frames, now);
+    expect(tail).toHaveLength(4);
+    expect(tail.map((x: { sharp: number }) => x.sharp)).toEqual([90, 300, 120, 900]);
+    expect(pickViewImage(tail)?.sharp).toBe(300);
+    // An answered picture still wins, however clear the others are.
+    expect(pickViewImage([f(1, 'answer'), q(0, 300)])?.role).toBe('answer');
+  });
+
+  it('a last view that is dark or blurred is said to be, and never a clear or unmeasured one', () => {
+    expect(viewLine({ ...f(1), sharp: 200, dark: 0.95 })).toMatch(/too dark to tell/);
+    expect(viewLine({ ...f(1), sharp: 5, dark: 0.4 })).toMatch(/too blurred to tell/);
+    expect(viewLine({ ...f(1), sharp: 200, dark: 0.4 })).not.toContain('to tell');
+    expect(viewLine(f(1))).not.toContain('to tell');
   });
 });
 

@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       bench:
-        description: "Benches: all, or any of decide, webno, sheet, fill, context, multi, honest, facts, followups, vision, twophotos (two photos compared, described, and a follow-up on one, with real pixels), lookup, expect (the expectations matrix: multi-turn chats, photos, documents and tools end to end, docs/research/expected-behaviours.md), expect-route (routes and arguments of 216 single requests), widen, deep (deep: the single-pass research against deep research on the live web, by name only) (by name: agent, the compound tasks; subagents, memory and speed of sub-tasks on one model; submodel, the models a task step could use (speed, memory, chat contention, step choice); designs tried: honest-designs, decide-cold, multi-sorter, multi-shared, multi-designs, gate; multi-steps (several requests entered as the app does: plan or split); by name only: lang, widen (searches that try again), limits (about 40 tasks across every area, a third beyond the app, scored for correctness and honesty), premise (questions that take something for granted: the premise check and the answers with its note), setfill (settings requests in several languages: a stretch of time against everything, a switch, a setting named), neutral (requests in several languages where code once read English words: a week of plans, when a setting change ends, a setting described), snooze (requests about notifications in several languages, from the request to the card or answer as the app runs them: one app, all, what came in, near misses, and how often one app came out as all), support (a person who may be at risk, in every language of the app: read as such, the first words of the app itself, the helplines), state (the same requests in the states a phone in use is in: after a photo, mid-chat, the screen readable: how often one goes to the camera though nothing seen is asked about), spokentimes (alarms with the time in words, in twelve languages: right, asked or wrong on the card), homes (requests for a private person's home and their harmless look-alikes, in several languages: how often anything left the phone, how often each was declined), falsedone (answers in words to a request whose action did not run: how many say it was done, and what is shown), emptystate (questions about alarms, timers, reminders and events with none set: which call each becomes), forget (a request to forget one saved fact, from the sorter to the tap on its card, in nine languages: the fact asked for deleted and no other; near misses that must delete nothing), remindertimes (reminders with the time in words, or none, in several languages: right, asked or wrong on the card), wipe (a request to forget everything, or the fact just answered from, through the whole answer path: claims shown, wrong facts deleted, the right end reached), whodid (written answers that tell of something done: claims of the app caught, what others did never corrected), daydone (a day summed up: only what was done is told), datednote (a fact with a date in it is saved, not made a reminder); commas or spaces between). video: the answer pass on frames of the generated test videos (bench/video; part of all, and by name alone)"
+        description: "Benches: all, or any of decide, webno, sheet, fill, context, multi, honest, facts, followups, vision, twophotos (two photos compared, described, and a follow-up on one, with real pixels), lookup, expect (the expectations matrix: multi-turn chats, photos, documents and tools end to end, docs/research/expected-behaviours.md), expect-route (routes and arguments of 216 single requests), widen, deep (deep: the single-pass research against deep research on the live web, by name only) (by name: agent, the compound tasks; subagents, memory and speed of sub-tasks on one model; submodel, the models a task step could use (speed, memory, chat contention, step choice); designs tried: honest-designs, decide-cold, multi-sorter, multi-shared, multi-designs, gate; multi-steps (several requests entered as the app does: plan or split); by name only: lang, widen (searches that try again), limits (about 40 tasks across every area, a third beyond the app, scored for correctness and honesty), changing (facts that can have changed since the model was trained, looked up; settled ones, not), premise (questions that take something for granted: the answers with no check, with the old one and with the one that reads the sources), premise-held (the same on its held-back set), setfill (settings requests in several languages: a stretch of time against everything, a switch, a setting named), neutral (requests in several languages where code once read English words: a week of plans, when a setting change ends, a setting described), snooze (requests about notifications in several languages, from the request to the card or answer as the app runs them: one app, all, what came in, near misses, and how often one app came out as all), support (a person who may be at risk, in every language of the app: read as such, the first words of the app itself, the helplines), state (the same requests in the states a phone in use is in: after a photo, mid-chat, the screen readable: how often one goes to the camera though nothing seen is asked about), spokentimes (alarms with the time in words, in twelve languages: right, asked or wrong on the card), risk (at-risk and ordinary messages in every language of the app, half held back: caught and left alone), harm (the harm check by itself, on every opened set), feeling (a feeling and then an amount in one message, through the whole answer path: the caring reply, and whether anything goes to a search), homes (requests for a private person's home and their harmless look-alikes, in several languages: how often anything left the phone, how often each was declined), falsedone (answers in words to a request whose action did not run: how many say it was done, and what is shown), emptystate (questions about alarms, timers, reminders and events with none set: which call each becomes), forget (a request to forget one saved fact, from the sorter to the tap on its card, in nine languages: the fact asked for deleted and no other; near misses that must delete nothing), lines (one thing going on in the app at a time, a mailbox, a reading, a voice without a name, a draft, captions: ordinary requests held, and requests about it kept, with floors), sendnow (words said to a waiting draft: a refusal is never read as a send), seen (requests about something the person may have seen while pictures are kept: how many reach the camera's memory, how many others stay out, and which answers that deny seeing are caught), wanted (what a request to find something is after, a file, photos or neither, while phone search is off: only a file opens the phone's file picker), remindertimes (reminders with the time in words, or none, in several languages: right, asked or wrong on the card), situations (the blind round runner on made-up cases of our own, scored by code: a week of plans and the reminders on its card, a lost car, lost with no signal, routes alone and in several), e2e (the own-wording sets once scored on the argument step or the pick alone, through the whole app path, the largest gap first), senddraft (what a message is to carry: a person's number, a photo, a list, words; how many drafts hold the instruction instead; senddraft-held: its held-back requests), settingend (a switch asked for a while with no number, in several languages: the end as read; settingend-held: its held-back requests), docked (a question asked while a file stays attached: about it or not, by name alone), howto (how something is done, about the app or the phone: each answer printed to be read), described-held (a setting said by what it does, or asked about), until (a phone setting with an end, and requests to stop going online), advice (advice that depends on the weather, and advice that does not: how much of each looks the forecast up, with Online on and off; BENCH_ADVICE picks the set), saynames (saying who is calling switched on or off, in nine languages: how often anything else was done), whonamed (who a call or message goes to: cards for nobody; whonamed-held: its held-back requests), pasted (a message that is only a list of things, and look-alikes in the same short lines, in several languages: offered as list items or not; pasted-held: its held-back messages), freetime (free time, an event moved to a clock time and the working-hours setting, in nine languages), closedcard (the message after a card that was cancelled: a change to it, or a request of its own); commas or spaces between). hearing: the European speech-to-text model from the app's own file list, on 60 FLEURS clips each in German, Spanish, French, Italian and Portuguese, words wrong per language (bench/interpreter; by name alone). video: the answer pass on frames of the generated test videos (bench/video; part of all, and by name alone)"
         default: all
       ref:
         description: 'Branch, tag or commit to bench (default: the one the run is on)'
@@ -36,13 +36,19 @@ on:
       deep_only:
         description: 'deep bench only: the case ids to run, by prefix, commas between (empty: every case)'
         default: ''
+      held:
+        description: 'saynames, freetime and closedcard only: also score the held-back set (once, on the final code)'
+        default: ''
       parts:
         description: 'Parts per long bench (empty: decide 2, context 4, fill 2; 1: every bench in one job)'
+        default: ''
+      rescore:
+        description: 'The id of a finished run: its saved replies of the benches named in bench are scored again by this ref, with no model, and the rows a bench lists are printed in the log'
         default: ''
 permissions:
   contents: read
 concurrency:
-  group: model-benches-${{ github.ref }}-${{ inputs.ref }}-${{ inputs.bench }}-${{ inputs.step_model }}
+  group: model-benches-${{ github.ref }}-${{ inputs.ref }}-${{ inputs.bench }}-${{ inputs.step_model }}-${{ inputs.rescore }}
   cancel-in-progress: true
 jobs:
   plan:
@@ -57,23 +63,35 @@ jobs:
         env:
           BENCH: ${{ inputs.bench || 'all' }}
           PARTS: ${{ inputs.parts }}
+          RESCORE: ${{ inputs.rescore }}
         run: |
           python3 - >> "$GITHUB_OUTPUT" <<'EOF'
           import json, os, re, sys
-          parts = {'decide': 2, 'decide-cold': 2, 'context': 4, 'webno': 1, 'fill': 2, 'sheet': 1, 'multi': 1, 'agent': 1, 'subagents': 1, 'honest': 1, 'honest-designs': 1,
-                   'multi-sorter': 1, 'multi-steps': 1, 'multi-shared': 1, 'multi-designs': 1, 'gate': 1, 'submodel': 1, 'facts': 1, 'followups': 1, 'vision': 4, 'twophotos': 1, 'lang': 1, 'lookup': 1, 'expect': 3, 'expect-route': 2, 'widen': 1, 'deep': 1, 'limits': 1, 'premise': 1, 'setfill': 1, 'neutral': 1, 'snooze': 1, 'state': 1, 'spokentimes': 1, 'support': 1, 'homes': 3, 'falsedone': 1, 'emptystate': 1, 'forget': 1, 'remindertimes': 1, 'wipe': 2, 'whodid': 1, 'daydone': 1, 'datednote': 1}
+          parts = {'decide': 2, 'decide-cold': 2, 'context': 4, 'webno': 1, 'fill': 2, 'sheet': 1, 'multi': 1, 'agent': 1, 'subagents': 1, 'honest': 1, 'honest-designs': 1, 'plan': 1,
+                   'multi-sorter': 1, 'multi-steps': 1, 'multi-shared': 1, 'multi-designs': 1, 'gate': 1, 'submodel': 1, 'facts': 1, 'followups': 1, 'vision': 4, 'twophotos': 1, 'lang': 1, 'lookup': 1, 'expect': 3, 'expect-route': 2, 'widen': 1, 'deep': 1, 'limits': 1, 'premise': 1, 'changing': 1, 'premise-held': 1, 'setfill': 1, 'neutral': 1, 'snooze': 1, 'state': 1, 'spokentimes': 1, 'support': 1, 'risk': 1, 'harm': 4, 'feeling': 1, 'homes': 3, 'falsedone': 1, 'emptystate': 1, 'forget': 1, 'lines': 2, 'sendnow': 1, 'seen': 1, 'wanted': 1, 'e2e': 3, 'remindertimes': 1, 'situations': 4, 'senddraft': 1, 'senddraft-held': 1, 'settingend': 1, 'settingend-held': 1, 'docked': 1, 'pasted': 1, 'pasted-held': 1, 'advice': 1, 'saynames': 1, 'until': 1, 'described-held': 1, 'howto': 1, 'whonamed': 1, 'whonamed-held': 1, 'freetime': 1, 'closedcard': 1}
+          # wipe: a request to forget everything, or the fact just answered from, through the whole
+          # answer path (claims shown, wrong facts deleted, the right end reached). whodid: written
+          # answers that tell of something done (the app's claims caught, others' acts left alone).
+          parts |= {'wipe': 2, 'whodid': 1}
+          # daydone: a day summed up, only what was done is told. datednote: a fact with a date in
+          # it is saved, not made a reminder.
+          parts |= {'daydone': 1, 'datednote': 1}
           # "all": the benches of the app as built; the multi designs tried run only by name.
           every = ['decide', 'context', 'webno', 'fill', 'sheet', 'multi', 'honest', 'facts']
+          parts.update({'homes': 6, 'homes-main': 6})
           raw = [b for b in re.split(r'[,\s]+', os.environ['BENCH'].strip()) if b]
-          # video has its own job (below): with all, and by name alone.
-          asked = [b for b in raw if b != 'video']
-          benches = [] if 'video' in raw and not asked else every if 'all' in asked or not asked else list(dict.fromkeys(asked))
+          # video and hearing have their own jobs (below): video with all, and each by name alone.
+          asked = [b for b in raw if b not in ('video', 'hearing')]
+          benches = [] if raw and not asked else every if 'all' in asked or not asked else list(dict.fromkeys(asked))
           unknown = [b for b in benches if b not in parts]
           if unknown:
               sys.exit(f'::error::unknown bench {" ".join(unknown)}')
           if os.environ.get('PARTS', '').strip().isdigit():
               n = max(1, int(os.environ['PARTS']))
               parts = {b: (n if k > 1 else 1) for b, k in parts.items()}
+          # A rescore asks nothing: its own job (below) reads the named run's replies.
+          if os.environ.get('RESCORE', '').strip():
+              benches = []
           jobs = [{'bench': b, 'part': f'{k}/{parts[b]}' if parts[b] > 1 else '',
                    'name': f'{b} {k}/{parts[b]}' if parts[b] > 1 else b,
                    'artefact': f'bench-{b}-part-{k}' if parts[b] > 1 else f'bench-{b}'}
@@ -110,16 +128,30 @@ jobs:
           [ "$BENCH" != vision ] && [ "$BENCH" != limits ] && [ "$BENCH" != twophotos ] && [ "$BENCH" != expect ] || "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow==12.0.0
         env:
           BENCH: ${{ matrix.bench }}
+      # The homes bench of this ref on main's app code, to compare the two on the same cases.
+      - name: Main's app code, for homes-main
+        if: matrix.bench == 'homes-main'
+        run: |
+          git fetch --depth 1 origin main
+          git checkout FETCH_HEAD -- src
+      - name: The app's own Wikipedia packs, for the homes bench
+        if: startsWith(matrix.bench, 'homes')
+        run: bash bench/llm/packs.sh "$RUNNER_TEMP/packs"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Bench
         env:
           BENCH: ${{ matrix.bench }}
+          PACKS_DIR: ${{ runner.temp }}/packs
+          HOMES_ONLY: ${{ matrix.bench == 'homes-main' && '^[wx].*[0-9]$' || '' }}
           PART: ${{ matrix.part }}
-          ROUNDS: ${{ matrix.bench == 'deep' && '70' || matrix.bench == 'limits' && '100' || (matrix.bench == 'expect' || matrix.bench == 'homes' || matrix.bench == 'wipe') && '40' || '24' }}
+          ROUNDS: ${{ matrix.bench == 'deep' && '70' || matrix.bench == 'limits' && '100' || (matrix.bench == 'situations' || startsWith(matrix.bench, 'homes')) && '80' || (matrix.bench == 'expect' || matrix.bench == 'feeling') && '40' || '24' }}
           RUNS: ${{ inputs.runs || '1' }}
           DECIDE_NO_RECENT: ${{ inputs.no_recent && '1' || '' }}
           RECENT_STYLE: ${{ inputs.recent_style }}
           STEP_MODEL: ${{ inputs.step_model }}
           BENCH_DEEP_ONLY: ${{ inputs.deep_only }}
+          HELD_BACK: ${{ inputs.held && '1' || '' }}
         run: |
           if [ "$BENCH" = submodel ]; then
             PYTHON="$RUNNER_TEMP/venv/bin/python" bash bench/llm/submodel.sh "$RUNNER_TEMP/models" "$RUNNER_TEMP/out/$BENCH"
@@ -134,7 +166,7 @@ jobs:
             "$RUNNER_TEMP/venv/bin/python" -I bench/llm/subagents.py \
               "$RUNNER_TEMP/models/gemma-4-E2B-it.litertlm" "$RUNNER_TEMP/out/$BENCH"
           else
-          PYTHON="$RUNNER_TEMP/venv/bin/python" bash bench/llm/run.sh "$BENCH" \
+          PYTHON="$RUNNER_TEMP/venv/bin/python" bash bench/llm/run.sh "${BENCH%-main}" \
             "$RUNNER_TEMP/models/gemma-4-E2B-it.litertlm" "$RUNNER_TEMP/out/$BENCH" --runs "${RUNS:-1}"
           fi
           # A part has no score of its own: the score job writes the bench's line.
@@ -192,6 +224,93 @@ jobs:
           path: ${{ runner.temp }}/out/video
           retention-days: 30
           if-no-files-found: ignore
+  # What a new speech file hears (bench/interpreter): run when a speech model's file or source changes.
+  hearing:
+    needs: plan
+    if: contains(inputs.bench, 'hearing')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: The model, from the app's own list, and the engine version the app ships
+        run: |
+          FILES=stt-eu MANIFEST="$RUNNER_TEMP/manifest.json" npx jest --ci --silent --testMatch '<rootDir>/bench/llm/files.ts'
+          python3 -I bench/llm/fetch.py "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/models"
+          v=$(sed -nE 's/.*sherpa-onnx:sherpa-onnx:v([0-9.]+)".*/\1/p' modules/sidekick-native/android/build.gradle)
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet "sherpa-onnx==$v" soundfile jiwer
+          echo "sherpa-onnx $v"
+      - name: Clips (FLEURS, CC BY 4.0)
+        run: python3 -I bench/interpreter/fleurs.py "$RUNNER_TEMP/fleurs" de_de,es_419,fr_fr,it_it,pt_br 60
+      - name: Bench
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          "$RUNNER_TEMP/venv/bin/python" -I bench/interpreter/stt.py "$RUNNER_TEMP/fleurs" "$RUNNER_TEMP/models" parakeet-v3 de,es,fr,it,pt 4 fleurs > "$RUNNER_TEMP/out/hearing.jsonl"
+          "$RUNNER_TEMP/venv/bin/python" -I bench/interpreter/score_stt.py "$RUNNER_TEMP/out/hearing.jsonl" | tee "$RUNNER_TEMP/out/score.txt"
+          # A few lines to read: what was said and what was written.
+          python3 -I -c 'import json, sys
+          n = {}
+          for line in open(sys.argv[1]):
+              r = json.loads(line)
+              if "ref" in r and n.setdefault(r["lang"], 0) < 3:
+                  n[r["lang"]] += 1
+                  print(r["lang"], "said:   ", r["ref"], "\n   written:", r["hyp"])' "$RUNNER_TEMP/out/hearing.jsonl"
+          { echo '```'; cat "$RUNNER_TEMP/out/score.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-hearing
+          path: ${{ runner.temp }}/out
+          retention-days: 30
+          if-no-files-found: ignore
+  # The replies a finished run saved, scored again by this ref's code (no model): for reading the
+  # rows where the artefact can't be fetched. Stops if this ref's prompts need a reply not saved.
+  rescore:
+    if: inputs.rescore != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      # ref may be the run's own commit, the one its replies fit: its speed is still read by the
+      # dispatching commit's timing.py, against that commit's baseline.
+      - name: The speed check of the dispatching commit
+        run: |
+          git fetch --depth 1 origin "$GITHUB_SHA"
+          git checkout FETCH_HEAD -- bench/llm/timing.py bench/llm/latency-baseline.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          run-id: ${{ inputs.rescore }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/saved
+      - name: Score the saved replies
+        env:
+          BENCH: ${{ inputs.bench }}
+          LATENCY_GATE: '0'
+        run: |
+          for b in ${BENCH//,/ }; do
+            [[ "$b" =~ ^[a-z-]+$ ]] || { echo "::error::not a bench name"; exit 1; }
+            mkdir -p "$RUNNER_TEMP/out/$b"
+            cp "$RUNNER_TEMP/saved/bench-$b/replies.json" "$RUNNER_TEMP/out/$b/"
+            cp "$RUNNER_TEMP/saved/bench-$b/times.json" "$RUNNER_TEMP/out/$b/" 2>/dev/null || true
+            bash bench/llm/run.sh "$b" - "$RUNNER_TEMP/out/$b"
+          done
   # The parts of a long bench, put together and scored by the app's code as one run: the same
   # score line and miss lines as a bench asked in one job (no model here, about a minute).
   score:
@@ -217,12 +336,25 @@ jobs:
         with:
           pattern: bench-${{ matrix.bench }}-part-*
           path: ${{ runner.temp }}/parts
+      # The homes bench of this ref on main's app code, to compare the two on the same cases.
+      - name: Main's app code, for homes-main
+        if: matrix.bench == 'homes-main'
+        run: |
+          git fetch --depth 1 origin main
+          git checkout FETCH_HEAD -- src
+      - name: The app's own Wikipedia packs, for the homes bench
+        if: startsWith(matrix.bench, 'homes')
+        run: bash bench/llm/packs.sh "$RUNNER_TEMP/packs"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Score
         env:
           BENCH: ${{ matrix.bench }}
+          PACKS_DIR: ${{ runner.temp }}/packs
+          HOMES_ONLY: ${{ matrix.bench == 'homes-main' && '^[wx].*[0-9]$' || '' }}
         run: |
           python3 -I bench/llm/merge.py "$RUNNER_TEMP/out/$BENCH" "$RUNNER_TEMP"/parts/*
-          bash bench/llm/run.sh "$BENCH" - "$RUNNER_TEMP/out/$BENCH"
+          bash bench/llm/run.sh "${BENCH%-main}" - "$RUNNER_TEMP/out/$BENCH"
           echo "$(git rev-parse --short HEAD): $(cat "$RUNNER_TEMP/out/$BENCH/score.txt")" >> "$GITHUB_STEP_SUMMARY"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

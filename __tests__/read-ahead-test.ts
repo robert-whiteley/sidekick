@@ -34,7 +34,7 @@ const listed = new Set(
   ].map((m) => m[1]),
 );
 /** Read in at each start and kept in memory (decide.ts startPrompts). */
-const AT_START = new Set(['CARE_CHECK_SYSTEM', 'REPLY_SYSTEM', 'ASKED_SYSTEM']);
+const AT_START = new Set(['HARM_SYSTEM', 'CARE_CHECK_SYSTEM', 'REPLY_SYSTEM', 'ASKED_SYSTEM']);
 
 /**
  * Fixed prompts that are not read ahead, each with its reason. Adding a name here needs one: "it
@@ -104,6 +104,32 @@ describe('every fixed prompt of a side pass is read ahead, or says why not', () 
     const names = [...kept.matchAll(/system === ([A-Z_]+_SYSTEM)\b/g)].map((m) => m[1]);
     expect(names.length).toBeGreaterThan(3);
     expect(names.filter((n) => !listed.has(n))).toEqual([]);
+  });
+
+  it('the phone has room for the saved state of every one, and a dozen tools’ beside them', () => {
+    // Pixel 5, 27 Dec: 34 checks outgrew a limit set for a dozen, so each start read the last
+    // three again (4 to 8 s each) and every tool's argument prompt was pushed out.
+    const kt = readFileSync(
+      join(
+        ROOT,
+        '../modules/sidekick-native/android/src/main/java/dev/sidekick/engine/KvPersist.kt',
+      ),
+      'utf8',
+    );
+    const maxFiles = Number(/MAX_SIDE_FILES = (\d+)/.exec(kt)![1]);
+    const maxBytes = /MAX_SIDE_BYTES = ([\dL* ]+)/
+      .exec(kt)![1]
+      .replace(/L/g, '')
+      .split('*')
+      .reduce((n, x) => n * Number(x), 1);
+    // A state takes about 38 KB a token (Pixel 5, 22 Dec), at four characters a token, in steps
+    // of 128 tokens (an estimate: it gives the overflow seen on 27 Dec).
+    const bytes = (chars: number) => Math.ceil(chars / 4 / 128) * 128 * 38 * 1024;
+    const fixed = [...startPrompts(false), ...CHECK_PROMPTS].map((p) => bytes(p.length));
+    const tools = Array<number>(12).fill(bytes(1000));
+    const all = [...fixed, ...tools];
+    expect(all.length).toBeLessThanOrEqual(maxFiles);
+    expect(all.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(maxBytes);
   });
 
   it('no exception is also listed, and every exception still exists', () => {

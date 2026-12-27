@@ -41,6 +41,41 @@ export class DownloadCancelled extends Error {
   }
 }
 
+/** A file arrived whole but is not the one Sidekick was made for (damaged, or changed at its source). */
+export class WrongFileError extends Error {
+  constructor(file: string) {
+    super(`${file} failed its checksum and has been deleted`);
+    this.name = 'WrongFileError';
+  }
+}
+
+/**
+ * Files that failed their checksum, by the checksum wanted, kept across restarts. Nothing fetches
+ * them again by itself: a file changed at its source fails every time, and some are half a
+ * gigabyte. Only the person's own "Try again" does (or an app update that wants another file).
+ */
+const WRONG_KEY = 'downloads.wrongFiles';
+function wrongFiles(): string[] {
+  try {
+    const v = JSON.parse(SidekickNative.kvGet(WRONG_KEY) ?? '[]');
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+function noteWrong(sha256: string, wrong: boolean) {
+  const others = wrongFiles().filter((x) => x !== sha256);
+  if (!wrong && others.length === wrongFiles().length) return;
+  SidekickNative.kvSet(WRONG_KEY, JSON.stringify(wrong ? [...others, sha256] : others));
+}
+
+/** Whether [f] arrived wrong before: don't fetch it again unless the person asks. */
+export function arrivedWrong(f: ModelFile): boolean {
+  if (isDownloaded(f)) return false;
+  const wrong = wrongFiles();
+  return (f.parts ?? [f]).some((p) => wrong.includes(p.sha256));
+}
+
 export function modelPath(f: ModelFile): string {
   return `${modelsDir()}/${f.name}`;
 }
@@ -85,9 +120,60 @@ export async function downloadFile(
   let stoppedOffline = false;
   const end = beginOnlineWork('download', () => (stoppedOffline = true));
   try {
-    await downloadFileRun(f, onProgress, wifiOnly, () => stoppedOffline || cancelled());
+    const stop = () => stoppedOffline || cancelled();
+    if (f.parts) await downloadParts(f, f.parts, onProgress, wifiOnly, stop);
+    else await downloadChecked(f, onProgress, wifiOnly, stop);
   } finally {
     end();
+  }
+}
+
+type OnProgress = (text: string, fraction: number, waiting?: boolean) => void;
+
+/** Fetches [f]; a wrong file is fetched once more, on Wi-Fi only, and then not again. */
+async function downloadChecked(
+  f: ModelFile,
+  onProgress: OnProgress,
+  wifiOnly: boolean,
+  cancelled: () => boolean,
+): Promise<void> {
+  try {
+    await downloadFileRun(f, onProgress, wifiOnly, cancelled);
+  } catch (e) {
+    if (!(e instanceof WrongFileError)) throw e;
+    const again = !arrivedWrong(f) && (await connection()).wifi;
+    console.log(`[download] ${f.name}: wrong checksum${again ? ', one more try' : ', stopped'}`);
+    noteWrong(f.sha256, true);
+    if (!again) throw e;
+    await downloadFileRun(f, onProgress, true, cancelled);
+  }
+  noteWrong(f.sha256, false);
+}
+
+/** Fetches a model folder's files one after another; the last one proves it is complete. */
+async function downloadParts(
+  f: ModelFile,
+  parts: ModelFile[],
+  onProgress: OnProgress,
+  wifiOnly: boolean,
+  cancelled: () => boolean,
+): Promise<void> {
+  let before = 0;
+  for (const p of parts) {
+    // Its full size: it came through its checksum here. Anything else is what an archive whose
+    // unpacking was cut short left behind.
+    if (new File(fileUri(modelPath(p))).size !== p.bytes)
+      await downloadChecked(
+        p,
+        (text, fraction, waiting) => {
+          const got = before + fraction * p.bytes;
+          const checking = text === 'Checking file…';
+          onProgress(checking ? text : formatProgress(got, f.bytes), got / f.bytes, waiting);
+        },
+        wifiOnly,
+        cancelled,
+      );
+    before += p.bytes;
   }
 }
 
@@ -146,7 +232,7 @@ async function downloadFileRun(
   }
   onProgress('Checking file…', 1);
   if (!(await SidekickNative.downloadFinish(dest, f.sha256))) {
-    throw new Error(`${f.name} was corrupt and has been deleted; please try again`);
+    throw new WrongFileError(f.name);
   }
   if (f.unpackedCheck) {
     onProgress('Unpacking…', 1);
@@ -222,7 +308,10 @@ async function downloadFileIos(
           result = task.resumeAsync();
         }
         const r = await Promise.race([result, sleep(2000)]);
-        if (r === 'tick') continue;
+        if (r === 'tick') {
+          report(false); // iOS reports only new bytes: without this a stall would go unseen
+          continue;
+        }
         if (r) break;
         // Null: the transfer paused itself; resume it on the next pass.
         paused = true;
@@ -239,7 +328,7 @@ async function downloadFileIos(
   }
   onProgress('Checking file…', 1);
   if (!(await SidekickNative.downloadFinish(dest, f.sha256))) {
-    throw new Error(`${f.name} was corrupt and has been deleted; please try again`);
+    throw new WrongFileError(f.name);
   }
 }
 
@@ -249,22 +338,45 @@ export type Progress = {
   /** Seconds left at the recent speed, or null while unknown. */
   secondsLeft: number | null;
   waiting: boolean;
+  /** Nothing has come in for half a minute, though the phone has a connection. */
+  stalled: boolean;
   text: string;
 };
 
-/** Smooths the download speed so "time left" doesn't jump about. */
+/** The speed is taken over this long, and a download with no new bytes for this long has stalled. */
+const ETA_WINDOW_MS = 30_000;
+
+/**
+ * The time left at the speed of the last half minute. Files download side by side and each reports
+ * once a second, so two reports can be a millisecond apart: a speed worked out between them made a
+ * slow download show "Less than a minute left" all the way.
+ */
 export class Eta {
-  private rate = 0;
-  private last: { at: number; bytes: number } | null = null;
+  private points: { at: number; bytes: number }[] = [];
+  private grewAt: number | null = null;
+
+  /** Forget the speed: bytes that were already on the phone are about to be counted. */
+  reset() {
+    this.points = [];
+    this.grewAt = null;
+  }
 
   update(bytes: number, total: number, now: number): number | null {
-    if (this.last && now > this.last.at) {
-      const r = ((bytes - this.last.bytes) * 1000) / (now - this.last.at);
-      if (r >= 0) this.rate = this.rate > 0 ? this.rate * 0.85 + r * 0.15 : r;
-    }
-    this.last = { at: now, bytes };
-    if (this.rate <= 0) return null;
-    return Math.max(0, (total - bytes) / this.rate);
+    const last = this.points.at(-1);
+    // Fewer than before: a file starts again.
+    if (last && bytes < last.bytes) this.reset();
+    if (this.grewAt === null || (last && bytes > last.bytes)) this.grewAt = now;
+    this.points.push({ at: now, bytes });
+    // One point from before the window stays, so that the speed covers all of it.
+    while (this.points.length > 2 && this.points[1].at <= now - ETA_WINDOW_MS) this.points.shift();
+    const first = this.points[0];
+    const ms = now - first.at;
+    if (ms < 1000 || bytes <= first.bytes) return null;
+    return ((total - bytes) * ms) / (bytes - first.bytes) / 1000;
+  }
+
+  stalled(now: number): boolean {
+    return this.grewAt !== null && now - this.grewAt >= ETA_WINDOW_MS;
   }
 }
 
@@ -296,11 +408,16 @@ export async function downloadAll(
   let text = '';
   const emit = () => {
     const bytes = [...got.values()].reduce((a, b) => a + b, 0);
+    const now = Date.now();
+    const held = [...waiting.values()].some(Boolean) && bytes < total;
+    // The time spent waiting for a network is not the speed of the download.
+    if (held) eta.reset();
     onProgress({
       bytes,
       total,
-      secondsLeft: eta.update(bytes, total, Date.now()),
-      waiting: [...waiting.values()].some(Boolean) && bytes < total,
+      secondsLeft: eta.update(bytes, total, now),
+      waiting: held,
+      stalled: bytes < total && eta.stalled(now),
       text,
     });
   };
@@ -309,6 +426,7 @@ export async function downloadAll(
       downloadFile(
         f,
         (t, fraction, w) => {
+          if (!got.has(f.name)) eta.reset();
           got.set(f.name, fraction * f.bytes);
           waiting.set(f.name, !!w && fraction < 1);
           if (t === 'Checking file…' || t === 'Unpacking…') text = t;

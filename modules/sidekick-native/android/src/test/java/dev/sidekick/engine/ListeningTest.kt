@@ -782,6 +782,39 @@ class PreRollAfterWakeTest {
   }
 }
 
+class PreRollFromBurstTest {
+  private val sec = 16_000L
+
+  @Test
+  fun aLineReachesBackToTheFirstWordTheVadLeftOut() {
+    // First heard 900 ms before the VAD's start; 300 ms of lead goes with it.
+    assertEquals(10 * sec - 19_200, PreRoll.fromBurst(10 * sec - 6_400, 10 * sec, 0, 10 * sec - 14_400, 4_800, 48_000))
+  }
+
+  @Test
+  fun neverIntoTheLineBeforeNorPastTheLimitNorWithoutABurst() {
+    val usual = 10 * sec - 6_400
+    assertEquals(9 * sec, PreRoll.fromBurst(usual, 10 * sec, 9 * sec, 8 * sec, 4_800, 48_000))
+    assertEquals(7 * sec, PreRoll.fromBurst(usual, 10 * sec, 0, 2 * sec, 4_800, 48_000))
+    assertEquals(usual, PreRoll.fromBurst(usual, 10 * sec, 0, -1, 4_800, 48_000))
+    assertEquals(usual, PreRoll.fromBurst(usual, 10 * sec, 0, 11 * sec, 4_800, 48_000))
+  }
+}
+
+class TurnLineOutTest {
+  @Test
+  fun aVerdictAfterTheVadsOwnLineCutsNothingAgain() {
+    val t = TurnEnd()
+    repeat(20) { t.feed(0.9f) }
+    val asked = (1..12).any { t.feed(0.1f) == TurnEnd.Step.CHECK }
+    assertTrue(asked)
+    val id = t.pause
+    assertEquals(TurnCut.How.CUT, TurnCut.decide(complete = true, stillPaused = t.stillPaused(id), vadSpeech = false))
+    t.lineOut()
+    assertEquals(TurnCut.How.WAIT, TurnCut.decide(complete = true, stillPaused = t.stillPaused(id), vadSpeech = false))
+  }
+}
+
 class SpeechBurstTest {
   private fun SpeechBurst.run(chunks: Int, p: Float, lineCut: Boolean = false): List<SpeechBurst.Ended> =
     (1..chunks).mapNotNull { feed(p, lineCut) }
@@ -811,8 +844,61 @@ class SpeechBurstTest {
   fun aBlipUnderTheMinimumIsNotAWord() {
     val b = SpeechBurst()
     b.run(3, 0.9f) // 96 ms
+    // Kept a while, then dropped with a reason: never a line.
+    val ended = b.run(200, 0.1f)
+    assertEquals(listOf(true, false), ended.map { it.kept })
+    assertTrue(ended.none { it.missed })
+    assertEquals(0, b.startedAgoMs)
+  }
+
+  @Test
+  fun aFirstBurstTooShortIsKeptForTheLineThatGoesOn() {
+    val b = SpeechBurst()
+    b.run(3, 0.9f) // 96 ms, then a pause of 1.3 s
+    assertTrue(b.run(40, 0.1f).single().kept)
+    b.run(4, 0.9f)
     val ended = b.run(30, 0.1f).single()
-    assertFalse(ended.missed)
+    assertTrue(ended.missed)
+    assertEquals(224, ended.speechMs)
+    // The line is cut from the first burst on.
+    assertEquals((3 + 40 + 4 + 25) * 32, ended.spanMs)
+  }
+
+  @Test
+  fun aSoftLineAfterOneSureMomentIsALine() {
+    val b = SpeechBurst()
+    b.run(2, 0.6f) // 64 ms
+    b.run(20, 0.4f) // said quietly, under the threshold and over the quiet one
+    assertTrue(b.run(30, 0.1f).single().missed)
+  }
+
+  @Test
+  fun twoKnocksAreNotALine() {
+    val b = SpeechBurst()
+    b.run(2, 0.9f)
+    b.run(30, 0.1f)
+    b.run(2, 0.9f)
+    assertTrue(b.run(200, 0.1f).none { it.missed })
+  }
+
+  @Test
+  fun aBurstDoesNotEndWhileTheMainVadIsInSpeech() {
+    val b = SpeechBurst()
+    b.run(2, 0.9f)
+    assertTrue((1..60).mapNotNull { b.feed(0.1f, lineCut = false, vadSpeech = true) }.isEmpty())
+    b.feed(0.1f, lineCut = true)
+    assertTrue(b.run(30, 0.1f).single().covered)
+  }
+
+  @Test
+  fun aLineCutAfterAKeptBurstTakesItAlong() {
+    val b = SpeechBurst()
+    b.run(3, 0.9f)
+    b.run(30, 0.1f)
+    b.feed(0.1f, lineCut = true)
+    assertEquals(34 * 32, b.startedAgoMs) // for the line being handled now
+    b.feed(0.1f, lineCut = false)
+    assertEquals(0, b.startedAgoMs)
   }
 
   @Test
@@ -823,6 +909,16 @@ class SpeechBurstTest {
     assertTrue(b.run(10, 0.9f).isEmpty())
     val ended = b.run(30, 0.1f).single()
     assertEquals(640, ended.speechMs)
+  }
+
+  @Test
+  fun speechStillWithoutALineIsKnownWhenTheWindowCloses() {
+    val b = SpeechBurst()
+    assertEquals(0, b.waitingMs)
+    b.run(10, 0.9f)
+    assertEquals(320, b.waitingMs)
+    b.feed(0.9f, lineCut = true)
+    assertEquals(0, b.waitingMs)
   }
 
   @Test

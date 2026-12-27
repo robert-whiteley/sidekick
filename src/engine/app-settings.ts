@@ -46,6 +46,8 @@ import { pendingRequests } from './pending-request';
 import { grantOnlineOnce } from './online-access';
 import { DEFAULTS, getSettings, onSettingsChange, updateSettings } from './settings';
 import {
+  approvalLine,
+  asksToTurnOff,
   changeRisk,
   type Choice,
   ASK_HOW_MUCH,
@@ -60,6 +62,8 @@ import {
   type SettingDef,
   type SettingPlan,
   type SettingValue,
+  deleteElsewhere,
+  ELSEWHERE,
   planSetting,
   readValue,
   settingOp,
@@ -69,6 +73,7 @@ import {
   REGISTRY,
   type SectionId,
 } from './settings-registry';
+import { switchOfTime } from './time-setting-logic';
 import type { KeepKind } from './storage';
 import {
   diskSpace,
@@ -542,9 +547,20 @@ const cardKey = (id: string) => `setting:${id}:${Date.now()}:${seq++}`;
 
 /** After a change that couldn't be made from a card, say why in the chat. */
 const report = (key: string, why: string | null, done: string) =>
-  notices.post({ key: `${key}:done`, kind: 'info', text: why ?? done, fadeMs: 10_000 });
+  notices.post({
+    key: `${key}:${why ? 'failed' : 'done'}`,
+    kind: 'info',
+    text: why ?? done,
+    fadeMs: 10_000,
+  });
 
-function postUndo(d: SettingDef, plan: Extract<SettingPlan, { kind: 'change' }>, quiet = false) {
+function postUndo(
+  d: SettingDef,
+  plan: Extract<SettingPlan, { kind: 'change' }>,
+  quiet = false,
+  /** What came on with the change, turned off again with it. */
+  also?: SettingDef,
+) {
   // The only feedback of a quiet change: "Online lookup: Off", gone by itself, Undo if possible.
   const line = quiet
     ? d.type === 'action'
@@ -563,10 +579,19 @@ function postUndo(d: SettingDef, plan: Extract<SettingPlan, { kind: 'change' }>,
         ? [...plan.next, undoItem ?? '']
         : (prev as string[])
       : prev;
-  // No one-tap Undo when going back would delete something or need Approve.
-  if (changeRisk(d, back, plan.next) !== 'normal') return quiet ? void chip() : undefined;
+  // No Undo when going back would delete something. Where it needs Approve (a switch that gives
+  // access, turned off), Undo opens that card: with none the change could not be taken back from
+  // the chat (emulator, 23 Dec).
+  const risk = changeRisk(d, back, plan.next);
+  if (risk === 'destructive') return quiet ? void chip() : undefined;
   const key = cardKey(d.id);
   const undo = () => {
+    if (also) void apply(also, false);
+    if (risk === 'critical') {
+      const again = planSetting(d, 'set', back, plan.next, ctx(), runtimeChoices(d));
+      if (again.kind === 'change') postApproval(d, again);
+      return;
+    }
     void apply(d, back, undoItem).then((why) =>
       report(key, why, `Undone: ${describeLine(d, back)}.`),
     );
@@ -770,7 +795,8 @@ const spanLabel = (r: { from: number; to: number }) =>
 /** Delete a stretch of time: the sheet says what goes, deleteRange removes it, files and all. */
 async function deleteRangeTool(a: Record<string, unknown>): Promise<string> {
   const r = rangeFromArgs(a);
-  if (!r) return 'Say how far back, or from when to when.';
+  if (!r)
+    return 'Nothing is deleted yet. How far back should it go? Say a length of time, or from when to when.';
   const label =
     typeof a.minutes === 'number'
       ? a.minutes === 1
@@ -822,6 +848,8 @@ export function offerBlockedSetting(
   now = Date.now(),
   /** The tool router's words for the request, so it carries on without being sorted again. */
   routed?: string,
+  /** The request asks for advice that depends on that tool's reading (pending-request.ts). */
+  advice = false,
 ): string {
   const d = settingById(id);
   if (!d) return '';
@@ -829,7 +857,7 @@ export function offerBlockedSetting(
   if (d.type !== 'boolean' || (d.android && iphone())) return where;
   const plan = planSetting(d, 'on', undefined, currentValue(d), ctx(), runtimeChoices(d));
   if (plan.kind !== 'change') return where;
-  pendingRequests.remember(question, id, now, routed);
+  pendingRequests.remember(question, id, now, routed, advice);
   watchPending();
   postApproval(d, plan, now, question);
   return ONE_OFF_SETTINGS.includes(id)
@@ -902,7 +930,7 @@ export function settingsGuide(section?: string, setting?: string): string {
       .map((d) => {
         const choices = (runtimeChoices(d) ?? []).map((c) => c.label).join(', ');
         return (
-          `${d.name} (Settings → ${SECTION_NAMES[d.section]}): ${d.desc}.` +
+          `${d.name} (More, top right → Settings → ${SECTION_NAMES[d.section]}): ${d.desc}.` +
           (d.detail ? ` ${d.detail}` : '') +
           (d.type === 'action' ? ' It is an action, done when asked.' : ` Now: ${value(d)}.`) +
           (choices ? ` Choices: ${choices}.` : '')
@@ -952,18 +980,24 @@ export async function appSettingTool(a: Record<string, unknown>): Promise<string
  */
 export async function appSettingResult(
   a: Record<string, unknown>,
+  /** The request, where a person's words made the call (asksToTurnOff). */
+  question?: string,
 ): Promise<{ text: string; quiet?: boolean }> {
   const out: { quiet?: boolean } = {};
-  const text = await runSettingTool(a, out);
+  const text = await runSettingTool(a, out, question);
   return { text, ...(out.quiet ? { quiet: true } : {}) };
 }
 
 async function runSettingTool(
   a: Record<string, unknown>,
   out: { quiet?: boolean },
+  question?: string,
 ): Promise<string> {
   const id = typeof a.setting === 'string' ? a.setting : '';
   const platform = iphone() ? 'ios' : 'android';
+  // What another app or the phone keeps (setting-fill-logic.ts settledWhose): said, nothing opened.
+  if (a.do === 'remove' && typeof a.value === 'string' && a.value.startsWith(ELSEWHERE))
+    return deleteElsewhere(a.value.slice(ELSEWHERE.length));
   // "All" with a removal is everything Sidekick saved: the DELETE sheet asks first, as for the
   // setting itself (phone, 20 Dec: such a request was filled as all and only listed Settings).
   if (id === 'all' && a.do === 'remove')
@@ -1042,10 +1076,25 @@ async function runSettingTool(
       ? `${plan.text} ${ASK_ON_OFF}`
       : plan.text;
   plan.consequence = withEstimate(d.id, plan.next, plan.consequence);
+  if (question !== undefined && plan.risk === 'normal' && asksToTurnOff(d, plan.next, question)) {
+    plan.risk = 'critical';
+    plan.consequence = 'Sidekick then can’t use it until you turn it on again.';
+    plan.text = approvalLine(plan.risk, plan.phrase);
+  }
   switch (plan.risk) {
     case 'normal': {
       const why = await apply(d, plan.next, plan.item);
       if (why) return why;
+      // The start or end of hours that are off would change nothing: their switch comes on with
+      // it, and both are said.
+      const sw = switchOfTime(d);
+      if (sw && currentValue(sw) !== true && changeRisk(sw, true, false) === 'normal') {
+        if (!(await apply(sw, true))) {
+          plan.text = `${plan.text} ${describeLine(sw, true)}.`;
+          postUndo(d, plan, false, sw);
+          return plan.text;
+        }
+      }
       // Self-evident unless the setting has its own words to say (a page it opened, steps).
       out.quiet = d.done === undefined;
       postUndo(d, plan, out.quiet);

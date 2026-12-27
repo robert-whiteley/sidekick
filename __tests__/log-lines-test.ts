@@ -185,6 +185,8 @@ const REVIEWED: Record<string, string[]> = {
   'src/engine/store-update.ts': ['state.state'], // newer | current | unknown
   'src/integrations/calendar.ts': ['via', 'loaded.via'], // next | legacy: the API that answered
   'src/engine/long-read.ts': ['read'], // parts read: a count
+  // What a search is after (file | photo | other) and what was done (pick | photos off | off): fixed words.
+  'src/engine/phone-search.ts': ['wanted', 'gate'],
   // A speech model's id (canary | parakeet-v3 | …, not which language) and why it was fetched (travel | user | chat).
   'src/engine/language-packs.ts': ['p.bundle', 'q.by'],
   // The picture search's numbers: best score, bar, moments found.
@@ -379,7 +381,7 @@ const REVIEWED: Record<string, string[]> = {
     'tWords',
     'searchMs', // time the search took
     "[...new Set(found.map((w) => w.name))].join(', ')", // Wikipedia, DuckDuckGo …: the app's sources
-    "checked?.verdict ?? 'none'", // the premise check's verdict: true, false, unsure (premise-logic.ts)
+    'premiseFound', // the premise check: none, no sources, right, wrong, unsaid (premise-logic.ts)
   ],
   // Deep research: counts, times and the reason it stopped (a fixed word), never the topic.
   'src/web/deep-research.ts': [

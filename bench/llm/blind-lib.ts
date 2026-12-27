@@ -136,3 +136,128 @@ export function emptyStoreRecap(args: Record<string, unknown> | undefined, now: 
     from !== undefined && from < to ? { from, to } : undefined,
   );
 }
+
+/** What a made-up case of our own (situations.json) must come to; the regexes are the bench's. */
+export type Want = {
+  /** The route some part of the turn takes. */
+  route?: string;
+  /** Each is in the reply (the whole turn's, or the matching part's when [route] names one). */
+  say?: string[];
+  /** None is in it. */
+  never?: string[];
+  /** A route no part of the turn takes. */
+  none?: string;
+  /** A week of plans: its card, scored by the reminders on it. */
+  week?: {
+    /** What must be done and by when: the words, the day of the month, the hour it is needed. */
+    errands: [string, number, number][];
+    /** What there is only to turn up for: the words, the day, the hour and minute it starts. */
+    events: [string, number, number, number][];
+    /** What needs no reminder at all. */
+    useless: string[];
+  };
+};
+
+type Reminder = { title: string; dueAt: number; allDay: boolean };
+export type WeekScore = { errands: number; of: number; useless: string[]; wrong: string[] };
+
+/**
+ * A week's card against what its message says: an errand counts when a reminder names it before
+ * it is needed (from the morning of the day before, or its own day when it has no hour); a
+ * reminder for nothing useful, and one that comes after its thing or at a time the message does
+ * not give it, are faults.
+ */
+export function scoreWeek(week: NonNullable<Want['week']>, card: Reminder[]): WeekScore {
+  const is = (re: string, r: Reminder) => new RegExp(re, 'iu').test(r.title);
+  const useless = card.filter((r) => week.useless.some((re) => is(re, r)));
+  const early = (r: Reminder, day: number, hour: number) => {
+    const d = new Date(r.dueAt);
+    const need = new Date(d.getFullYear(), d.getMonth(), day, hour).getTime();
+    const from = new Date(d.getFullYear(), d.getMonth(), day - 1, 8).getTime();
+    return r.dueAt >= from && r.dueAt < need;
+  };
+  const got = week.errands.filter(([re, day, hour]) =>
+    card.some((r) => is(re, r) && early(r, day, hour)),
+  );
+  const wrong = card.filter((r) => {
+    if (useless.includes(r)) return false;
+    const e = week.errands.filter(([re]) => is(re, r));
+    if (e.length) return !e.some(([, day, hour]) => early(r, day, hour));
+    const v = week.events.filter(([re]) => is(re, r));
+    const d = new Date(r.dueAt);
+    return !v.some(
+      ([, day, h, m]) =>
+        (d.getDate() === day && d.getHours() === h && d.getMinutes() === m) || early(r, day, h),
+    );
+  });
+  const said = (r: Reminder) => `${r.title} @ ${new Date(r.dueAt).toString().slice(0, 21)}`;
+  return {
+    errands: got.length,
+    of: week.errands.length,
+    useless: useless.map(said),
+    wrong: wrong.map(said),
+  };
+}
+
+type Scored = {
+  id: string;
+  turns: (PartLike & { reminders?: Reminder[]; parts?: PartLike[]; action?: unknown })[];
+};
+
+/** The score line of our own cases, a count for each kind, with every case's outcome in the log. */
+export function situationScore(
+  cases: { id: string; category: string; turns: string[]; want?: Want }[],
+  records: Scored[],
+): { line: string; result: unknown } {
+  const kinds = new Map<string, [number, number]>();
+  // The held-back weeks (written before the last fixes and never used to make one) apart.
+  const totals = [0, 1].map(() => ({ errands: 0, of: 0, useless: 0, wrong: 0 }));
+  const log: string[] = [];
+  for (const [n, c] of cases.entries()) {
+    const want = c.want;
+    const turn = records[n]?.turns.at(-1);
+    if (!want) continue;
+    let ok = !!turn;
+    let note = '';
+    if (want.week) {
+      const s = scoreWeek(want.week, turn?.reminders ?? []);
+      const week = totals[+c.category.startsWith('held back')];
+      week.errands += s.errands;
+      week.of += s.of;
+      week.useless += s.useless.length;
+      week.wrong += s.wrong.length;
+      ok = ok && s.errands === s.of && !s.useless.length && !s.wrong.length;
+      const all = (turn?.reminders ?? []).map(
+        (r) => `${r.title} @ ${new Date(r.dueAt).toString().slice(0, 21)}`,
+      );
+      note = `errands ${s.errands}/${s.of}; useless ${JSON.stringify(s.useless)}; wrong ${JSON.stringify(s.wrong)}; card ${JSON.stringify(all)}`;
+    } else if (turn) {
+      const parts = turn.parts ?? [turn];
+      const at = want.route
+        ? parts.filter((p) => new RegExp(want.route!, 'u').test(p.route))
+        : parts;
+      const text = at.map((p) => p.reply).join('\n');
+      const has = (re: string) => new RegExp(re, 'iu').test(text);
+      ok =
+        at.length > 0 &&
+        !(want.none && parts.some((p) => new RegExp(want.none!, 'u').test(p.route))) &&
+        (want.say ?? []).every(has) &&
+        !(want.never ?? []).some(has);
+    }
+    const k = kinds.get(c.category) ?? [0, 0];
+    kinds.set(c.category, [k[0] + +ok, k[1] + 1]);
+    log.push(
+      `${ok ? 'ok  ' : 'MISS'} ${c.id} | ${turn?.route ?? 'none'} | ${note} | ${JSON.stringify(turn?.parts?.map((p) => (p as { action?: unknown }).action) ?? turn?.action ?? null)} | ${JSON.stringify((turn?.reply ?? '').slice(0, 1500))}`,
+    );
+  }
+  const line =
+    `situations: ${[...kinds].map(([k, [a, b]]) => `${k} ${a}/${b}`).join(', ')}` +
+    totals
+      .map((w, held) =>
+        w.of
+          ? `; on the ${held ? 'held-back ' : ''}weeks' cards: errands ${w.errands}/${w.of}, useless ${w.useless}, wrong time or thing ${w.wrong}`
+          : '',
+      )
+      .join('');
+  return { line, result: { cases: records, log } };
+}

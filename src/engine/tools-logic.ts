@@ -75,6 +75,11 @@ export type ArgSpec = {
   /** A few words for the model. */
   desc?: string;
   required?: boolean;
+  /**
+   * Shown to the model as required and in the example, but a call without it stands: a mark of the
+   * model's own reading that code uses when it is there, never worth asking for again.
+   */
+  soft?: boolean;
   /** Allowed values (strings only). */
   values?: string[];
   min?: number;
@@ -371,6 +376,10 @@ const PHONE_INFO_HOLDS: Record<string, string[]> = {
 };
 const PHONE_INFO_HINT = Object.entries(PHONE_INFO_HOLDS)
   .map(([k, v]) => `${k}: ${v.join(', ')}`)
+  .concat(
+    'storage: only how much space the phone has left',
+    'downloads: what you, Sidekick, have downloaded and its size, alone or asked together with the space left',
+  )
   .join('; ');
 
 /**
@@ -527,6 +536,12 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'research',
     desc: 'only when I ask you to research or analyse a topic: web searches and a report with sources',
+    // Phone, 22 Dec: a request to stop looking things up, or to start, became a topic to research.
+    limits: {
+      // Its words are tried ones: "names no topic" sent real research away (3 of 12, probe 22 Dec).
+      cannot: 'turn online search on or off, start it or stop it (a setting of Sidekick)',
+      instead: 'app_setting',
+    },
     kind: 'info',
     args: {
       topic: req('what to research, as asked'),
@@ -898,19 +913,26 @@ export const TOOLS: ToolSpec[] = [
     desc: 'start turn-by-turn directions (take me home, go to a place)',
     kind: 'action',
     args: {
-      // The request tells of a place the map cannot be given: a route card for "that café by the
-      // old bridge someone told me about", asked with no signal, waited for a tap and helped
-      // nobody (blind round 14 Dec, f-005). The model says so here, in any wording or language,
-      // and the call is answered in words before any card (tool-fit-logic.ts fitCall). Listed
-      // first and with both values: as a last, optional true-or-nothing it was written for 4 of
-      // 12 made-up requests that say so, this way for 9 of 12, and for none of 24 plain routes
-      // either way (probe, 22 Dec). Naming hearsay more widely ("someone mentioned or described
-      // it") marked 11 of 12, and "directions to the airport" with them: not kept.
-      known: {
-        ...oneOf(['yes', 'no']),
-        desc: 'no: the request says I do not know or cannot remember the place’s name or where it is, was only told about it, or have no signal or internet. yes: a named place, an address, my home or work, or the nearest of a kind',
+      // Two marks of the model's own reading, in any language, for what the map cannot be given
+      // (tool-fit-logic.ts fitCall, before any card). `kind`: another person's home with no
+      // address is asked for (blind round 14 Dec, f-032: a relative's home in a request with
+      // several steps got the tips for a place nobody can name, and a card with no address before
+      // that). `i_forgot`: a place the person cannot name, or no signal, is answered in words
+      // (f-005). It was `known` yes or no, which marked a relative's home "no" (18 of 18 made-up
+      // ones), and shown in the example, public places too (the airport, the town hall: 8 of 34);
+      // asked about the speaker's own words, it marks 8 of 8 places only told about and none of 17
+      // plain routes (probes, 22 Dec). Both in the example: left optional, they were seldom written.
+      kind: {
+        ...oneOf(['place', 'mine', 'someone'], true),
+        soft: true,
+        desc: 'place: a named or public place, an address, or the nearest of a kind; mine: my own home or work; someone: where a relative or a friend lives, named or called what they are to me, also said only as going to them, with no address',
       },
-      destination: req(),
+      i_forgot: {
+        ...oneOf(['no', 'yes'], true),
+        soft: true,
+        desc: 'yes: my own words say that I forgot or do not know what the place is called or where it is, that somebody told me about it, or that I have no signal; no: I just say where to go',
+      },
+      destination: req('as the request says it'),
       mode: oneOf(['driving', 'walking', 'transit', 'cycling']),
       home_of: s(
         'only when it is where another named person lives: that person; empty for a business, a public place, my own home or an address I give',
@@ -1081,6 +1103,7 @@ export const TOOLS: ToolSpec[] = [
           ...PHONE_STATUS_KINDS,
           'battery_health',
           'storage',
+          'downloads',
           'steps',
           'screen_time',
           'clipboard',
@@ -1119,7 +1142,15 @@ export const TOOLS: ToolSpec[] = [
     name: 'weather',
     desc: 'weather forecast',
     kind: 'info',
-    args: { place: s('town, or empty for here'), day: s('e.g. today, tomorrow, Saturday') },
+    args: {
+      // Main's wording, kept: one that asked for both of two named places in the one value
+      // ("A or B", for the app to ask which) made the step decline two questions that name no
+      // place and no weather word ("when will it next rain?", "what time does the sun go down
+      // tonight?": fill bench, 23 Dec). Two places are still asked about when the step writes
+      // both (location-logic.ts placeFor); written as the first alone, that one is shown.
+      place: s('town, or empty for here'),
+      day: s('e.g. today, tomorrow, Saturday'),
+    },
   },
   {
     name: 'location',
@@ -1147,6 +1178,7 @@ export const TOOLS: ToolSpec[] = [
         // here?" and "Which town is closest to me?" were filled as where_now (cloud bench,
         // 29 Nov): it is named for what it gives and listed first.
         desc:
+          'parked: where my car, bike or other vehicle is, also when I cannot find it or forgot where I left it, whatever place I name; ' +
           'nearest_places: any question about the nearest or closest town, city or place, ' +
           'or what is near here; where_now: only where I am now',
       },
@@ -1207,6 +1239,12 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'stop_watching',
     desc: 'stop a camera watch',
+    // "Stop ..." of anything Sidekick does by itself came here, in any language but English.
+    limits: {
+      cannot:
+        'stop anything else Sidekick does: looking things up online, talking, reading answers aloud, saying who calls (its settings)',
+      instead: 'app_setting',
+    },
     kind: 'action',
     args: { thing: s() },
   },
@@ -1514,6 +1552,11 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'repeat',
     desc: 'say the last answer again, or read it out loud',
+    limits: {
+      cannot:
+        'switch reading answers aloud, or saying who calls, on or off from now on (a setting of Sidekick)',
+      instead: 'app_setting',
+    },
     kind: 'action',
     args: {},
   },
@@ -1852,6 +1895,8 @@ export function fillAsk(
   fullTool: ToolSpec,
   previous?: { q: string; a: string },
   recent = '',
+  /** The whole request [question] is one part of, as the person wrote it. */
+  whole = '',
 ): { system: string; prompt: string; kept: boolean } {
   if (fullTool.requestFirst || narrowedSpec(fullTool, question) !== fullTool)
     return {
@@ -1861,11 +1906,22 @@ export function fillAsk(
     };
   return {
     system: fillSystem(fullTool),
-    prompt: `${nowLine(fullTool, now)}${previous ? `${earlierLine(previous)}\n` : ''}${recent}Request: ${JSON.stringify(budgetText(question, FILL_BUDGET_CHARS))}${isLongInput(question) ? `\n${LONG_FILL_NOTE}` : ''}
+    prompt: `${nowLine(fullTool, now)}${previous ? `${earlierLine(previous)}\n` : ''}${recent}${wholeLine(fullTool, question, whole)}Request: ${JSON.stringify(budgetText(question, FILL_BUDGET_CHARS))}${isLongInput(question) ? `\n${LONG_FILL_NOTE}` : ''}
 
 ${fillRule(fullTool, !!previous)}`,
     kept: true,
   };
+}
+
+/**
+ * For a tool with marks about what the person said (ArgSpec.soft), one part of a longer request
+ * is read with the whole of it: an address or "no signal" said beside another part counts for
+ * this one (blind round 14 Dec, f-032). Other tools are filled from their part, as before.
+ */
+function wholeLine(tool: ToolSpec, part: string, whole: string): string {
+  return whole.trim() && whole !== part && Object.values(tool.args).some((a) => a.soft)
+    ? `Said in full: ${JSON.stringify(budgetText(whole, FILL_BUDGET_CHARS))}\nOf that, only this part now:\n`
+    : '';
 }
 
 /**
@@ -2102,6 +2158,7 @@ const CLOCK_PARTS = ['hour', 'minute', 'ampm', 'in_minutes'];
 export function argExample(tool: ToolSpec): string {
   const [name, a] = Object.entries(tool.args)[0] ?? [];
   if (!name || !a) return '{}';
+  if (a.soft) return requiredExample(tool);
   return JSON.stringify({ [name]: sampleValue(a, `${tool.name}.${name}`) }).replace(/":/g, '": ');
 }
 
@@ -2732,7 +2789,7 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
       if (keys.length === 1) v = keys[0].toLowerCase();
     }
     if (v === '' || v === null || v === undefined) {
-      if (a.required) return { ok: false, error: `${name} missing` };
+      if (a.required && !a.soft) return { ok: false, error: `${name} missing` };
       continue;
     }
     switch (a.type) {
@@ -2747,7 +2804,8 @@ export function validateCall(call: ToolCall, tools: ToolSpec[] = TOOLS): Validat
           const lower = v.toLowerCase();
           const hit = a.values.find((x) => x.toLowerCase() === lower);
           if (hit === undefined) {
-            if (a.required) return { ok: false, error: `${name} not one of ${a.values.join('|')}` };
+            if (a.required && !a.soft)
+              return { ok: false, error: `${name} not one of ${a.values.join('|')}` };
             continue;
           }
           v = hit;

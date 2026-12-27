@@ -256,6 +256,8 @@ class SamplerTest {
     val r = FrameRing<String>()
     // Frames each second; the newest two are blurred (a moving hand), f6 is sharp.
     for (i in 0..9) r.add(i * 1_000L, 10, if (i == 6) 100f else if (i >= 8) 2f else 10f, "f$i")
+    r.add(9_000, 10, 1f, "dim", dark = 0.9f)
+    assertEquals(0.9f, r.latest(1).single().dark)
     assertEquals(listOf("f6"), r.sharpest(1, 9_000).map { it.payload })
     val two = r.sharpest(2, 9_000).map { it.payload }
     assertTrue("f6" in two && "f8" !in two && "f9" !in two)

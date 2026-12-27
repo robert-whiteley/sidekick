@@ -172,6 +172,8 @@ export type SettingDef = {
   /** With android: said on an iPhone instead of "X isn't on iPhone" (the truth, and what there is). */
   ios?: string;
   effect?: EffectId;
+  /** Only what Sidekick says aloud: nothing is read or done with it, so off loses nothing. */
+  spoken?: true;
 };
 
 // --- Helpers for the definitions ---
@@ -899,6 +901,7 @@ const STATIC: SettingDef[] = [
       'Callers’ names are said out loud when the phone rings, where people nearby can hear them.',
     android: true,
     effect: 'callerName',
+    spoken: true,
   }),
   s('sourceNotes', {
     id: 'notes_source',
@@ -2016,6 +2019,21 @@ export function changeRisk(d: SettingDef, next: SettingValue, cur: SettingValue)
   return d.riskOf ? d.riskOf(next, cur) : d.risk;
 }
 
+/**
+ * Whether turning [d] off is asked about first though it needs no Approve by itself: a switch of
+ * Connections is what Sidekick reads or does for the person (their calls, notifications,
+ * calendar; not one that only speaks), and a request that did not name it may have meant something else
+ * ("delete my call history" turned the call log off; emulator, 23 Dec). What protects the person
+ * (the app lock, quiet hours) needs Approve to go off already; what only stops something being
+ * looked up or kept goes off at once.
+ */
+export const asksToTurnOff = (d: SettingDef, next: SettingValue, question: string): boolean =>
+  d.type === 'boolean' &&
+  next === false &&
+  d.section === 'connections' &&
+  !d.spoken &&
+  settingNamedIn(question) !== d.id;
+
 /** What the change does, as words after "Tap Approve to …". */
 export function changePhrase(
   d: SettingDef,
@@ -2122,6 +2140,29 @@ export function findItem(list: string[], said: string): string | null {
   return list.find((x) => norm(x) === t) ?? list.find((x) => norm(x).includes(t)) ?? null;
 }
 
+/** What is said to a delete that is no list entry and nothing Sidekick saved: nothing changed. */
+export const cannotRemove = (d: SettingDef) =>
+  'I can’t delete that, and I changed nothing. I can delete what I saved myself: the last hour, ' +
+  `today, or everything. If you meant my setting “${d.name}”, tell me to turn it on or off.`;
+
+/** The value of a removal of what Sidekick does not keep (setting-fill-logic.ts settledWhose). */
+export const ELSEWHERE = 'elsewhere:';
+
+/** The thing and where the phone deletes it. */
+const ELSEWHERE_PLACES: Record<string, [string, string]> = {
+  calls: ['your calls', 'the Phone app, in its list of recent calls'],
+  contacts: ['those contacts', 'the Contacts app'],
+  photos: ['your photos and videos', 'the Photos or Gallery app'],
+  messages: ['your messages', 'the app they are in'],
+  files: ['your files', 'the Files app'],
+  other: ['what another app or account keeps', 'that app or account'],
+};
+
+export const deleteElsewhere = (kind: string) => {
+  const [what, where] = ELSEWHERE_PLACES[kind] ?? ELSEWHERE_PLACES.other;
+  return `I can’t delete ${what}, and I changed nothing. You can do it in ${where}.`;
+};
+
 const upperFirst = (t: string) => t[0].toUpperCase() + t.slice(1);
 
 /**
@@ -2157,6 +2198,12 @@ export function planSetting(
       text: risk === 'normal' ? done : approvalLine(risk, phrase),
     };
   };
+
+  // Only a list's entries and what Sidekick saved are removed. Asked to remove anything else, no
+  // setting changes in its place (emulator, 23 Dec: a delete of the call history switched the
+  // connection to it off).
+  if (op === 'remove' && d.type !== 'list' && !(d.type === 'action' && d.risk === 'destructive'))
+    return say(cannotRemove(d));
 
   if (op === 'get' || op === 'list') {
     if (d.type === 'action') return say(`${d.name}: ${d.desc}.`);

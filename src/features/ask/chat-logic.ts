@@ -10,6 +10,7 @@ import type { Draft } from '@/integrations/types';
 import type { ChatMedia } from '@/features/media/answer-media';
 import type { LeadPicture } from '@/web/lead-picture-logic';
 import type { WebSource } from '@/web/lookup';
+import { savedWeb } from '@/web/lookup-logic';
 
 import type { SentFile } from './composer-attachments';
 import type { TaskDone } from './TaskLine';
@@ -42,6 +43,8 @@ export type ChatMessage = {
   timing?: { thoughtMs: number; answerMs: number };
   /** The note from memory the answer was drawn from: a source line under it that opens. */
   source?: AnswerSource;
+  /** Which saved note [source] is, to find it again when the chat is loaded. */
+  sourceRef?: NoteRef;
   /**
    * Online lookup is on and the answer could not give the facts asked for: "Look it up online"
    * under it (the last exchange only), which asks again with a web search.
@@ -67,6 +70,11 @@ export type ChatMessage = {
    * small line, not an answer bubble (it was a status line with Undo when it happened).
    */
   info?: boolean;
+  /**
+   * The status line (its notice's key) that says the same with Undo on it: the faint line shows
+   * once that has gone, so the chat never says it twice.
+   */
+  after?: string;
   /** The answer is still being written. */
   pending?: boolean;
   /** Stop (or Send now) ended the answer: what was written is kept, marked as stopped. */
@@ -422,6 +430,8 @@ export function exchangeToMessages(row: {
   card?: string | null;
   /** What the reply showed besides its words as saved (JSON): see [Shown]. */
   shown?: string | null;
+  /** The saved note [Shown.source] names, as it reads now (chat-history.ts); none: deleted. */
+  source?: AnswerSource;
 }): ChatMessage[] {
   const m = QA.exec(row.text);
   if (!m) return [];
@@ -483,6 +493,12 @@ export function exchangeToMessages(row: {
       ...(shown?.links?.length ? { links: shown.links } : {}),
       ...(shown?.media?.length ? { media: shown.media } : {}),
       ...(keptPicture(shown?.leadPicture) ? { leadPicture: shown!.leadPicture } : {}),
+      ...(keptWeb(shown?.web).length ? { web: keptWeb(shown?.web) } : {}),
+      ...(typeof shown?.webAsk?.question === 'string' ? { webAsk: shown.webAsk } : {}),
+      ...(shown?.lookupOffer ? { lookupOffer: true } : {}),
+      ...(shown?.source && row.source ? { source: row.source, sourceRef: shown.source } : {}),
+      ...(typeof shown?.task?.id === 'string' ? { task: { id: shown.task.id } } : {}),
+      ...(shown?.stopped ? { stopped: true } : {}),
     },
   ];
 }
@@ -497,7 +513,19 @@ function keptPicture(p: LeadPicture | undefined): p is LeadPicture {
   );
 }
 
-/** What a tool's reply showed besides its words, kept with the saved reply (memory/store.ts). */
+/** The saved sources the list can draw. */
+const keptWeb = (web: unknown): WebSource[] =>
+  Array.isArray(web)
+    ? web.filter(
+        (s: Partial<WebSource> | null): s is WebSource =>
+          !!s && [s.name, s.title, s.url].every((x) => typeof x === 'string'),
+      )
+    : [];
+
+/** A saved note an answer was drawn from, by its id. */
+export type NoteRef = { moment: number } | { fact: number };
+
+/** What a reply showed besides its words, kept with the saved reply (memory/store.ts). */
 export type Shown = {
   /** A status line with no bubble. */
   quiet?: boolean;
@@ -509,7 +537,40 @@ export type Shown = {
   media?: ChatMedia[];
   /** The Wikipedia article's picture with its credit, kept once it came (web/lead-picture.ts). */
   leadPicture?: LeadPicture;
+  /** The web sources, without their text. */
+  web?: WebSource[];
+  /** "Search the web" under it. */
+  webAsk?: ChatMessage['webAsk'];
+  /** "Look it up online" under it (drawn on the last exchange only). */
+  lookupOffer?: boolean;
+  /** The note from memory it was drawn from. */
+  source?: NoteRef;
+  /** The task it handed off. */
+  task?: { id: string };
+  /** The answer was cut off by Stop. */
+  stopped?: boolean;
 };
+
+/**
+ * What of [m] is kept with its saved exchange, to be drawn again when the chat is loaded. Not
+ * kept, as it would be wrong later: Replace for text selected in another app (that app has moved
+ * on), Retry on a failure, the voice's mute button. The draft card is kept by draft-keep.ts, and
+ * comes back as not sent when it was still waiting.
+ */
+export function shownOf(m: Partial<ChatMessage>): Shown {
+  return {
+    ...(m.web?.length ? { web: savedWeb(m.web) } : {}),
+    ...(m.webAsk?.question ? { webAsk: m.webAsk } : {}),
+    ...(m.lookupOffer ? { lookupOffer: true } : {}),
+    ...(m.sourceRef ? { source: m.sourceRef } : {}),
+    ...(m.link ? { link: m.link } : {}),
+    ...(m.links?.length ? { links: m.links } : {}),
+    ...(m.media?.length ? { media: m.media } : {}),
+    ...(m.leadPicture ? { leadPicture: m.leadPicture } : {}),
+    ...(m.task ? { task: m.task } : {}),
+    ...(m.stopped ? { stopped: true } : {}),
+  };
+}
 
 export function parseShown(raw: string | null | undefined): Shown | undefined {
   if (!raw) return undefined;

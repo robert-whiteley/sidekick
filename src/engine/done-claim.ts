@@ -10,7 +10,7 @@
  */
 import { t } from '@/i18n';
 
-import { parseWho, WHO_SYSTEM, WHO_TOKENS, whoPrompt } from './who-did-logic';
+import { appDidIt } from './who-did-logic';
 
 const claimCase = (request: string, reply: string) =>
   `Request: ${JSON.stringify(request)}\nReply: ${JSON.stringify(reply)}\nClaims:`;
@@ -117,7 +117,7 @@ export async function plainClaim(request: string, text: string, ask: Ask): Promi
   if (!claims) return claims;
   const words = await ask(wordsPrompt(request), WORDS_SYSTEM, CLAIM_TOKENS).catch(() => '');
   if (parseClaim(words) === true) return false;
-  return parseWho(await ask(whoPrompt(request, text), WHO_SYSTEM, WHO_TOKENS).catch(() => ''));
+  return appDidIt(request, text, ask);
 }
 
 const doneCase = (request: string) => `Request: ${JSON.stringify(request)}\nDo:`;

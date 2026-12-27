@@ -172,6 +172,20 @@ class Downloads(private val context: Context) {
     fun ownTitles(ctx: Context): Set<String> =
       ctx.getSharedPreferences(OWN_PREFS, Context.MODE_PRIVATE).getStringSet(OWN_TITLES, emptySet()) ?: emptySet()
 
+    /** The ids of every download Sidekick started that the system still lists: it shows an app only its own. */
+    fun ownIds(ctx: Context): Set<Long> =
+      try {
+        val dm = ctx.getSystemService(DownloadManager::class.java)
+        val ids = mutableSetOf<Long>()
+        dm.query(DownloadManager.Query())?.use { c ->
+          val at = c.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)
+          while (c.moveToNext()) ids.add(c.getLong(at))
+        }
+        ids
+      } catch (e: Exception) {
+        emptySet()
+      }
+
     fun sha256Of(file: File): String {
       val md = MessageDigest.getInstance("SHA-256")
       file.inputStream().use { input ->

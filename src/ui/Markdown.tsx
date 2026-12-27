@@ -1,9 +1,17 @@
 import { memo, useMemo } from 'react';
-import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  type AccessibilityActionEvent,
+  Linking,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 import { useCopied } from './copy';
 import { Icon } from './Icon';
-import { type Align, parseMarkdown, type Span } from './markdown-logic';
+import { type Align, parseMarkdown, type Span, tableRowText } from './markdown-logic';
+import { SideScroll } from './SideScroll';
 import { Tappable } from './Tappable';
 import { AppText } from './Text';
 import { makeStyles, useColors } from './theme';
@@ -46,6 +54,26 @@ function Spans({ spans, codeBg }: { spans: Span[]; codeBg?: string }) {
   );
 }
 
+/**
+ * A data row as one item for a screen reader, naming its columns. A screen reader may not focus
+ * the links inside such an item, so each is also offered as one of the row's actions. A row with
+ * nothing in it is left as it is.
+ */
+function rowA11y(header: Span[][], row: Span[][]) {
+  const label = tableRowText(header, row);
+  if (!label) return undefined;
+  const links = row.flat().filter((x) => x.href);
+  return {
+    accessible: true,
+    accessibilityLabel: label,
+    accessibilityActions: links.map((x, i) => ({ name: `link${i}`, label: x.text })),
+    onAccessibilityAction: (e: AccessibilityActionEvent) => {
+      const link = links[Number(e.nativeEvent.actionName.slice('link'.length))];
+      if (link) openLink(link.href!);
+    },
+  };
+}
+
 /** A fenced code block: fixed-width, scrolls sideways (lines aren't wrapped), with Copy. */
 function CodeBlock(props: {
   text: string;
@@ -77,7 +105,7 @@ function CodeBlock(props: {
           </AppText>
         </Tappable>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.codeBody}>
+      <SideScroll showsHorizontalScrollIndicator contentContainerStyle={styles.codeBody}>
         <AppText
           variant="bodySmall"
           selectable={props.selectable}
@@ -85,7 +113,7 @@ function CodeBlock(props: {
         >
           {props.text}
         </AppText>
-      </ScrollView>
+      </SideScroll>
     </View>
   );
 }
@@ -200,7 +228,11 @@ export const Markdown = memo(function Markdown({
             const grid = (
               <View style={[s.table, wide && { minWidth: b.header.length * WIDE_CELL }]}>
                 {[b.header, ...b.rows].map((row, r) => (
-                  <View key={r} style={[styles.tr, r > 0 && s.rowLine, r === 0 && s.head]}>
+                  <View
+                    key={r}
+                    style={[styles.tr, r > 0 && s.rowLine, r === 0 && s.head]}
+                    {...(r > 0 ? rowA11y(b.header, row) : undefined)}
+                  >
                     {b.header.map((_, col) => (
                       <AppText
                         key={col}
@@ -221,9 +253,9 @@ export const Markdown = memo(function Markdown({
               </View>
             );
             return wide ? (
-              <ScrollView key={i} horizontal showsHorizontalScrollIndicator>
+              <SideScroll key={i} showsHorizontalScrollIndicator>
                 {grid}
-              </ScrollView>
+              </SideScroll>
             ) : (
               <View key={i}>{grid}</View>
             );

@@ -53,6 +53,8 @@ jest.mock('@/engine/llm', () => ({
   cancelLlm: jest.fn(),
   stopAnswer: () => mockStop(),
   answerOver: jest.fn(),
+  lastSignOfLife: () => 0,
+  readingPromptIn: () => false,
   holdBackground: jest.fn(),
   releaseBackground: jest.fn(),
   holdSideReads: jest.fn(),
@@ -115,7 +117,10 @@ jest.mock('@/memory/store', () => ({
   learnOwnerVoice: async () => {},
   syncOwnerVoice: async () => {},
   forgetUnagreedVoices: async () => 0,
+  saveShown: (...a: unknown[]) => mockSaveShown(...a),
+  dropShownOffers: async () => {},
 }));
+const mockSaveShown = jest.fn(async (..._a: unknown[]) => {});
 jest.mock('@/features/ask/LiveConversation', () => ({ LiveConversation: () => null }));
 const mockOpenSearch = jest.fn(async (_query: string, _question: string) => {});
 jest.mock('@/features/ask/WebLookupUi', () => ({
@@ -184,6 +189,31 @@ test('sending adds the question and the answer to the chat', async () => {
   expect(await screen.findByText('A red car.')).toBeTruthy();
   expect(screen.getByText('what car?')).toBeTruthy();
   expect(mockAnswer.mock.calls[0][3]).toMatchObject({ offTheRecord: false });
+});
+
+test('what the answer showed is kept with the saved exchange: sources, search, file buttons', async () => {
+  const web = [{ name: 'Wikipedia', title: 'Lima', url: 'https://w.example', text: 'Long' }];
+  const base = { usedPhoto: null, sources: [], ms: 1, ttftMs: 1 };
+  mockAnswer.mockResolvedValueOnce({ ...base, text: 'Lima.', web, webLink: true, momentId: 41 });
+  // A file's answer: saved, but not one Try again can take back.
+  const links = [{ label: 'Save', open: 'savedoc:x' }];
+  mockAnswer.mockResolvedValueOnce({ ...base, text: 'Made.', links, local: true, savedId: 42 });
+  mockSaveShown.mockClear();
+  await render(<AskScreen />);
+  await screen.findByText('Level 2, by the lift.');
+  for (const [q, a] of [
+    ['capital of Peru?', 'Lima.'],
+    ['make a file', 'Made.'],
+  ]) {
+    await fireEvent.changeText(screen.getByPlaceholderText('Ask Sidekick'), q);
+    await fireEvent.press(screen.getByLabelText('Send'));
+    await screen.findByText(a);
+  }
+  await waitFor(() => expect(mockSaveShown).toHaveBeenCalledTimes(2));
+  expect(mockSaveShown.mock.calls).toEqual([
+    [41, { web: [{ ...web[0], text: '' }], webAsk: { question: 'capital of Peru?' } }],
+    [42, { links }],
+  ]);
 });
 
 test('long-press send no longer goes Off the record (that is in the menu); Return is a new line', async () => {
@@ -874,6 +904,11 @@ test('with a file attached the request is still sorted: a setting is changed, no
   await fireEvent.press(screen.getByLabelText('Send'));
   expect(await screen.findByText('Spoken answers are off.')).toBeTruthy();
   expect(mockAnswer.mock.calls[0][3]).toMatchObject({ attached: true });
+  // The file's own words go with it, so a question can be read against them (docked-logic.ts).
+  expect(mockAnswer.mock.calls[0][3].fileGist('what does it say?')).toMatchObject({
+    name: 'notes.pdf',
+    begins: expect.stringMatching(/./),
+  });
   expect(mockShared).not.toHaveBeenCalled();
   // No phone tool chosen: answered about the file.
   mockAnswer.mockImplementation(async () => ({

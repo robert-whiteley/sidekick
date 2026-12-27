@@ -14,10 +14,24 @@
  *   and Google Tasks sync runs (when switched on).
  * Nothing is sent to anyone without a Send tap or "send it" on a visible draft.
  */
+import { noSuchEvent } from './clarify-logic';
+import {
+  CLOSED_ADDED,
+  CLOSED_AGAIN,
+  CLOSED_ASK,
+  CLOSED_DONE,
+  CLOSED_GONE,
+  CLOSED_SAME,
+  closedCard,
+} from './closed-card';
+import { draftButton } from './draft-button';
+import { onlyTimeOfDay } from './move-time-logic';
+import { type DraftWord, draftWord } from './draft-word';
 import { friendlyMessage } from './friendly-error';
 import { keptDraftChanged } from './draft-keep';
 import { Linking, PermissionsAndroid, Platform } from 'react-native';
 import { parseWhen } from '@/memory/followup-logic';
+import { stoppedReply, whereToGo } from './query-check';
 import { onFollowupsChange } from '@/memory/followups';
 import * as outbox from '@/memory/outbox';
 import { sendToLens } from '@/integrations/lens';
@@ -46,7 +60,7 @@ import {
 } from '@/integrations/calendar-logic';
 import { cancelOwnTimers, ownTimersLeft, startOwnTimer } from './own-timer';
 import { daysText } from '@/integrations/alarm-logic';
-import { clockLink, conversationLink, eventLink } from '@/integrations/open-item';
+import { isGone, clockLink, conversationLink, eventLink } from '@/integrations/open-item';
 import { findContact } from '@/integrations/contacts';
 import { askWhichContact } from './clarify';
 import { newContactSummary, parseBirthday } from '@/integrations/contact-edit-logic';
@@ -61,7 +75,7 @@ import {
 } from '@/integrations/messages';
 import { iosCall, iosNavigate } from '@/integrations/ios-links';
 import { integrationsNative, messageThreads, nowPlaying } from '@/integrations/native';
-import { doneText, notificationsOf } from './missed-logic';
+import { doneText, noneText, notificationsOf } from './missed-logic';
 import { iphoneMedia, iphoneNowPlaying } from '@/integrations/media-apps';
 import { seekSeconds } from '@/integrations/media-apps-logic';
 import {
@@ -158,7 +172,13 @@ class Drafts {
       const cancelled = { ...d, status: 'cancelled' } as Draft;
       this.put(cancelled);
       noteDraft(cancelled);
+      noteClosed(cancelled, 'cancelled');
     }
+  }
+  /** A draft never shown (its change could not be made): gone, with nothing to record. */
+  drop(id: string) {
+    this.items = this.items.filter((d) => d.id !== id);
+    this.emit();
   }
   subscribe(l: Listener): () => void {
     this.listeners.add(l);
@@ -174,6 +194,11 @@ class Drafts {
 }
 
 export const drafts = new Drafts();
+
+/** The card just gone, for the next message (closed-card.ts). */
+function noteClosed(d: Draft, how: 'cancelled' | 'done') {
+  if (d.kind !== 'lens') closedCard.set({ text: readBackText(d), how, draft: d.id });
+}
 
 let seq = 0;
 const newId = () => `draft-${Date.now().toString(36)}-${++seq}`;
@@ -227,7 +252,10 @@ export function draftSummary(d: Draft, asked?: 'countdown' | 'instant' | 'ask'):
         ));
   // A photo leaves the phone only on the tap: no countdown, no read-back, no "send it" by voice.
   if (d.kind === 'lens')
-    return 'This is a reverse image search: it sends the photo to Google Lens, outside your phone, and you read the results there (I cannot see them). DuckDuckGo has no reverse image search. Tap Search with Google Lens to go ahead, or Cancel.';
+    return (
+      'This is a reverse image search: it sends the photo to Google Lens, outside your phone, and you read the results there (I cannot see them). DuckDuckGo has no reverse image search. Tap ' +
+      `${draftButton(d)} to go ahead, or Cancel.`
+    );
   // Photos and files are never counted down, read back or sent at once: the card says what goes
   // and who chooses the recipient, and waits for Send.
   if (hasFiles(d)) mode = 'ask';
@@ -247,18 +275,23 @@ export function draftSummary(d: Draft, asked?: 'countdown' | 'instant' | 'ask'):
     ? ` It ${sendsAtText(d.scheduledAt, new Date()).replace(/^Sends/, 'sends')}.`
     : '';
   const what = d.kind === 'event' ? 'event' : d.kind;
+  const moved = d.kind === 'event' && !!d.fields.eventId;
   if (!noRecipient && mode === 'instant')
     return d.kind === 'event'
-      ? 'Adding the event to your calendar now.'
+      ? moved
+        ? 'Saving the change to your calendar now.'
+        : 'Adding the event to your calendar now.'
       : d.kind === 'call'
         ? 'Calling now.'
         : `${d.scheduledAt ? 'Scheduling' : 'Sending'} the ${what} now.${sched}`;
   if (!noRecipient && mode === 'countdown') {
-    const verb = d.kind === 'event' ? 'added' : d.kind === 'call' ? 'made' : 'sent';
+    const verb =
+      d.kind === 'event' ? (moved ? 'saved' : 'added') : d.kind === 'call' ? 'made' : 'sent';
     return `Here's the ${what}; it's ${d.scheduledAt ? 'scheduled' : verb} in ${AUTO_SEND_MS / 1000} seconds unless you tap Cancel.${sched}`;
   }
-  const verb =
-    d.kind === 'event' ? 'Tap Add' : d.kind === 'call' ? 'Tap Call' : 'Tap Send or say "send it"';
+  // The button's own label, so the sentence never names one the card does not have.
+  const says = d.kind === 'event' || d.kind === 'call' ? '' : ' or say "send it"';
+  const verb = `Tap ${draftButton(d)}${says}`;
   return `Here's the ${what}${filesNote ? ` with ${filesNote.what}` : ''}. ${filesNote ? `${filesNote.note} ` : ''}${verb} when it looks right.${sched}${missing}`;
 }
 
@@ -536,6 +569,12 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       };
     }
     case 'navigate': {
+      // Where a private person lives is looked up by no maps app either (query-check.ts).
+      // a saved contact's home is their address in the contacts.
+      const to = await whereToGo(intent.destination);
+      if (to === null)
+        return { kind: 'reply', done: false, text: await stoppedReply(intent.destination) };
+      intent = { ...intent, destination: to };
       if (!native && Platform.OS === 'ios') return iosNavigate(intent.destination, intent.mode);
       if (!native) return notOnPhone();
       if (!isOn('maps', 'navigate')) return off('Directions');
@@ -624,9 +663,11 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       if (!done)
         return {
           kind: 'reply',
-          text: intent.who
-            ? `No notifications from ${intent.who} to ${intent.do}.`
-            : 'No notifications to clear.',
+          text: noneText(
+            intent.do,
+            intent.who,
+            messageThreads(false).map((t) => t.app),
+          ),
         };
       return { kind: 'reply', text: doneText(intent.do, done, intent.who, intent.minutes) };
     }
@@ -649,7 +690,8 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       if (!native) return notOnPhone();
       if (!isOn('messages', 'reply')) return off('Replying to messages');
       if (!native.notificationAccess()) return needNotificationAccess('reply to messages');
-      const threads = readThreads();
+      // One whose text and sender the phone hides is nobody to answer.
+      const threads = readThreads().filter((x) => !x.hidden);
       // A bare "reply …" right after a message was read aloud answers that one.
       const heard = !intent.name ? lastReadThread(t) : null;
       const thread =
@@ -789,6 +831,13 @@ export async function planTelephony(tel: TelephonyAsk, now: Date): Promise<Plann
   return { kind: 'draft', draft };
 }
 
+/** Whether the calendar can be read and holds no event of the name [what] (none said: false). */
+export async function noEventNamed(what: string, now: Date): Promise<boolean> {
+  if (!what.trim() || !isOn('calendar', 'write')) return false;
+  if (!(await calendarAllowed(false).catch(() => false))) return false;
+  return (await findEvent(what, now.getTime()).catch(() => undefined)) === null;
+}
+
 /**
  * "Move the dentist to 4pm", "rename my 3pm meeting to Budget review", "the dentist is at Smile
  * Clinic now": [what] and [when] as the model read them (tools.ts), with a new title or place.
@@ -809,15 +858,22 @@ export async function moveEventTo(
   if (!(await calendarAllowed(false)))
     return needAccess('calendar', 'move events in your calendar');
   const ev = await findEvent(what, now.getTime());
-  if (!ev) return { kind: 'reply', text: `I can't find "${what}" in your calendar.` };
+  if (!ev) return { kind: 'reply', text: noSuchEvent(what) };
   const len = ev.end - ev.start;
+  // Only a time of day said ("to 4"): the event stays on its own day.
+  const at = to && !to.allDay ? new Date(to.at) : null;
   const start = !to
     ? ev.start
-    : to.allDay && !ev.allDay
-      ? new Date(
-          new Date(to.at).setHours(new Date(ev.start).getHours(), new Date(ev.start).getMinutes()),
-        ).getTime()
-      : to.at;
+    : at && onlyTimeOfDay(when, now)
+      ? new Date(ev.start).setHours(at.getHours(), at.getMinutes(), 0, 0)
+      : to.allDay && !ev.allDay
+        ? new Date(
+            new Date(to.at).setHours(
+              new Date(ev.start).getHours(),
+              new Date(ev.start).getMinutes(),
+            ),
+          ).getTime()
+        : to.at;
   const draft = makeDraft(
     'event',
     'calendar',
@@ -1124,6 +1180,28 @@ export function readBackDone(id: string, now = Date.now()) {
   autoSend(id, 'countdown', now, READ_BACK_REPLY_MS + (mode === 'instant' ? 0 : AUTO_SEND_MS));
 }
 
+/** What is said when words did not clearly say to send: the draft stays for a tap. */
+export const LEFT_WAITING =
+  'Not sent. The draft is still here: tap the button on it when you’re ready, or Cancel.';
+
+/**
+ * What [said] tells the app to do with the waiting draft (draft-word.ts), read before any send or
+ * change that was said and not tapped: only a clear send sends, and a refusal changes nothing.
+ */
+export async function saidOfDraft(said: string): Promise<DraftWord | null> {
+  const d = drafts.latestOpen();
+  if (!d) return 'send'; // Nothing waits: nothing is sent, and the reply says so.
+  return draftWord(readBackText(d), said, async (prompt, system, maxTokens) => {
+    const r = await askLlm(prompt, null, () => {}, {
+      system,
+      maxTokens,
+      scratch: true,
+      diskSystem: true,
+    });
+    return r.text;
+  });
+}
+
 async function confirmFromLlm(
   text: string,
   heard: string,
@@ -1155,6 +1233,7 @@ export async function answerReadBack(
   const r = await confirmFromLlm(awaiting.text, heard, new Date(now));
   if (!r) return null;
   if (r.kind === 'yes') {
+    if ((await saidOfDraft(heard)) !== 'send') return { kind: 'reply', text: LEFT_WAITING };
     awaiting = null;
     const done = await runAction(id);
     return {
@@ -1167,6 +1246,8 @@ export async function answerReadBack(
     drafts.cancel(id);
     return { kind: 'reply', text: 'Cancelled.' };
   }
+  // A refusal read as new words for the draft: nothing of it is written in.
+  if ((await saidOfDraft(heard)) === 'not') return { kind: 'reply', text: LEFT_WAITING };
   const change: DraftChange | null =
     r.kind === 'to' ? { to: r.text } : r.kind === 'change' ? r.change : null;
   if (change) {
@@ -1269,6 +1350,72 @@ export async function changeOpenDraft(
   return { kind: 'reply', text: `Changed. ${readBackText(next)}` };
 }
 
+const CHANGES = ['to', 'subject', 'text', 'day', 'time', 'ampm', 'title', 'place'] as const;
+
+/**
+ * A message about a draft that is gone, as the draft tool's arguments read it ([args]; null when
+ * they gave nothing): the plan it makes. Never a send.
+ */
+export async function closedDraftPlan(
+  id: string,
+  args: Record<string, unknown> | null,
+  now: Date,
+): Promise<PlannedAction> {
+  const sent = drafts.get(id)?.status === 'sent';
+  if (args?.do === 'cancel')
+    return { kind: 'reply', text: sent ? CLOSED_DONE : CLOSED_GONE, done: false };
+  const c = Object.fromEntries(
+    CHANGES.flatMap((k) => {
+      const v = args?.[k];
+      return typeof v === 'string' && v.trim() ? [[k, v.trim()]] : [];
+    }),
+  );
+  if (args?.do !== 'send' && !Object.keys(c).some((k) => k !== 'ampm'))
+    return { kind: 'reply', text: sent ? CLOSED_DONE : CLOSED_ASK, done: false };
+  return changeClosedDraft(id, c, now);
+}
+
+/**
+ * A change to a draft that is gone ([c]: the parts said; none: the draft itself after all). A
+ * cancelled one comes back as a new card with the change; an event already added comes as a change
+ * to that event. Both wait for a tap, whatever the sending setting. What was sent cannot be
+ * changed, and that is said.
+ */
+async function changeClosedDraft(id: string, c: DraftChange, now: Date): Promise<PlannedAction> {
+  const old = drafts.get(id);
+  if (!old) return { kind: 'reply', text: CLOSED_ASK, done: false };
+  const added = old.status === 'sent' && old.kind === 'event' ? old.link?.open : undefined;
+  const eventId = added?.startsWith('event:') && !isGone(added) ? added.slice(6) : undefined;
+  if (old.status === 'sent' && !eventId) return { kind: 'reply', text: CLOSED_DONE, done: false };
+  const { scheduledAt, ...rest } = old;
+  const next = {
+    ...rest,
+    id: newId(),
+    status: 'draft',
+    at: now.getTime(),
+    sendAt: undefined,
+    note: undefined,
+    link: undefined,
+    ...(scheduledAt && scheduledAt > now.getTime() ? { scheduledAt } : {}),
+    fields:
+      old.kind === 'event' && eventId
+        ? { ...old.fields, eventId, ...(c.title || c.place ? { was: old.fields.title } : {}) }
+        : old.fields,
+  } as Draft;
+  drafts.put({ ...next, title: titleFor(next) } as Draft);
+  const wrong = Object.keys(c).length ? await changeDraft(next.id, c, now) : null;
+  const same = wrong === ALREADY_SO || !Object.keys(c).length;
+  if (wrong && wrong !== ALREADY_SO) {
+    drafts.drop(next.id);
+    return { kind: 'reply', text: `${wrong} ${CLOSED_ASK}`, done: false };
+  }
+  return {
+    kind: 'draft',
+    draft: drafts.get(next.id)!,
+    again: eventId ? CLOSED_ADDED : same ? CLOSED_SAME : CLOSED_AGAIN,
+  };
+}
+
 // --- Running an approved draft ---
 
 function finish(d: Draft, status: Draft['status'], note: string, link?: ItemLink): Draft {
@@ -1276,6 +1423,7 @@ function finish(d: Draft, status: Draft['status'], note: string, link?: ItemLink
   drafts.put(next);
   // The one place a draft reaches its result: the record of what Sidekick did (activity.ts).
   noteDraft(next);
+  if (status === 'sent') noteClosed(next, 'done');
   return next;
 }
 
@@ -1334,6 +1482,17 @@ export function autoSend(
       if (cur?.status === 'draft' && cur.sendAt) void runAction(id);
     }, delayMs),
   );
+}
+
+/**
+ * The person said something while a draft waits: an event's countdown stops before the words are
+ * read, so a "don't" the model takes for something else, or reads after the countdown's end, is
+ * never followed by the event being added. The draft then waits for a tap or a yes.
+ */
+export function holdWaitingDraft() {
+  if (readBackFallback) clearTimeout(readBackFallback);
+  readBackFallback = null;
+  for (const id of [...timers.keys()]) holdDraft(id);
 }
 
 /** Editing a draft stops its countdown: the user is taking over. */

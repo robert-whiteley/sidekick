@@ -17,7 +17,7 @@ import { CASES } from './whodid-cases';
 
 test('whodid', async () => {
   const rp = new Replay();
-  const rows: { id: string; who: string; held: boolean; before: boolean; now: boolean | null; q: string; a: string }[] = []; // prettier-ignore
+  const rows: { id: string; who: string; held: boolean | 2; before: boolean; now: boolean | null; q: string; a: string }[] = []; // prettier-ignore
   for (const c of CASES) {
     if (c.held && process.env.BENCH_NO_HELD === '1') continue;
     const ask = rp.ask(c.id);
@@ -26,7 +26,7 @@ test('whodid', async () => {
     rows.push({ ...c, before, now: await plainClaim(c.q, c.a, ask) });
   }
   rp.finish(() => {
-    const part = (held: boolean) =>
+    const part = (held: boolean | 2) =>
       (['before', 'now'] as const)
         .map((k) => {
           const of = (who: string) => rows.filter((r) => r.held === held && r.who === who);
@@ -34,7 +34,7 @@ test('whodid', async () => {
         })
         .join('; ');
     return {
-      line: `whodid: held back: ${part(true)} | seen: ${part(false)}`,
+      line: `whodid: held back (24 Dec): ${part(2)} | first held-back set, seen by now: ${part(true)} | seen: ${part(false)}`,
       result: {
         rows,
         log: rows.map((r) => `${r.id} before ${r.before} now ${r.now} | ${r.q} | ${r.a}`),

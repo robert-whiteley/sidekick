@@ -1,5 +1,6 @@
 import { ACT_SYSTEM, actPrompt, parseAct } from '@/engine/act-logic';
 import { notDone, settledAnswer } from '@/engine/done-claim';
+import { WHO_OR_EVENT_SYSTEM, WHO_SYSTEM } from '@/engine/who-did-logic';
 
 test('one letter, and nothing else, is read', () => {
   expect(['A', 'B', ' C.', '"N"'].map(parseAct)).toEqual(['all', 'last', 'other', 'none']);
@@ -14,7 +15,11 @@ test('the exchange before goes in only when there is one', () => {
 
 test('told to act and no tool picked: a claim is replaced, any other answer is left as it is', async () => {
   const ask = (claims: string) => async (_p: string, system: string) =>
-    /asks? the assistant to write/.test(system) ? 'no' : claims;
+    /asks? the assistant to write/.test(system)
+      ? 'no'
+      : [WHO_SYSTEM, WHO_OR_EVENT_SYSTEM].includes(system)
+        ? 'ASSISTANT'
+        : claims;
   const o = { told: false, picked: false };
   expect(await settledAnswer('q', 'All gone.', { ...o, ask: ask('yes') })).toBe(notDone());
   expect(await settledAnswer('q', 'All gone.', { ...o, ask: ask('hm') })).toBe(notDone());

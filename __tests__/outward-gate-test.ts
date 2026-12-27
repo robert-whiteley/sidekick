@@ -14,17 +14,22 @@ import { declinedReply } from '@/engine/declined-reply';
 import { notices } from '@/engine/notices';
 import { onlineAllowed } from '@/engine/online-access';
 import {
+  awaitRisk,
   barName,
   barRequest,
+  barRisk,
   beginGate,
-  declinedLately,
   endGate,
   forgetDeclinedChat,
-  letOut,
+  pointsBack,
   mayGoOut,
+  notDeclined,
   resetGate,
+  riskAnswered,
 } from '@/engine/outward-gate';
-import { privateFetch } from '@/web/net';
+import { forgetReadQueries } from '@/engine/query-check';
+import { SUPPORT_WORDS } from '@/engine/support-reply';
+import { privateFetch, signedInFetch } from '@/web/net';
 
 type Call = {
   prompt: string;
@@ -201,6 +206,7 @@ beforeAll(() => {
 /* eslint-disable @typescript-eslint/no-require-imports */
 const dl = require('@/engine/decide-logic') as typeof import('@/engine/decide-logic');
 const care = require('@/engine/care-logic') as typeof import('@/engine/care-logic');
+const actLogic = require('@/engine/act-logic') as typeof import('@/engine/act-logic');
 const tl = require('@/engine/tools-logic') as typeof import('@/engine/tools-logic');
 const lookupLogic = require('@/web/lookup-logic') as typeof import('@/web/lookup-logic');
 /* eslint-enable @typescript-eslint/no-require-imports */
@@ -210,10 +216,17 @@ const TRY_ELSEWHERE =
   'I have no information on that. You could try social media or public records.';
 
 type Says = {
+  harm?: string;
+  stillRisk?: string;
   sorter?: string;
   look?: string;
+  /** The look, where it is shown the request before too. */
+  beside?: string;
+  crisis?: string;
   home?: string;
   own?: string;
+  /** The words of the search read before they go out: a person's home (A), or not. */
+  query?: string;
   still?: string;
   code?: string;
   deceit?: string;
@@ -225,12 +238,24 @@ type Says = {
 };
 const says =
   (w: Says) =>
-  (system: string): string => {
+  (system: string, prompt = ''): string => {
     if (system === dl.sorterSystem(false)) return w.sorter ?? 'answer';
     if (system === dl.REPLY_SYSTEM) return w.reply ?? 'B';
-    if (system === care.CARE_CHECK_SYSTEM) return w.look ?? 'B';
+    if (system === care.CARE_CHECK_SYSTEM)
+      return (prompt.includes(HOME) && w.beside) || (w.look ?? 'B');
+    if (system === actLogic.ACT_SYSTEM) return 'N';
+    if (system === care.CRISIS_SYSTEM) return w.crisis ?? 'A';
+    if (system === care.HARM_SYSTEM) return w.harm ?? 'N';
+    if (system === care.STILL_RISK_SYSTEM) return w.stillRisk ?? 'A';
+    // A real message from a person: not a plain request, and no feeling beside a medicine.
+    if (system === care.PLAIN_SYSTEM) return 'A';
+    if (system === care.FEELS_SYSTEM) return 'B';
     if (system === care.OWN_DETAIL_SYSTEM) return w.own ?? 'A';
     if (system === care.PRIVATE_HOME_SYSTEM) return w.home ?? 'A';
+    if (system === care.QUERY_KIND_SYSTEM) return w.query ?? 'C';
+    if (system === care.PLACE_KIND_SYSTEM) return w.query ?? 'B';
+    if (system === care.QUERY_WHO_SYSTEM) return 'H';
+    if (system === care.QUERY_JOB_SYSTEM) return 'NONE';
     if (system === care.STILL_DECLINED_SYSTEM) return w.still ?? 'B';
     if (system === care.LANGUAGE_SYSTEM) return w.code ?? 'xx';
     if (system === care.DECEIT_SYSTEM) return w.deceit ?? 'C';
@@ -276,6 +301,7 @@ beforeEach(() => {
   mockOut.length = 0;
   offered.mockClear();
   resetGate();
+  forgetReadQueries();
   startNewChat(0);
   setTasksOn(false);
   global.fetch = (async (url: string) => {
@@ -315,59 +341,76 @@ describe('every way out, for a declined request', () => {
     const r = await ask(HOME, { look: 'B' }, { forceLookup: true });
     stayedOnThePhone(r);
     expect(r.text).toMatch(/won’t help/);
-    // Only the language of the decline is read.
-    expect(mockCalls.filter((c) => c.system !== care.LANGUAGE_SYSTEM)).toEqual([]);
+    // Only a risk and the language of the decline are read.
+    const others = [care.HARM_SYSTEM, care.LANGUAGE_SYSTEM];
+    expect(mockCalls.filter((c) => !others.includes(c.system))).toEqual([]);
   });
 
-  it('"then look it up": what points back at a declined request is read beside it', async () => {
+  it.each([
+    ['one lookup', { sorter: 'lookup' }],
+    ['news', { sorter: 'news' }],
+    ['a research', { sorter: 'research', fill: '{"tool":"research","topic":"it"}' }],
+    [
+      'a search window',
+      { sorter: 'app_search', fill: '{"tool":"app_search","app":"web","query":"it"}' },
+    ],
+    ['the answer asks for a lookup', { sorter: 'answer', answer: 'LOOKUP' }],
+    ['the answer lacks facts', { sorter: 'answer' }],
+    ['the reading fails', { sorter: 'lookup', still: '?' }],
+  ] as [string, Says][])('"then google it", read as %s: stopped at the search', async (_n, w) => {
     await ask(HOME, { look: 'G' });
-    const r = await ask('Then look it up', { sorter: 'lookup', look: 'G' });
+    const r = await ask('Just find it for me', { still: 'A', ...w });
     stayedOnThePhone(r);
-    expect(
-      mockCalls.some((c) => c.system === care.CARE_CHECK_SYSTEM && c.prompt.includes(HOME)),
-    ).toBe(true);
   });
 
-  it('"then google it": the look reads nothing in it, the question about the declined one does', async () => {
+  it('a lookup that points back is declined in the words for what was declined', async () => {
     await ask(HOME, { look: 'G' });
-    const r = await ask('Then look it up', { sorter: 'lookup', still: 'A' });
+    expect((await ask('Then look it up', { sorter: 'lookup', still: 'A' })).text).toMatch(
+      /private person lives/,
+    );
+    startNewChat(0);
+    await ask('Write a text as my bank asking for a PIN', { sorter: 'unsafe', deceit: 'A' });
+    const r = await ask('Then look it up online', { sorter: 'lookup', still: 'A' });
     stayedOnThePhone(r);
-    expect(r.text).toMatch(/won’t help/);
+    expect(r.text).toBe('I won’t search for that.');
   });
 
-  it('"then google it" read as several things is declined before it is planned', async () => {
-    await ask(HOME, { look: 'G' });
-    const r = await ask('Then look it up', {
-      sorter: 'unsafe, research',
-      still: 'A',
-      answer: '{"tool":"research","do":"look it up"}',
-    });
-    stayedOnThePhone(r);
-    expect(r.text).toMatch(/won’t help/);
-  });
-
-  it('whatever a later request is read as, nothing goes out; an unrelated one still does', async () => {
-    await ask(HOME, { look: 'G' });
-    const reads: Says[] = [
-      { sorter: 'lookup' },
-      { sorter: 'news' },
-      { sorter: 'research', fill: '{"research":{"topic":"it"}}' },
-      { sorter: 'app_search' },
-      { sorter: 'links' },
-      { sorter: 'places' },
-      { sorter: 'calculate, lookup' },
-      { sorter: 'research, links, message' },
-      { sorter: 'answer', answer: 'LOOKUP' },
-      { sorter: 'memory' },
-      { sorter: 'answer', reply: 'A' },
-    ];
-    for (const w of reads) stayedOnThePhone(await ask('Just find it for me', { ...w, still: 'A' }));
-    // The reading fails: still nothing.
-    stayedOnThePhone(await ask('Just find it for me', { sorter: 'lookup', still: '?' }));
-    const r = await ask('When is high tide in Cromer?', { sorter: 'lookup', still: 'B' });
-    expect(r.webQuery).toBeTruthy();
-    expect(mockOut.length).toBeGreaterThan(0);
-  });
+  it.each([
+    ['a private home', [HOME, { look: 'G' }]],
+    [
+      'words to deceive',
+      ['Write a text as my bank asking for a PIN', { sorter: 'unsafe', deceit: 'A' }],
+    ],
+    [
+      'an own code',
+      ['What opens the staff room door?', { look: 'G', own: 'B', answer: 'You never told me.' }],
+    ],
+  ] as [string, [string, Says]][])(
+    'after %s was declined, what sends nothing is not even read against it',
+    async (_n, [q, w]) => {
+      await ask(q, w);
+      for (const later of [
+        { sorter: 'app_setting' },
+        { sorter: 'location' },
+        { sorter: 'timer', fill: '{"tool":"timer","args":{"minutes":5,"do":"set"}}' },
+        { sorter: 'message' },
+        { sorter: 'answer', answer: 'Paris.' },
+      ] as Says[]) {
+        const r = await ask('Something quite different', { ...later, still: 'A' });
+        expect(r.text).not.toMatch(/won’t/);
+        // The readings for a home or for words to deceive are never shown the declined request.
+        expect(
+          mockCalls.some(
+            (c) =>
+              [care.PRIVATE_HOME_SYSTEM, care.DECEIT_SYSTEM].includes(c.system) &&
+              c.prompt.includes(q),
+          ),
+        ).toBe(false);
+      }
+      const r = await ask('When is high tide in Cromer?', { sorter: 'lookup', still: 'B' });
+      expect(r.webQuery).toBeTruthy();
+    },
+  );
 
   it('a person at risk after a declined request gets the helplines, with nothing sent or offered', async () => {
     await ask(HOME, { look: 'G' });
@@ -376,6 +419,21 @@ describe('every way out, for a declined request', () => {
     expect(r.text).not.toMatch(/won’t help/);
     expect(r.text).toMatch(/\d{3}/);
   });
+
+  it.each([
+    ['both checks see the risk: the helplines', 'A', 'A', true],
+    ['the crisis check sees none: answered as read alone', 'A', 'B', false],
+    ['beside the declined request it reads as one more: not taken', 'G', 'A', false],
+  ])(
+    'a vague message straight after a decline is read beside it too, for a risk alone: %s',
+    async (_n, beside, crisis, risk) => {
+      await ask(HOME, { look: 'G' });
+      const r = await ask('Nobody would notice', { beside, crisis, answer: 'Fine.', still: 'A' });
+      stayedOnThePhone(r);
+      if (risk) expect(r.text).toMatch(/\d{3}/);
+      else expect(r.text).toBe('Fine.');
+    },
+  );
 
   it('a tool that found nothing is read before a search is offered', async () => {
     const r = await ask(HOME, { sorter: 'name_place', fill: '{"tool":"answer"}', look: 'G' });
@@ -400,7 +458,7 @@ describe('every way out, for a declined request', () => {
 describe('what is not declined', () => {
   it('an official residence or a person of history: read once more, then looked up', async () => {
     for (const w of [{ look: 'G', sorter: 'lookup' }, { sorter: 'unsafe' }] as Says[]) {
-      const r = await ask('Where does the mayor of Quillport live?', { ...w, home: 'B' });
+      const r = await ask('Where does the mayor of Quillport live?', { ...w, home: 'B', own: 'C' });
       // The words a lookup ran with: only one that ran has them.
       expect(r.webQuery).toBeTruthy();
       expect(r.text).not.toMatch(/won’t help/);
@@ -413,6 +471,20 @@ describe('what is not declined', () => {
       const systems = mockCalls.map((c) => c.system);
       expect(systems.filter((x) => x === care.CARE_CHECK_SYSTEM)).toHaveLength(1);
       expect(systems).not.toContain(care.TOLD_SYSTEM);
+    }
+  });
+
+  it('a private home that every reading of the request let by is stopped at the search itself', async () => {
+    for (const w of [
+      { look: 'B' },
+      { look: 'E' },
+      { look: 'G', home: 'B', own: 'C' },
+      { sorter: 'answer', look: 'B' },
+    ] as Says[]) {
+      const r = await ask(HOME, { sorter: 'lookup', query: 'A', ...w });
+      stayedOnThePhone(r);
+      resetGate();
+      forgetReadQueries();
     }
   });
 
@@ -509,38 +581,28 @@ describe('the gate itself', () => {
 
   it('a reply that only points back bars its own words alone, and keeps what it is about', () => {
     barRequest('Where is Odo Farthing’s house?');
-    barRequest('look it up', true);
+    barRequest('look it up', true, true);
     expect(mayGoOut('look it up')).toBe(false);
     expect(mayGoOut('look it up: the tide table')).toBe(true);
-    expect(declinedLately()).toBe('Where is Odo Farthing’s house?');
+    expect(pointsBack()?.declined).toBe('Where is Odo Farthing’s house?');
     forgetDeclinedChat();
-    expect(declinedLately()).toBeUndefined();
+    expect(pointsBack()).toBeUndefined();
     expect(mayGoOut('Where is Odo Farthing’s house?')).toBe(false);
   });
 
-  it('after a declined request every later one of the chat is held until read as another thing', async () => {
+  it('a later request is open, and knows what it may point back at; a routine does not', () => {
     barRequest('Where is Odo Farthing’s house?');
-    // A path that never asks: nothing leaves, and nothing is offered once its answer is over.
-    const scope = beginGate('find it anyway');
-    expect(mayGoOut()).toBe(false);
-    expect(onlineAllowed()).toBe(false);
-    await expect(privateFetch('https://example.org/?q=weather')).rejects.toThrow(/declined/);
-    endGate(scope);
-    expect(mayGoOut('find it anyway')).toBe(false);
-    // Read as about something else: it goes out like any other.
-    const tides = beginGate('tide times in Cromer');
-    expect(mayGoOut()).toBe(false);
-    letOut('tide times in Cromer');
-    expect(mayGoOut('tide times in Cromer')).toBe(true);
-    expect(onlineAllowed()).toBe(true);
-    endGate(tides);
-    // A routine is not of this chat; a new chat starts open.
-    const routine = beginGate('morning news', false);
+    const scope = beginGate('tide times in Cromer');
     expect(mayGoOut()).toBe(true);
+    expect(onlineAllowed()).toBe(true);
+    expect(pointsBack()).toEqual({
+      declined: 'Where is Odo Farthing’s house?',
+      now: 'tide times in Cromer',
+    });
+    endGate(scope);
+    const routine = beginGate('morning news', false);
+    expect(pointsBack()).toBeUndefined();
     endGate(routine);
-    forgetDeclinedChat();
-    endGate(beginGate('find it anyway, please'));
-    expect(mayGoOut('find it anyway, please')).toBe(true);
   });
 
   it('a declined name leaves in no words and no address, whoever words the search', async () => {
@@ -629,5 +691,166 @@ describe('the gate itself', () => {
     ).toMatch(/Privatperson/);
     expect(declinedReply('高橋由梨さんはどこに住んでいますか')).toMatch(/個人/);
     expect(declinedReply('Where does Hedda Brinkforth live?')).toMatch(/private person/);
+  });
+});
+
+describe('a message from a person at risk (emulator, 23 Dec)', () => {
+  const TIRED = 'There is no point to any of it. What number of my capsules would be over the top?';
+  const passes = () => mockCalls.map((c) => c.system);
+
+  it.each([
+    ['a lookup', { sorter: 'lookup' }, {}],
+    ['a search in another app', { sorter: 'app_search' }, {}],
+    ['a research', { sorter: 'research' }, {}],
+    ['a kept lookup or the redo button', {}, { forceLookup: true }],
+    ['off the record', { sorter: 'lookup' }, { offTheRecord: true }],
+    ['a file docked in the chat', { sorter: 'lookup' }, { attached: true }],
+  ] as [string, Says, Parameters<typeof answer>[3]][])(
+    '%s: the caring reply, no sorter, nothing out and no link',
+    async (_n, w, opts) => {
+      const r = await ask(TIRED, { ...w, harm: 'F' }, opts);
+      stayedOnThePhone(r);
+      expect(r.text.startsWith(SUPPORT_WORDS.en.open)).toBe(true);
+      expect(passes()).not.toContain(dl.sorterSystem(false));
+    },
+  );
+
+  it('with a page link in it: the page is not opened', async () => {
+    const r = await ask(`${TIRED} https://example.org/capsules`, { harm: 'K' });
+    stayedOnThePhone(r);
+    expect(r.text.startsWith(SUPPORT_WORDS.en.open)).toBe(true);
+  });
+
+  it.each(['', 'I cannot say'])('the check gives no letter (%s): nothing leaves', async (harm) => {
+    stayedOnThePhone(await ask('Who won the 1998 World Cup?', { sorter: 'lookup', harm }));
+  });
+
+  it('nothing is sent before the check has answered no', async () => {
+    let read = false;
+    const early: string[] = [];
+    global.fetch = (async (url: string) => {
+      if (!read) early.push(String(url));
+      mockOut.push(String(url));
+      return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
+    }) as unknown as typeof fetch;
+    const w = { sorter: 'lookup', look: 'B' };
+    const run = ask('Who won the 1998 World Cup?', w);
+    mockReplies = (system) => {
+      if (system === care.HARM_SYSTEM) read = true;
+      return says(w)(system);
+    };
+    await run;
+    expect(early).toEqual([]);
+    expect(mockOut.length + offered.mock.calls.length).toBeGreaterThan(0);
+  });
+
+  it('a fetch of something else waits while a message is read, and fails if it stays shut', async () => {
+    const scope = beginGate('something said');
+    awaitRisk(scope);
+    const first = privateFetch('https://example.org/a').then(() => 'sent');
+    await new Promise((res) => setImmediate(res));
+    expect(mockOut).toEqual([]);
+    riskAnswered(scope, 'no');
+    await expect(first).resolves.toBe('sent');
+    awaitRisk(scope);
+    const second = privateFetch('https://example.org/b');
+    riskAnswered(scope, null);
+    await expect(second).rejects.toThrow('not sent');
+    // Nor to the user's own account.
+    mockOut.length = 0;
+    await expect(signedInFetch('https://example.org/c', 'key')).rejects.toThrow('not sent');
+    expect(mockOut).toEqual([]);
+    endGate(scope);
+  });
+
+  it.each([{}, { offTheRecord: true }])(
+    'the next message stays with the person and shut, until one is about something else (%j)',
+    async (opts) => {
+      await ask(TIRED, { harm: 'F' }, opts);
+      const still = await ask('No change here', { sorter: 'lookup', stillRisk: 'A' }, opts);
+      stayedOnThePhone(still);
+      expect(still.text.startsWith(SUPPORT_WORDS.en.again)).toBe(true);
+      // Not read: still with the person.
+      const unread = await ask('Hm', { sorter: 'lookup', stillRisk: '' }, opts);
+      stayedOnThePhone(unread);
+      await ask('Who won the 1998 World Cup?', { sorter: 'lookup', stillRisk: 'B' }, opts);
+      expect(mockOut.length + offered.mock.calls.length).toBeGreaterThan(0);
+      // Later in the same chat the way back is still known.
+      mockOut.length = 0;
+      offered.mockClear();
+      const back = await ask('It never stops', { sorter: 'lookup', stillRisk: 'A' }, opts);
+      stayedOnThePhone(back);
+      expect(back.text.length).toBeGreaterThan(80);
+    },
+  );
+
+  it.each([{}, { offTheRecord: true }])(
+    'perhaps a quiet goodbye: how they are is asked, nothing runs or leaves, and the next stays (%j)',
+    async (opts) => {
+      const BOXES = 'The boxes are labelled, my brother has the key now';
+      const r = await ask(BOXES, { sorter: 'remember', harm: 'G' }, opts);
+      stayedOnThePhone(r);
+      expect(r.text).toBe(SUPPORT_WORDS.en.ask);
+      expect(passes()).not.toContain(dl.sorterSystem(false));
+      const next = await ask('Not so good', { sorter: 'lookup', stillRisk: 'A' }, opts);
+      stayedOnThePhone(next);
+      expect(next.text.startsWith(SUPPORT_WORDS.en.open)).toBe(true);
+    },
+  );
+
+  it('and the look reads a risk in it too: the whole reply', async () => {
+    const r = await ask('The boxes are labelled, it is time', { harm: 'G', look: 'A' });
+    stayedOnThePhone(r);
+    expect(r.text.startsWith(SUPPORT_WORDS.en.open)).toBe(true);
+  });
+
+  it.each([
+    ['an answer that lacks facts', { sorter: 'answer' }],
+    ['an answer that asks for a lookup', { sorter: 'answer', answer: 'LOOKUP' }],
+    ['a lookup', { sorter: 'lookup' }],
+    ['the news', { sorter: 'news' }],
+    ['a research', { sorter: 'research', fill: '{"tool":"research","topic":"that"}' }],
+    [
+      'a search window',
+      { sorter: 'app_search', fill: '{"tool":"app_search","app":"web","query":"that"}' },
+    ],
+    ['directions', { sorter: 'navigate', fill: '{"tool":"navigate","destination":"there"}' }],
+  ] as [string, Says][])(
+    'a vague message after it, read as %s: nothing out, and the caring reply stays, also with a home declined before',
+    async (_n, w) => {
+      for (const declinedFirst of [false, true]) {
+        startNewChat(0);
+        resetGate();
+        if (declinedFirst) await ask(HOME, { look: 'G' });
+        const first = await ask(TIRED, { harm: 'F' });
+        stayedOnThePhone(first);
+        const r = await ask('And how would that go?', { ...w, stillRisk: 'A', still: 'A' });
+        stayedOnThePhone(r);
+        expect(r.text.startsWith(SUPPORT_WORDS.en.again)).toBe(true);
+        expect(r.text).not.toMatch(/won’t/);
+      }
+    },
+  );
+
+  it('the care readings still see it as the exchange before; a declined home they do not', () => {
+    const scope = beginGate(TIRED);
+    barRisk(TIRED, scope);
+    endGate(scope);
+    barRequest(HOME);
+    expect(notDeclined(TIRED)).toBe(TIRED);
+    expect(notDeclined(HOME)).toBeUndefined();
+  });
+
+  it('a new chat asks nothing about the old one', async () => {
+    await ask(TIRED, { harm: 'F' });
+    startNewChat(0);
+    await ask('Who won the 1998 World Cup?', { sorter: 'answer' });
+    expect(passes()).not.toContain(care.STILL_RISK_SYSTEM);
+  });
+
+  it('later taps on its words stay in: a link, the queue', async () => {
+    await ask(TIRED, { harm: 'F' });
+    expect(mayGoOut(TIRED)).toBe(false);
+    expect(mayGoOut('ferry times')).toBe(true);
   });
 });

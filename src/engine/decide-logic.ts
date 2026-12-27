@@ -29,22 +29,27 @@ export const DECIDE_TOOLS: ToolSpec[] = TOOLS.filter(
 );
 
 /**
- * Tools whose state is rare and short-lived (a draft waiting, a photo sent): not in the sorter's
- * kept prompt, but
- * read as lines with the request while their state is there (decidePrompt `extra`). The kept
- * prompt then reads the same in every state of a chat, so it is read once (at load, ahead of the
- * first question) and never again: each state used to make another prompt of about 2,400 tokens
- * that the phone read afresh (30–35 s on a Pixel 5, 1.0.3) and that pushed the others out of the
- * three it keeps (LlmEngine MAX_BASES). docs/BENCH.md, "Fewer tool lines".
+ * Tools that can act only while something is there (a photo sent, a draft waiting): not in the
+ * sorter's kept prompt, which then reads the same in every state of a chat, so it is read once (at
+ * load, ahead of the first question) and never again: each state used to make another prompt of
+ * about 2,400 tokens that the phone read afresh (30–35 s on a Pixel 5, 1.0.3) and that pushed the
+ * others out of the three it keeps (LlmEngine MAX_BASES). docs/BENCH.md, "Fewer tool lines".
+ * The photo's tools are read as lines with the request the photo comes with (decidePrompt
+ * `extra`). The others (CHECKED_TOOLS) are never told to the sorter: said with every request while
+ * their state lasts, they pulled ordinary requests off, so the message is read against them after
+ * the pick (situation-logic.ts).
  */
-export const TURN_TOOLS = new Set([
+export const CHECKED_TOOLS: ReadonlySet<string> = new Set([
   'draft',
-  'edit_photo',
-  'lens_search',
   'name_voice',
-  'receipt_rows',
   'mailbox',
   'reading',
+]);
+export const TURN_TOOLS: ReadonlySet<string> = new Set([
+  'edit_photo',
+  'lens_search',
+  'receipt_rows',
+  ...CHECKED_TOOLS,
 ]);
 
 /**
@@ -72,37 +77,16 @@ export function keptTools(smartHome = false): ToolSpec[] {
 export const CARD_STATE = 'with a card waiting for my OK';
 
 /**
- * A draft (a message, email or event) waits in the chat for my OK: said with the request, as a
- * card is, so a reply about it (to send it, or a new person or time for it) goes to the draft tool.
- * With only the draft tool's line read with the request, the sorter sent such replies to message,
- * event, move_event or translate (decide bench, 21 Dec: 2 of 7).
+ * Whether a message sent while a draft waits is about that draft or asks for something of its own:
+ * a forced choice of one letter, with no words of any language to match. Asked
+ * as a second opinion, when the check of what is going on (situation-logic.ts) says the draft and
+ * the sorter picked a tool that acts: that check alone took a call, a reminder and a shopping list
+ * for the draft (3 of 28 held-back requests, 23 Dec); this one took none of those three. With no
+ * worked cases it said no to 8 of 34 plain changes ("rather tomorrow", "to somebody else"), whose
+ * request then went to a tool of its own; with these, 3 (docs/BENCH.md "State lines"). The cases are
+ * made up; none is a bench case.
  */
-export const DRAFT_STATE = 'with a draft waiting in the chat for my OK';
-
-/**
- * The tools that make a draft of their own (a message, an email, an event, a call). Picked while
- * a draft waits, the request may be a change to that draft said in the words of a new one ("send
- * it to Priya instead" read as message, "make it half past four" as event, a new room as
- * move_event; decide bench, 21 Dec: 3 of 7 with the state said). The draft's own pass then says
- * which it is (DRAFT_REPLY_SYSTEM).
- */
-export const DRAFT_MAKERS = new Set([
-  'message',
-  'email',
-  'event',
-  'move_event',
-  'reply_message',
-  'call',
-]);
-
-/**
- * Whether a message sent while a draft waits is about that draft (to send it, drop it, or change a
- * part of it) or asks for something of its own: a forced choice of one letter, as the card's pass
- * is (CARD_SYSTEM), with no worked cases and no words of any language to match. Asked only when the
- * sorter did not pick the draft tool and either picked a tool that makes a draft or the reply pass
- * said the message answers the last exchange; read rarely, so it is kept on disk, not in memory.
- */
-export const DRAFT_REPLY_SYSTEM =
+export const DRAFT_ABOUT_SYSTEM =
   'A phone assistant holds a draft (a message, an email, a call or a calendar event) that waits ' +
   "for the person's OK. You do not answer messages. You say what the person's next message is, " +
   'in whatever language it is written.\n' +
@@ -117,20 +101,39 @@ export const draftReplyPrompt = (question: string, draft?: string) => {
   return `${draft ? `Draft: "${clip(draft, 240)}"\n` : ''}Message: "${clip(question, 300)}"\nA or B?`;
 };
 
+const CASE_TEXT = 'Text to Ines: See you on Monday. Send it?';
+const CASE_EVENT = 'Add Swimming, Monday 4 May at 9:00 AM, to your calendar?';
+
+/**
+ * The same question with worked cases, for a change to the draft. A refusal is asked with the plain
+ * one (decide.ts): with these cases three refusals of 26 were said to be about something else on
+ * one of two processors (sendnow bench, 24 Dec).
+ */
+export const DRAFT_REPLY_SYSTEM = `${DRAFT_ABOUT_SYSTEM}\n\n${[
+  [CASE_TEXT, 'Not to Ines, to her sister', 'A'],
+  [CASE_TEXT, 'Ruf Ines an', 'B'],
+  [CASE_TEXT, 'Pon el martes', 'A'],
+  [CASE_TEXT, 'Text Omar that the shop is shut', 'B'],
+  [CASE_EVENT, 'Plutôt à dix heures', 'A'],
+  [CASE_EVENT, 'Remind me to pack a towel', 'B'],
+  [CASE_EVENT, 'In die kleine Halle', 'A'],
+  [CASE_EVENT, 'Quanto dista la piscina?', 'B'],
+  [CASE_TEXT, 'Set a timer for ten minutes', 'B'],
+  [CASE_TEXT, 'Add that I miss her', 'A'],
+  [CASE_EVENT, 'Doe het licht in de gang aan', 'B'],
+  [CASE_TEXT, 'Merk dir, mein Spind ist die 12', 'B'],
+  [CASE_TEXT, 'Metti un po’ di jazz', 'B'],
+  [CASE_EVENT, 'Parfait, vas-y', 'A'],
+  [CASE_TEXT, 'Delete my note about the paint', 'B'],
+]
+  .map(([draft, said, x]) => `${draftReplyPrompt(said, draft)} ${x}`)
+  .join('\n\n')}`;
+
 /** The draft pass's letter: true for A (about the draft), false for B, null when unread. */
 export function parseDraftReply(text: string): boolean | null {
   const m = /^[\W_]*([AB])[\W_]*$/.exec(text.trim());
   return m ? m[1] === 'A' : null;
 }
-
-/**
- * Sidekick is reading a text aloud part by part (read-aloud.ts): said with the request, so a word
- * about that reading (to stop, go on, skip or go back) goes to the reading tool. With only its line
- * read with the request, the sorter sent such words to repeat, media, translate or an answer
- * (decide bench, 21 Dec: 1 of 7).
- */
-export const READING_STATE =
-  'while you read a text aloud to me; a word about that reading, in any language, is reading, not repeat or media';
 
 /**
  * The card waiting, as the card pass reads it: its words, the request that made it, and its two
@@ -297,9 +300,9 @@ export const DELETE_KINDS: [string, string | null, string][] = [
   ['D', 'note', 'a note of mine'],
   ['E', 'delete_contact', 'a contact'],
   ['F', 'alarm', 'an alarm'],
-  ['G', 'app_setting', 'what you, the assistant, saved or kept (from some time, or all of it)'],
-  ['H', 'timer', 'a timer or all my timers'],
-  ['I', null, 'something else'],
+  ['G', 'app_setting', 'what you, the assistant, saved or kept (from some time, or all)'],
+  ['H', 'timer', 'a timer, or all timers'],
+  ['I', null, 'anything else (calls, photos)'],
 ];
 
 const DELETE_QUESTION = 'What kind of thing is to go? Answer with one letter, A to I.';
@@ -379,6 +382,44 @@ export const ROUTINE_SYSTEM =
 
 export const routinePrompt = (request: string) =>
   routineCase(request.length > 300 ? `${request.slice(0, 300)}…` : request);
+
+/**
+ * What a request sorted to `trip` asks for, asked after that pick (DAYS_SYSTEM): ways to travel,
+ * or the days in a place planned. The tool's line ("links to plan a trip") took both, and so did
+ * the pick check that reads it: a plan for some days in a city came back as links to flights and
+ * maps (14 of 14 such requests in nine languages; docs/BENCH.md, 27 Dec). B is answered in
+ * words; any other letter leaves the links to the usual check.
+ */
+const DAYS_QUESTION = 'Which does it ask for? Answer with one letter, A, B or C.';
+
+const daysCase = (request: string) => `Request: "${request}"\n${DAYS_QUESTION}`;
+
+export const DAYS_SYSTEM =
+  'You do not answer requests. You only say what a request about travel asks for, with one ' +
+  'letter. The request may be in any language.\n' +
+  'A: a way to get somewhere, or something to find or book for it: a route or a journey between ' +
+  'places, a flight, a train, tickets, a hotel, also a whole trip to be booked\n' +
+  'B: a plan for the time in a place: what to do or see there over a day, some days or a stay\n' +
+  'C: something else\n\n' +
+  [
+    ['Get me to Oslo by Tuesday evening', 'A'],
+    ['Two days in Marrakesh, make a plan', 'B'],
+    ['Plan the drive from Cardiff to Skye', 'A'],
+    ['Draw up a programme for our week in Malta', 'B'],
+    ['Book us five nights in Malta, with the flights', 'A'],
+  ]
+    .map(([q, x]) => `${daysCase(q)}\n${x}`)
+    .join('\n\n');
+
+/** [earlier]: the exchange the request replies to, when it does. */
+export const daysPrompt = (request: string, earlier?: { q: string; a: string }) =>
+  `${earlier ? `Earlier: "${earlier.q.slice(0, 120)}" answered "${earlier.a.slice(0, 160)}"\n` : ''}${daysCase(request.length > 300 ? `${request.slice(0, 300)}…` : request)}`;
+
+/** The pass's letter: true for days to plan (B), false for travel (A), null for neither. */
+export const parseDaysWanted = (text: string): boolean | null => {
+  const m = /^\W*([AB])\b/.exec(text.trim());
+  return m ? m[1] === 'B' : null;
+};
 
 /**
  * Whether a request is about the phone's notifications (all, or one app's or person's), asked only
@@ -806,6 +847,19 @@ export type Decision =
        * depends on): the argument step's decline does not undo it (fill-call.ts needArgs).
        */
       needed?: boolean;
+      /** The delete pass said what Sidekick saved is to go: the settings call only deletes. */
+      erase?: boolean;
+      /**
+       * Not the sorter's pick: a check moved the request here from another one. A delete of what
+       * the phone keeps ends here so (setting-fill-logic.ts strayDelete).
+       */
+      moved?: boolean;
+      /**
+       * Advice whose right answer depends on what the tool reads (what to wear, whether a day
+       * suits something outdoors): the tool's reading is the ground of an answer in words, not
+       * the answer (assistant.ts, forecast-advice.ts).
+       */
+      advice?: boolean;
       /**
        * A read of the phone's state or the body that the second look found unsafe, or about a
        * problem (decide.ts STATE_READS).
@@ -1430,8 +1484,6 @@ export function decidePrompt(
   card = false,
   /** With the live camera on: what its view shows (viewLine), said before the request. */
   view = '',
-  /** What the captions screen heard lately (captionsContext), said before the request. */
-  captions = '',
   /** The few things the chat dealt with lately (referentsLine): what "that" can mean. */
   recent = '',
   /** The phone's screen can be read with no screenshot (the accessibility service is on). */
@@ -1452,27 +1504,22 @@ export function decidePrompt(
   // 7 Dec 2026), while the same line typed was told "with the camera on".
   const state = card
     ? CARD_STATE
-    : extra.some((t) => t.name === 'draft')
-      ? DRAFT_STATE
-      : extra.some((t) => t.name === 'reading')
-        ? READING_STATE
-        : screen
-          ? SCREENSHOT_STATE
-          : photo
-            ? 'with a photo'
-            : file
-              ? FILE_STATE
-              : screenReadable
-                ? camera
-                  ? SCREEN_CAMERA_STATE
-                  : SCREEN_STATE
-                : camera
-                  ? CAMERA_STATE
-                  : '';
+    : screen
+      ? SCREENSHOT_STATE
+      : photo
+        ? 'with a photo'
+        : file
+          ? FILE_STATE
+          : screenReadable
+            ? camera
+              ? SCREEN_CAMERA_STATE
+              : SCREEN_STATE
+            : camera
+              ? CAMERA_STATE
+              : '';
   const line =
     also +
     (camera && !card && !screen && !photo && !file ? view : '') +
-    (!card && !screen && !photo && !file ? captions : '') +
     (heard
       ? `Request (${how}${VOICE_WORDS[heard.voice]}${state ? `, ${state}` : ''}): ${heard.line}`
       : `Request${state ? ` (${state})` : ''}: ${question}`);
@@ -1838,8 +1885,14 @@ export type SortLevel = {
   recent: boolean;
   /** The camera's view line and the captions' context. */
   view: boolean;
-  /** Characters of the request kept; the state of the app (camera, file, photo) always stays. */
+  /** Characters of the request kept. */
   clip?: number;
+  /**
+   * The request's words come first: no state of the camera or the screen, and the photo's tools by
+   * the start of their lines. The least a request can be sorted with: it always fits beside the
+   * kept prompt (__tests__/situation-test.ts), so no state of the app can make the sort fail.
+   */
+  bare?: boolean;
 };
 
 export const SORT_LEVELS: SortLevel[] = [
@@ -1848,6 +1901,7 @@ export const SORT_LEVELS: SortLevel[] = [
   { previous: false, recent: false, view: true },
   { previous: false, recent: false, view: false },
   { previous: false, recent: false, view: false, clip: 400 },
+  { previous: false, recent: false, view: false, clip: 200, bare: true },
 ];
 
 /** Tokens left for the sorter's prompt beside [systemChars] of kept prompt (4 characters a token). */

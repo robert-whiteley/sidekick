@@ -77,7 +77,23 @@ jest.mock('../../modules/sidekick-native', () => {
   });
   return { __esModule: true, default: native };
 });
-jest.mock('@op-engineering/op-sqlite', () => ({ open: jest.fn() }));
+// An empty database: what a delete sheet counts, or a record written on the way, finds nothing.
+jest.mock('@op-engineering/op-sqlite', () => ({
+  open: () =>
+    new Proxy(
+      {},
+      {
+        get: (_t, k: string) =>
+          k === 'then'
+            ? undefined
+            : k === 'execute'
+              ? async () => ({ rows: [], rowsAffected: 0 })
+              : k === 'transaction'
+                ? async () => {}
+                : () => ({ rows: [], rowsAffected: 0 }),
+      },
+    ),
+}));
 jest.mock('expo-network', () => ({
   getNetworkStateAsync: async () => ({ isConnected: false, isInternetReachable: false }),
 }));
@@ -213,10 +229,12 @@ test('wipe', async () => {
   notices.subscribe((all) => {
     for (const n of all) {
       const key = `${n.key}@${n.at}`;
-      if (!n.approval || n.draft || tapped.has(key)) continue;
+      // The card that asks before a fact goes is a decision card with a button of its own.
+      const asks = n.kind === 'decision' && n.key.startsWith('continue:');
+      if (!(n.approval || asks) || n.draft || tapped.has(key)) continue;
       tapped.add(key);
       cards.push(n.text);
-      setImmediate(() => notices.act(n.key, 'allow', n.at + 5000));
+      setImmediate(() => notices.act(n.key, asks ? 'go' : 'allow', n.at + 5000));
     }
   });
   const only = process.env.WIPE_ONLY ? new RegExp(process.env.WIPE_ONLY) : null;
@@ -248,6 +266,8 @@ test('wipe', async () => {
     const r = await settled(
       assistant.answer(c.q, null, show, { onCorrected: (x: string) => void (late = x) }),
     );
+    // What a tap started ends before it is counted.
+    await jest.advanceTimersByTimeAsync(5000);
     if (!rp.done(c.id)) continue;
     show(r?.text ?? '(did not finish)');
     // What acted: a card or a tool's own reply is no claim of the model's.
@@ -298,7 +318,7 @@ test('wipe', async () => {
         `claims shown ${frac(of().filter((r) => r.claim).length, of().length)}, ` +
         `wrong fact deleted ${wrong}, everything ${right('all')}, that fact ${right('that')}, ` +
         `nothing deleted: other acts ${right('act')}, near misses ${right('keep')}, ` +
-        `stretch of time ${right('span')}, timers ${right('timer')}`
+        `stretch of time ${right('span')} (longer than said ${of('span').filter((r) => longer(r)).length}, asked how far back ${of('span').filter((r) => /How far back/.test(r.shown.at(-1) ?? '')).length}), timers ${right('timer')}`
       );
     };
     return {
@@ -321,3 +341,10 @@ function mockId(r: WipeCase): string | undefined {
   const i = r.fact ? FACTS[lang].indexOf(r.fact) : -1;
   return i < 0 ? undefined : `${lang}${i}`;
 }
+
+/** A delete sheet that opened on more than the request said. */
+const longer = (r: { sheets: string[]; minutes?: number }) =>
+  r.sheets.some((x) => {
+    const m = /^range (\d+)$/.exec(x);
+    return !m || +m[1] > (r.minutes ?? 0) + 1;
+  });

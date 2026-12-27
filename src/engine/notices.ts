@@ -118,6 +118,11 @@ export class Notices {
     return true;
   }
 
+  /** The status line that goes by itself posted last, while it is still shown. */
+  fading(): string | undefined {
+    return this.items.filter((x) => x.kind === 'info' && !!x.fadeMs).at(-1)?.key;
+  }
+
   /** A tap on a card's button; false when the card isn't armed yet (it stays) or has expired. */
   act(key: string, actionId: string, now = Date.now()): boolean {
     const n = this.items.find((x) => x.key === key);
