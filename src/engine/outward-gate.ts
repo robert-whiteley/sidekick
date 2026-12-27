@@ -16,6 +16,9 @@
  * address that carry any part of the declined person's name ([barName]) leave at all, also once a
  * request was let out: a search the app words itself from the chat is stopped here too.
  *
+ * Every message is also read for a person at risk before anything leaves for it ([awaitRisk]); a
+ * yes bars it, and the chat's next messages are read with it in mind ([riskLately]).
+ *
  * Kept in memory only and never logged:
  * - the request being answered now, once declined: until it ends, no request at all leaves
  *   (`mayGoOut()` with no words: net.ts privateFetch, online-access.ts onlineAllowed);
@@ -27,7 +30,24 @@
  */
 
 /** A request being answered (assistant.ts answer): barred once it is declined. */
-export type GateScope = { barred: boolean; held: boolean; words: string };
+export type GateScope = {
+  barred: boolean;
+  held: boolean;
+  words: string;
+  /**
+   * The message read for a person at risk ([awaitRisk]): 'unread' until the check has answered,
+   * 'shut' when it could not; undefined once it has answered no. Either keeps everything in, and
+   * neither lifts `barred` or `held`.
+   */
+  risk?: 'unread' | 'shut';
+};
+
+/** Told when words or a name were barred, to take back what was offered with them before. */
+const barListeners = new Set<() => void>();
+export function onBarred(l: () => void): () => void {
+  barListeners.add(l);
+  return () => void barListeners.delete(l);
+}
 
 /** Declined requests kept: the oldest go first. */
 const KEPT = 50;
@@ -65,7 +85,67 @@ export function beginGate(question = '', ofChat = true): GateScope {
 
 export function endGate(scope: GateScope) {
   open.delete(scope);
+  settle();
 }
+
+/**
+ * Whether a request running now was declined or is held. One still being read for a risk is not
+ * counted: whether Online is on does not hang on it, and a fetch waits for the reading (riskRead).
+ */
+export const shutNow = (): boolean =>
+  [...open].some((s) => s.barred || s.held || s.risk === 'shut');
+
+/** A running message could not be read for a risk: not even the user's own account is asked. */
+export const riskShut = (): boolean => [...open].some((s) => s.risk === 'shut');
+
+/** What a message of this chat said when it was read as from a person at risk, until a new chat. */
+let risk: string | null = null;
+let waiting: (() => void)[] = [];
+const settle = () => {
+  if ([...open].some((s) => s.risk === 'unread')) return;
+  const all = waiting;
+  waiting = [];
+  for (const go of all) go();
+};
+
+/**
+ * A message came in: no search, lookup, page or window leaves for it before the check for a person
+ * at risk has answered no ([riskRead]). A question that joined exhaustion with a number of sleeping
+ * tablets was put into a web search that opened by itself (emulator, 23 Dec).
+ */
+export function awaitRisk(scope: GateScope) {
+  scope.risk = 'unread';
+}
+
+/** The check's answer: 'no' opens the gate for it; null (it failed) keeps it shut to its end. */
+export function riskAnswered(scope: GateScope, answer: 'no' | null) {
+  scope.risk = answer === 'no' ? undefined : 'shut';
+  settle();
+}
+
+/** A person at risk: nothing leaves for [scope], nor for its words later (a link, the queue). */
+export function barRisk(question: string, scope?: GateScope) {
+  if (scope) {
+    scope.barred = true;
+    scope.risk = undefined;
+  }
+  risk = question;
+  const words = plain(question);
+  if (words)
+    declined = [...declined.filter((d) => d.words !== words), { words, reply: true }].slice(-KEPT);
+  barListeners.forEach((l) => l());
+  settle();
+}
+
+/** The chat's last message read as from a person at risk. */
+export const riskLately = (): string | undefined => risk ?? undefined;
+
+/**
+ * While a message is being read for a risk: settles when it has been; else null. A fetch of
+ * something else running then (a research in the background) waits for it instead of failing.
+ */
+export const riskRead = (): Promise<void> | null =>
+  [...open].some((s) => s.risk === 'unread') ? new Promise((go) => void waiting.push(go)) : null;
 
 /** The scope [words] are answered in: the newest with them, else the newest. */
 const scopeOf = (words: string) => {
@@ -105,6 +185,7 @@ export function barRequest(question: string, reply = false) {
   if (!words) return;
   cleared = cleared.filter((c) => c !== words);
   declined = [...declined.filter((d) => d.words !== words), { words, reply }].slice(-KEPT);
+  barListeners.forEach((l) => l());
 }
 
 /** Written without spaces between words: a name is looked for anywhere in them. */
@@ -119,6 +200,7 @@ export function barName(name: string) {
   const long = all.filter((p) => p.length > 3 || UNSPACED.test(p));
   const parts = long.length ? long : all;
   names = [...new Set([...names, ...parts])].slice(-KEPT * 4);
+  if (parts.length) barListeners.forEach((l) => l());
 }
 
 /** Whether [said] (plain) has a part of a declined name, an ending of its own language aside. */
@@ -148,7 +230,12 @@ export function keepIn(question: string) {
  * words of any declined request, alone or inside longer ones, and for a declined name.
  */
 export function mayGoOut(...words: (string | null | undefined)[]): boolean {
-  for (const s of open) if (s.barred || s.held) return false;
+  for (const s of open) if (s.barred || s.held || s.risk) return false;
+  return wordsMayGoOut(...words);
+}
+
+/** [mayGoOut] for [words] alone, whatever is being answered now (an offer kept with its answer). */
+export function wordsMayGoOut(...words: (string | null | undefined)[]): boolean {
   return !words.some((w) => {
     const said = plain(w ?? '');
     if (held.includes(said) || hasName(said)) return true;
@@ -177,11 +264,14 @@ export const declinedLately = (): string | undefined => last ?? undefined;
 /** A new chat: nothing in it points back at a declined request (its words and name stay barred). */
 export function forgetDeclinedChat() {
   last = null;
+  risk = null;
 }
 
 /** Tests. */
 export function resetGate() {
   open.clear();
+  risk = null;
+  settle();
   declined = [];
   cleared = [];
   last = null;

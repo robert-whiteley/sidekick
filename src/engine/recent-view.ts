@@ -25,7 +25,8 @@ const dir = () => `${dataDir()}/recent-view`;
 
 function read(): ViewFrame[] {
   try {
-    return JSON.parse(SidekickNative.kvGet(KEY) ?? '[]') as ViewFrame[];
+    const v: unknown = JSON.parse(SidekickNative.kvGet(KEY) ?? '[]');
+    return Array.isArray(v) ? (v as ViewFrame[]) : [];
   } catch {
     return [];
   }

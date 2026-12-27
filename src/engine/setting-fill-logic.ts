@@ -347,6 +347,23 @@ export function turnedOff(question: string, args: Record<string, unknown>): Sett
   return v?.ok && v.value === false ? d : undefined;
 }
 
+/**
+ * A choice, a number or a time the call sets, where the request neither names the setting nor says
+ * the value: the argument pass made both up, as for a delete that landed on how long something is
+ * kept. A step (up, down, reset) needs no value, and a value said stands: no pass more for those.
+ */
+export function madeUpValue(question: string, args: Record<string, unknown>): boolean {
+  const d = typeof args.setting === 'string' ? settingById(args.setting) : undefined;
+  if (!d || !['choice', 'number', 'time'].includes(d.type)) return false;
+  if (settingNamedIn(question) === d.id) return false;
+  if (args.do === 'off') return true;
+  if ((args.do !== undefined && args.do !== 'set') || args.value === undefined) return false;
+  const said = plainWords(question);
+  const value = plainWords(String(args.value));
+  const label = d.choices?.find((c) => String(c.value) === String(args.value))?.label;
+  return !(value && said.includes(value)) && !(label && said.includes(plainWords(label)));
+}
+
 /** Made up, none about a setting of Sidekick: something to stop, and things to be gone. */
 const STOP_CASES: [string, 'A' | 'B'][] = [
   ['Svuota il cestino', 'B'],
@@ -635,6 +652,13 @@ async function settledCall(
   const to = accessChange(args);
   if (to) return settledAccess(question, args, to, ask);
   if (turnedOff(question, args) && (await readStop(question, ask)) === 'gone')
+    return asRemoval(args);
+  // Both letters must read a delete here: each alone took some plain changes for one.
+  if (
+    madeUpValue(question, args) &&
+    (await readStop(question, ask)) === 'gone' &&
+    (await readAccess(question, ask)) === 'remove'
+  )
     return asRemoval(args);
   if (opensPermission(args) && (await readAccess(question, ask)) === 'remove')
     return asRemoval(args);

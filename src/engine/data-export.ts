@@ -17,6 +17,7 @@ import {
 } from '@/memory/kept-data';
 import { friendlyError } from './friendly-error';
 import { errorLabel } from './log';
+import { forgetRecentView } from './recent-view';
 import { holdWhile } from './tasks-hold';
 
 /**
@@ -237,6 +238,8 @@ async function restartApp() {
     await (require('expo-updates') as typeof import('expo-updates')).reloadAsync();
   } catch (e) {
     console.log(`[wipe] restart failed: ${errorLabel(e)}`);
+    // The app must not go on with what it still holds in memory.
+    SidekickNative.endProcess?.();
   }
 }
 
@@ -289,6 +292,13 @@ export async function deleteAllData(): Promise<void> {
   } catch {
     // Not listening.
   }
+  // Without keeping its last pictures, as a normal stop does; those kept before go too.
+  try {
+    SidekickNative.cameraStop();
+  } catch {
+    // Not filming.
+  }
+  forgetRecentView();
   forgetConversation();
   // The smart-home address and token live in the keystore, which an iPhone keeps across a wipe.
   /* eslint-disable @typescript-eslint/no-require-imports */
@@ -323,6 +333,7 @@ export async function deleteAllData(): Promise<void> {
   // What the chat model keeps between starts (the engine's no_backup folder).
   SidekickNative.deleteFile(filesDir().replace(/[^/]+$/, 'no_backup'));
   SidekickNative.deleteFile(modelsDir());
-  // wipeAllData normally ends the app itself; otherwise close it so it starts fresh.
+  // wipeAllData normally ends the app itself; otherwise close it, and what it holds in memory with it.
   BackHandler.exitApp();
+  SidekickNative.endProcess?.();
 }

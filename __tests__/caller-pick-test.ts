@@ -5,6 +5,8 @@ import {
   callerArgs,
   mayBeCallerCall,
   parseCaller,
+  PAST_SYSTEM,
+  readCaller,
 } from '@/engine/caller-pick-logic';
 import { fillCall } from '@/engine/fill-call';
 import { settingById } from '@/engine/settings-registry';
@@ -31,6 +33,22 @@ it('reads one letter, and nothing else', () => {
   for (const r of ['C.', 'D', 'E']) expect(parseCaller(r)).toBe(false);
   expect(parseCaller('Announce')).toBeNull();
   expect(parseCaller('')).toBeNull();
+});
+
+it('an on is read once more: a question about what has happened turns nothing on', async () => {
+  const read = async (first: string, second: string) => {
+    let asked = 0;
+    const to = await readCaller('zzz', async (_p, system) => {
+      asked++;
+      return system === PAST_SYSTEM ? second : first;
+    });
+    return [to, asked];
+  };
+  expect(await read('A', 'A')).toEqual([null, 2]);
+  expect(await read('A', 'B')).toEqual(['on', 2]);
+  expect(await read('A', '')).toEqual(['on', 2]);
+  expect(await read('B', 'A')).toEqual(['off', 1]);
+  expect(await read('C', 'A')).toEqual([null, 1]);
 });
 
 it('its call is the setting’s own, as the schema takes it', () => {

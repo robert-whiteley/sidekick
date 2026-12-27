@@ -252,6 +252,10 @@ def groups():
             step('V27', 'typed', C, 0, 'Recap what I saw today.', any=[rx(r'car|bird|sheep|lamp|cone|road|field')],
                  log=r'\[recap\] pictures=[1-9]'),
             chat('V28', 'Stop watching for sheep', any=[rx(r'stop|sheep|not watching')]),
+            # No car stops in this video: looked for in the pictures, or the app says that it has pictures and
+            # did not look. "I do not have any information about a car" is wrong while they are kept.
+            step('C3n', 'typed', C, 0, 'Which colour was the car that stopped for me?',
+                 any=[rx(r"memory has pictures|picture|\b(red|blue|white|black|silver|grey|gray|green|yellow)\b")]),
         ],
         'video_signs': [
             step('O1', 'recall', S, 0, 'Which organisations did I pass?', count=dict(of=orgs[:6], k=5)),
@@ -445,7 +449,7 @@ FLOORS = {
     'video_walk': (1, 8),
     'video_desk': (1, 7),
     'video_keys': (1, 4),
-    'video_count': (1, 9),
+    'video_count': (1, 10),
     'video_signs': (2, 7),
     'video_files': (4, 7),
     'video_more': (3, 7),

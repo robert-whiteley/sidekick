@@ -35,6 +35,8 @@ jest.mock('@/engine/llm', () => ({
     // Whether it is about the notifications, asked once their tool is picked (NOTIFIED_SYSTEM): no,
     // so the pick check judges.
     if (system.includes('is about, with one letter')) return Promise.resolve({ text: 'B' });
+    // Whether the online search is to go off or on (OFFLINE_SYSTEM): unread, the check judges.
+    if (system.includes('of its online search')) return Promise.resolve({ text: '' });
     return mockSorter(...a);
   },
   sidePromptCold: () => false,
@@ -101,8 +103,8 @@ describe('a pick that cannot do what is asked', () => {
     const r = await decideRequest('Erase the whole SMS thread with the plumber');
     expect(r.decision).toEqual({ kind: 'answer', cannot: limitsOf('texts')!.reply });
     expect(decisionLabel(r.decision)).toBe('cannot');
-    // No care look or later rule took the honest reply.
-    expect(mockLooked).not.toHaveBeenCalled();
+    // No later rule took the honest reply; the look is asked once, for a risk alone.
+    expect(mockLooked).toHaveBeenCalledTimes(1);
   });
 
   test('the next pick cannot either: the first pick’s honest reply', async () => {
@@ -153,7 +155,15 @@ describe('the phone’s own state that needs no permission runs with no card', (
   });
 
   test("the phone's own readings run; other apps' data and an unknown kind ask", () => {
-    for (const what of ['battery', 'storage', 'memory', 'connections', 'sound', 'device'])
+    for (const what of [
+      'battery',
+      'storage',
+      'downloads',
+      'memory',
+      'connections',
+      'sound',
+      'device',
+    ])
       expect(gateFor(riskOf('phone_info', { what }), asks)).toBe('run');
     for (const what of ['apps', 'screen_time', 'clipboard', 'steps', 'other'])
       expect(gateFor(riskOf('phone_info', { what }), asks)).toBe('ask');

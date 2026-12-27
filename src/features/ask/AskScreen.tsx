@@ -166,10 +166,10 @@ import {
   forgetUnagreedVoices,
   ingestJournal,
   learnOwnerVoice,
-  saveShownPicture,
   syncOwnerVoice,
 } from '@/memory/store';
 import { heldMessages, loadChatHistory } from './chat-history';
+import { keepShown, noteRef, withoutBarredOffers } from './shown-keep';
 import {
   dayHeadings,
   sessionDivider,
@@ -221,6 +221,7 @@ import {
   oldestSavedAt,
   partialStatus,
   patchMessage,
+  shownOf,
   quietAfterBargeIn,
   settlePending,
   BARGE_WAIT_MS,
@@ -276,7 +277,7 @@ import { DraftCard } from './DraftCard';
 import { cardSince, setRerunner } from '@/engine/continue-request';
 import { type PartOutcome, skippedText } from '@/engine/multi-run';
 import { Icon } from './Icon';
-import type { AnswerSource } from '@/engine/answer-source';
+import type { AnswerSource, GivenNote } from '@/engine/answer-source';
 import { type MessageAction, MessageBubble } from './MessageBubble';
 import { shareAsPdf } from './share-chat';
 import { showDialog } from '@/ui/Dialog';
@@ -1265,6 +1266,9 @@ export function AskScreen({
         if (bargeWaitRef.current) armBargeWait(bargeWaitRef.current.replyId);
       }),
       SidekickNative.addListener('onQuestion', (e) => {
+        console.log(
+          `[ask] spoken question received${busyRef.current ? ': waits for the answer under way' : ''}`,
+        );
         clearBargeWait();
         // Voice chat: every line is said to Sidekick (no name, nothing to sort out as overheard);
         // one that comes while it answers waits its turn, never dropped.
@@ -2591,6 +2595,22 @@ export function AskScreen({
         STOP_WAIT_MS,
       );
       if (!passesEnded) console.log(`[ask] background passes still ending; asking anyway`);
+      // What a bubble shows is kept with its saved exchange (shown-keep.ts), so it is there after
+      // the screen is made again or the app was closed. What comes before the answer is saved
+      // waits for it.
+      const savedAt = new Map<string, number>();
+      const early = new Map<string, Partial<ChatMessage>>();
+      const keep = (id: string, patch: Partial<ChatMessage>, asked: string) => {
+        const at = savedAt.get(id);
+        if (at == null) early.set(id, { ...early.get(id), ...patch });
+        else keepShown(at, patch, asked);
+      };
+      const keepResult = (id: string, x: Answer, patch: Partial<ChatMessage>, asked: string) => {
+        const at = x.momentId ?? x.savedId;
+        if (at == null) return;
+        savedAt.set(id, at);
+        keep(id, { ...early.get(id), ...patch }, asked);
+      };
       // offTheRecord: uses all memories, saves nothing (assistant.ts).
       const opts = {
         keepHistory,
@@ -2598,13 +2618,23 @@ export function AskScreen({
         spoken: voiced,
         // Progress as it happens, until the first words of the answer replace it.
         onStatus: showStep,
-        onFound: (media: ChatMedia[]) =>
+        onFound: (media: ChatMedia[]) => {
           setMessages((m) =>
             patchMessage(m, replyId, { media: withoutPosted(media, postedPhotos(m)) }),
-          ),
+          );
+          // Before the answer is there, its own media take their place (resultPatch).
+          if (shownFinal)
+            keep(replyId, { media: withoutPosted(media, postedPhotos(messagesRef.current)) }, q);
+        },
         // The note from memory the answer was drawn from: a source line under it.
-        onSource: (source: AnswerSource) =>
-          setMessages((m) => patchMessage(m, replyId, { source })),
+        onSource: (source: AnswerSource, note: GivenNote) => {
+          setMessages((m) => patchMessage(m, replyId, { source }));
+          void noteRef(note).then((sourceRef) => {
+            if (!sourceRef) return;
+            setMessages((m) => patchMessage(m, replyId, { sourceRef }));
+            keep(replyId, { sourceRef }, q);
+          });
+        },
         ...(again?.lookup ? { forceLookup: true } : {}),
         routine: !!routine,
         voiceAnswer: speak,
@@ -2621,6 +2651,7 @@ export function AskScreen({
             const patch = webOfferPatch(q);
             recordOffers(patch);
             setMessages((m) => patchMessage(m, replyId, patch));
+            keep(replyId, patch, q);
           }
         },
         // The answer said something was done and no tool did it: the correction goes under it.
@@ -2661,16 +2692,14 @@ export function AskScreen({
           if (done.text) saidBefore += `${done.text}\n`;
           const patch = resultPatch(done, o.question);
           recordOffers(patch);
-          setMessages((m) =>
-            patchMessage(m, partId(i), {
-              ...patch,
-              stopped: o.state === 'stopped' || undefined,
-            }),
-          );
+          const stopped = o.state === 'stopped' || undefined;
+          setMessages((m) => patchMessage(m, partId(i), { ...patch, stopped }));
+          keepResult(partId(i), done, { ...patch, stopped }, o.question);
         },
         onPartWebOffer: (i: number, question: string) => {
           recordOffers({ webAsk: { question } });
           setMessages((m) => patchMessage(m, partId(i), { webAsk: { question } }));
+          keep(partId(i), { webAsk: { question } }, question);
         },
       } as Parameters<typeof answerQuestion>[3];
       /** Whether the search window may open by itself now (browser-logic.ts mayOpenSearchWindow). */
@@ -2798,6 +2827,7 @@ export function AskScreen({
           ms: Date.now() - t0,
           ttftMs: 0,
           local: true,
+          savedId: made.savedId,
           links: plan.kind === 'reply' ? plan.links : undefined,
           media:
             plan.kind === 'reply' && plan.picture
@@ -3034,18 +3064,18 @@ export function AskScreen({
             ...(r.picture ? { versions: undefined, version: undefined } : {}),
           }),
         );
+        keepResult(replyId, r, { ...patch, stopped }, q);
       }
       shownFinal = true;
       // Pictures in answers: the lead picture of the Wikipedia article the answer used, with its
       // credit, under the answer once it is there (web/lead-picture.ts; Online and the setting on).
       if (!stopped && !r.quiet && !r.picture && r.web?.length) {
         const web = r.web;
-        const momentId = r.momentId;
         void leadPictureFor(web).then((leadPicture) => {
           if (!leadPicture) return;
           setMessages((m) => patchMessage(m, replyId, { leadPicture }));
           // Kept with the saved reply, so the chat draws it again after a restart.
-          if (momentId != null) void saveShownPicture(momentId, leadPicture).catch(() => {});
+          keep(replyId, { leadPicture }, q);
         });
       }
       // iPhone: the model chose the camera (look) and there is no live camera to look through
@@ -3261,6 +3291,7 @@ export function AskScreen({
         at: m.at,
         from: m.failed ? undefined : { text: m.text, momentId: m.momentId },
         to: next.failed ? undefined : next.text,
+        shown: { card: next.card, shown: shownOf(withoutBarredOffers(next, q.text)) },
       }).catch((e) => {
         console.log(`[chat] keeping the shown version failed: ${errorLabel(e)}`);
         return m.momentId;

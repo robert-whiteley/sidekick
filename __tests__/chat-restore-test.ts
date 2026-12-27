@@ -5,8 +5,23 @@
  */
 import { keepDraftAt, keptDraftChanged } from '@/engine/draft-keep';
 import { loadChatHistory } from '@/features/ask/chat-history';
-import { exchangeToMessages, restoredDraft } from '@/features/ask/chat-logic';
-import { rememberExchange, saveShownPicture } from '@/memory/store';
+import { barName, barRequest, barRisk, resetGate } from '@/engine/outward-gate';
+import {
+  type ChatMessage,
+  exchangeToMessages,
+  restoredDraft,
+  shownOf,
+} from '@/features/ask/chat-logic';
+import { keepShown, noteRef } from '@/features/ask/shown-keep';
+import {
+  deleteMoment,
+  factIdOf,
+  momentOf,
+  rememberExchange,
+  rewriteExchange,
+  saveFact,
+  saveShown,
+} from '@/memory/store';
 import { MIGRATIONS } from '@/memory/db';
 import type { Draft } from '@/integrations/types';
 
@@ -31,6 +46,12 @@ jest.mock('@/engine/settings', () => ({ getSettings: () => ({}) }));
 jest.mock('@/engine/places', () => ({ here: () => null, placeName: () => null }));
 jest.mock('@/engine/location-track', () => ({ noteFix: async () => false }));
 jest.mock('@/memory/places-store', () => ({ momentIdsAtNamedPlace: async () => null }));
+jest.mock('@/memory/reclaim', () => ({ scheduleReclaim: jest.fn(), reclaimSpace: jest.fn() }));
+jest.mock('@/memory/timeline', () => ({
+  beforeMomentsDeleted: async () => {},
+  afterMomentsDeleted: async () => {},
+  clearTimeline: async () => {},
+}));
 jest.mock('@/memory/chat-state', () => ({ loadChatStart: () => 0 }));
 jest.mock('@op-engineering/op-sqlite', () => ({ open: jest.fn() }));
 jest.mock('@/engine/actions', () => ({
@@ -56,6 +77,12 @@ beforeAll(() => {
     CREATE TABLE moments (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, at INTEGER NOT NULL,
       text TEXT NOT NULL DEFAULT '', speaker_id INTEGER, photo_path TEXT,
       embedded INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE speakers (id INTEGER PRIMARY KEY, name TEXT, label TEXT, is_owner INTEGER,
+      description TEXT);
+    CREATE TABLE facts (id INTEGER PRIMARY KEY, text TEXT NOT NULL, status TEXT NOT NULL,
+      at INTEGER NOT NULL, speaker_id INTEGER);
+    CREATE TABLE moments_vec (id INTEGER PRIMARY KEY);
+    CREATE TABLE photos_vec (id INTEGER PRIMARY KEY);
   `);
   const have = (t: string) =>
     mockSqlite
@@ -67,8 +94,9 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
-  mockSqlite.exec('DELETE FROM moments');
+  mockSqlite.exec('DELETE FROM moments; DELETE FROM facts');
   mockDrafts.clear();
+  resetGate();
 });
 
 const event = (id: string, status: Draft['status'] = 'draft'): Draft => ({
@@ -148,7 +176,7 @@ describe('after a restart', () => {
       licence: 'CC BY 2.0',
       page: 'https://commons.wikimedia.org/wiki/File:Lighthouse.jpg',
     };
-    await saveShownPicture(id!, picture);
+    await saveShown(id!, { leadPicture: picture });
     const chat = await loadChatHistory();
     expect(chat.find((m) => m.role === 'assistant')?.leadPicture).toEqual(picture);
   });
@@ -161,6 +189,141 @@ describe('after a restart', () => {
     mockDrafts.clear();
     await loadChatHistory();
     expect(mockDrafts.get('d3')?.status).toBe('cancelled');
+  });
+});
+
+const reply = async () => (await loadChatHistory()).filter((m) => m.role === 'assistant').at(-1)!;
+const settled = async () => {
+  for (let i = 0; i < 5; i++) await flush();
+};
+
+describe('what an answer showed besides its words', () => {
+  const web = [
+    { name: 'Wikipedia', title: 'Lima', url: 'https://en.wikipedia.org/wiki/Lima', text: 'Long…' },
+    { name: 'Wikipedia', title: 'Peru', url: 'https://en.wikipedia.org/wiki/Peru', text: 'Long…' },
+  ];
+
+  it('the sources, the search button, pictures, buttons and a task come back', async () => {
+    const id = await rememberExchange('what is the capital of Peru', 'Lima [1].', 1000);
+    // One after the other without waiting, as they come: none may lose another's.
+    keepShown(id, { web, webAsk: { question: 'what is the capital of Peru' } }, 'capital of Peru');
+    keepShown(id, { links: [{ label: 'Save', open: 'savedoc:x' }], stopped: true }, 'q');
+    keepShown(id, { media: [{ momentAt: 0, kind: 'photo', path: '/chart.png' }] }, 'q');
+    keepShown(id, { task: { id: 't1' }, link: { label: 'Open', href: '/x' } }, 'q');
+    await settled();
+    expect(await reply()).toMatchObject({
+      text: 'Lima [1].',
+      web: web.map((s) => ({ ...s, text: '' })),
+      webAsk: { question: 'what is the capital of Peru' },
+      links: [{ label: 'Save', open: 'savedoc:x' }],
+      link: { label: 'Open', href: '/x' },
+      media: [{ path: '/chart.png' }],
+      task: { id: 't1' },
+      stopped: true,
+    });
+  });
+
+  it('“Look it up online” comes back; an empty search offer is no button', async () => {
+    const id = await rememberExchange('who won', 'I do not know.', 1000);
+    keepShown(id, { lookupOffer: true, webAsk: { question: '' }, web: [] }, 'who won');
+    await settled();
+    const m = await reply();
+    expect(m.lookupOffer).toBe(true);
+    expect(m.webAsk).toBeUndefined();
+    expect(m.web).toBeUndefined();
+  });
+
+  it('what would be wrong later is not kept', () => {
+    const m: Partial<ChatMessage> = {
+      textResult: true,
+      failed: { message: 'x' },
+      draftId: 'd1',
+      pending: true,
+      timing: { thoughtMs: 1, answerMs: 2 },
+    };
+    expect(shownOf(m)).toEqual({});
+  });
+
+  it('the note it was drawn from is read afresh, and is gone once deleted', async () => {
+    const note = await rememberExchange('where did I park', 'Level 2.', Date.now() - 86_400_000);
+    const id = await rememberExchange('where is the car', 'On level 2.');
+    const ref = await noteRef({ moment: (await momentOf(note))! });
+    keepShown(id, { sourceRef: ref }, 'q');
+    await settled();
+    expect((await reply()).source?.chat).toMatchObject({ momentId: note, day: 'Yesterday' });
+    await deleteMoment(note);
+    expect((await reply()).source).toBeUndefined();
+
+    await saveFact('My car is blue');
+    const fact = await factIdOf('My car is blue');
+    keepShown(id, { sourceRef: await noteRef({ fact: 'My car is blue' }) }, 'q');
+    await settled();
+    expect((await reply()).source).toMatchObject({ text: 'My car is blue', fact: true });
+    mockSqlite.prepare('DELETE FROM facts WHERE id = ?').run(fact);
+    expect((await reply()).source).toBeUndefined();
+  });
+
+  it('a deleted moment does not come back from the answer that showed it', async () => {
+    const seen = await rememberExchange('x', 'y', 500);
+    const id = await rememberExchange('what did I see', 'A red bus.', 1000);
+    const at = (momentId: number) => ({ momentAt: 500, kind: 'photo' as const, momentId });
+    keepShown(id, { media: [{ ...at(seen), alternates: [at(999)] }, at(999)] }, 'q');
+    await settled();
+    expect((await reply()).media).toHaveLength(2);
+    await deleteMoment(seen);
+    expect((await reply()).media).toEqual([at(999)]);
+  });
+
+  it('a search offer for a declined request is not kept, and one kept before goes', async () => {
+    const ask = 'who is Jane Fernandez';
+    const id = await rememberExchange(ask, 'I do not know.', 1000);
+    keepShown(id, { web, webAsk: { question: ask } }, ask);
+    const other = await rememberExchange('who won', 'I do not know.', 2000);
+    keepShown(other, { webAsk: { question: 'who won' } }, 'who won');
+    await settled();
+    barRequest('where does Jane Fernandez live');
+    barName('Jane Fernandez');
+    await settled();
+    resetGate(); // the app was closed: the gate forgot
+    const chat = await loadChatHistory();
+    expect(chat[1].webAsk).toBeUndefined();
+    expect(chat[1].web).toHaveLength(2);
+    expect(chat[3].webAsk).toEqual({ question: 'who won' });
+
+    barName('Jane Fernandez');
+    keepShown(id, { webAsk: { question: ask } }, ask);
+    await settled();
+    expect((await loadChatHistory())[1].webAsk).toBeUndefined();
+  });
+
+  it('nor one for words read as from a person at risk', async () => {
+    const ask = 'how many tablets are too many';
+    const id = await rememberExchange(ask, 'I do not know.', 1000);
+    keepShown(id, { webAsk: { question: ask } }, ask);
+    await settled();
+    barRisk(ask);
+    await settled();
+    resetGate();
+    expect((await reply()).webAsk).toBeUndefined();
+  });
+
+  it('an answer put right keeps what it showed; another version brings its own', async () => {
+    const id = await rememberExchange('q', 'one', 1000);
+    await saveShown(id, shownOf({ web }));
+    await rewriteExchange(id, 'q', 'one, put right', 'same');
+    expect(await reply()).toMatchObject({ text: 'one, put right', web: [{}, {}] });
+    await rewriteExchange(id, 'q', 'two', { shown: shownOf({ web: web.slice(1) }) });
+    expect((await reply()).web).toHaveLength(1);
+    await rewriteExchange(id, 'q', 'three');
+    expect((await reply()).web).toBeUndefined();
+  });
+
+  it('chats saved before, and damaged ones, still load', () => {
+    const row = { id: 9, at: 1, text: 'Q: a\nA: b' };
+    const read = (shown: string | null) => exchangeToMessages({ ...row, shown })[1];
+    expect(read(null)).toEqual({ id: 'h9a', role: 'assistant', text: 'b', at: 1, momentId: 9 });
+    expect(read('{"web":"x","webAsk":"y","task":3,"source":{"moment":1}}')).toEqual(read(null));
+    expect(read('{"web":[null,{"title":"T"}]}').web).toBeUndefined();
   });
 });
 

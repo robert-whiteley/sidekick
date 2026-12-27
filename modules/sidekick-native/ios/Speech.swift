@@ -256,6 +256,8 @@ final class PushToTalk {
       self.task?.cancel()
       self.task = nil
       self.setRequest(nil)
+      self.text = ""
+      self.kept = ""
     }
   }
 }

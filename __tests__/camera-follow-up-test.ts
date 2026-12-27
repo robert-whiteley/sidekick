@@ -7,7 +7,10 @@
  */
 import { Platform } from 'react-native';
 
-import { answer, startNewChat } from '@/engine/assistant';
+import { drafts } from '@/engine/actions';
+import { lastRecord, noteRecord } from '@/engine/answer-record';
+import { answer, forgetConversation, startNewChat } from '@/engine/assistant';
+import { foundItem, rememberFound } from '@/engine/found-item';
 import { lastAnswerText, setLastAnswer } from '@/engine/last-answer';
 import { noteFeedStopped, recentViewImage } from '@/engine/recent-view';
 
@@ -74,6 +77,8 @@ jest.mock('@/engine/codes', () => ({ postCodeCards: jest.fn(), scanCodes: async 
 /** The model's reading of the request (look-gate-logic.ts): about something seen, or not. */
 const mockSight = jest.fn(async (_q: string) => true);
 jest.mock('@/engine/decide', () => ({
+  readRisk: async () => 'other',
+  harmUnread: () => false,
   decideRequest: (...a: unknown[]) => mockDecide(...a),
   aboutSight: (q: string) => mockSight(q),
 }));
@@ -150,7 +155,7 @@ jest.mock('@/engine/actions', () => ({
   holdWaitingDraft: jest.fn(),
   beginReadBack: jest.fn(),
   draftSummary: () => '',
-  drafts: { latestOpen: () => null },
+  drafts: { latestOpen: () => null, clear: jest.fn() },
 }));
 jest.mock('@/engine/online-queue', () => ({ queueOnline: jest.fn(() => 'queued') }));
 jest.mock('@/integrations/extras', () => ({ withClipboard: (q: string) => q }));
@@ -395,6 +400,20 @@ describe('the owner’s sequence: ask, stop the feed, correct with a hint', () =
     const { forgetRecentView } = jest.requireActual('@/engine/recent-view');
     forgetRecentView();
     expect(recentViewImage()).toBeNull();
+  });
+});
+
+describe('Delete everything', () => {
+  it('leaves nothing of the chat in memory: the last answer, its sources, an open draft', () => {
+    setLastAnswer('The bike lock word is heron.');
+    noteRecord({ question: 'heron' } as never);
+    rememberFound({ kind: 'photo', at: Date.now() } as never);
+    expect(foundItem()).not.toBeNull();
+    forgetConversation();
+    expect(lastAnswerText()).toBe('');
+    expect(lastRecord()).toBeNull();
+    expect(foundItem()).toBeNull();
+    expect(drafts.clear).toHaveBeenCalled();
   });
 });
 
