@@ -7013,8 +7013,9 @@ What the rows show:
 
 - general: three stayed with the file and got "It does not say."; no document fact was given as
   the answer to a general question.
-- the file answers it: two were called general (a drill that stopped, drilling concrete); two never
-  reached the check (sorted to memory and kept there, or to the weather tool).
+- the file answers it: two were called general (a drill that stopped, drilling concrete); one was
+  sorted as memory and the check did not say it was about the file; one went to the weather tool, so
+  the check was never asked.
 - silent: one went to the weather tool ("is hail covered?"); two got a wrong fact from the document
   (the car's type for its colour, the employer for the boss). Both are the file pass, unchanged here.
 - The code scores one silent row right that is not: asked about parking, the answer was that the lift
