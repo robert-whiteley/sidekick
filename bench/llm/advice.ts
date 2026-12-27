@@ -79,6 +79,8 @@ type Row = {
 declare const __dirname: string;
 
 test('advice', async () => {
+  // The app reads the clock itself in places: the same made-up day for all of it.
+  jest.useFakeTimers({ now: NOW, advanceTimers: true });
   // The app's own offline list of places, for the names the tool looks up.
   setGeoPack(
     parseGeoPack(

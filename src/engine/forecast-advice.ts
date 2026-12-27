@@ -15,4 +15,4 @@ export const NOT_CHECKED = "I haven't checked the forecast, so I can't say yet."
  */
 export const forecastRows = (text: string): string =>
   `The forecast for what they ask about, looked up just now:\n${text}\n` +
-  'Answer from it in two or three sentences, in the language of their message. First your advice, plainly: what to wear or take, or go ahead or not, one choice, as this weather suits it. Then the forecast it rests on, with its place and day. Give no other weather, and do not tell them to check a forecast.\n';
+  'Answer from it in two or three sentences, in the language of their message. First your advice, plainly, in one choice that this weather bears out: what to wear or take; or yes or no to a plan outdoors, and no when it will be wet, stormy or bitterly cold then. Then the forecast it rests on, with its place and day. Give no other weather, and do not tell them to check a forecast.\n';
