@@ -206,7 +206,7 @@ export type SidekickNativeModuleEvents = {
   /** The mic's smoothed level (0..1, about 12 a second) while the user is being listened to. */
   onMicLevel: (event: { level: number }) => void;
   /** Sidekick finished (or stopped) speaking; the ~8 s follow-up window is open. */
-  onVoiceIdle: (event: Record<string, never>) => void;
+  onVoiceIdle: (event: { stopped?: boolean }) => void;
   onListenError: (event: { message: string }) => void;
   /** Auto-pause began (reason, e.g. "quiet hours", "at Work") or ended (null). */
   onListenPause: (event: { reason: string | null }) => void;
@@ -400,7 +400,14 @@ export type VideoSlice = {
 };
 
 /** [sig]: iPhone, the frame's brightness grid (16 × 12, 0..1), so a frame that did not change can be told. */
-export type FrameRef = { at: number; path: string; sig?: number[] };
+/** [sharp], [dark]: the live camera's newest frames on Android, measured as in FrameEvent below. */
+export type FrameRef = {
+  at: number;
+  path: string;
+  sig?: number[];
+  sharp?: number;
+  dark?: number;
+};
 
 /** A lens the phone hands to apps (cameraLenses): the choices for the live camera's lens. */
 export type CameraLensInfo = {

@@ -610,6 +610,13 @@ class TurnEnd(
     return Step.NONE
   }
 
+  /**
+   * The VAD gave this turn's line itself: the turn is over, and a Smart Turn verdict still on its
+   * way is about a line already taken. It used to cut the same words from the mic a second time,
+   * so one question was answered twice (phone, 27 Dec).
+   */
+  fun lineOut() = reset()
+
   /** Whether the pause numbered [id] is still going on (nothing said since). */
   fun stillPaused(id: Int): Boolean = asked && id == pause && quietMs > 0
 
@@ -660,58 +667,111 @@ object VoiceStuck {
  * [minSpeechMs] of speech followed by [settleMs] of quiet (the VAD's own silence limit plus a
  * margin for it to close its segment first) with no line cut for it ends as [Ended] with
  * `covered` false, and the caller cuts the line from what the mic heard.
+ *
+ * A line that goes on is not thrown away for its first burst (phone, 27 Dec: "64 ms of speech
+ * ended, too short to be a word", twice, for a question that was being said, and once 96 ms after
+ * the wake word and a pause). So:
+ *  - as in Silero itself, speech once begun goes on while the score stays over [TurnEnd.QUIET]:
+ *    those chunks are counted apart ([Ended.softMs]) and need more of them ([MIN_SOFT_MS]);
+ *  - a burst never ends while the main VAD is still in speech;
+ *  - one too short to be a word is kept for [keepMs]: what is said next is one line with it. It is
+ *    never a line alone, and two of them need [MIN_JOINED_MS], so a click or a knock wakes nothing.
  */
 class SpeechBurst(
-  private val minSpeechMs: Int = TurnEnd.MIN_SPEECH_MS,
   private val settleMs: Int = TurnEnd.LIMIT_MS + SETTLE_MARGIN_MS,
   private val chunkMs: Int = BargeIn.CHUNK_MS,
+  private val keepMs: Int = KEEP_MS,
 ) {
-  /** [spanMs]: from the first speech chunk to the end of the quiet; [covered]: a line was cut for it. */
-  data class Ended(val spanMs: Int, val speechMs: Int, val covered: Boolean) {
+  /**
+   * [spanMs]: from the first speech chunk to now; [covered]: a line was cut for it; [kept]: too
+   * short to be a word so far, and kept for what is said next; [joined]: made of two bursts.
+   */
+  data class Ended(
+    val spanMs: Int,
+    val speechMs: Int,
+    val covered: Boolean,
+    val softMs: Int = 0,
+    val joined: Boolean = false,
+    val kept: Boolean = false,
+  ) {
     /** Long enough to be a word, and nothing cut it: the caller makes the line. */
-    val missed: Boolean get() = !covered && speechMs >= MIN_MISSED_MS
-    val minMs: Int get() = MIN_MISSED_MS
+    val missed: Boolean get() = !covered && !kept && (speechMs >= minMs || speechMs + softMs >= MIN_SOFT_MS)
+    val minMs: Int get() = if (joined) MIN_JOINED_MS else MIN_MISSED_MS
   }
 
   private var active = false
   private var spanMs = 0
   private var speechMs = 0
+  private var softMs = 0
   private var quietMs = 0
   private var covered = false
+  private var joined = false
+  /** A burst too short to be a word, waiting for what follows ([spanMs] goes on counting). */
+  private var waiting = false
+  private var keptMs = 0
   /** True for the chunk on which a burst began (for the log). */
   var began = false
     private set
+  /** Speech so far in a burst no line was cut for yet (0: none), for the log when the window closes on it. */
+  val waitingMs: Int get() = if ((active || waiting) && !covered) speechMs else 0
+  /** How long ago the speech going on began, a short burst just before it included (0: none). */
+  val startedAgoMs: Int get() = if (active || waiting) spanMs else 0
 
-  /** One chunk's speech probability; [lineCut]: the VAD (or Smart Turn) gave a line this chunk. */
-  fun feed(speechProbability: Float, lineCut: Boolean): Ended? {
+  /**
+   * One chunk's speech probability; [lineCut]: the VAD (or Smart Turn) gave a line this chunk;
+   * [vadSpeech]: the main VAD is in speech.
+   */
+  fun feed(speechProbability: Float, lineCut: Boolean, vadSpeech: Boolean = false): Ended? {
     began = false
-    if (lineCut && active) covered = true
-    if (!active && speechProbability < TurnEnd.SPEECH) return null
+    if (waiting && covered) reset() // its line went out on the chunk before
+    if (lineCut && (active || waiting)) covered = true
+    if (active || waiting) spanMs += chunkMs
     if (!active) {
+      if (speechProbability < TurnEnd.SPEECH) {
+        if (!waiting) return null
+        keptMs += chunkMs
+        if (keptMs < keepMs || covered) return null
+        return Ended(spanMs, speechMs, covered = false, softMs, joined).also { reset() }
+      }
       active = true
       began = true
+      joined = waiting
+      if (!waiting) spanMs = chunkMs
+      waiting = false
       covered = lineCut
+      quietMs = 0
     }
-    spanMs += chunkMs
     when {
       speechProbability >= TurnEnd.SPEECH -> {
         speechMs += chunkMs
         quietMs = 0
       }
+      vadSpeech -> quietMs = 0
       speechProbability < TurnEnd.QUIET || quietMs > 0 -> quietMs += chunkMs
+      else -> softMs += chunkMs
     }
     if (quietMs < settleMs) return null
-    val ended = Ended(spanMs, speechMs, covered)
-    reset()
-    return ended
+    val ended = Ended(spanMs, speechMs, covered, softMs, joined)
+    if (covered || ended.missed || joined) {
+      reset()
+      return ended
+    }
+    active = false
+    waiting = true
+    keptMs = 0
+    return ended.copy(kept = true)
   }
 
   fun reset() {
     active = false
+    waiting = false
     spanMs = 0
     speechMs = 0
+    softMs = 0
     quietMs = 0
+    keptMs = 0
     covered = false
+    joined = false
     began = false
   }
 
@@ -720,6 +780,12 @@ class SpeechBurst(
     const val SETTLE_MARGIN_MS = 192
     /** Speech this long is a word (the VAD's minimum). */
     const val MIN_MISSED_MS = TurnEnd.MIN_SPEECH_MS
+    /** Two bursts, each too short alone, need this much speech together to be a line. */
+    const val MIN_JOINED_MS = 192
+    /** Speech begun and then scored in between (said quietly) is a line from this much of it. */
+    const val MIN_SOFT_MS = 320
+    /** A burst too short to be a word is kept this long: a pause after the wake word is 1-2 s. */
+    const val KEEP_MS = 2000
   }
 }
 
@@ -1203,6 +1269,16 @@ object PreRoll {
     if (wakeAt < 0 || segStart < wakeAt) return plain
     return minOf(plain, maxOf(wakeAt, segStart - wakeMax, prevEnd, 0L))
   }
+
+  /**
+   * [from], reaching back to where speech was first heard ([burstAt], less [lead]; -1: not known)
+   * when the VAD opened the line only after a gap in it: a soft first word was left out and the
+   * rest read as something else ("How many minutes ..." came as "Minutes are ..."; phone, 27 Dec).
+   * At most [max] samples before the line's speech, and never into the line before it.
+   */
+  fun fromBurst(from: Long, segStart: Long, prevEnd: Long, burstAt: Long, lead: Int, max: Int): Long =
+    if (burstAt < 0 || burstAt >= segStart) from
+    else minOf(from, maxOf(burstAt - lead, segStart - max, prevEnd, 0L))
 }
 
 /**

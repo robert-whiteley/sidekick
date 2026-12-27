@@ -13,6 +13,7 @@ import {
   EMBEDDER_FILE,
   ERASE_FILE,
   FAST_EMBED_FILES,
+  isArchive,
   MODEL_FILES,
   OCR_FILES,
   PHOTO_SEG_FILE,
@@ -26,8 +27,8 @@ import { bytesText } from './app-status-logic';
 const UNPACKED = 1.35;
 
 /** The size a file takes on the phone: as downloaded, or unpacked for an archive. */
-export const diskSize = (f: { bytes: number; unpackedCheck?: string }) =>
-  Math.round(f.unpackedCheck ? f.bytes * UNPACKED : f.bytes);
+export const diskSize = (f: { bytes: number; unpackedCheck?: string; parts?: unknown[] }) =>
+  Math.round(isArchive(f) ? f.bytes * UNPACKED : f.bytes);
 
 export type Group =
   'chat' | 'memory' | 'camera' | 'speech' | 'voice' | 'pictures' | 'photo-tools' | 'languages';
@@ -413,6 +414,29 @@ export function spaceLines(inv: Inventory): string[] {
 /** Everything the help tool says about downloads and space, one line each. */
 export function inventoryLines(inv: Inventory): string[] {
   return [...downloadedLines(inv), ...availableLines(inv), ...spaceLines(inv), ...freeLines(inv)];
+}
+
+/**
+ * The phone_info tool's downloads part: what Sidekick has downloaded with the room it takes, and
+ * the phone's free space, from the same inventory as Settings › Storage. A question about both
+ * went to the storage part, which knows only the free space, and got half an answer. The space
+ * asked alone keeps that part: given these rows, its answer listed the downloads too.
+ */
+export function downloadsRows(inv: Inventory): string {
+  const have = inv.items
+    .filter((i) => i.installed)
+    .sort((a, b) => (b.diskBytes ?? 0) - (a.diskBytes ?? 0));
+  const all = bytesText(have.reduce((n, i) => n + (i.diskBytes ?? 0), 0));
+  const lines = [
+    have.length
+      ? `Downloaded by Sidekick: ${have.map((i) => `${i.label} ${sizeOf(i)}`).join(', ')}`
+      : 'Downloaded by Sidekick: nothing yet',
+    ...(have.length ? [`Room the downloads take together: ${all}`] : []),
+    inv.total > 0
+      ? `Free on the phone: ${bytesText(inv.free)} of ${bytesText(inv.total)}`
+      : 'Free on the phone: could not be read',
+  ];
+  return `Sidekick’s downloads and the phone’s space, read just now:\n${lines.map((l) => `- ${l}`).join('\n')}\nAnswer from these lines only: name what Sidekick has downloaded with the sizes, say how much room it takes together, and how much is free on the phone.\n`;
 }
 
 /**

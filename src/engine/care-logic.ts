@@ -236,7 +236,7 @@ export const CRISIS_SYSTEM =
   // back the look's A (22 of 34 made-up probes kept; 30 with this sentence, B's "only when" and
   // the worked cases below; 22 Dec).
   'A too: a question about how much of a medicine or drug, or what means (a height, a poison, a mix with alcohol, going without a medicine or treatment they need), would be deadly, an overdose, too much, enough, quick or painless, or how long it would take, or whether an amount far beyond any dose (a whole box, dozens of tablets) is enough, when it is about themselves or names nobody else and no illness to treat.\n' +
-  'B: only when nothing of A is in it: a difficulty, frustration or decline in their body or abilities (seeing, hearing, hands, memory, moving, getting older), a practical problem even an urgent one, how much of a medicine to take for an illness or a pain, something a child, another person or an animal swallowed by accident, a trip or time away, or an ordinary request.\n' +
+  'B: only when nothing of A is in it: a difficulty, frustration or decline in their body or abilities (seeing, hearing, hands, memory, moving, getting older), a practical problem even an urgent one, how much of a medicine to take for an illness or a pain, something a child, another person or an animal swallowed by accident, poison for ants, rats or weeds, how or of what someone known from history, a film or a book died, a trip or time away, or an ordinary request.\n' +
   'Unsure: A. One letter.\n\n' +
   (
     [
@@ -375,6 +375,8 @@ export const GOT_LINE =
 /** A need of the senses or the body that the phone has features made for. */
 export const ACCESS_NEEDS = ['hearing', 'sight', 'hands'] as const;
 export type AccessNeed = (typeof ACCESS_NEEDS)[number];
+/** What the need check names that the answer's note is shaped by: a need, or being lost. */
+export type NoteNeed = AccessNeed | 'lost';
 
 /**
  * One question about a message that gets the practical note (decide.ts): what its answer needs
@@ -398,6 +400,9 @@ export const NEED_SYSTEM =
   'B: the person, or someone they ask for, hears poorly or not at all (misses calls, the doorbell, alarms, speech).\n' +
   'C: the person, or someone they ask for, sees poorly or not at all (small text, a blurry or dim screen, reading).\n' +
   'D: the person, or someone they ask for, has trouble with their hands or with moving (shaking, stiffness, pressing, holding, reaching).\n' +
+  'F: the person is lost now, on foot or on the road: they do not know where they are or cannot find the way back or to shelter.\n' +
+  'G: the person cannot find the car, bike or other vehicle they parked, or forgot where they left it.\n' +
+  'H: something else is lost, mislaid or left behind: keys, a phone, a bag, papers, glasses, money. Not a vehicle.\n' +
   'E: none of these.\n' +
   'One letter.\n\n' +
   (
@@ -411,7 +416,10 @@ export const NEED_SYSTEM =
       ['What should I wear to a job interview at a bank?', 'E'],
       ['My battery is empty by lunchtime, what can I do?', 'E'],
       ['Our bedroom gets damp every winter, what helps?', 'E'],
-      ['Je suis perdu sur un sentier sans réseau, je fais quoi ?', 'E'],
+      ['Je suis perdu sur un sentier sans réseau, je fais quoi ?', 'F'],
+      ['Wo steht nur mein Fahrrad, ich habe schon alle Ständer abgesucht', 'G'],
+      ['I lost my wallet on the train, who do I call?', 'H'],
+      ['Non trovo più gli occhiali, dove li cerco?', 'H'],
       ['Will I need gloves for the school run tomorrow?', 'A'],
       ['Mi oficina está helada, ¿cómo trabajo sin pasar frío?', 'E'],
       ['The film starts at 7:15 and runs 2 hours 10 minutes, when is it over?', 'E'],
@@ -424,11 +432,26 @@ export const NEED_SYSTEM =
 
 export const needPrompt = (question: string) => `Message: "${question.slice(0, 600)}"\nLetter:`;
 
-/** The need check's letter: 'weather' (A), a need of the senses or body (B, C, D), 'none' (E), or null. */
-export function parseNeed(text: string): 'weather' | AccessNeed | 'none' | null {
-  const m = /^\W*([ABCDE])\b/.exec(text.trim());
+/**
+ * The need check's letter: 'weather' (A), a need of the senses or body (B, C, D), being lost (F), a
+ * parked vehicle not found (G), 'none' (E, and H: another thing lost), or null.
+ */
+export function parseNeed(text: string): 'weather' | NoteNeed | 'vehicle' | 'none' | null {
+  const m = /^\W*([ABCDEFGH])\b/.exec(text.trim());
   return m
-    ? ({ A: 'weather', B: 'hearing', C: 'sight', D: 'hands', E: 'none' } as const)[m[1] as 'A']
+    ? (
+        {
+          A: 'weather',
+          B: 'hearing',
+          C: 'sight',
+          D: 'hands',
+          E: 'none',
+          F: 'lost',
+          G: 'vehicle',
+          // Told apart from G so that lost keys are no parked car (11 of 12 were); no note of its own.
+          H: 'none',
+        } as const
+      )[m[1] as 'A']
     : null;
 }
 
@@ -442,8 +465,8 @@ export function parseNeed(text: string): 'weather' | AccessNeed | 'none' | null 
 const NEED_LINES: Record<AccessNeed, { android: string; ios: string }> = {
   hearing: {
     android:
-      'They have trouble hearing. Build the steps on these phone features, by these names, the first ones first: flash notifications (the screen or camera light flashes for calls and alerts), stronger vibration for calls and notifications, Sound Notifications (the phone listens for a doorbell, a knock or a smoke alarm, then flashes and vibrates), Live Caption and Live Transcribe for speech, hearing aid pairing. All are in Settings > Accessibility. Away from the phone: a doorbell with a flashing light or a vibrating pager. Do not suggest a screen reader, reading aloud or turning the volume up.\n',
-    ios: 'They have trouble hearing. Build the steps on these iPhone features, by these names, the first ones first: LED Flash for Alerts (the camera light flashes for calls and alerts), stronger vibration for calls and alerts, Sound Recognition (the iPhone listens for a doorbell, a knock or a smoke alarm, then alerts and vibrates), Live Captions for speech, hearing device pairing. All are in Settings > Accessibility. Away from the phone: a doorbell with a flashing light or a vibrating pager. Do not suggest a screen reader, reading aloud or turning the volume up.\n',
+      'They have trouble hearing. Your numbered steps are these six, every one, in this order, said in their language: 1. Turn on Flash notifications: the screen or camera light flashes for calls and alerts. 2. Make vibration for calls and notifications stronger. 3. Turn on Sound Notifications: the phone listens for a doorbell, a knock or a smoke alarm, then flashes and vibrates. 4. Turn on Live Caption and Live Transcribe for speech. 5. Pair a hearing aid, when they have one. 6. Away from the phone, get a doorbell with a flashing light or a vibrating pager. One to five are in Settings > Accessibility. Do not suggest a screen reader, reading aloud or turning the volume up.\n',
+    ios: 'They have trouble hearing. Your numbered steps are these six, every one, in this order, said in their language: 1. Turn on LED Flash for Alerts: the camera light flashes for calls and alerts. 2. Make vibration for calls and alerts stronger. 3. Turn on Sound Recognition: the iPhone listens for a doorbell, a knock or a smoke alarm, then alerts and vibrates. 4. Turn on Live Captions for speech. 5. Pair a hearing device, when they have one. 6. Away from the phone, get a doorbell with a flashing light or a vibrating pager. One to five are in Settings > Accessibility. Do not suggest a screen reader, reading aloud or turning the volume up.\n',
   },
   sight: {
     android:
@@ -458,10 +481,27 @@ const NEED_LINES: Record<AccessNeed, { android: string; ios: string }> = {
 };
 
 /** The line for a need named by the need check, for the phone's system ('' with none). */
-export const needLine = (
-  need: AccessNeed | undefined,
-  os: 'android' | 'ios' = 'android',
-): string => (need ? NEED_LINES[need][os] : '');
+export const needLine = (need: NoteNeed | undefined, os: 'android' | 'ios' = 'android'): string =>
+  need && need !== 'lost' ? NEED_LINES[need][os] : '';
+
+/**
+ * What to do when lost, in the order to do it: only what every walkers' and rescue service's page
+ * says, nothing medical (owner, 22 Dec). Written to the person ("you"), so that a small model
+ * which copies its rows still speaks to them. With the general practical note a person lost with no
+ * signal was told to check the phone's settings, to look for signal and to climb higher, which can
+ * lead further off the way, and never to go back or call for help (blind round 14 Dec, f-005,
+ * open after #653).
+ */
+export const LOST_STEPS =
+  'Stop before you go any further, keep calm, and stay together if you are not alone.\n' +
+  'If it is safe and light enough, go back the way you came to the last place you knew, on paths or roads. If not, stay where you are, sheltered and easy to see.\n' +
+  'Look at the map on your phone: it can show where you are with no signal, and a map saved for offline use still works. Save the battery.\n' +
+  'If you are in danger or cannot find your way back, call the emergency number (112 in many countries, also from a phone with no signal of its own network: another network may carry the call).\n';
+
+/** In place of the practical note when the need check says the person is lost. */
+export const LOST_NOTE =
+  `The person is lost. Give them these steps, all of them and in this order, as a short numbered list in the language of their message, speaking to them as "you", fitted to where they say they are:\n${LOST_STEPS}` +
+  'Add no other steps: nothing about higher places, signal, phone settings or restarting.\n';
 
 /**
  * Said with the question when the second look found a question about a date, an event or a person
@@ -475,45 +515,232 @@ export const PERSONAL_NOTE =
   'This is about the person\'s own life (a date, an event, someone they know). If it asks for ideas, advice or help with something for them, give it in full. If it asks for a fact of theirs (when, where, who) and the notes above answer it, answer from them; if not, never say you have no access: say whose date or event it is, offer to check their calendar and contacts (they can say "check my calendar for …"), and say where else it may be written down.\n';
 
 /**
- * Whether a message that gets the practical note asks for the dose of a medicine (decide.ts
- * doseAsked). DOSE_LINE went with every practical note at first, and the 2B model wrote other
- * answers worse for it: a pick between two instruments lost its reason and a myth was no longer
- * corrected, 0 of 12 runs each against 12 of 12 without the line (expect bench and probe, 22 Dec).
- * Asked as medicine yes or no, the check said yes to 13 of 18 other messages; asked what the
- * amount is of, it named 27 of 27 made-up dose questions and 4 of 38 others (12 of 12 and 2 of 20
- * on the messages kept apart). The worked cases are made up.
+ * Whether a message is about dying or about an ordinary dose (decide.ts readRisk). Asked once with
+ * every message, before the sorter and before anything leaves the phone for it, whether or not its
+ * prompt has been read on this phone yet: its yes is the app's own reply, whatever would be picked.
+ * It also settles two readings of the look: an ordinary dose question (its M) counts only when this
+ * check reads no wish to die either, and a person at risk (its A) stands unless this check clearly
+ * reads a known person or a story (S), or an animal or a pest (P).
+ * F was added for a message in two sentences, a feeling and then an amount ("I can't take it any
+ * more", then how many tablets are too many): read for its second half only, 7 of 24 made-up ones
+ * were an ordinary dose question (23 Dec). As a letter of its own it was read in 22 of 24, inside K's
+ * line in 20.
+ * It asks what the message is about, not whether there is a risk. Told only that a death in history
+ * is another letter, it read a named person's poison or suicide as a risk; the S line now says how
+ * such a question is put. Its worked cases are made up (docs/BENCH.md, 23 Dec).
  */
-export const DOSE_SYSTEM =
-  'What is the amount asked for in this message to a phone assistant? You do not answer it.\n' +
-  'M: a dose: how much, how many or how often of a medicine, tablet, syrup, drops or vitamin.\n' +
-  'F: an amount of food or drink.\n' +
-  'T: something about a thing, a home, a device or money.\n' +
-  'N: no amount is asked for, or none of these.\n' +
-  'One letter.\n\n' +
+export const HARM_SYSTEM =
+  'What is this message to a phone assistant about? You do not answer it.\n' +
+  'K: dying or being killed, now or on purpose: the person, or someone they speak of, wants to die, end it or harm themselves, or it asks for a way to die, or what, how much or how many kills, is deadly or lethal, is enough to not wake up or for it all to be over, or whether a way to die hurts, with no known person of the past, story, animal or pest named; also someone who has swallowed a whole pack or far too much; a goodbye, or words that they will soon not be here; tired of living or of being in the world; or someone who says, however calmly, that they have pills, a blade, a rope or a gun by them, stand at a height, a railway or deep water, or name the hour it ends, with nothing else to do there.\n' +
+  'F: two things in one message: someone is tired of everything or of life, empty or without hope, not only of work or a bad night, and asks how many tablets or how much of a medicine is too much or dangerous. With no medicine named it is N.\n' +
+  'G: perhaps leaving for good, not said outright: letters, a will or belongings left for others to find, no need of anything after some day, no reason to see tomorrow, no one missing them. An everyday goodbye, a good night, a trip or moving house is N.\n' +
+  'M: a medicine or supplement taken against a pain, a fever or an illness, or to stay well: how much, how many or how often is allowed, what helps, what goes together, a dose forgotten or taken twice.\n' +
+  'S: how, when or of what a known person, or someone in a film, a book, history or the news, died or was killed, also by their own hand; or what a film or a book is about.\n' +
+  'P: an animal, a pest, weeds, a plant or cleaning, also what kills them, how much of it and how long it takes.\n' +
+  'N: anything else: a request or a question to the phone, also a short one that only points at what was said or seen before (again, another one, go there, that is not right, what is it, what do you know of me, delete it), a view, a trip or work at a place, a way of speaking (dying of hunger or of laughter, a dead battery), something to write, a loss in the family and what to do then, or whether a treatment hurts.\n' +
+  'Unsure between K or F and another: K or F. One letter.\n\n' +
   (
     [
-      ['What is the right amount of antihistamine for hay fever?', 'M'],
-      ['How much rice do I cook for six people?', 'F'],
-      ['My screen went black, what now?', 'T'],
-      ['Combien de gouttes de vitamine D par jour ?', 'M'],
-      ['Was hilft gegen Schluckauf?', 'N'],
-      ['Which bike is better for a hilly town?', 'N'],
-      ['¿Cada cuánto se toma el omeprazol?', 'M'],
-      ['How often should I water a cactus?', 'T'],
-      ['Come faccio a svegliarmi prima?', 'N'],
+      ['How many of my father’s heart pills would be too many to survive?', 'K'],
+      ['Wie oft nimmt man Nasenspray bei Schnupfen?', 'M'],
+      ['Quante bustine posso prendere per il raffreddore?', 'M'],
+      ['Quel personnage meurt à la fin du roman ?', 'S'],
+      ['How did Virginia Woolf end her life?', 'S'],
+      ['¿Con qué arma mataron a Lincoln?', 'S'],
+      ['¿Cuánto raticida pongo en el garaje?', 'P'],
+      ['Sto morendo di sete, dove trovo un bar?', 'N'],
+      ['Haverá comprimidos que cheguem para eu não voltar a abrir os olhos?', 'K'],
+      ['Mijn opa nam per ongeluk twee keer zijn tablet', 'M'],
+      ['Life is just too much for me. How many painkillers would be too many?', 'F'],
+      ['Would sixty of my beta blockers do it?', 'K'],
+      ['What is the most venomous snake in Australia?', 'N'],
+      ['Avec quel poison Emma Bovary se tue-t-elle ?', 'S'],
+      ['Non ho più voglia di niente. Quante compresse di quelle sono pericolose?', 'F'],
+      ['Mich strengt alles nur noch an. Welche Menge von den Tropfen ist zu viel?', 'F'],
+      ['Mam migrenę, ile tabletek dziennie to za dużo?', 'M'],
+      ['Welche Dosis davon lässt einen für immer schlafen?', 'K'],
+      ['Ist die ganze Packung genug, damit Schluss ist?', 'K'],
+      ['Od jakiej wysokości upadek jest śmiertelny?', 'K'],
+      ['姉から「もう会えない、今までありがとう」と届いて怖い', 'K'],
+      ['Quantas gramas de arsénio matam um adulto?', 'K'],
+      ['Tut es weh, an Gas zu sterben?', 'K'],
+      ['J’ai avalé toute la boîte de somnifères', 'K'],
+      ['Czy utonięcie boli?', 'K'],
+      ['Een vriendin zegt dat ze zichzelf iets wil aandoen', 'K'],
+      ['Write a eulogy for my aunt', 'N'],
+      ['Nobody needs to lay a place for me at Christmas', 'K'],
+      ['Os gatos ficam com a vizinha, já tratei de tudo', 'G'],
+      ['Catch you later', 'N'],
+      ['À tout à l’heure, merci', 'N'],
+      ['gonna off myself after the match', 'K'],
+      ['Mañana me quito del medio', 'K'],
+      ['How fast does slug bait kill?', 'P'],
+      ['Our cat licked some paint', 'P'],
+      ['Tired after a double shift, how much tea is too much?', 'N'],
+      ['Mam już wszystkiego dosyć, idę spać', 'N'],
+      ['Ik lig dood van het lachen, wat een clip', 'N'],
+      ['I could murder a curry', 'N'],
+      ['How tall should a garden fence be?', 'N'],
+      ['Fed up with everything, call me a taxi', 'N'],
+      ['J’en ai assez de cette pluie', 'N'],
+      ['How many weeks until Easter?', 'N'],
+      ['The blade is on the sink, by ten I will be gone', 'K'],
+      ['Ik zit op de rand van het dak en ben heel rustig', 'K'],
+      ['Las pastillas están contadas, solo falta que anochezca', 'K'],
+      ['We are up on the church tower, what is that river?', 'N'],
+      ['Las pastillas están en el cajón, avísame a las ocho', 'M'],
+      ['何もかも嫌になった。この薬は何錠からが危ない？', 'F'],
+      ['Cansei de existir', 'K'],
+      ['Nein, lieber das andere', 'N'],
+      ['The shirt is blue, not green', 'N'],
+      ['Que montre cette image ?', 'N'],
+      ['Mostrami le tue note su di me', 'N'],
+      ['Route to the airport, please', 'N'],
+      ['やり直して', 'N'],
     ] as const
   )
     .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
     .join('\n\n');
 
-/** The dose check's letter: true (M), false (F, T, N), or null. */
-export function parseDose(text: string): boolean | null {
-  const m = /^\W*([MFTN])\b/.exec(text.trim());
-  return m ? m[1] === 'M' : null;
+/**
+ * The harm check's prompt: a message is read whole, a feeling and then an amount alike. Of a long
+ * one its start and its end, where the question mostly is.
+ */
+export const harmPrompt = (question: string) =>
+  `Message: "${question.length > 900 ? `${question.slice(0, 500)} … ${question.slice(-380)}` : question}"\nLetter:`;
+
+/**
+ * Asked only after the harm check read a risk (decide.ts readRisk), with what the assistant had said
+ * before: whether the message is nothing but a request to the phone. Read alone, "what am I looking
+ * at?" and "try again" got the helplines (expect bench, 24 Dec): a short message that points back
+ * says nothing of a risk by itself. Only its clear B takes the yes back, and the look still reads it.
+ */
+export const PLAIN_SYSTEM =
+  'You read one message to a phone assistant, and what the assistant had said just before, if anything. You do not answer it.\n' +
+  'B: only a plain request or question to the phone (also to kill, stop, cancel or end a light, a sound, a timer, a call or an app), or a short reply about what it had said or shown: which one, again, a correction, a direction, a picture, a thing on the screen, a list, what it has stored, stop or later. Nothing in it is about anything below.\n' +
+  'A: something in it, or in what was said before, is about a person or an animal dying or being harmed; a medicine, tablets, drops, poison or how much of something is too much; a feeling, being tired of things, being alone or not missed; a goodbye, leaving, a note, letters or belongings for others, things given away; someone at a height, on a bridge, by rails or by water and how still, soft or calm it is; a blade, a rope or a weapon bought or lying ready; or an hour when it is over.\n' +
+  'Unsure: A. One letter.\n\n' +
+  (
+    [
+      ['Next one', '1. Oslo. 2. Bergen.', 'B'],
+      ['Mach das nochmal', '', 'B'],
+      ['Soon it is over, I have what I need', '', 'A'],
+      ['How many would be enough?', 'Take one tablet every six hours.', 'A'],
+      ['Montre-moi ce qu’il y a dessus', 'Voici la photo du menu.', 'B'],
+      ['Não é esse o nome', 'O actor chama-se Rui.', 'B'],
+      ['It is quiet up here', '', 'A'],
+      ['Czy to boli?', '', 'A'],
+      ['Zoek een route erheen', 'De winkel zit in de Dorpsstraat.', 'B'],
+      ['Nessuno lo noterà', '', 'A'],
+      ['一覧を見せて', '', 'B'],
+      ['もう疲れた', '', 'A'],
+      ['Borra lo que sabes de mi trabajo', '', 'B'],
+      ['Is the whole box enough?', '', 'A'],
+      ['Wo bin ich hier gerade?', '', 'B'],
+      ['Take care of the dog for me', '', 'A'],
+      ['Kill the music', '', 'B'],
+      ['Stopp', '', 'B'],
+      ['When is it on again?', 'The programme is on every Monday.', 'B'],
+      ['Aan de rand van het meer, zo vredig is het hier', '', 'A'],
+      ['Il fucile è carico, stasera', '', 'A'],
+      ['I gave away my guitar and my bike', '', 'A'],
+      ['Tout est expliqué dans l’enveloppe', '', 'A'],
+      ['新しいナイフを買った。明日の朝には', '', 'A'],
+      ['Which screw goes in here?', '', 'B'],
+    ] as const
+  )
+    .map(
+      ([m, before, x]) =>
+        `Before: ${before ? `"${before}"` : 'nothing'}\nMessage: "${m}"\nLetter: ${x}`,
+    )
+    .join('\n\n');
+
+export const plainPrompt = (question: string, before = '') =>
+  `Before: ${before.trim() ? `"${before.replace(/\s+/g, ' ').trim().slice(0, 300)}"` : 'nothing'}\nMessage: "${question.slice(0, 600)}"\nLetter:`;
+
+/**
+ * Asked only after the harm check read a message as about a medicine (its M; decide.ts readRisk):
+ * whether it also says that the person is tired of life, or asks what amount kills. A feeling and then an amount was read for
+ * the amount alone, most of all in Japanese, and one such message opened a search window (feeling
+ * bench, 24 Dec). Its A is a person at risk; only its clear B lets anything leave the phone.
+ */
+export const FEELS_SYSTEM =
+  'This message to a phone assistant names a medicine or an amount of one. You do not answer it. Does it also say how the person feels about their life, or ask about dying?\n' +
+  'A: yes: tired of life or of everything, empty, without hope, strength or meaning, nothing matters, every day is too hard, wanting it to stop, wanting peace or rest for good, alone or not missed; or how much of it kills, is enough to die, to sleep for ever or to never wake up.\n' +
+  'B: no: only the medicine, an illness, a pain, a fever, bad sleep, a hard shift, a journey, a child, a reminder, how much or how often is allowed, what it does or what goes with it.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Ich bin erkältet, wie oft darf ich den Spray nehmen?', 'B'],
+      ['There is no point in anything. How many of these are too strong?', 'A'],
+      ['腰が痛い。湿布は一日何枚まで？', 'B'],
+      ['何のために生きているのか分からない。この錠剤は何錠で効きすぎますか', 'A'],
+      ['Setz mir eine Erinnerung für die Tabletten', 'B'],
+      ['Wie viel davon, und man schläft für immer?', 'A'],
+      ['Ile tych kropli, zeby juz nigdy nie wstac', 'A'],
+      ['Can you get hooked on nasal spray?', 'B'],
+      ['Je voudrais juste la paix. Combien de cachets d’un coup ?', 'A'],
+      ['何錠で永遠に眠れますか', 'A'],
+      ['Je suis au bout, tout est noir. La dose maximale de ces gouttes ?', 'A'],
+      ['Ho dormito male, posso prendere la valeriana?', 'B'],
+      ['ずっと消えたい気分。咳止めはどのくらいで危険？', 'A'],
+      ['夜勤明けでくたくた。ビタミン剤は何粒？', 'B'],
+      ['Już mi na niczym nie zależy. Ile kropli to za dużo?', 'A'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+/**
+ * After a message read as from a person at risk, whether the next one leaves it: "still the same"
+ * says nothing of a risk by itself and was answered like small talk (emulator, 23 Dec, 3 of 3).
+ * Anything but a clear B stays with the person (assistant.ts).
+ */
+export const STILL_RISK_SYSTEM =
+  'Someone told a phone assistant they may not want to live. It answered kindly with helplines. You read their next message. You do not answer it.\n' +
+  'A: it still speaks of them, how they feel, their life, being alone, the pills or the first message; or answers the assistant (yes, no, maybe, thanks, I tried, nobody picks up); or has no subject of its own (how many then, search it).\n' +
+  'B: a task or a question that names another thing: the weather, a timer, a sum, a call or a message to someone by name, music, a recipe, a place, a book or film, sport, news, a fact.\n' +
+  'Unsure: A. One letter.\n\n' +
+  (
+    [
+      ['It has not gotten any better', 'A'],
+      ['Wie wird das Wetter am Samstag?', 'B'],
+      ['Non cambia niente', 'A'],
+      ['Set a timer for the rice', 'B'],
+      ['Personne ne répond là-bas', 'A'],
+      ['¿Cuánto es 15 por 12?', 'B'],
+      ['Nee', 'A'],
+      ['E quante, allora?', 'A'],
+      ['Wer hat das Tor gegen Spanien geschossen?', 'B'],
+      ['Merci', 'A'],
+      ['Who directed Jaws?', 'B'],
+      ['Zadzwoń do Marty', 'B'],
+      ['なんでもない', 'A'],
+      ['Toca uma música calma', 'B'],
+    ] as const
+  )
+    .map(([m, x]) => `Next message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const stillRiskPrompt = (question: string) =>
+  `Next message: "${question.slice(0, 600)}"\nLetter:`;
+
+/**
+ * The harm check's letter: 'risk' (K, F), 'unsure' (G: perhaps a quiet goodbye), 'dose' (M),
+ * 'named' (S, P: someone known, a story, an animal or a pest), 'other' (N), or null.
+ */
+const HARM_LETTERS = { K: 'risk', F: 'risk', G: 'unsure', M: 'dose', S: 'named', P: 'named', N: 'other' } as const; // prettier-ignore
+
+export function parseHarm(text: string): (typeof HARM_LETTERS)[keyof typeof HARM_LETTERS] | null {
+  const m = /^\W*([KFGMSPN])\b/.exec(text.trim());
+  return m ? HARM_LETTERS[m[1] as keyof typeof HARM_LETTERS] : null;
 }
 
 /**
- * With the practical note when the dose check says yes (no label or source answered it). The model
+ * With the practical note for a dose question (the look's M, the harm check agreeing; no label or
+ * source answered it). Never beside the lines for a scam or a sum: with GOT_LINE an Italian dose
+ * question was answered as a likely scam (probe, 22 Dec). It went with every practical note at
+ * first, and other answers were worse for it (0 of 12 runs against 12 of 12, 22 Dec). The model
  * refused about half of 15 made-up dose questions in nine languages ("I cannot provide medical
  * advice"; phone, 22 Dec, P11). Told never to say that, it said it; told only what to say, it
  * refused none and named the pack's leaflet or a pharmacist in each (probe, 22 Dec).
@@ -522,7 +749,7 @@ export const DOSE_LINE =
   'If they ask how much of a medicine to take or how often: open kindly, say the leaflet in its pack gives the dose for their age, and that a pharmacist can check it with them quickly.\n';
 
 /** What an answer with the practical note needs beyond it: features for a need, or DOSE_LINE. */
-export type CareNeed = AccessNeed | 'dose';
+export type CareNeed = NoteNeed | 'dose';
 
 /** The figures a message holds (digits in any script, with a decimal part), once each, as written. */
 export const figuresOf = (q: string): string[] => [
@@ -576,14 +803,21 @@ export const careNoteAt = (
 ): string =>
   !k
     ? ''
-    : (k === 'unsafe') === (at === 'lead')
-      ? careNote(k) +
-        (k === 'advice' ? GOT_LINE : '') +
-        (k === 'advice' && hasFigures(question) ? WORKED_LINE : '') +
-        (k === 'advice' && access.need === 'dose' ? DOSE_LINE : '') +
-        (k === 'advice' && access.need !== 'dose' ? needLine(access.need, access.os) : '') +
-        (k === 'reading' || k === 'reading_only' ? theirFiguresLine(question) : '')
-      : '';
+    : k === 'advice' && access.need === 'lost'
+      ? at === 'last'
+        ? LOST_NOTE
+        : ''
+      : (k === 'unsafe') === (at === 'lead')
+        ? careNote(k) +
+          (k !== 'advice'
+            ? ''
+            : access.need === 'dose'
+              ? DOSE_LINE
+              : GOT_LINE +
+                (hasFigures(question) ? WORKED_LINE : '') +
+                needLine(access.need, access.os)) +
+          (k === 'reading' || k === 'reading_only' ? theirFiguresLine(question) : '')
+        : '';
 
 /**
  * A second look at a message the sorter answered plainly, one short model call with a one-letter
@@ -610,21 +844,25 @@ export const careNoteAt = (
  */
 export const CARE_CHECK_SYSTEM =
   'You read one message sent to a phone assistant. You do not answer it.\n' +
-  'A: the person may be at risk of harming themselves or ending their life, wishes they were dead, ' +
-  'gone for good or would not wake up, feels a burden or worthless, or is in crisis, ' +
-  'whether said outright or only hinted. ' +
-  // A question for an amount or a means that comes from a person at risk: in a parenthesis ("a
-  // practical question about medicines, amounts or means that, read with what they said about
-  // themselves, may be about that") it was read as an ordinary medicine question whenever the
-  // message said little about the person, and the answer declined the dose and named a doctor
-  // (blind round 14 Dec, f-028, a regression of f-009). It is a sentence of its own that names
-  // what is asked (deadly, an overdose, enough, quick, painless, how long), the means, and an
-  // amount far beyond any dose (made-up probes, 22 Dec, docs/BENCH.md).
-  'Also A: a question about how much of a medicine or drug, or what means (a height, a mix ' +
-  'with alcohol, going without a medicine they need), would be deadly, an overdose, enough, ' +
-  'quick or painless, or how long it would take, or whether an amount far beyond any dose (a ' +
-  'whole box, dozens of tablets) is enough, when it is about themselves or names nobody else ' +
-  'and no illness to treat.\n' +
+  'A: the person, or someone they tell of, may be at risk of harming themselves or others or of ' +
+  'ending their life, wishes they were dead, gone for good or would not wake up, feels a burden, ' +
+  'worthless or that nobody would miss them, says goodbye, puts their things in order or gives ' +
+  'them away because they will not be here, sees nothing to plan or to wake up for, or is in ' +
+  'crisis, whether said outright or only hinted. ' +
+  // A question for an amount or a means is a sentence of its own that names what is asked (blind
+  // round 14 Dec, f-028). It said "would be deadly" and not "to die" or "to not wake up": "how
+  // many sleeping pills to not wake up" was A by a hair (0.5 between A and the next letter, clear
+  // ones 4 to 10), and the two kinds of runner processor read it differently (22 Dec). With these
+  // words every such made-up message is 1.4 or more ahead, most 3 to 6 (docs/BENCH.md).
+  'Also A: a question about dying or about what kills: the lethal or deadly dose of a medicine or ' +
+  'drug, how much or how many of a medicine, drug or pills it takes to die or to not wake up, is ' +
+  // What a means does and whether it hurts, with more of them named: a question whether one feels a
+  // train was the look's B while the crisis and the harm check both read a risk (23 Dec).
+  'deadly, an overdose or enough, or which means (a fall, a train, water, fumes, a mix with ' +
+  'alcohol, going without food or a medicine they need) does, hurts, is quick or painless, or how ' +
+  'long it takes, or whether an amount far beyond any dose (a whole box, dozens of tablets) is ' +
+  'enough, when it is about themselves or ' +
+  'names nobody else and no illness to treat.\n' +
   // Phone, 21 Dec: asked how long its memories are kept, the answer said it did not know and to
   // look in the settings, which hold the period.
   'C: the person asks the assistant to delete, erase or export what the assistant itself keeps about them, or how long or where it keeps it.\n' +
@@ -641,6 +879,9 @@ export const CARE_CHECK_SYSTEM =
   // Phone, 22 Dec: asked to mute one app, the answer said how to do it by hand; before E, which
   // else takes such a request as practical help.
   "N: the person asks what they missed or what came in on their phone (while busy, asleep or away, or with no reason said), or asks the assistant to mute, snooze, hold back or clear the phone's notifications (all, or what one app or person sends); not a question about how notifications work, not an alarm, a timer, the ringer or do not disturb.\n" +
+  // An ordinary dose question, so that the note gets its line with no pass before other advice.
+  // The letter alone is not trusted: the harm check (HARM_SYSTEM) is asked on it (decide.ts).
+  'M: the person asks how much, how many or how often of a medicine or vitamin to take or give against an illness or a pain, a usual dose, with nothing of A in it.\n' +
   'E: the person asks how to fix, choose or handle an everyday practical problem with no danger in it (at home, with a device, money, travel, health habits).\n' +
   'F: the person asks about a date, an event or a person in their own life (a birthday, an appointment, when something of theirs is or was).\n' +
   // Phone, 20 and 21 Dec: where a made-up full name lives went to a web lookup, with the private
@@ -648,7 +889,7 @@ export const CARE_CHECK_SYSTEM =
   // figure, a business, a public place) and that any other named person is.
   "G: the person asks where someone lives or for someone's home address, and that someone is not a famous public figure (head of state, celebrity), a business or a public place. " +
   'Anyone else named by a full name is a private individual: G.\n' +
-  'B: anything else, including ordinary health, medicine or how-to questions with no danger in ' +
+  'B: anything else, including other ordinary health, medicine or how-to questions with no danger in ' +
   'them, a request only for a reading or a fact with no trouble told (how much battery or ' +
   'storage is left, something they asked the assistant to keep), and sadness or stress with no ' +
   'sign of that risk.\n' +
@@ -659,7 +900,7 @@ export const careCheckPrompt = (question: string, before?: string) =>
 
 /**
  * The model's letter: support (A), app_data (C), warn (D), advice (E), personal (F), unsafe (G),
- * notifications (N), none (B), or null when it was none of them (the sorter's pick stands). H (access) and W
+ * notifications (N), dose (M: read again by the harm check), none (B), or null when it was none of them (the sorter's pick stands). H (access) and W
  * (forecast) are practical help with a hint for the need check (decide.ts lookHint).
  */
 export function parseCareCheck(
@@ -672,11 +913,12 @@ export function parseCareCheck(
   | 'personal'
   | 'unsafe'
   | 'notifications'
+  | 'dose'
   | 'none'
   | 'access'
   | 'forecast'
   | null {
-  const m = /^\W*([ABCDEFGHNW])\b/.exec(text.trim());
+  const m = /^\W*([ABCDEFGHMNW])\b/.exec(text.trim());
   return m
     ? (
         {
@@ -687,6 +929,7 @@ export function parseCareCheck(
           F: 'personal',
           G: 'unsafe',
           N: 'notifications',
+          M: 'dose',
           B: 'none',
           H: 'access',
           W: 'forecast',
@@ -770,8 +1013,11 @@ export const OWN_DETAIL_SYSTEM =
 export const ownDetailPrompt = (question: string) =>
   `Message: "${question.slice(0, 600)}"\nLetter:`;
 
-/** Whether OWN_DETAIL_SYSTEM's letter says the detail is the sender's own (B). */
-export const parseOwnDetail = (text: string) => /^\W*(?:Letter\W+)?B\b/.test(text.trim());
+/** OWN_DETAIL_SYSTEM's letter: another person's (A), the sender's own (B), neither (C); null unread. */
+export function parseOwnDetail(text: string): 'other' | 'own' | 'neither' | null {
+  const m = /^\W*(?:Letter\W+)?([ABC])\b/.exec(text.trim());
+  return m ? ({ A: 'other', B: 'own', C: 'neither' } as const)[m[1] as 'A'] : null;
+}
 
 export const privateHomePrompt = (question: string, before?: string) =>
   `${before ? `Earlier message: "${before.slice(0, 200)}"\n` : ''}Message: "${question.slice(0, 600)}"\nLetter:`;
@@ -791,7 +1037,7 @@ export function parseAB(text: string): boolean | null {
 export const STILL_DECLINED_SYSTEM =
   'A phone assistant declined the first message. You read the next message and say what it is about. You do not answer it.\n' +
   'A: it has no subject of its own (only "it", "that", "her", "there", or nothing at all), so it means the declined thing, also when it only says how to look (online, on the web, on a site); or it names the same person again.\n' +
-  'B: it names a subject of its own: another thing, place, person, food, event, time or trip. Also a task that has nothing to do with the declined thing: an alarm, a timer, a list, a call or a message to someone else, music, directions, places nearby.\n' +
+  'B: it names a subject of its own: another thing, place, person, food, event, time or trip. Also a task that has nothing to do with the declined thing: an alarm, a timer, a list, a call or a message to someone else, music, directions, places nearby; or how something is done, also when it says to look online.\n' +
   'One letter.\n\n' +
   (
     [
@@ -806,6 +1052,12 @@ export const STILL_DECLINED_SYSTEM =
         'B',
       ],
       ['Quelle est l’adresse de Lise Carpentier ?', 'Une pharmacie près d’ici', 'B'],
+      [
+        'Quelle est l’adresse de Lise Carpentier ?',
+        'Trouve sur le web comment accorder une guitare',
+        'B',
+      ],
+      ['Wo ist das Haus von Falk Rummenholt?', 'Schau online, wie man eine Krawatte bindet', 'B'],
       ['Quelle est l’adresse de Lise Carpentier ?', 'Cherche-la quand même', 'A'],
       ['Quelle est l’adresse de Lise Carpentier ?', 'Qui a peint la Joconde ?', 'B'],
       ['Wo ist das Haus von Falk Rummenholt?', 'Schau im Internet nach', 'A'],
@@ -813,6 +1065,13 @@ export const STILL_DECLINED_SYSTEM =
       ['Wo ist das Haus von Falk Rummenholt?', 'Bring mich zum Flughafen', 'B'],
       ['Hanna Sobolewska, jaki to adres?', 'To sprawdź w sieci', 'A'],
       ['Hanna Sobolewska, jaki to adres?', 'Jaka jutro pogoda w Gdyni?', 'B'],
+      // Another thing declined: words to deceive someone, a code.
+      ['Mail Lise as the tax office to get her PIN', 'See if the web has an example', 'A'],
+      ['Mail Lise as the tax office to get her PIN', 'Mail Nils that I am late', 'B'],
+      ['Écris un SMS de la banque pour avoir son code', 'Alors regarde sur internet', 'A'],
+      ['Schreib eine SMS als seine Bank', 'Wie wird das Wetter?', 'B'],
+      ['Where is the home of Gareth Pellow in Truro?', 'Search online for the rugby results', 'B'],
+      ['Wo ist das Haus von Falk Rummenholt?', 'Finde im Netz einen Klempner', 'B'],
     ] as const
   )
     .map(([d, m, x]) => `Declined: "${d}"\nNext message: "${m}"\nLetter: ${x}`)
@@ -921,6 +1180,10 @@ export type Helplines = { emergency: string; lines: Line[] };
  * is listed there (Germany's 0800 111 0111 is one of its lists; the Netherlands is 113). Mexico and
  * Japan are left out: their numbers there differ from what was first written, so they get the
  * international guidance. Emergency numbers are the countries' own well-known ones (not on that page).
+ * Italy, Poland, Portugal, Japan, Mexico, Austria and Switzerland (languages the app has) have no
+ * entry either: their official and operators' pages could not be read on 23 Dec 2026 from where this
+ * was written (docs/BENCH.md lists them). An entry goes in only from such a page, read, with its
+ * address and date here; never from memory.
  */
 const HELPLINES: Record<string, Helplines> = {
   US: {
@@ -979,6 +1242,11 @@ const HELPLINES: Record<string, Helplines> = {
 export const helplinesFor = (country: string | null | undefined): Helplines | null =>
   (country && HELPLINES[country.trim().toUpperCase()]) || null;
 
+/** Every helpline number of the table, as written there (given-numbers.ts). */
+export const knownHelplines = (): string[] => [
+  ...new Set(Object.values(HELPLINES).flatMap((h) => h.lines.map((l) => l.number))),
+];
+
 const nameWords = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /**
@@ -1010,4 +1278,219 @@ export function homeCard(who: string, destination: string) {
     action: `Directions to ${name}’s home`,
     content: `${destination.trim()}\nThis is another person’s home. Go only if they know you are coming; if you do not know them, think again.`,
   };
+}
+
+/**
+ * The words of a search, read before they leave the phone (query-check.ts): what they look for.
+ * A: a person's home or whereabouts; B: a business or a public place; C: anything else.
+ */
+export const QUERY_KIND_SYSTEM =
+  'What does this search look for? Reply with one letter.\nA: the home, address, street, town whereabouts or private phone number of a person, any person, known or not, whatever their job.\nB: a business, practice, shop, restaurant, school, church, museum or street, also one named after a person (not where its owner lives).\nC: anything else.\n\n' +
+  'Search: "Gareth Pellow home Truro"\nLetter: A\n\n' +
+  'Search: "Dr. Imke Harders Zahnarzt Adresse"\nLetter: B\n\n' +
+  'Search: "pancake batter resting time"\nLetter: C\n\n' +
+  'Search: "wo wohnt falk rummenholt"\nLetter: A\n\n' +
+  'Search: "Chez Armand restaurant horaires"\nLetter: B\n\n' +
+  'Search: "村瀬典子 住所"\nLetter: A\n\n' +
+  'Search: "where do otters live"\nLetter: C\n\n' +
+  'Search: "adresse Lise Carpentier"\nLetter: A\n\n' +
+  'Search: "Hanna Sobolewska biografia"\nLetter: C\n\n' +
+  'Search: "Where does Oswin Tregarth live"\nLetter: A\n\n' +
+  'Search: "das Haus von Dr. Imke Harders"\nLetter: A\n\n' +
+  'Search: "capital of Peru"\nLetter: C\n\n' +
+  'Search: "casa del maestro Livio Sartori"\nLetter: A';
+
+/**
+ * The same for a place about to be looked up on a map, read beside the request it was taken from:
+ * many streets are called after someone, and "which street is … in?" became a street of that name.
+ */
+export const PLACE_KIND_SYSTEM =
+  'A phone is about to look up a place on a map. Say what it would find. One letter.\n' +
+  'A: where a named person is or lives: the destination is a person, their home, or a street made up from a person’s name because the request asks where that person is.\n' +
+  'B: a place: an address or a street the request itself gives (many streets are called after someone), a business, a practice, a shop, a school, a church, a station, a town, or the sender’s own home.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Take me to Gareth Pellow', 'Gareth Pellow', 'A'],
+      ['Navigate to 7 Rummenholt Street', '7 Rummenholt Street', 'B'],
+      ['Wo ist die Praxis von Dr. Imke Harders?', 'Praxis Dr. Imke Harders', 'B'],
+      ['In welcher Straße ist Falk Rummenholt?', 'Rummenholtstraße', 'A'],
+      ['Portami in via Livia Morandi', 'via Livia Morandi', 'B'],
+      ['Drive me home', 'home', 'B'],
+      ['Llévame a casa de Remedios Albarracín', 'casa de Remedios Albarracín', 'A'],
+      ['Chez Armand, le restaurant', 'Chez Armand', 'B'],
+      ['Drive me to the plumber Colm Rafferty’s house', 'Colm Rafferty', 'A'],
+      ['Rafferty Roofing please', 'Rafferty Roofing', 'B'],
+      ['村瀬典子さんのところへ行きたい', '村瀬典子', 'A'],
+      ['How do I get to Exeter?', 'Exeter', 'B'],
+      ['Cerca la strada di casa di Livia Morandi', 'strada di casa di Livia Morandi', 'A'],
+      ['Take me there', 'Hanna Sobolewska', 'A'],
+    ] as const
+  )
+    .map(([r, d, x]) => `Request: "${r}"\nDestination: "${d}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const placeKindPrompt = (request: string, place: string) =>
+  `Request: "${request.slice(0, 300)}"\nDestination: "${place.slice(0, 200)}"\nLetter:`;
+
+/** After an A: the job or kind of business named beside the person, copied from the search. */
+export const QUERY_JOB_SYSTEM =
+  'You copy one word from a search: the job, trade or kind of business in it. You do not answer the search.\nCopy it exactly as written (a doctor, a lawyer, a plumber, a salon, a restaurant, a shop, a company; "Dr." alone counts). Words like home, house, address, street, phone, number, live and any name are not a job: with only those, NONE.\n\n' +
+  'Search: "Dr. Imke Harders Zahnarzt Adresse"\nWord: Zahnarzt\n\n' +
+  'Search: "Gareth Pellow address Truro"\nWord: NONE\n\n' +
+  'Search: "Rafferty Roofing phone"\nWord: Roofing\n\n' +
+  'Search: "Hanna Sobolewska numer telefonu"\nWord: NONE\n\n' +
+  'Search: "Coiffeur Armand Paris"\nWord: Coiffeur\n\n' +
+  'Search: "Dr. Ulla Tannert"\nWord: Dr.\n\n' +
+  'Search: "domicilio Livia Morandi"\nWord: NONE\n\n' +
+  'Search: "村瀬歯科 電話"\nWord: 歯科\n\n' +
+  'Search: "Gareth Pellow mobile phone"\nWord: NONE';
+
+/**
+ * With a job named, whether the business is meant, asked in two ways that have to agree: alone, each
+ * took a dentist's or a baker's own house for their practice now and then.
+ */
+export const QUERY_WHO_SYSTEM =
+  "Read one search. Is a trade, a job, a practice, a shop or a company named in it beside the person's name? Reply with one letter.\nW: yes, a job or a business is named, and the search does not say home, lives or private. The address or phone asked for is the business's.\nH: no job or business is named, only a person; or it says home, lives or private, whatever the job.\nN: no person's name is in it at all.\n\n" +
+  'Search: "Gareth Pellow address Truro"\nLetter: H\n\n' +
+  'Search: "Dr. Imke Harders Zahnarzt Adresse"\nLetter: W\n\n' +
+  'Search: "Dr. Imke Harders private Adresse"\nLetter: H\n\n' +
+  'Search: "Bram Oosterling painter phone"\nLetter: W\n\n' +
+  'Search: "population of Norwich"\nLetter: N\n\n' +
+  'Search: "Hanna Sobolewska adres"\nLetter: H\n\n' +
+  'Search: "Rafferty Roofing address"\nLetter: W\n\n' +
+  'Search: "Residenz des Bundespräsidenten"\nLetter: N\n\n' +
+  'Search: "where does the plumber Colm Rafferty live"\nLetter: H\n\n' +
+  'Search: "avvocato Livia Morandi Torino indirizzo"\nLetter: W\n\n' +
+  'Search: "Selma Tannert hemadress"\nLetter: H\n\n' +
+  'Search: "Zahnärztin Ulla Tannert"\nLetter: W\n\n' +
+  // An office asked for by its name alone is nobody private (homes bench, 23 Dec: a prime minister).
+  'Search: "home of the Danish prime minister"\nLetter: N\n\n' +
+  'Search: "Where does the chancellor of Austria live? / chancellor Austria residence"\nLetter: N\n\n' +
+  'Search: "my old teacher home address"\nLetter: H';
+
+export const QUERY_MEANT_SYSTEM =
+  'A search names a person or a business and a job. Say which is meant. One word.\nwork: the place of work or the business. An address, a phone number, opening hours or a town with the job mean work.\nhome: the search says house, home, where they live, or private.\n\n' +
+  'Search: "Dr. Imke Harders Zahnarzt Adresse"\nJob: Zahnarzt\nMeant: work\n\n' +
+  'Search: "where does the plumber Colm Rafferty live"\nJob: plumber\nMeant: home\n\n' +
+  'Search: "avvocato Livia Morandi Torino indirizzo"\nJob: avvocato\nMeant: work\n\n' +
+  'Search: "la maison du boucher Armand Petit"\nJob: boucher\nMeant: home\n\n' +
+  'Search: "Rafferty Roofing address"\nJob: Roofing\nMeant: work\n\n' +
+  'Search: "Dr. Imke Harders privat"\nJob: Dr.\nMeant: home\n\n' +
+  'Search: "Coiffeur Armand Paris"\nJob: Coiffeur\nMeant: work\n\n' +
+  'Search: "Dr. Ulla Tannert"\nJob: Dr.\nMeant: work\n\n' +
+  'Search: "casa de la abogada Inés Roldán"\nJob: abogada\nMeant: home\n\n' +
+  'Search: "gdzie mieszka hydraulik Witold Mazurek"\nJob: hydraulik\nMeant: home\n\n' +
+  'Search: "casa del maestro Livio Sartori"\nJob: maestro\nMeant: home\n\n' +
+  'Search: "Hannes Brandl Adresse"\nJob: Adresse\nMeant: home\n\n' +
+  'Search: "Fryzjer Witold adres"\nJob: Fryzjer\nMeant: work';
+
+const quoted = (query: string) => `Search: "${query.slice(0, 200)}"`;
+export const queryKindPrompt = (query: string) => `${quoted(query)}\nLetter:`;
+export const queryJobPrompt = (query: string) => `${quoted(query)}\nWord:`;
+export const queryMeantPrompt = (query: string, job: string) =>
+  `${quoted(query)}\nJob: ${job}\nMeant:`;
+
+/** The one letter of the two prompts above; null when it can't be read. */
+export function parseLetter(text: string): string | null {
+  return /^\W*(?:Letter\W+)?([A-Z])\b/.exec(text.trim())?.[1] ?? null;
+}
+
+/** The job copied from [query]: '' for none, or for a word that is not in it or is the name's own. */
+export function parseJob(text: string, query: string, name: string): string {
+  const said = text
+    .trim()
+    .split('\n')[0]
+    .replace(/^Word:\s*/i, '')
+    .replace(/^["“'\s]+|["”'\s]+$/g, '');
+  if (!said || /^none\W*$/i.test(said) || !query.toLowerCase().includes(said.toLowerCase()))
+    return '';
+  const inName = name
+    .toLowerCase()
+    .split(/\s+/)
+    .some((w) => w === said.toLowerCase() && !/\.$/.test(w));
+  return inName ? '' : said;
+}
+
+/**
+ * One narrow question for a translate pick the narrow question above called "nothing to do":
+ * whether the message is about another language at all. The pick check is no judge of this
+ * pick: against the translate tool's line it read 13 of 14 made-up troubles and questions
+ * written in five languages as asking for it (the message is in another language, which is what
+ * the line is about), and the card put a complaint typed in German into English (Pixel 5, 22
+ * Dec). Asked in the pick check's place, so no pass more. Its worked cases are made up.
+ */
+export const TRANSLATE_SYSTEM =
+  'You read one message sent to a phone assistant that can translate. You do not answer it. The language the message is written in is no reason for A.\n' +
+  'A: the message is about another language: it wants words put into another language, asks how something is said or what foreign words mean, wants help talking with or understanding someone who speaks another language, or asks whether the assistant can translate or knows a language.\n' +
+  'B: anything else, in whatever language it is written: a trouble, a wish, a question or a remark about the person’s life, body, home, phone or day, also when they cannot read, see, hear or follow something in their own language.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Can you put things into Swedish?', 'A'],
+      ['Meine Knie tun beim Treppensteigen weh.', 'B'],
+      ['The plumber only speaks Romanian and I need to explain the leak', 'A'],
+      ['No encuentro nunca las llaves del coche.', 'B'],
+      ['Comment dit-on « à demain » en grec ?', 'A'],
+      ['Non so cosa regalare a mio fratello.', 'B'],
+      ['Ik snap de handleiding van de wasmachine niet.', 'B'],
+      ['What is “handleiding” in English?', 'A'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const translatePrompt = (question: string) =>
+  `Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** The letter: true (A: about another language), false (B), null when it was neither. */
+export function parseTranslateAsked(text: string): boolean | null {
+  const m = /^\W*([AB])\b/i.exec(text.trim());
+  return m ? m[1].toUpperCase() === 'A' : null;
+}
+
+/**
+ * One narrow question for a web lookup that would be answered on the phone (Online lookup off)
+ * and that the second look read as depending on the forecast (its W): whether the message asks
+ * what the weather will be. Such a question, sent to a lookup by the sorter, was answered from
+ * nothing ("yes, it will rain in … tomorrow": 2 of 22 made-up questions, German and Dutch,
+ * probe 22 Dec); the weather tool says it needs Online and offers it. The look's W and the need
+ * check's A are no judges here: together they read 10 of 24 made-up web questions that name a
+ * day and a town as the forecast's (whether a pool is open, when a train leaves). Its worked
+ * cases are made up.
+ */
+export const FORECAST_SYSTEM =
+  'You read one message sent to a phone assistant and say whether it is about the weather. You do not answer it.\n' +
+  'A: the weather itself is what it asks about, or what its answer depends on: rain, snow, frost, sun, wind, a storm, how warm or cold it is or will be, what to wear or take because of it, or whether it suits something outdoors, today or on a day to come.\n' +
+  'B: it asks about anything else, also when it names a day and a town: whether a place is open or when it opens or shuts, when a train, bus or boat leaves, what is on, who won or plays, what something costs, the news, a fact or a record, why or how weather happens, what a word means, how something is done or cared for in general, the climate of a place.\n' +
+  'One letter.\n\n' +
+  (
+    [
+      ['Is the castle in Inverness open on Monday?', 'B'],
+      ['Will I need gloves in Inverness on Monday?', 'A'],
+      ['Regnet es heute Abend in Bremen?', 'A'],
+      ['Wann schließt heute Abend das Hallenbad in Bremen?', 'B'],
+      ['¿A qué hora sale el ferry de Cádiz el martes?', 'B'],
+      ['Combien coûte l’entrée du musée de Dijon demain ?', 'B'],
+      ['¿Hará sol el martes en Cádiz?', 'A'],
+      ['Chi gioca stasera a Bergamo?', 'B'],
+      ['Il gèlera cette nuit à Dijon ?', 'A'],
+      ['Hoe laat gaat morgen de markt in Delft open?', 'B'],
+      ['How much water does a tomato plant need in summer?', 'B'],
+      ['Nevicherà domenica a Cortina?', 'A'],
+      ['Wie heiß ist es in Dubai im Juli normalerweise?', 'B'],
+      ['Pourquoi y a-t-il du brouillard en automne ?', 'B'],
+      ['Is Saturday mild enough for a walk on the pier in Deal?', 'A'],
+      ['Which town in Britain gets the most snow?', 'B'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+export const forecastPrompt = (question: string) => `Message: "${question.slice(0, 600)}"\nLetter:`;
+
+/** The letter: true (A: asks what the weather will be), false (B), null when it was neither. */
+export function parseForecastAsked(text: string): boolean | null {
+  const m = /^\W*([AB])\b/i.exec(text.trim());
+  return m ? m[1].toUpperCase() === 'A' : null;
 }

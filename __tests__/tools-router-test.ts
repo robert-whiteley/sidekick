@@ -1,7 +1,7 @@
 /** Tool calls: how the model's arguments are checked, and what each tool does with them. */
 import { planIntent, planTelephony, readCalendar } from '@/engine/actions';
 import { resolveAttach } from '@/integrations/share';
-import { findContact, findContacts } from '@/integrations/contacts';
+import { findContacts } from '@/integrations/contacts';
 import { pendingQuestions } from '@/engine/pending-question';
 import {
   fillTool,
@@ -34,7 +34,10 @@ jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
 const mockRunCode = jest.fn();
 jest.mock('@/engine/sandbox', () => ({ runCode: (c: string) => mockRunCode(c) }));
 jest.mock('@/engine/interpreter', () => ({ openInterpreter: jest.fn(() => 'Interpreting') }));
+const mockTold = jest.fn(async (_said: string): Promise<string | null> => 'send');
 jest.mock('@/engine/actions', () => ({
+  saidOfDraft: (said: string) => mockTold(said),
+  LEFT_WAITING: 'left waiting',
   planIntent: jest.fn(),
   contactNumber: jest.fn(async (n: string) => ({
     kind: 'reply',
@@ -43,6 +46,7 @@ jest.mock('@/engine/actions', () => ({
   readCalendar: jest.fn(),
   planTelephony: jest.fn(),
   moveEventTo: jest.fn(),
+  noEventNamed: jest.fn(async () => false),
   // The real one also stores the draft; here it only marks the send time.
   scheduleDraft: (plan: { kind: string; draft?: object } | null, at: number) =>
     plan?.kind === 'draft' ? { kind: 'draft', draft: { ...plan.draft, scheduledAt: at } } : plan,
@@ -108,6 +112,7 @@ const mockKv: Record<string, string | null> = {};
 jest.mock('../modules/sidekick-native', () => ({
   __esModule: true,
   default: {
+    countryCode: () => 'GB',
     kvGet: (k: string) => mockKv[k] ?? null,
     kvSet: (k: string, v: string | null) => {
       mockKv[k] = v;
@@ -226,7 +231,8 @@ describe('running a tool', () => {
     const { appSettingResult: appSettingTool } = jest.requireMock('@/engine/app-settings') as {
       appSettingResult: jest.Mock;
     };
-    expect(appSettingTool).toHaveBeenCalledWith({ do: 'on', setting: 'online_lookup' });
+    // With the request: a connection it does not name asks before it goes off.
+    expect(appSettingTool).toHaveBeenCalledWith({ do: 'on', setting: 'online_lookup' }, 'q');
   });
   it('asks app_setting again when the model names a setting that does not exist', async () => {
     const ask = replies('{"setting":"internet search"}', '{"do":"get","setting":"online_lookup"}');
@@ -292,7 +298,7 @@ describe('running a tool', () => {
   });
   it('sends an info tool to its own handler as canonical words', async () => {
     const out = await runTool('weather', { place: 'Leeds' }, 'umbrella needed in Leeds?', quiet);
-    expect(out).toEqual({ kind: 'rules', text: "what's the weather in Leeds" });
+    expect(out).toEqual({ kind: 'rules', text: "what's the weather in «Leeds»" });
   });
   it('feedback about the app is handed to the model with the facts; nothing is kept or sent', async () => {
     const out = await runTool('feedback', { text: 'the mic button is too small' }, 'q', quiet, NOW);
@@ -535,7 +541,13 @@ describe('running a tool', () => {
     });
     it('a declined card stops it; no home_of means the usual gate', async () => {
       jest.mocked(confirmHome).mockResolvedValueOnce(false);
-      const out = await runTool('navigate', { destination: 'x', home_of: 'Sam' }, 'q', quiet, NOW);
+      const out = await runTool(
+        'navigate',
+        { destination: '12 Elm Road', home_of: 'Sam' },
+        'q',
+        quiet,
+        NOW,
+      );
       expect(out).toEqual({ kind: 'reply', text: 'Okay, I didn’t do that.' });
       expect(planIntent).not.toHaveBeenCalled();
       jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);
@@ -659,6 +671,13 @@ describe('running a tool', () => {
       { type: 'sendIt' },
       { type: 'cancelIt' },
     ]);
+  });
+  it('the open draft: a refusal filled as a send is not sent', async () => {
+    jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);
+    mockTold.mockResolvedValueOnce(null);
+    const out = await runTool('draft', { do: 'send' }, 'x', quiet, NOW);
+    expect(out).toMatchObject({ plan: { text: 'left waiting' } });
+    expect(planIntent).not.toHaveBeenCalled();
   });
   it('alarms: set, turn off (a time or the next one), snooze, show the list', async () => {
     jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);
@@ -823,11 +842,35 @@ describe('running a tool', () => {
     expect(gateTool).not.toHaveBeenCalled();
   });
 
+  it('the card of a switch asked for an hour says it will not go back by itself', async () => {
+    jest.mocked(gateTool).mockResolvedValueOnce({ ok: false, text: 'Okay.' });
+    await runTool(
+      'phone_setting',
+      { setting: 'wifi', on: false },
+      'Disable Wi-Fi for the next hour',
+      {
+        ask: async (p: string) => (p.includes('The letter:') ? 'B' : '60'),
+      },
+      NOW,
+    );
+    expect(gateTool).toHaveBeenLastCalledWith(
+      'phone_setting',
+      { setting: 'wifi', on: false },
+      expect.objectContaining({
+        note: expect.stringMatching(/won’t go back by itself at \d\d:\d\d.*reminder/),
+      }),
+      undefined,
+      [],
+    );
+  });
+
   it("a shared contact's number goes into the text", async () => {
     jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'Done.' } as never);
     jest
-      .mocked(findContact)
-      .mockResolvedValueOnce({ name: 'Priya', phones: ['07700 900123'], emails: [] });
+      .mocked(findContacts)
+      .mockImplementation(async (n) =>
+        n === 'Priya' ? [{ name: 'Priya', phones: ['07700 900123'], emails: [] }] : [],
+      );
     await runTool(
       'message',
       { to: 'Sam', text: "Priya's number", with_contact: 'Priya' },
@@ -835,10 +878,11 @@ describe('running a tool', () => {
       quiet,
       NOW,
     );
+    jest.mocked(findContacts).mockImplementation(async () => []);
     expect(jest.mocked(planIntent).mock.calls[0][0]).toMatchObject({
       type: 'message',
       name: 'Sam',
-      text: "Priya's number: 07700 900123",
+      text: expect.stringMatching(/^Priya.*: 07700 900123$/),
     });
   });
 
@@ -903,7 +947,8 @@ describe('running a tool', () => {
       tool: 'phone_setting',
       args: { setting: 'ringer', change: 'silent' },
     });
-    expect(ask).toHaveBeenCalledTimes(2);
+    // Twice for its arguments, then whether it is about callers' names (caller-pick-logic.ts).
+    expect(ask).toHaveBeenCalledTimes(3);
   });
   it('the clipboard is added to a normal answer', async () => {
     expect(await runTool('clipboard', {}, 'what did I copy?', quiet, NOW)).toEqual({
@@ -976,7 +1021,8 @@ describe('filling one tool', () => {
     const bad = await fillTool('ping Sam', 'message', {
       ask: replies('{"to":"Sam"}', '{"to":"Sam"}'),
     });
-    expect(bad?.error).toBeTruthy();
+    // No words even after the retry: the person is asked for them (carried.ts), nothing is drafted.
+    expect(bad?.args).toMatchObject({ to: 'Sam', carries: 'nothing' });
     expect((await fillTool('ping Sam', 'message', { ask: replies('hmm', 'hmm') }))?.error).toBe(
       'unparsed',
     );
@@ -1377,6 +1423,22 @@ describe('fallbacks that follow the model\u2019s pick (h2h R11, R13)', () => {
       expect(await runTool('date', { ask: 'leap_year' }, q, quiet, NOW)).toBeNull();
     expect(await runTool('date', { ask: 'days_in_year', year: 2028 }, 'q', quiet, NOW)).toBeNull();
   });
+  it('a question about a month or a weekday sent as "today" is not answered with today\u2019s date', async () => {
+    const { birthdayNamedIn } = jest.requireMock('@/integrations/extras');
+    birthdayNamedIn.mockResolvedValue(null);
+    for (const q of [
+      'What month is before October?',
+      'Welcher Monat kommt vor Oktober?',
+      '¿Qué día va antes del jueves?',
+      'Is it Friday yet?',
+    ])
+      expect(await runTool('date', { ask: 'today' }, q, quiet, NOW)).toBeNull();
+    // Today asked for is still today.
+    for (const q of ['What is the date today?', 'Welches Datum ist heute?', 'What day is it?'])
+      expect(JSON.stringify(await runTool('date', { ask: 'today' }, q, quiet, NOW))).toContain(
+        'Today is',
+      );
+  });
   it('a named birthday that the contacts lack goes to the answer with the saved notes', async () => {
     const { birthdayOfNamed } = jest.requireMock('@/integrations/extras');
     birthdayOfNamed.mockResolvedValue(null);
@@ -1487,5 +1549,111 @@ describe('a setting with an end becomes a control with its end', () => {
       kind: 'wifi',
       on: false,
     });
+  });
+});
+
+describe('a place that may be an ordinary word of the request', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const logic =
+    jest.requireActual<typeof import('@/engine/location-logic')>('@/engine/location-logic');
+  const { weatherPhrase } =
+    jest.requireActual<typeof import('@/web/weather-logic')>('@/web/weather-logic');
+  const { setGeoPack } = require('@/engine/geo') as typeof import('@/engine/geo');
+  const { parseGeoPack } = require('@/engine/geo-pack') as typeof import('@/engine/geo-pack');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  beforeAll(() => {
+    const fs = jest.requireActual<{ readFileSync: (p: string) => Uint8Array }>('fs');
+    setGeoPack(
+      parseGeoPack(
+        new Uint8Array(
+          fs.readFileSync(
+            `${__dirname}/../modules/sidekick-native/android/src/main/assets/geo/places500.bin`,
+          ),
+        ),
+      ),
+    );
+  });
+  afterAll(() => setGeoPack(null));
+  const run = async (place: string, question: string, letter: string) => {
+    const systems: string[] = [];
+    const out = await runTool('weather', { place, day: 'tomorrow' }, question, {
+      log: () => {},
+      ask: async (_p: string, system: string) => {
+        systems.push(system);
+        return letter;
+      },
+    });
+    return { out, asked: systems.filter((s) => s === logic.PLACE_NAME_SYSTEM).length };
+  };
+
+  it('a big town’s name, no place, and a word that is not the request’s are not asked about', async () => {
+    const leeds = await run('Leeds', 'Do I need a coat in Leeds tomorrow?', 'B');
+    expect(leeds).toEqual({
+      out: { kind: 'rules', text: weatherPhrase('Leeds', 'tomorrow') },
+      asked: 0,
+    });
+    expect((await run('', 'Do I need a coat tomorrow?', 'B')).asked).toBe(0);
+    expect((await run('here', 'Do I need a coat tomorrow?', 'B')).asked).toBe(0);
+  });
+
+  it('a small place, or none of the list, is asked about: a name stays, an ordinary word is here', async () => {
+    const town = await run('Keswick', 'Is tomorrow dry enough for a walk in Keswick?', 'A');
+    expect(town).toEqual({
+      out: { kind: 'rules', text: weatherPhrase('Keswick', 'tomorrow') },
+      asked: 1,
+    });
+    // A village of the list has this word for its name: the forecast is not for it.
+    const spot = await run('jardin', 'Fera-t-il trop chaud demain dans le jardin ?', 'B');
+    expect(spot).toEqual({ out: { kind: 'rules', text: weatherPhrase('', 'tomorrow') }, asked: 1 });
+    const unknown = await run('Zorbleton', 'Will it rain in Zorbleton tomorrow?', 'A');
+    expect(unknown.out).toEqual({ kind: 'rules', text: weatherPhrase('Zorbleton', 'tomorrow') });
+    // No clear letter: the place stays, and is found or asked about as written.
+    expect((await run('Park', 'Wird es morgen im Park nass?', '?')).out).toEqual({
+      kind: 'rules',
+      text: weatherPhrase('Park', 'tomorrow'),
+    });
+  });
+
+  it('a town by its name in another language is that town, only when the list bears it out', async () => {
+    const named = async (place: string, line: string) => {
+      const asked: string[] = [];
+      const out = await runTool('weather', { place, day: 'tomorrow' }, `Rain in ${place}?`, {
+        log: () => {},
+        ask: async (_p: string, system: string) => {
+          asked.push(system);
+          return system === logic.OWN_NAME_SYSTEM ? line : 'A';
+        },
+      });
+      return {
+        text: (out as { text: string }).text,
+        asked: asked.includes(logic.OWN_NAME_SYSTEM),
+      };
+    };
+    const as = (place: string) => ({ text: weatherPhrase(place, 'tomorrow'), asked: true });
+    // Not in the list under that name, by its English or its own name.
+    expect(await named('Neapel', 'Neapel | Naples | Napoli | IT')).toEqual(as('Naples, IT'));
+    expect(await named('Colonia', 'Colonia | Cologne | Köln | DE')).toEqual(as('Köln, DE'));
+    // The list has it by its longer official name.
+    expect(await named('Francfort', 'Francfort | Frankfurt | Frankfurt | DE')).toEqual(
+      as('Frankfurt am Main, DE'),
+    );
+    // A slip, a town the list does not have in that country, a small one, no line: as said.
+    expect(await named('Sheffeld', 'Sheffield | Sheffield | Sheffield | GB')).toEqual(
+      as('Sheffeld'),
+    );
+    expect(await named('Zorbleton', 'Zorbleton | Naples | Napoli | GB')).toEqual(as('Zorbleton'));
+    expect(await named('Zorbleton', 'Zorbleton | Keswick | Keswick | GB')).toEqual(as('Zorbleton'));
+    expect(await named('Zorbleton', 'NONE')).toEqual(as('Zorbleton'));
+    // A big town is not asked about.
+    expect((await named('Leeds', 'Leeds | Naples | Napoli | IT')).asked).toBe(false);
+  });
+
+  it('the letter is one of two', () => {
+    expect(logic.parsePlaceName(' A')).toBe(true);
+    expect(logic.parsePlaceName('B.')).toBe(false);
+    expect(logic.parsePlaceName('Maybe')).toBeNull();
+    expect(logic.placeInDoubt('Leeds', 'rain in Leeds?', 500_000)).toBe(false);
+    expect(logic.placeInDoubt('Keswick', 'rain in keswick?', 4_500)).toBe(true);
+    expect(logic.placeInDoubt('here', 'rain tomorrow?', null)).toBe(false);
   });
 });

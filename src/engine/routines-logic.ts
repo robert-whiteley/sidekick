@@ -785,6 +785,15 @@ export function routineLabel(r: Pick<Routine, 'action'>): string {
   return a.length > 60 ? `${a.slice(0, 57)}…` : a.charAt(0).toUpperCase() + a.slice(1);
 }
 
+/** An id no routine in [list] has: two set up in the same moment never share one, since
+ * deleting or changing goes by id and would reach both. */
+function freshId(list: Routine[], now: number): string {
+  const base = `r${now.toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
+  let id = base;
+  for (let n = 2; list.some((r) => r.id === id); n++) id = `${base}_${n}`;
+  return id;
+}
+
 /** Builds a new routine (checks the limit and duplicates). */
 export function newRoutine(
   list: Routine[],
@@ -792,7 +801,7 @@ export function newRoutine(
   when: When,
   action: string,
   now: number,
-  id = `r${now.toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`,
+  id = freshId(list, now),
 ): { ok: true; routine: Routine } | { ok: false; reason: string } {
   if (list.length >= MAX_ROUTINES)
     return { ok: false, reason: `You have ${MAX_ROUTINES} routines already; delete one first.` };

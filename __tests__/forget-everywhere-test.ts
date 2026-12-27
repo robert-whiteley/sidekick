@@ -53,7 +53,7 @@ beforeAll(() => {
   mockSqlite.exec(`
     CREATE TABLE moments (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, at INTEGER NOT NULL,
       text TEXT NOT NULL DEFAULT '', speaker_id INTEGER, photo_path TEXT, audio_path TEXT,
-      embedded INTEGER NOT NULL DEFAULT 0);
+      embedded INTEGER NOT NULL DEFAULT 0, shown TEXT);
     CREATE TABLE moments_vec (id INTEGER PRIMARY KEY);
     CREATE TABLE photos_vec (id INTEGER PRIMARY KEY);
     CREATE TABLE facts (id INTEGER PRIMARY KEY, text TEXT NOT NULL, status TEXT NOT NULL,

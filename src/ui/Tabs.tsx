@@ -1,13 +1,8 @@
 import { useRef, useState } from 'react';
-import {
-  type LayoutChangeEvent,
-  ScrollView,
-  type ScrollViewInstance,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { type LayoutChangeEvent, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 
 import { t as tr, useLanguage } from '@/i18n';
+import { SideScroll } from './SideScroll';
 import { Tappable } from './Tappable';
 import { AppText } from './Text';
 import { useColors } from './theme';
@@ -68,9 +63,9 @@ export function Tabs<T extends string>(props: {
   };
   return (
     <View style={[styles.bar, { borderColor: c.border }]}>
-      <ScrollView
+      <SideScroll
         ref={scroll}
-        horizontal
+
         showsHorizontalScrollIndicator={false}
         accessibilityRole="tablist"
         testID="tabs-scroll"
@@ -108,7 +103,7 @@ export function Tabs<T extends string>(props: {
             </Tappable>
           );
         })}
-      </ScrollView>
+      </SideScroll>
       {moreLeft ? <Fade side="left" color={c.bg} /> : null}
       {moreRight ? <Fade side="right" color={c.bg} /> : null}
     </View>

@@ -32,6 +32,8 @@ export type PendingRequest = {
    * second time (two model passes, several seconds on a phone).
    */
   routed?: string;
+  /** The routed words' reading is the ground of advice, not the answer (forecast-advice.ts). */
+  advice?: boolean;
 };
 
 export class PendingRequests {
@@ -39,10 +41,10 @@ export class PendingRequests {
   private items = new Map<string, PendingRequest>();
   private listeners = new Set<(question: string) => void>();
   /** Taken and handed to the chat: its routed words, until the chat asks it (routedFor). */
-  private handed: { question: string; routed: string; at: number } | null = null;
+  private handed: { question: string; routed: string; at: number; advice?: boolean } | null = null;
 
   /** Keeps [question], blocked by [setting] being off; [routed]: the router's words for it. */
-  remember(question: string, setting: string, now = Date.now(), routed?: string) {
+  remember(question: string, setting: string, now = Date.now(), routed?: string, advice = false) {
     const q = question.trim();
     this.items.delete(setting);
     if (q)
@@ -51,6 +53,7 @@ export class PendingRequests {
         setting,
         at: now,
         routed: routed?.trim() || undefined,
+        ...(advice ? { advice } : {}),
       });
   }
 
@@ -63,6 +66,11 @@ export class PendingRequests {
     if (!h || h.question !== question.trim() || now - h.at > PENDING_WINDOW_MS) return null;
     this.handed = null;
     return h.routed;
+  }
+
+  /** Whether [question], handed back and not yet taken by routedFor, asked for advice. */
+  adviceFor(question: string): boolean {
+    return this.handed?.question === question.trim() && !!this.handed.advice;
   }
 
   /** The latest waiting request still in its window. */
@@ -80,7 +88,9 @@ export class PendingRequests {
     const p = this.items.get(setting);
     if (!p) return null;
     this.items.delete(setting);
-    this.handed = p.routed ? { question: p.question, routed: p.routed, at: now } : null;
+    this.handed = p.routed
+      ? { question: p.question, routed: p.routed, at: now, ...(p.advice ? { advice: true } : {}) }
+      : null;
     return p.question;
   }
 

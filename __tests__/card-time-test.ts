@@ -125,7 +125,11 @@ it('alarm: the card shows the time the clock app gets', async () => {
 });
 
 it('repeating alarm: the card shows the days and the first day it rings', async () => {
+  // The first ring counts from the phone's own clock: with the real one this failed from
+  // 25 December 2026 on.
+  jest.useFakeTimers({ now: NOW, advanceTimers: true });
   const { card } = await tapped('alarm', { do: 'set', time: '06:30', days: 'friday' }, 'Wake me at 6:30 every Friday'); // prettier-ignore
+  jest.useRealTimers();
   expect(setAlarm.mock.calls.at(-1)).toEqual([6, 30, '', [5]]);
   expect(card).toMatch(/Friday; first Friday, December 25, 2026, 6:30/);
 });

@@ -6,11 +6,19 @@
  * the answer prompt the model is given is checked. Only the model, the phone's stores and the
  * network are fakes, so a break anywhere between the sorter's word and the answer shows here.
  */
+// The words of a search are read by the model before they leave (query-check-test.ts): not here.
 import { Platform } from 'react-native';
 
 import { answer, startNewChat } from '@/engine/assistant';
 import { clearJsonCache } from '@/web/lookup';
 import { wikimedia, duckduckgoApi } from '@/web/rate-limit';
+
+jest.mock('@/engine/query-check', () => ({
+  mayAsk: async () => true,
+  mayOffer: async () => true,
+  mayFind: async () => true,
+  stoppedReply: () => '',
+}));
 
 // ---------------------------------------------------------------- the fake model
 
@@ -31,10 +39,12 @@ const mockAskLlm = jest.fn(
     const system = o?.system ?? '';
     mockAnswerPrompts.push(prompt);
     // The sorter's word; every other pass (checks, the answer) gets a plain sentence, which the
-    // one-letter checks read as no verdict.
+    // one-letter checks read as no verdict. Read for a person at risk first: none is.
     const text = /^You sort requests to a phone assistant/.test(system)
       ? mockSorterWord
-      : 'Here is what the sources say [1].';
+      : /^What is this message to a phone assistant about/.test(system)
+        ? 'N'
+        : 'Here is what the sources say [1].';
     onText(text);
     return { text, stats: { totalMs: 1, ttftMs: 1 } };
   },
@@ -174,6 +184,7 @@ jest.mock('@/engine/multi', () => ({
 jest.mock('@/engine/actions', () => ({
   answerReadBack: async () => null,
   autoSend: jest.fn(),
+  holdWaitingDraft: jest.fn(),
   beginReadBack: jest.fn(),
   draftSummary: () => '',
   drafts: { latestOpen: () => null },

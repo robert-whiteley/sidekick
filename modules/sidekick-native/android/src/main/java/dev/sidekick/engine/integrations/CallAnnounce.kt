@@ -14,6 +14,9 @@ import android.service.notification.StatusBarNotification
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
+import dev.sidekick.engine.SayOnce
+import dev.sidekick.engine.SpeakVoice
+import dev.sidekick.engine.voiceCandidate
 import java.util.Locale
 
 /**
@@ -44,6 +47,8 @@ object CallAnnounce {
   private val said = HashMap<String, Long>()
   private var tts: TextToSpeech? = null
   private var release: Runnable? = null
+  /** The line being said (main thread). */
+  private var saying: SayOnce<SpeakVoice.Pick>? = null
 
   /** From JS: on or off, the line with {name} and the line for an unknown caller, in the app's language. */
   fun configure(ctx: Context, on: Boolean, line: String, unknown: String, lang: String) {
@@ -78,7 +83,7 @@ object CallAnnounce {
   /** The call's notification went: it was answered, declined or missed, so stop speaking. */
   fun onRemoved(sbn: StatusBarNotification) {
     if (sbn.notification?.category != Notification.CATEGORY_CALL) return
-    main.post { tts?.stop() }
+    main.post { stop() }
   }
 
   private fun check(service: NotificationListenerService, sbn: StatusBarNotification, name: String?) {
@@ -110,7 +115,8 @@ object CallAnnounce {
           voiceHandling = Calls.voiceHandlingRecently(),
         )
       )
-    Log.i(TAG, "incoming call notification: ${if (ok) "said" else "not said"}")
+    // "said" is logged once a voice has started (speak), not when the line is handed over.
+    Log.i(TAG, "incoming call notification: ${if (ok) "to say" else "not said"}")
     if (!ok) return
     synchronized(said) { said[sbn.key] = System.currentTimeMillis() }
     val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -120,7 +126,7 @@ object CallAnnounce {
         prefs.getString(KEY_UNKNOWN, null) ?: "Someone is calling",
         name,
       )
-    speak(ctx, line, prefs.getString(KEY_LANG, null))
+    speak(ctx, line, CallAnnounceLogic.nameAlone(name) ?: line, prefs.getString(KEY_LANG, null))
   }
 
   /** The caller as the notification names them: the call's person (Android 12+), else its title. */
@@ -138,39 +144,26 @@ object CallAnnounce {
     return extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
   }
 
-  private fun speak(ctx: Context, text: String, lang: String?) {
+  /**
+   * Says [line] in the app's language ([lang]). With no voice for it on the phone, or one that
+   * does not start, another voice of the phone's (its default first) says [bare]: the name alone,
+   * as the words around it are in a language that voice does not speak.
+   */
+  private fun speak(ctx: Context, line: String, bare: String, lang: String?) {
     main.post {
       stop()
       var engine: TextToSpeech? = null
       engine =
         TextToSpeech(ctx.applicationContext) { status ->
-          val e = engine ?: return@TextToSpeech
-          if (status != TextToSpeech.SUCCESS) {
-            Log.w(TAG, "no speech engine")
-            return@TextToSpeech
+          // Posted: a phone with no engine answers before the instance is assigned.
+          main.post {
+            val e = engine
+            if (e == null || tts !== e) return@post // stopped, or a later call's turn
+            if (status != TextToSpeech.SUCCESS) {
+              Log.w(TAG, "incoming call notification: not said (no speech engine)")
+              stop()
+            } else sayWith(e, line, bare, lang)
           }
-          if (!lang.isNullOrBlank()) runCatching { e.setLanguage(Locale.forLanguageTag(lang)) }
-          e.setAudioAttributes(
-            AudioAttributes.Builder()
-              .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
-              .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-              .build()
-          )
-          e.setOnUtteranceProgressListener(
-            object : UtteranceProgressListener() {
-              override fun onStart(id: String?) {}
-
-              override fun onDone(id: String?) {
-                main.post { stop() }
-              }
-
-              @Deprecated("Deprecated in Java")
-              override fun onError(id: String?) {
-                main.post { stop() }
-              }
-            }
-          )
-          e.speak(text, TextToSpeech.QUEUE_FLUSH, null, "caller")
         }
       tts = engine
       val r = Runnable { stop() }
@@ -179,9 +172,72 @@ object CallAnnounce {
     }
   }
 
+  private fun sayWith(e: TextToSpeech, line: String, bare: String, lang: String?) {
+    e.setAudioAttributes(
+      AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        .build()
+    )
+    val phone = Locale.getDefault().toLanguageTag()
+    val tag = lang?.takeIf { it.isNotBlank() } ?: phone
+    val voices = runCatching { e.voices }.getOrNull().orEmpty()
+    val default = runCatching { e.defaultVoice?.name }.getOrNull()
+    val once =
+      SayOnce(
+        SpeakVoice.order(voices.map(::voiceCandidate), tag, default, phone),
+        say = { v ->
+          runCatching {
+              val voice = v.name?.let { n -> voices.first { it.name == n } }
+              // An engine that lists no voices: its own word on the language is all there is.
+              val own =
+                if (voice != null) v.ownLanguage
+                else e.setLanguage(Locale.forLanguageTag(tag)) >= TextToSpeech.LANG_AVAILABLE
+              (voice == null || e.setVoice(voice) == TextToSpeech.SUCCESS) &&
+                e.speak(if (own) line else bare, TextToSpeech.QUEUE_FLUSH, null, "${saying!!.attempt}") ==
+                  TextToSpeech.SUCCESS
+            }
+            .getOrDefault(false)
+        },
+        ended = { v ->
+          if (v == null) Log.w(TAG, "incoming call notification: not said (no voice had started)")
+          else Log.i(TAG, "incoming call notification: said${if (v.name == null || v.ownLanguage) "" else " (another language's voice)"}")
+        },
+      )
+    saying = once
+    e.setOnUtteranceProgressListener(
+      object : UtteranceProgressListener() {
+        private fun on(id: String?, act: (Int) -> Unit) {
+          val n = id?.toIntOrNull() ?: return
+          main.post { if (saying === once) act(n) }
+        }
+
+        override fun onStart(id: String?) = on(id) { once.started(it) }
+
+        override fun onDone(id: String?) = on(id) { if (it == once.attempt) stop() }
+
+        @Deprecated("Deprecated in Java")
+        override fun onError(id: String?) = on(id) { failed(it) }
+
+        override fun onError(id: String?, code: Int) = on(id) { failed(it) }
+
+        private fun failed(n: Int) {
+          if (n != once.attempt) return
+          once.failed(n)
+          // Nothing left to try, or it broke off part-way: the engine is freed.
+          if (once.over) stop()
+        }
+      }
+    )
+    once.next()
+    if (once.over) stop()
+  }
+
   private fun stop() {
     release?.let { main.removeCallbacks(it) }
     release = null
+    saying?.giveUp()
+    saying = null
     tts?.let {
       runCatching { it.stop() }
       runCatching { it.shutdown() }
@@ -244,6 +300,9 @@ object CallAnnounceLogic {
     val numberLike = digits >= 3 && t.all { it.isDigit() || it in "+-(). \u00a0" }
     return if (numberLike) t.filter { it.isDigit() || it == '+' }.toList().joinToString(" ") else t
   }
+
+  /** The caller as said with no words around it; null when the notification names nobody. */
+  fun nameAlone(name: String?): String? = name?.trim()?.takeIf { it.isNotEmpty() }?.let(::spoken)
 
   /** [said] with {name} filled in, or [unknown] when the notification names nobody. */
   fun line(said: String, unknown: String, name: String?): String {

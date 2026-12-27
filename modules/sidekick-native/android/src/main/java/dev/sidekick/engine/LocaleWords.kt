@@ -1,5 +1,7 @@
 package dev.sidekick.engine
 
+import android.icu.text.DisplayContext
+import android.icu.text.LocaleDisplayNames
 import android.icu.text.MeasureFormat
 import android.icu.text.RelativeDateTimeFormatter
 import android.icu.text.RelativeDateTimeFormatter.AbsoluteUnit
@@ -50,6 +52,24 @@ object LocaleWords {
       }
       .getOrNull()
 
+  /** Every country's name and short name in a language, by ISO code, as a JSON object. */
+  fun countries(tag: String): String? =
+    runCatching {
+        val locale = ULocale.forLanguageTag(tag)
+        val long = LocaleDisplayNames.getInstance(locale, DisplayContext.LENGTH_FULL)
+        val short = LocaleDisplayNames.getInstance(locale, DisplayContext.LENGTH_SHORT)
+        val names = JSONObject()
+        for (code in ULocale.getISOCountries())
+          names.put(
+            code,
+            JSONArray(
+              listOfNotNull(long.regionDisplayName(code), short.regionDisplayName(code)).distinct()
+            ),
+          )
+        names.toString()
+      }
+      .getOrNull()
+
   private fun read(locale: ULocale): JSONObject {
     val relative = RelativeDateTimeFormatter.getInstance(locale)
     fun said(to: Direction, unit: AbsoluteUnit) =
@@ -91,6 +111,7 @@ object LocaleWords {
           .put("month", gone(AbsoluteUnit.MONTH))
           .put("year", gone(AbsoluteUnit.YEAR)),
       )
+      .put("nextWeek", said(Direction.NEXT, AbsoluteUnit.WEEK))
       .put("periods", JSONArray(periods))
       .put(
         "units",

@@ -215,6 +215,10 @@ const ON_EXISTING = new Set(['done', 'change', 'delete']);
 
 export const ASK_WHICH = 'Which one do you mean?';
 
+/** An event to change that the calendar does not hold: said, and which one is asked. */
+export const noSuchEvent = (name: string) =>
+  `There is no event called “${name.trim()}” in your calendar. ${ASK_WHICH}`;
+
 /** The words of [s] of two letters or more, in any script, lower-cased. */
 const wordsOf = (s: string) =>
   s
@@ -634,7 +638,7 @@ export function askBeforeCall(
   const where = askWhere(tool, args, question, o.chatEmpty);
   if (where) return { ask: where };
   // A date that does not exist, or not on the weekday said: the question is worked out already.
-  if ((tool === 'event' || tool === 'reminder') && String(args.unsure ?? '').includes(' ')) return { ask: String(args.unsure) }; // prettier-ignore
+  if ((tool === 'event' || tool === 'reminder' || tool === 'alarm') && String(args.unsure ?? '').includes(' ')) return { ask: String(args.unsure) }; // prettier-ignore
   if (tool === 'reminder') {
     const own = parseReminderRequest(question, o.now);
     // Its time was said in words that were read two ways (spoken-when.ts).
@@ -655,6 +659,8 @@ export function askBeforeCall(
   if (target) return { ask: target };
   const move = unclearMove(tool, args, o.now);
   if (move) return { ask: move };
+  // The argument step found nobody named (who-named.ts) and left the person out.
+  if (WHO_ARGS[tool] && args[WHO_ARGS[tool]] === '') return { who: '' };
   const who = guessedRecipient(tool, args, question, o.chat ?? (o.chatEmpty ? '' : null));
   return who ? { who } : null;
 }

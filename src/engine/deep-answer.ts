@@ -22,6 +22,8 @@ import {
 } from '@/web/deep-research-logic';
 import { RESEARCH_OFF_CARD } from '@/web/research-logic';
 
+import type { WebSource } from '@/web/lookup-logic';
+
 import type { AnswerResult } from './assistant';
 import { deepHandoff, deepStep } from './deep-handoff';
 
@@ -42,7 +44,8 @@ export type DeepCtx = {
     url?: string,
     more?: { news?: boolean; deep?: boolean },
   ) => string;
-  remember: (question: string, answer: string) => Promise<unknown>;
+  /** Saves the exchange with its sources; its id. */
+  remember: (question: string, answer: string, web?: WebSource[]) => Promise<number | undefined>;
 };
 
 /**
@@ -127,15 +130,17 @@ export async function deepAnswer(
   }
   const stopped = !r.text;
   let link: AnswerResult['link'];
+  let savedId: number | undefined;
   // The report is kept as a note (not when Off the record, or a stopped or empty run).
   if (!r.local && !stopped && c.saveHere) {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { saveNote } = require('@/memory/notes') as typeof import('@/memory/notes');
     const id = await saveNote(reportTitle(o.topic), r.noteText).catch(() => null);
     if (id != null) link = { label: 'Open the saved report', href: noteHref(id) };
-    await c.remember(c.question, r.text).catch(() => {});
+    savedId = await c.remember(c.question, r.text, r.web).catch(() => undefined);
   }
   const out: AnswerResult = {
+    savedId,
     text: r.text,
     usedPhoto: null,
     sources: [],

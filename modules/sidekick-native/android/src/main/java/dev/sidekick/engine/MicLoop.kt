@@ -203,6 +203,8 @@ object MicLoop {
   private const val PAUSE_CHECK_MS = 10_000L
   /** Audio kept from just before Smart Turn's first speech chunk (the VAD reacts a little late). */
   private const val TURN_PREROLL_MS = 300
+  /** How far before the VAD's start a line may reach back to its first burst of speech. */
+  private const val BURST_PREROLL_MS = SpeechBurst.KEEP_MS + 1000
 
   fun startAmbient(ctx: Context) {
     ambient = true
@@ -552,6 +554,8 @@ object MicLoop {
     // Speech in the reply window that the VAD never made a line of is cut from the mic's audio.
     val burst = SpeechBurst()
     var wasQuestionMode = false
+    // What the mic gave after the wake word, one log line per wake word.
+    val watch = WakeWatch()
     // Where (absolute, as in [heard]) the last line cut by [burst] ended: a VAD line for the same speech is not a second.
     var burstCutEnd = 0L
     var burstCut: FloatArray? = null
@@ -687,6 +691,9 @@ object MicLoop {
         }
         val speechP =
           if (probVad != null && ptt == null && (talking || questionMode)) vadFailures.guard(-1f, { Log.w(TAG, "speech check skipped a frame", it) }) { probVad.compute(probWindow.next(samples)) } else -1f
+        // The window is over, or its question was taken.
+        if (watch.on && nowMs > awaitingQuestionUntil) watch.end(nowMs)?.let { Log.i(TAG, it) }
+        watch.chunk(BargeIn.rms(samples), speechP)
         if (talking && speechP >= 0f && engine != null && !bargedIn) {
           val action = barge.feed(speechP, BargeIn.rms(samples), Voice.playbackLevel())
           val owner = OwnerVoice.centroid
@@ -749,6 +756,8 @@ object MicLoop {
           val reason = Places.pauseReason()
           if (reason != pauseReason) {
             pauseReason = reason
+            // Never which place: only that it paused.
+            Log.i(TAG, if (reason == null) "listening again (the pause by quiet hours or a place is over)" else "listening paused by quiet hours or a place${if (vad?.isSpeechDetected() == true) "; the line being said is dropped" else ""}")
             if (reason != null) {
               vad?.reset()
               vadBase = heard.total
@@ -759,9 +768,18 @@ object MicLoop {
         }
         // Auto-paused: nothing is heard or kept (push-to-talk still works). The captions screen
         // still shows what is said: shown only, never kept (Captions).
-        if (engine == null || vad == null || ptt != null) continue
-        if (!Captions.hears(ambient, pauseReason != null, inConversation, captions)) continue
-        if (paused && !inConversation) continue
+        if (engine == null || vad == null || ptt != null) {
+          watch.skipped("push-to-talk")
+          continue
+        }
+        if (!Captions.hears(ambient, pauseReason != null, inConversation, captions)) {
+          watch.skipped("listening paused")
+          continue
+        }
+        if (paused && !inConversation) {
+          watch.skipped("muted while Sidekick talks")
+          continue
+        }
         if (keywordsInUse != wakeKeywords) {
           wake?.release()
           wake = engine.newWakeStream(wakeKeywords)
@@ -785,10 +803,17 @@ object MicLoop {
             wakeAt = heard.total + samples.size
             runCatching { dev.sidekick.engine.camera.LiveCapture.markWake() }
             bargeIn("wake word")
+          } else {
+            Log.i(TAG, "wake word not acted on: ${if (bargedIn) "Sidekick was already stopped" else "Sidekick had just said its own name"}")
+          }
+          if (nowMs <= awaitingQuestionUntil) {
+            watch.end(nowMs)?.let { Log.i(TAG, it) }
+            watch.wake(nowMs)
           }
         }
         vadFailures.guard(Unit, { Log.w(TAG, "VAD skipped a frame", it) }) { vad.acceptWaveform(samples) }
         heard.write(samples)
+        watch.detector(vad.isSpeechDetected())
         // Someone began to speak after a quiet while: speech-to-text loads again now, so it is
         // ready (or nearly) when the line ends. The line itself waits in the speech queue.
         if (!engine.asrLoaded && vad.isSpeechDetected()) engine.warmAsr()
@@ -859,6 +884,8 @@ object MicLoop {
           vad.pop()
           segs.add(seg.start to seg.samples)
         }
+        // The turn's line is out: a verdict still on its way must not cut the same words again.
+        if (segs.isNotEmpty() && !endNow) turnEnd.lineOut()
         // Smart Turn called the turn finished but the main VAD never opened a segment for it (a
         // short "Yes." on the call input, vc24): the line is cut from what the mic heard, once.
         if (cutMs > 0 && segs.isEmpty()) {
@@ -869,7 +896,7 @@ object MicLoop {
         // verdict never came): found by the speech probability and cut from the mic's audio. The
         // log says at each step where speech and line part ways.
         if (questionMode && speechP >= 0f && (!talking || bargedIn)) {
-          val ended = burst.feed(speechP, segs.isNotEmpty())
+          val ended = burst.feed(speechP, segs.isNotEmpty(), vad.isSpeechDetected())
           if (burst.began) Log.i(TAG, "reply window: speech began (p=${"%.2f".format(speechP)}, vad speech=${vad.isSpeechDetected()})")
           if (ended != null) {
             if (ended.missed) {
@@ -882,13 +909,21 @@ object MicLoop {
                 burstCutEnd = heard.total
               }
             } else {
-              Log.i(TAG, "reply window: ${ended.speechMs} ms of speech ended, ${if (ended.covered) "a line was cut for it" else "too short to be a word (under ${ended.minMs} ms)"}")
+              val why =
+                when {
+                  ended.covered -> "a line was cut for it"
+                  ended.kept -> "too short to be a word so far (under ${ended.minMs} ms): kept for what is said next"
+                  else -> "too short to be a word (under ${ended.minMs} ms), and nothing followed"
+                }
+              Log.i(TAG, "reply window: ${ended.speechMs} ms of speech ended (and ${ended.softMs} ms of doubtful), $why")
             }
           }
         } else {
+          if (burst.waitingMs > 0) Log.i(TAG, "reply window: closed with ${burst.waitingMs} ms of speech no line was cut for yet")
           burst.reset()
         }
         for ((segRel, segSamples) in segs) {
+          watch.line()
           // The line with a little audio from just before Silero noticed it (its first word).
           val segStart = vadBase + segRel
           // The VAD's own line for speech already cut by [burst]: not a second line.
@@ -899,7 +934,12 @@ object MicLoop {
           // A question said straight after the wake word: its audio reaches back to where the
           // spotter fired, so words the VAD noticed late are kept (PreRoll.startAfterWake).
           val wakeFor = if (wakeAt >= 0 && wakeAt != wakeTaken && segStart - wakeAt in 0..wakeWindow) wakeAt else -1L
-          val from = PreRoll.startAfterWake(segStart, lastLineEnd, PreRoll.MS * SAMPLE_RATE / 1000, wakeFor, WakeCut.WAKE_PREROLL_MS * SAMPLE_RATE / 1000)
+          val usual = PreRoll.startAfterWake(segStart, lastLineEnd, PreRoll.MS * SAMPLE_RATE / 1000, wakeFor, WakeCut.WAKE_PREROLL_MS * SAMPLE_RATE / 1000)
+          // Speech heard before the VAD opened the line (its soft first word) goes with it.
+          val burstAt = burst.startedAgoMs.takeIf { it > 0 }?.let { heard.total - it.toLong() * SAMPLE_RATE / 1000L } ?: -1L
+          val from =
+            PreRoll.fromBurst(usual, segStart, lastLineEnd, burstAt, TURN_PREROLL_MS * SAMPLE_RATE / 1000, BURST_PREROLL_MS * SAMPLE_RATE / 1000)
+          if (from < usual) Log.i(TAG, "line reaches back ${(usual - from) * 1000L / SAMPLE_RATE} ms more, to where its speech was first heard")
           if (wakeFor >= 0) {
             Log.i(TAG, "wake handover: the line began ${(segStart - wakeFor) * 1000L / SAMPLE_RATE} ms after the wake word was heard; its audio starts ${(segStart - from) * 1000L / SAMPLE_RATE} ms before its speech")
           }
@@ -914,6 +954,9 @@ object MicLoop {
           // Ended while Sidekick was still talking and never confirmed as barge-in: its own echo.
           val echo = talking && !bargedIn
           val wakeTag = WakeCut.tag(segStart - before.size, segStart, lastLineEnd, wakeAt, wakeWindow)
+          if (wakeTag == null && wakeAt >= 0 && wakeAt != wakeTaken && segStart - wakeAt in wakeWindow..2 * wakeWindow) {
+            Log.i(TAG, "line began ${(segStart - wakeAt) * 1000L / SAMPLE_RATE} ms after the wake word: past its window")
+          }
           if (!echo && wakeTag?.onlyWake == true) {
             Log.i(TAG, "wake word alone; the question comes next")
             continue
@@ -973,6 +1016,7 @@ object MicLoop {
       emitError(t)
     } finally {
       // A line still waiting out its grace is never lost when the mic stops.
+      watch.end(System.currentTimeMillis())?.let { Log.i(TAG, "$it; the mic stopped") }
       if (engine != null) runCatching { turnHold.take(0, force = true)?.let { dispatchLine(ctx, engine, it, null, true) } }
       runCatching { rec.stop() }
       aec?.release()
@@ -1428,7 +1472,7 @@ object MicLoop {
       }
       if (!appAnswers) emit("onTranscript", mapOf("kind" to entry.getString("kind"), "text" to text, "at" to atMs.toDouble()))
       // The answer in the background (app closed) runs on this thread: after the entry, as before.
-      if (isQuestion && !appAnswers) nativeAnswerer?.invoke(text, followUp)
+      if (isQuestion && !appAnswers) nativeAnswerer?.invoke(text, followUp) ?: Log.w(TAG, "question lost: the listen service stopped before it could answer")
     } catch (t: Throwable) {
       Log.e(TAG, "segment failed", t)
     }
@@ -1573,13 +1617,17 @@ object MicLoop {
   /** The JS has its listeners in: what was held is handed over, in order. */
   fun jsReady() {
     val out = held.release(System.currentTimeMillis())
+    if (held.lost > 0) Log.w(TAG, "${held.lost} event(s) heard before the app's code was ready were dropped (too many or too old)")
     if (out.isNotEmpty()) Log.i(TAG, "handed ${out.size} event(s) heard before the app's code was ready to it")
     for (e in out) runCatching { listener?.invoke(e.name, e.body) }
   }
 
   private fun emit(name: String, body: Map<String, Any?>) {
     if (held.take(name, body, System.currentTimeMillis())) return
-    runCatching { listener?.invoke(name, body) }
+    val to = listener
+    // A question is the one event whose loss is a lost answer.
+    if (to == null && name == "onQuestion") Log.w(TAG, "question lost: the app's code stopped before it was handed over")
+    runCatching { to?.invoke(name, body) }.onFailure { Log.w(TAG, "$name not handed to the app: ${it.javaClass.simpleName}") }
   }
 
   /** Only a fixed plain line goes to the app; the cause is in the log (Log.e above). */

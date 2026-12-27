@@ -95,7 +95,7 @@ class SidekickNativeModule : Module() {
       // Android's low-memory signals free the big models (they reload on demand); JS drops caches.
       appContext.reactContext?.let { MemoryWatch.install(it) }
       MemoryWatch.listener = { body -> sendEvent("onMemoryPressure", body) }
-      Voice.onIdle = { sendEvent("onVoiceIdle", emptyMap<String, Any?>()) }
+      Voice.onIdle = { stopped -> sendEvent("onVoiceIdle", mapOf("stopped" to stopped)) }
       dev.sidekick.engine.camera.LiveCapture.listener = { body -> sendEvent("onCamera", body) }
       // Inputs/outputs (engine/usb): USB camera plug/unplug, audio device changes, headset button.
       dev.sidekick.engine.usb.UsbCameras.listener = { name, body -> sendEvent(name, body) }
@@ -142,11 +142,6 @@ class SidekickNativeModule : Module() {
     Function("networkCountry") { TravelCountry.network(context) }
     Function("simCountry") { TravelCountry.sim(context) }
     Function("networkUnmetered") { TravelCountry.unmetered(context) }
-    // The phone's words for tomorrow, the parts of the day, the units and the currencies in a
-    // language (LocaleWords.kt), which the JavaScript engine does not have.
-    Function("localeWords") { tag: String -> LocaleWords.json(tag) }
-    Function("measureWords") { tag: String -> LocaleWords.measures(tag) }
-    Function("currencyCodes") { LocaleWords.currencies() }
 
     Function("getDeviceInfo") {
       val mem = ActivityManager.MemoryInfo()
