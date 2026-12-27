@@ -64,6 +64,10 @@ The held-back requests (`PUT_OFF_HELD`, `NOT_PUT_OFF_HELD`, `APP_NAMES_HELD` in
   timer ("snooze the Clock app for 10 minutes"), one lists the calendar, one tells the summary and one
   answers in words. Asked in a fresh chat on an earlier version, all but the Clock one were right or
   asked which; here they came mid-chat or with the screen readable.
+- Made worse, and missed when it was merged: "Clear all my notifications" and eight other clears of
+  all of them, in six languages, came out as a snooze (the phone's 12 wordings 44/48 for 48/48). The
+  reading that turned one put off into a snooze did not tell the two apart; branch
+  fix/clear-stays-clear gives it its own (LATER_SYSTEM).
 - One of the eight near ones ("Ring me up in 35 minutes") is answered in words: no reminder is set.
 - The older sets against #671's run (51345139155): one app 30/33 (29), all of them 12/17 (13), held
   back 13/28, 17/34 and 9/18 (the same), one app as all 0 (0).
