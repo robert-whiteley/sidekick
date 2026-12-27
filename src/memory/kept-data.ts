@@ -171,6 +171,7 @@ export const KV_NOT_EXPORTED: Record<string, string> = {
   'camera.source': THIS_PHONE,
   'model.chat.v1': 'which downloaded model is in use',
   'model.failed.v1': 'which downloaded model did not start',
+  'downloads.wrongFiles': 'which model downloads arrived broken',
   'storage.samples.v1': MEASURED,
   'storage.filmed.v1': MEASURED,
   'app.memory.days': MEASURED,
