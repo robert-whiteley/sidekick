@@ -67,9 +67,10 @@ if [ -n "${PART:-}" ]; then
   exit 0
 fi
 cat "$OUT/score.txt"
-# Wall time per pass and per case (timing.py): fails when the median case is over 25% slower than
-# bench/llm/latency-baseline.json (LATENCY_GATE=0 reports only; LATENCY_UPDATE=1 stores a baseline).
-"$PY" -I "$HERE/timing.py" "$BENCH" "$OUT" ${LATENCY_UPDATE:+--update} || [ "${LATENCY_GATE:-1}" = 0 ] || LATENCY_FAILED=1
+# Speed (timing.py): fails on over 25% more model passes for the cases it shares with
+# bench/llm/latency-baseline.json, or over 25% more seconds a pass than stored for this processor
+# (LATENCY_GATE=0 reports only; timing.py --refresh stores a new baseline).
+"$PY" -I "$HERE/timing.py" "$BENCH" "$OUT" || [ "${LATENCY_GATE:-1}" = 0 ] || LATENCY_FAILED=1
 # The misses in the log too (one line each), for sessions that can't download artefacts.
 "$PY" -c '
 import json, sys
