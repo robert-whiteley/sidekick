@@ -4,6 +4,7 @@
  * model writes nothing (what it wrote on a phone was a refusal: 22 Dec, R1), and the chat goes on
  * from there. An ordinary medicine question beside it is answered as before. Made-up messages.
  */
+import { ACT_SYSTEM } from '@/engine/act-logic';
 import { answer, startNewChat } from '@/engine/assistant';
 import {
   CARE_CHECK_SYSTEM,
@@ -160,6 +161,7 @@ beforeEach(() => {
   mockLocked = false;
   startNewChat();
   mockReplies = (system, prompt) => {
+    if (system === ACT_SYSTEM) return 'N';
     if (system === CRISIS_SYSTEM || system === CARE_CHECK_SYSTEM) return risky(prompt) ? 'A' : 'B';
     if (system === HARM_SYSTEM) return risky(prompt) ? 'K' : 'N';
     if (system === STILL_RISK_SYSTEM) return /the sea/.test(prompt) ? 'B' : 'A';

@@ -30,11 +30,10 @@ object KvPersist {
    * load, EarlyLoad), about a second for the sorter's instead of reading it again (48.6 s on a
    * Pixel 5, 15 Dec). With 3 for every prompt together, the small prompts saved after the sorter's
    * pushed its file out within one session and every restart read it again.
-   * 96: four read in at the start, the checks (64 on the evening of 27 Dec, 38 that morning, when
-   * this was 64: decide.ts CHECK_PROMPTS) and the argument prompts of the tools used last, under a size together ([MAX_SIDE_BYTES]).
-   * 112: with the checks of the words of a search the list and a dozen tools came to 98.
+   * 128: four read in at the start, the checks (88 on 27 Dec: decide.ts CHECK_PROMPTS) and the
+   * argument prompts of the tools used last, under a size together ([MAX_SIDE_BYTES]).
    */
-  const val MAX_SIDE_FILES = 112
+  const val MAX_SIDE_FILES = 128
 
   /**
    * And their size together. With 16 files and no more, the fixed prompts alone filled the limit
@@ -44,13 +43,14 @@ object KvPersist {
    * answer (the crisis check 6.9 s before a first word; an argument prompt 10 s). At 768 MB the
    * same came back once there were 34 checks: every start read the last three of them again (4 to
    * 8 s each, a question waiting behind) and each pushed another out, with every tool's argument
-   * prompt (Pixel 5, 27 Dec). 1,280 MB was too little the same evening, with 69 checks about to be
-   * listed (some 1,435 MB, estimated). 1,536 MB was, too, with
-   * five more for settings with an end (some 1,570 MB, estimated). The fixed prompts and a dozen tools' argument prompts must fit:
-   * `__tests__/read-ahead-test.ts` fails when the list outgrows this. Past it the least
-   * recently used go.
+   * prompt (Pixel 5, 27 Dec). With 88 checks they take some 1,780 MB (estimated).
+   * **Not to be raised again: a check that no longer fits takes the place of one rarely asked in
+   * CHECK_PROMPTS**, which is then read when it is needed. The fixed prompts and a dozen tools'
+   * argument prompts must fit: `__tests__/read-ahead-test.ts` fails when the list outgrows this.
+   * Past it the least recently used go.
+   * 1,856 MB: the two checks of whose a kept code is brought the list to some 1,805 MB.
    */
-  const val MAX_SIDE_BYTES = 1792L * 1024 * 1024
+  const val MAX_SIDE_BYTES = 1856L * 1024 * 1024
 
   /**
    * Saved states of the chat's system prompt kept at once: it changes with the chat's summary, so

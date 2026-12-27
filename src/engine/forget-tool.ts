@@ -12,6 +12,8 @@
  * said plainly, nothing forgotten.
  */
 import {
+  FORGET_ALL_WHERE,
+  FORGET_WHICH,
   forgetAsk,
   forgetCard,
   forgetWhich,
@@ -24,6 +26,7 @@ import { screenLink } from '@/integrations/open-item';
 import type { PlannedAction } from '@/integrations/types';
 import { deleteFact, savedFacts } from '@/memory/store';
 
+import { ACT_SYSTEM, ACT_TOKENS, actPrompt, DELETE_ALL_ARGS, parseAct } from './act-logic';
 import { record } from './activity';
 import { continueAfter } from './continue-request';
 import { pickFromList, type Ask } from './data-answer';
@@ -85,25 +88,53 @@ function offer(chosen: Fact[], key: string, byVoice: boolean) {
   });
 }
 
+/** The Delete everything sheet, opened by the settings tool; nothing goes before DELETE is typed. */
+async function deleteAllReply(): Promise<string> {
+  // Loaded on use: it reaches every part of the app the settings touch.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { appSettingTool } = require('./app-settings') as typeof import('./app-settings');
+  return appSettingTool({ ...DELETE_ALL_ARGS }).catch(() => FORGET_ALL_WHERE);
+}
+
 export async function forgetTool(
   what: string,
   question: string,
   ask: Ask,
-  /** The sorter's step asked already whether the request forgets its best fact, and it does. */
-  judged = false,
+  o: {
+    /** The sorter's step asked already whether the request forgets its best fact, and it does. */
+    judged?: boolean;
+    /** It asked already whether the request points at the last exchange's fact, and it does. */
+    pointed?: boolean;
+    /** The chat's last exchange: the fact it names is the one a "forget that" means. */
+    last?: { q: string; a: string };
+  } = {},
 ): Promise<PlannedAction> {
   const thing = what.trim() || question.trim();
   const none = (text: string): PlannedAction => ({ kind: 'reply', text, links: [LINK] });
   const facts = (await savedFacts()).filter((f) => f.status === 'saved');
-  if (!facts.length) return none(nothingToForget(thing));
   // The request's own words name the fact. What the argument pass wrote may come from the chat
   // before it ("forget it" was filled with the last question, and its fact would have been
   // offered): only when it is the request's own wording does it say which thing was not found.
-  const named = factsNamed(
-    question,
-    facts.map((f) => f.text),
-  ).map((n) => facts[n.index]);
+  const texts = facts.map((f) => f.text);
+  let named = factsNamed(question, texts).map((n) => facts[n.index]);
+  let judged = !!o.judged;
   if (!named.length) {
+    // It names none itself: all of them, or the one just answered from (act-logic.ts)? Only what
+    // the model reads as pointing back takes the last exchange's fact: a "forget it" that means
+    // "never mind" had been offered one.
+    const before = o.last;
+    const act = o.pointed
+      ? 'last'
+      : parseAct(await ask(actPrompt(question, before), ACT_SYSTEM, ACT_TOKENS).catch(() => ''));
+    if (act === 'all') return { kind: 'reply', text: await deleteAllReply() };
+    if (act === 'last' && before) {
+      named = factsNamed(`${before.q}\n${before.a}`, texts).map((n) => facts[n.index]);
+      judged = true;
+    }
+    if (act === 'last' && !named.length) return none(FORGET_WHICH);
+  }
+  if (!named.length) {
+    if (!facts.length) return none(nothingToForget(thing));
     const said = what.trim() && factsNamed(what, [question]).length > 0;
     return none(said ? nothingToForget(what.trim()) : NOTHING_NAMED);
   }
@@ -116,7 +147,9 @@ export async function forgetTool(
     if (parseForgetFact(reply) !== true) return none(NOTHING_NAMED);
   }
   let chosen = named.slice(0, 1);
-  if (named.length > 1) {
+  // A "that" says nothing to pick by: with several as near, each has its card.
+  if (named.length > 1 && !factsNamed(question, texts).length) chosen = named;
+  else if (named.length > 1) {
     const picked = await pickFromList(
       ask,
       question,
