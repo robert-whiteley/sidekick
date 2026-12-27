@@ -5327,6 +5327,25 @@ held-back set was written before the change and scored once, on the final code.
   none. Eight other wordings, some with worked cases in the prompt, were worse; the prompt is unchanged.
 - Left: "What do you see?" right after a question about the past still writes its arguments.
 
+## The picture just talked about, and a photo that stays attached (27 Dec 2026, same branch)
+
+"Show me the image of it" after a sign was read showed an almost black picture, or the model said it
+cannot show pictures (Pixel 5, 27 Dec). `showpicture`, local CPU: a message right after an answer about a
+picture, through the sorter, and a question asked while one photo stays attached.
+
+| Set                                                 | seen  | held back, scored once |
+| --------------------------------------------------- | ----- | ---------------------- |
+| asks to be shown that picture: it is                | 19/20 | 8/8                    |
+| anything else: not taken for that                   | 20/20 | 16/16                  |
+| general question, a photo attached: not from it     | 8/8   | 8/8                    |
+| question about the attached photo: answered from it | 8/8   | 8/8                    |
+
+- With one reading, a first held-back set gave 10/10 and 8/10: two questions about the picture would have
+  got the picture for an answer. It counts as seen now. A second reading beside the question before has to
+  agree; the 24 of the table were written before it.
+- The attached photo uses the check a document has, with "A photo." for its words; its prompt is unchanged.
+- Missed: "Kann ich das Bild sehen?" is taken for a look at the live view.
+
 ## A camera question about now (27 Dec 2026, perf/camera-args)
 
 On a Pixel 5 (27 Dec) typed questions about what is in view took 29 to 39 s, 10 to 14.6 s of it writing

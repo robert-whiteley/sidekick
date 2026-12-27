@@ -1,5 +1,6 @@
 /** Japanese. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
+  'Here is the picture.': 'この写真です。',
   'No alarm is set.': 'アラームは設定されていません。',
   'The download has stalled. Sidekick keeps trying.':
     'ダウンロードが止まっています。Sidekickは引き続き試します。',

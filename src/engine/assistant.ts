@@ -2890,6 +2890,27 @@ async function answerRequest(
       own = !!final.own;
       wasRead ||= !!final.looked;
     };
+    // Asked to see the picture the last answer was about: that very one, by the app itself.
+    const seenPicture =
+      'showPicture' in sorted && sorted.showPicture && !phoneLocked()
+        ? chatPicture(offRecord)
+        : null;
+    if (seenPicture) {
+      const final = await confirmNow(false);
+      if (final?.decision.kind === 'answer' && final.decision.care) take(final);
+      else {
+        draft.card?.end();
+        // The copy saved with the exchange, where there is one: the kept view goes sooner.
+        const saved = offRecord ? null : await latestPhoto().catch(() => null);
+        const path =
+          (saved && saved.at >= seenPicture.at && keptFile(saved.photoPath)) || seenPicture.path;
+        console.log('[view] the picture just talked about is shown');
+        return {
+          ...done(t('Here is the picture.')),
+          media: [{ momentAt: seenPicture.at, kind: 'photo', path }],
+        };
+      }
+    }
     // A card has just gone, and nothing else waits: whether this message is about it comes before
     // anything the sorter picked, so a change to it never goes on to a search (closed-card.ts).
     if (
@@ -3740,6 +3761,11 @@ async function answerRequest(
             (liveFrame
               ? bundlePrompt({ mode: 'live', at: [], frames: 1, lines: [] }, Date.now())
               : '')) +
+    // The app puts the pictures it found under the answer: told, or the model said that it cannot show
+    // any (Pixel 5, 27 Dec).
+    (recall?.mode === 'recall' && recall.chat?.length
+      ? 'The app shows the picture to me under your answer.\n'
+      : '') +
     (other?.line ?? '') +
     // Not with the feed's last picture: its open questions ("what was in front of me?") got a "No."
     // in front of a right answer (recent-view-logic.ts viewLine).

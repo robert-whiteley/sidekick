@@ -114,6 +114,14 @@ import {
 import { parseSteps, STEPS_SYSTEM, STEPS_TOKENS, stepsPrompt } from './steps-logic';
 import { isListInput, isLongInput } from './long-input';
 import {
+  parseShow,
+  SHOW_PICKS,
+  SHOW_SYSTEM,
+  SHOW_TOKENS,
+  showAfterPrompt,
+  showPrompt,
+} from './chat-photo-follow';
+import {
   KEPT_SIGHT_TOOLS,
   parseSight,
   SEEN_OWN_SYSTEM,
@@ -308,6 +316,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   CARD_SYSTEM,
   // Asked of a pick of the camera while it is on.
   LOOK_NOW_SYSTEM,
+  // After an answer about a picture.
+  SHOW_SYSTEM,
   // On the way to every message's and email's card (tools.ts).
   OUTWARD_SYSTEM,
   CARRIED_SYSTEM,
@@ -1153,6 +1163,8 @@ export type Decided = {
    * it was answered another way, and that answer must not say there are no pictures.
    */
   askedSeen?: boolean;
+  /** Asks to be shown the picture the last answer was about (chat-photo-follow.ts SHOW_SYSTEM). */
+  showPicture?: boolean;
   /**
    * With [defer]: the tool picked was not yet checked against the message (askedForPick). This
    * runs the decision again with that check, from the passes already asked (only the check and
@@ -2971,6 +2983,32 @@ export async function decideRequest(
     r.decision = { kind: 'answer', memory: true };
     r.reply = `${r.reply} > own: memory`;
   }
+  // Right after an answer about a picture: to be shown that picture, or anything else. A question
+  // must not get the picture for an answer, so a second reading beside the one before has to agree.
+  const asksToBeShown = (prompt: string) =>
+    side(prompt, {
+      system: SHOW_SYSTEM,
+      pass: 'asked',
+      maxTokens: SHOW_TOKENS,
+      scratch: true,
+      diskSystem: true,
+    })
+      .then((x) => parseShow(x.text))
+      .catch(() => false);
+  const showPicture =
+    !!opts.device?.pictureChat &&
+    !r.several &&
+    !opts.part &&
+    !opts.photo &&
+    !opts.file &&
+    ((r.decision.kind === 'do' && !r.decision.args && SHOW_PICKS.has(r.decision.tool)) ||
+      (follow && r.decision.kind === 'answer' && !r.decision.care && !r.decision.cannot)) &&
+    (await asksToBeShown(showPrompt(question))) &&
+    (!opts.previous || (await asksToBeShown(showAfterPrompt(question, opts.previous.q))));
+  if (showPicture) {
+    r.decision = { kind: 'do', tool: 'last_photo', args: {} };
+    r.reply = `${r.reply} > show it`;
+  }
   // The camera is on and a question was sorted to `look`: about what is in front of it now, it needs
   // none of that tool's arguments (look-now-logic.ts). One part of a request may mean what another
   // said: filled as before. So may a reply, unless the exchange before was about the live view
@@ -3018,6 +3056,7 @@ export async function decideRequest(
     ...(apart === undefined ? {} : { apart }),
     ...(sight ? { sight } : {}),
     ...(askedSeen ? { askedSeen } : {}),
+    ...(showPicture ? { showPicture } : {}),
     ...(deferred && memo
       ? {
           confirm: (dropped?: () => boolean) =>

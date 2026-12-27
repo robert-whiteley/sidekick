@@ -12,3 +12,11 @@ for all but the first question (`docs/retest/phone-results-1227.md`, "Camera que
    `do:look` with `earlier=true` and `[look] plan recall`.
 4. **[DEVICE]** Right after row 3: "What does this sign say?". Pass: answered from the live view (a slow answer is a
    known limit; an answer about the past is a fail).
+5. **[DEVICE]** Right after "What does this sign say?": "Show me the image of it". Pass: "Here is the picture." with
+   the picture of that sign, within about 10 s; log `[view] the picture just talked about is shown`. The same in a
+   new chat.
+6. **[DEVICE]** After a sign was read, "What colour is it?". Pass: answered in words, no picture shown instead.
+7. **[DEVICE]** Cover the lens for a minute with Live on, then "Show me the sign I saw". Pass: never a black picture;
+   the answer does not say it cannot show pictures.
+8. **[DEVICE]** Attach one photo as a file, ask about it, then "What is the capital of Norway?". Pass: Oslo, nothing
+   about the photo; then "What colour is it?" is about the photo again.
