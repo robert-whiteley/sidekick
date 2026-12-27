@@ -1,6 +1,8 @@
 /** Italian. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
   'No alarm is set.': 'Non è impostata nessuna sveglia.',
+  'The download has stalled. Sidekick keeps trying.':
+    'Il download si è bloccato. Sidekick continua a provare.',
   'To set one, say the time.': 'Per impostarne una, di’ l’ora.',
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'Non l’ho fatto: niente è stato impostato, inviato o modificato. Prova a dirlo in un altro modo.',
@@ -1770,6 +1772,8 @@ const table: Record<string, string> = {
   'Ask Sidekick about this page': 'Chiedi a Sidekick di questa pagina',
   'Tap a result and I will read it for you.': 'Tocca un risultato e lo leggerò per te.',
   'Reading this page for your question…': 'Sto leggendo questa pagina per la tua domanda…',
+  'This page asks for a check. You can complete it here yourself, or close this window and carry on without the web answer.':
+    'Questa pagina chiede una verifica. Puoi completarla tu qui, oppure chiudere questa finestra e continuare senza la risposta dal web.',
   'This page asks for a check. Go back and open another result.':
     'Questa pagina chiede una verifica. Torna indietro e apri un altro risultato.',
   'Your question about this page': 'La tua domanda su questa pagina',

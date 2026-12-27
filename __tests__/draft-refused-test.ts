@@ -3,6 +3,7 @@
  * anything is sorted, so it never starts another draft and is never answered in words. The words
  * here are made up; the model's letters are given.
  */
+import { CALLER_SYSTEM } from '@/engine/caller-pick-logic';
 import { decideRequest } from '@/engine/decide';
 import { draftWord, parseDraftWord } from '@/engine/draft-word';
 import { ASKED_SYSTEM, DRAFT_ABOUT_SYSTEM, DRAFT_REPLY_SYSTEM } from '@/engine/decide-logic';
@@ -15,6 +16,8 @@ let mockAbout = 'A';
 let mockSorter = 'message';
 let mockSituation = 'other';
 const mockAsk = jest.fn(async (_p: string, system: string) => {
+  // No request here is about callers' names.
+  if (system === CALLER_SYSTEM) return { text: 'E' };
   if (system === SEND_NOW_SYSTEM) return { text: mockWord };
   // A refusal is asked with the plain question; its worked cases are for changes.
   if (system === DRAFT_ABOUT_SYSTEM) return { text: mockAbout };

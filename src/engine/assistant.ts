@@ -196,6 +196,7 @@ import { askedBack, finishAsked } from './asked-back';
 import { pendingQuestions } from './pending-question';
 import type { ResultCard } from './cards';
 import { pendingRequests } from './pending-request';
+import type { ToolPick } from './fill-call';
 import { fillTool, isContact, resolveTimeWithModel, runTool, type RouteOutcome } from './tools';
 import { record } from './activity';
 import {
@@ -254,7 +255,7 @@ import { keptState } from './kept-state';
 import { currentRegion } from './region';
 import { supportLanguage, supportReply } from './support-reply';
 import { languageSource } from './written-language';
-import { personOf } from './clarify-logic';
+import { ASK_WHO, personOf } from './clarify-logic';
 import {
   addReferent,
   dropReferentsIn,
@@ -2436,7 +2437,11 @@ async function answerRequest(
       const finished = await finishAsked(asked, question, {
         isReply: (previous) => repliesTo(question, previous),
         fill: async (previous) => {
-          const f = await fillTool(question, asked.tool, { previous, people: personNow() });
+          const f = await fillTool(question, asked.tool, {
+            previous,
+            people: personNow(),
+            answersWho: asked.ask === ASK_WHO,
+          });
           return f?.args ?? null;
         },
       }).catch(() => null);
@@ -2896,7 +2901,7 @@ async function answerRequest(
         } else startDraft(decision.tool);
         if (draft.card && draft.drawn && !decision.args) await draft.drawn;
         const people = personNow();
-        const fill = decision.args
+        const fill: ToolPick | null = decision.args
           ? { offered: [decision.tool], tool: decision.tool, args: decision.args, ms: 0 }
           : await fillTool(question, decision.tool, {
               // The exchange just before goes with it when the reply pass said the request replies
@@ -2915,6 +2920,7 @@ async function answerRequest(
               // two alarms read 275 tokens, the alarm after a start 195).
               recent: fillRecent(recent, !!offeredPrevious, !!decision.previous),
               people,
+              ...(recentTurn ? { chat: recentTurn } : {}),
               ...(decision.needed ? { sure: true } : {}),
               ...(!photoNow && !opts?.attached && !chatPicture(offRecord)
                 ? { noPicture: true }
@@ -2926,6 +2932,20 @@ async function answerRequest(
                 console.log('[decide] the recipient is no contact: asked once more'),
               ...(draft.card ? { onArgs: draft.card.update } : {}),
             }).catch(() => null);
+        // Read as Sidekick's own setting (caller-pick-logic.ts), not the picked tool: it is the
+        // decision now, and the check of the pick has nothing left to say.
+        if (fill?.settled && fill.tool) {
+          console.log(`[decide] ${decision.tool} > ${logWord(fill.tool)} (settled)`);
+          draft.card?.end();
+          draft.card = null;
+          // Its one thing left to say: a person who may be at risk is answered as such.
+          const checked = await confirmNow(false);
+          if (checked?.decision.kind === 'answer' && checked.decision.care) {
+            take(checked);
+            break;
+          }
+          decision = { kind: 'do', tool: fill.tool, args: fill.args };
+        }
         // What was filled, never the words: choices, flags and text lengths ("do=forget fact=16ch"),
         // and whether the last exchange went with it (phone, vc18: "remember args remember" did
         // not show that a forget came back as a remember).

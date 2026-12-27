@@ -1,6 +1,8 @@
 /** Japanese. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
   'No alarm is set.': 'アラームは設定されていません。',
+  'The download has stalled. Sidekick keeps trying.':
+    'ダウンロードが止まっています。Sidekickは引き続き試します。',
   'To set one, say the time.': '設定するには時刻を言ってください。',
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     '実行していません。何も設定、送信、変更していません。別の言い方で試してください。',
@@ -1735,6 +1737,8 @@ const table: Record<string, string> = {
   'Ask Sidekick about this page': 'このページについてSidekickに聞く',
   'Tap a result and I will read it for you.': '結果をタップすると、私が読みます。',
   'Reading this page for your question…': '質問のためにこのページを読んでいます…',
+  'This page asks for a check. You can complete it here yourself, or close this window and carry on without the web answer.':
+    'このページは確認を求めています。ここでご自身で確認を済ませるか、このウィンドウを閉じてウェブの回答なしで続けてください。',
   'This page asks for a check. Go back and open another result.':
     'このページは確認を求めています。戻って別の結果を開いてください。',
   'Your question about this page': 'このページについての質問',

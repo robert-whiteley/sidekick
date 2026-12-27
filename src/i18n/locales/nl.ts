@@ -1,6 +1,8 @@
 /** Dutch. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
   'No alarm is set.': 'Er staat geen wekker.',
+  'The download has stalled. Sidekick keeps trying.':
+    'De download staat stil. Sidekick blijft het proberen.',
   'To set one, say the time.': 'Zeg een tijd om er een te zetten.',
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'Dat heb ik niet gedaan: er is niets ingesteld, verstuurd of gewijzigd. Probeer het anders te zeggen.',
@@ -1770,6 +1772,8 @@ const table: Record<string, string> = {
   'Ask Sidekick about this page': 'Vraag Sidekick over deze pagina',
   'Tap a result and I will read it for you.': 'Tik op een resultaat en ik lees het voor je.',
   'Reading this page for your question…': 'Ik lees deze pagina voor je vraag…',
+  'This page asks for a check. You can complete it here yourself, or close this window and carry on without the web answer.':
+    'Deze pagina vraagt om een controle. Je kunt die hier zelf uitvoeren, of dit venster sluiten en verdergaan zonder het antwoord van het web.',
   'This page asks for a check. Go back and open another result.':
     'Deze pagina vraagt om een controle. Ga terug en open een ander resultaat.',
   'Your question about this page': 'Je vraag over deze pagina',
