@@ -170,3 +170,24 @@ main e0f2c32. Microphone permission is allowed.
 
 **Update:** R24 and V1-V4: moved to the emulator. They are not to be tried again on this phone, and
 sound stays off.
+
+## #685 (build ab16272, run 52142843251), 27 December, so far
+
+Installed over the main build with data kept; first open logged `[db] opened ... schema made`.
+
+| Step                  | Result                             | Seen                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| --------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 data                | PARTIAL                            | Typed: a fact, two to-dos, a shopping list, a daily reminder, a photo question. No named place ("Call this place Test Depot" proposed a phone call, "Save this location as…" and "This place is called…" a note, "This is home" was answered about the last picture). No scheduled message (the card only offers Send). Seen: "Add water the test fern to my to-do list" proposed two items, "water" and "the test fern".                   |
+| 2 export, contents    | PASS for memory.zip                | Zip opens (`testzip` clean): `memory.json` and 2028 photos. Every frame thumb and moment photo it names is in the zip. Each typed test item is found in it. `namedPlaces`, `routines`, `waitingToSend` empty (none made); `locationTrack` 718, `settings` 87; no voiceprint, passphrase or key fields. `videoSegments` and `videos` are empty lists although 274 video files are copied beside the zip. `audio_path` is set on 140 moments. |
+| 2 export, the folders | FAIL: too slow, stopped unfinished | Started 17:55. Stopped at 19:39 (after 1 h 44 min) by closing the app, on the coordinating session's instruction. Never showed progress or "done" (the screen kept "Choose a folder for the export…"). No app log line about the export.                                                                                                                                                                                                    |
+
+Folder counts at the stop: video 274 of 274 (78 MB), stills 686 of 686 (190 MB), frames 2171 of 2171
+(26 MB), thumbs 996 of 2171 (8 MB), audio 0 of 140, edits 0 of 5; zip 172 MB; 474 MB in all.
+
+Files copied by time (all folders): 18:04 552, 18:10 1147, 18:16 1703, 18:22 1864, 18:28 1964, 18:34
+2046, 18:40 2112, 18:46 2256, 18:53 2454, 18:59 2561, 19:05 2643, 19:11 2713, 19:17 2847, 19:23 3370,
+19:29 3912, 19:35 4060, 19:39 4124. About 95 a minute at first, 8 to 30 a minute while a folder held
+many files.
+
+The partial folder is left on the phone (`Download/export1227mm`). Backup, "Delete everything" and restore
+wait for a newer build.
