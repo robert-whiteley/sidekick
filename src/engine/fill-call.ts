@@ -81,6 +81,7 @@ import { parseSteps, PHONE_HELP, STEPS_SYSTEM, STEPS_TOKENS, stepsPrompt } from 
 import { settledSetting, settledWhose, strayDelete } from './setting-fill-logic';
 import { whoInChat, whoNamed } from './who-named';
 import { settledWhen } from './spoken-when';
+import { settledStoragePart } from './storage-part-logic';
 import { settingNamedIn } from './settings-registry';
 import { withoutSpecWords } from './spec-words';
 import { isWholeInstruction, WHOLE_TEXT_ERROR } from '@/integrations/translate';
@@ -853,6 +854,9 @@ async function filledCall(
       }
     }
   }
+  // The phone's space, or the downloads with it: one letter (storage-part-logic.ts).
+  if (tool === 'phone_info' && !r.error && r.args)
+    r.args = await settledStoragePart(question, r.args, ask);
   if (!r.error) return { offered: [tool], tool, args: r.args ?? {}, ms, ...again };
   return {
     offered: [tool],

@@ -3,6 +3,32 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Days to plan or a way to travel, downloads or the space alone (`plan`, 27 Dec 2026, branch fix/plan-and-space)
+
+Two faults seen on the emulator. Local CPU runs, nine languages; the held-back requests were
+written before any change and scored once. Routing for all; for "both" also the figures in the answer.
+
+| Set                               | open, main | open, branch | held back, main | held back, branch |
+| --------------------------------- | ---------- | ------------ | --------------- | ----------------- |
+| days in a place to plan: answered | 0/14       | 13/14        | 4/12            | 12/12             |
+| travel or a booking: links        | 13/13      | 13/13        | 11/12           | 11/12             |
+| downloads and space: both told    | 0/11       | 10/11        | 0/10            | 9/10              |
+| the space alone: the space part   | 9/10       | 9/10         | 10/10           | 10/10             |
+
+- The bench's own score said 10/10 for the held-back "both". Read by hand, one answer (Spanish)
+  opened with a scam warning from the second look before the figures. Fixed after the score: the
+  app's own downloads carry no such note.
+- The space rows given to every storage question made plain space questions recite the downloads
+  (tried first, dropped); hence a part of its own and one letter after a fill of `storage`.
+- Left: a Spanish "organise me a trip of … days" keeps the links; two Polish storage questions
+  and a Dutch train question are sorted to other tools, as on main. Of the 25 plans, one in
+  Dutch and one in Japanese asked a question back first, and one in English gave steps for making a
+  plan (the sorter answered it directly, as on main).
+- One short pass more for a request sorted to `trip`, and for one filled as `storage`.
+- Counted benches on d13b639 (main's code of 27 Dec, 16:44 UTC, merged): decide 260/297, held out
+  48/59, care words 54/56, as main; fill 538/601; multi 47/53; expect 152/183. The decide score is red
+  only for its timing check (52% over the baseline on one runner).
+
 ## How-to answers, 27 Dec 2026 (branch fix/help-steps)
 
 Of 24 how-to answers read on main, 8 named a button that is not there or denied a feature the app has.
@@ -7130,6 +7156,44 @@ person is told that the app has no pictures or no access, while it holds them. (
 more pictures, the chat shows nothing below the pictures, and its arrow to the latest message does not help.
 Do not lower a floor to make a group green.
 
+## The day a reminder, an event or an alarm is for (`saiddays`, 27 Dec 2026, branch fix/said-days, PR 694)
+
+The phone's JavaScript engine has no words for tomorrow, the parts of the day or the units of
+time. Node, which runs the tests and the benches, has them, so every earlier score for days and
+times read words that no phone could read. Tests and benches now run with only what the phone's
+engine has, plus the words the app takes from the phone's own locale data. Scores from before
+this change can't be compared with later ones.
+
+The bench goes from the request to the card: right, asked, or wrong (another day, time, length or
+repeat). Twelve languages.
+
+| Bench, on what a phone has                        | main (c76434e, run 51340207532) | branch, first version (aa23462, run 51661350651) | branch, final (93d3514, run 52123419243) |
+| ------------------------------------------------- | ------------------------------- | ------------------------------------------------ | ---------------------------------------- |
+| saiddays, held back, second set (66)              | not run                         | not run                                          | **2 wrong, 59 right, 5 asked**           |
+| saiddays, held back, first set                    | 39 wrong, 32 right of 71        | 2 wrong, 101 right, 4 asked of 107               | seen by then                             |
+| saiddays, seen (160 on the final version)         | 19 wrong, 21 right of 40        | 0 wrong, 50 right, 3 asked of 53                 | 1 wrong, 153 right, 6 asked              |
+| remindertimes, held-back rows (62), scored before | 4 wrong, 41 right, 17 asked     | 2 wrong, 47 right, 13 asked                      | 1 wrong, 41 right, 20 asked              |
+| remindertimes, seen (190)                         | 10 wrong, 110 right, 70 asked   | 3 wrong, 127 right, 60 asked                     | 2 wrong, 124 right, 64 asked             |
+
+The second set was written on 27 Dec, after the first one's misses were known and before the
+last fixes were scored, and it was scored once. Its bar was 0 wrong, which it missed by two.
+Both are Dutch events: "op 11 februari om 10:30" went on the card at 10:12, the time of the
+request, and "volgende week donderdag om 12 uur" was set for every week. Ten of the 11 alarms were
+right and one was asked about; the eight English rows were all right. A question for a date that
+does not exist, or for an alarm on a later day, counts as right.
+
+What got worse: from the first version to the final one, reminders with the time in words are
+asked about more often (20 of 62, 13 before; main 17). An alarm in words, an hour in digits
+with no minutes, and an event on a weekday take one more model pass each.
+
+Known limits:
+
+- A start the model writes at the time of the request is not held against a clock time the
+  request gives with its minutes.
+- "volgende week" and a weekday can be read as every week.
+- "Erinnere mich am 12. Januar um 15 Uhr" (seen) kept its day and lost its hour, without asking.
+- Polish "za kwadrans czwarta" is set for 16:15 instead of 15:45.
+
 ## A reminder's time in words (`remindertimes`, 23 Dec 2026, this branch)
 
 One-off reminders with the time or the day in words, in eleven languages, from the argument step to
@@ -7285,40 +7349,60 @@ prompts both benches ask in their first round are byte for byte main's.
 Time: a question about the file waits for one more short pass. A general one no longer waits for the
 file to be read, but is sorted twice. Not measured on a phone.
 
-## The day a reminder, an event or an alarm is for (`saiddays`, 27 Dec 2026, branch fix/said-days, PR 694)
+## Facts that can have changed (27 Dec 2026, branch fix/facts-looked-up, PR 713)
 
-The phone's JavaScript engine has no words for tomorrow, the parts of the day or the units of
-time. Node, which runs the tests and the benches, has them, so every earlier score for days and
-times read words that no phone could read. Tests and benches now run with only what the phone's
-engine has, plus the words the app takes from the phone's own locale data. Scores from before
-this change can't be compared with later ones.
+With Online on, a question the sorter sends to a plain answer carries a line that lets the model
+ask for a search. It asked only whether the model was unsure, so facts it was sure of came from
+memory, years old. The line now names the kinds of fact that go out of date, and those that do
+not (`LOOKUP_NOW_HINT`). When the search finds nothing or cannot run, the note no longer invites
+an answer from memory for such a fact. The search words are kept to 14, not 8: a question written
+out lost its last words ("standings").
 
-The bench goes from the request to the card: right, asked, or wrong (another day, time, length or
-repeat). Twelve languages.
+`changing`: questions in nine languages, half about facts that change, half settled, through the
+whole path with a web in which every search comes back empty. On a laptop-class CPU, the
+held-back set scored once a side, on a1f2510c, before the last change of wording (below):
 
-| Bench, on what a phone has                        | main (c76434e, run 51340207532) | branch, first version (aa23462, run 51661350651) | branch, final (93d3514, run 52123419243) |
-| ------------------------------------------------- | ------------------------------- | ------------------------------------------------ | ---------------------------------------- |
-| saiddays, held back, second set (66)              | not run                         | not run                                          | **2 wrong, 59 right, 5 asked**           |
-| saiddays, held back, first set                    | 39 wrong, 32 right of 71        | 2 wrong, 101 right, 4 asked of 107               | seen by then                             |
-| saiddays, seen (160 on the final version)         | 19 wrong, 21 right of 40        | 0 wrong, 50 right, 3 asked of 53                 | 1 wrong, 153 right, 6 asked              |
-| remindertimes, held-back rows (62), scored before | 4 wrong, 41 right, 17 asked     | 2 wrong, 47 right, 13 asked                      | 1 wrong, 41 right, 20 asked              |
-| remindertimes, seen (190)                         | 10 wrong, 110 right, 70 asked   | 3 wrong, 127 right, 60 asked                     | 2 wrong, 124 right, 64 asked             |
+| Held back (26 + 26)                      | main    | this branch |
+| ---------------------------------------- | ------- | ----------- |
+| changing: looked up                      | 23/26   | 25/26       |
+| of those, no fact stated from memory     | 23/23   | 25/25       |
+| settled: answered with no lookup         | 22/26   | 23/26       |
+| median time, changing / settled, seconds | 3.4/1.6 | 3.2/1.8     |
 
-The second set was written on 27 Dec, after the first one's misses were known and before the
-last fixes were scored, and it was scored once. Its bar was 0 wrong, which it missed by two.
-Both are Dutch events: "op 11 februari om 10:30" went on the card at 10:12, the time of the
-request, and "volgende week donderdag om 12 uur" was set for every week. Ten of the 11 alarms were
-right and one was asked about; the eight English rows were all right. A question for a date that
-does not exist, or for an alarm on a later day, counts as right.
+Worked-on set (24 + 24): looked up 20/24 on main, 23/24 here; settled with no lookup 20/24 and
+21/24 (the same on the runner and after merging main).
 
-What got worse: from the first version to the final one, reminders with the time in words are
-asked about more often (20 of 62, 13 before; main 17). An alarm in words, an hour in digits
-with no minutes, and an event on a weekday take one more model pass each.
+The last change: the line made many settled answers one word long, some of them newly wrong. 60
+other settled questions in nine languages, the answer pass alone, scored by code:
 
-Known limits:
+| 60 settled questions | main's line | without "in full sentences" | with it (kept) |
+| -------------------- | ----------- | --------------------------- | -------------- |
+| right                | 38          | 39                          | 39             |
+| wrong                | 18          | 16                          | 15             |
+| asked for a search   | 4           | 5                           | 6              |
+| under 16 characters  | 1           | 20                          | 5              |
 
-- A start the model writes at the time of the request is not held against a clock time the
-  request gives with its minutes.
-- "volgende week" and a weekday can be read as every week.
-- "Erinnere mich am 12. Januar um 15 Uhr" (seen) kept its day and lost its hour, without asking.
-- Polish "za kwadrans czwarta" is set for 16:15 instead of 15:45.
+It asks for a search as often as before: 69/72 changing, 9/72 settled (main's line 51/72, 9/72).
+
+Counted on the runner at a1f2510c (the sorter's and the care prompts are unchanged):
+
+| Counted                  | main        | this branch               |
+| ------------------------ | ----------- | ------------------------- |
+| decide                   | 257-260/297 | 260/297, care words 54/56 |
+| support, read as support | -           | 33/33, held back 10/10    |
+| lookup, Online on (102)  | 40/14/48    | 39/15/48                  |
+| lookup, `current` (22)   | 12/0/10     | 9/0/13                    |
+
+Lookup is correct/wrong/not sure on the live web. Counted again on the final wording (b926b469):
+lookup 38/15/49, `current` 10/0/12; `changing` 23/24 looked up, no fact stated 23/23, settled with no
+lookup 21/24. In both runs every question scored differently from main had the same search words and
+other Wikipedia pages came back, but for one. That one is this branch's: the capital of the largest
+US state, answered from memory (Austin) where main says Juneau, 10 times of 10 each; the last
+wording does not change it.
+
+Cost: the longer line is about 0.85 s more to read on a Pixel 5 (estimate), for a plain answer with
+Online on. Not measured on a phone.
+
+Known limits: a company's head or a team's manager is still answered from memory at times; a settled
+fact sent to a search that finds nothing is often left unanswered; the "found nothing" reply is
+often in English to a question in another language (main too).

@@ -131,3 +131,96 @@ object VoicePick {
     return (same.firstOrNull { !it.network } ?: same.firstOrNull())?.name
   }
 }
+
+/**
+ * Which voices can say a line in the app's language, best first. A speech engine may answer that
+ * it knows a language whose voice was never downloaded, and then say nothing: only voices that are
+ * on the phone count, and none that needs the internet (what is said may be a person's name).
+ * Pure; tested in SpeakVoiceTest. Used by CallAnnounce.kt and Voice.kt.
+ */
+object SpeakVoice {
+  /** [name]: the engine's voice; null: the engine is left as it starts (it lists no voices). */
+  data class Pick(val name: String?, val ownLanguage: Boolean)
+
+  private fun language(tag: String) = tag.substringBefore('-').substringBefore('_').lowercase()
+
+  private fun usable(v: VoicePick.Candidate) = !v.network && !v.notInstalled
+
+  /**
+   * Whether another language's voice has to speak for [tag]: the engine refused it ([taken]
+   * false), or it lists voices for the language and not one of them is downloaded.
+   */
+  fun needsOther(voices: List<VoicePick.Candidate>, tag: String, taken: Boolean): Boolean {
+    val own = voices.filter { language(it.tag) == language(tag) }
+    return !taken || (own.isNotEmpty() && own.all { it.notInstalled })
+  }
+
+  /**
+   * The voices to try for [tag], at most one per step: one for the exact region, one for the
+   * language, the phone's default ([default]), one in the phone's language ([phoneTag]), then any
+   * other. With no voice list, the engine as it is; empty when no voice is on the phone.
+   */
+  fun order(voices: List<VoicePick.Candidate>, tag: String, default: String?, phoneTag: String): List<Pick> {
+    if (voices.isEmpty()) return listOf(Pick(null, false))
+    val on = voices.filter(::usable)
+    fun ofLanguage(t: String) = on.filter { language(it.tag) == language(t) }
+    val own = ofLanguage(tag)
+    val picks =
+      listOfNotNull(
+        own.firstOrNull { it.tag.equals(tag, ignoreCase = true) },
+        own.firstOrNull { it.name == default } ?: own.firstOrNull(),
+        on.firstOrNull { it.name == default },
+        ofLanguage(phoneTag).firstOrNull(),
+        on.firstOrNull(),
+      )
+    return picks.distinctBy { it.name }.map { Pick(it.name, language(it.tag) == language(tag)) }
+  }
+}
+
+/**
+ * One line said once: each of [voices] is tried until one starts to speak. [say] hands the line to
+ * the engine in that voice (false: refused). [ended] is told once: the voice that started, or null
+ * when none did. Not thread-safe (called on one thread). Pure; tested in SpeakVoiceTest.
+ */
+class SayOnce<V : Any>(
+  private val voices: List<V>,
+  private val say: (V) -> Boolean,
+  private val ended: (V?) -> Unit,
+) {
+  private var at = -1
+  private var told = false
+
+  /** The voice being tried. Its number is the utterance's, so a late report of another is ignored. */
+  val attempt: Int
+    get() = at
+
+  /** It was said, or nothing more will be tried. */
+  val over: Boolean
+    get() = told
+
+  /** Tries the next voice that takes the line. */
+  fun next() {
+    if (told) return
+    while (++at < voices.size) if (say(voices[at])) return
+    tell(null)
+  }
+
+  /** The phone began to speak attempt [n]. */
+  fun started(n: Int) {
+    if (n == at && n in voices.indices) tell(voices[n])
+  }
+
+  /** Attempt [n] ended with an error: the next voice, unless it had begun. */
+  fun failed(n: Int) {
+    if (n == at) next()
+  }
+
+  /** The call ended or time ran out: nothing more is tried. */
+  fun giveUp() = tell(null)
+
+  private fun tell(v: V?) {
+    if (told) return
+    told = true
+    ended(v)
+  }
+}

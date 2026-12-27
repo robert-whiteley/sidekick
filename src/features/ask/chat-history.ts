@@ -1,9 +1,12 @@
 import { drafts } from '@/engine/actions';
+import { sourceOf } from '@/engine/answer-source';
 import { loadChatStart } from '@/memory/chat-state';
 import { getDb } from '@/memory/db';
 import { ftsQuery } from '@/memory/search-logic';
+import { factOf, momentOf } from '@/memory/store';
 import {
   type ChatMessage,
+  type NoteRef,
   HISTORY_EXCHANGES,
   historyToMessages,
   parseShown,
@@ -43,7 +46,28 @@ export async function loadChatHistory(
     const d = parseShown(row.shown)?.draft;
     if (d && !drafts.get(d.id)) drafts.put(restoredDraft(d));
   }
-  return historyToMessages(rows);
+  return historyToMessages(
+    await Promise.all(
+      rows.map(async (row) => {
+        const ref = parseShown(row.shown)?.source;
+        return ref ? { ...row, source: await noteOf(ref) } : row;
+      }),
+    ),
+  );
+}
+
+/** The note as a source line, read afresh: its day is counted from now, and a deleted one is gone. */
+async function noteOf(ref: NoteRef) {
+  try {
+    if ('moment' in ref) {
+      const moment = await momentOf(ref.moment);
+      return moment ? sourceOf({ moment }) : undefined;
+    }
+    const fact = await factOf(ref.fact);
+    return fact ? sourceOf({ fact }) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
