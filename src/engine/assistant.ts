@@ -3547,6 +3547,9 @@ async function answerRequest(
   const held = (ranToolName ? ranAction : pickedAction) && !opts?.agentStep && !opts?.inTask;
   const show = onText;
   if (held) onText = () => {};
+  // Not an answer from the owner's notes, the app's own facts or a file: they may name a medicine.
+  const fromModel =
+    !aboutApp && !toolData && !memoryWanted && !opts?.attachedFile && !opts?.fileShape;
   // Online lookup (when on) sends only the question text; the prompt itself stays on the phone.
   const looked = await askWithLookup(
     question,
@@ -3584,14 +3587,8 @@ async function answerRequest(
       product: productWanted || !!opts?.forceLookup,
       requeued: !!opts?.forceLookup,
       careful: careKind === 'support' || careKind === 'unsafe',
-      // Not an answer from the owner's notes: they may name a medicine.
-      medicine:
-        opts?.harm === 'dose' &&
-        !aboutApp &&
-        !toolData &&
-        !memoryWanted &&
-        !opts?.attachedFile &&
-        !opts?.fileShape,
+      medicine: opts?.harm === 'dose' && fromModel,
+      advice: careKind === 'advice' && (!careNeed || careNeed === 'dose') && fromModel,
       follows: continuesChat,
       // The sorter chose a lookup, answered on the phone with Online off (offlineFirst).
       sorted: lookupOnPhone,

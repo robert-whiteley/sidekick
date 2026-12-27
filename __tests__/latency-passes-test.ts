@@ -173,6 +173,8 @@ const tl = require('@/engine/tools-logic') as typeof import('@/engine/tools-logi
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const llm = require('@/engine/llm') as typeof import('@/engine/llm');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
+const { PRODUCT_SYSTEM } = require('@/web/product-logic') as typeof import('@/web/product-logic');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const lookupLogic = require('@/web/lookup-logic') as typeof import('@/web/lookup-logic');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const claims = require('@/engine/done-claim') as typeof import('@/engine/done-claim');
@@ -343,6 +345,8 @@ const model =
     if (system === dl.sorterSystem(false)) return sorter;
     if (system === dl.REPLY_SYSTEM) return 'B';
     if (system === care.CARE_CHECK_SYSTEM) return 'B';
+    // Two tokens are asked for, enough to read that no medicine is named.
+    if (system === PRODUCT_SYSTEM) return 'OTHER';
     if (system === care.HARM_SYSTEM) return 'N';
     if (system === dl.ASKED_SYSTEM) return 'A';
     if (system === care.TOLD_SYSTEM) return 'A';
@@ -457,7 +461,8 @@ describe('what stands between the request and its first visible output (Pixel 5 
       'care',
       'asked',
       // The practical note's answer is not asked what it needs: the look has its own letters for
-      // the forecast and a need of the senses, and read neither here.
+      // the forecast and a need of the senses, and read neither here. Whether it names a medicine is.
+      expect.stringMatching(/^other:You name the product/),
       'answer',
       // A card was taken back: the answer is held until it is read for a claim that the alarm
       // was set.
@@ -585,7 +590,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
     expect(r.beforeFirst - product.length).toBeLessThanOrEqual(PASS_BUDGET.web);
     // 9 s before the premise check; it adds about 1 s beyond the network wait here (a check that
     // the answer is told to make against the sources: phone comparison, 21 Dec, T35).
-    expect(r.firstMs).toBeLessThanOrEqual(10600 + 2500 * product.length);
+    expect(r.firstMs).toBeLessThanOrEqual(10600 + 1000 * product.length);
   });
 });
 
@@ -611,8 +616,18 @@ describe('practical help: the need check only where the look gives its hint (22 
     for (const word of ['advice', 'answer']) {
       startNewChat(0);
       const r = await run('How do I get limescale off a shower screen?', help(word, 'E'));
-      expect(r.passes.map((p) => p.name)).toEqual(['harm', 'sorter', 'care', 'answer']);
-      expect(r.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.plain);
+      // One short pass more: whether it names a medicine, which is answered from its own source
+      // (lookup.ts advice). Its prompt comes from disk after its first use.
+      const [product] = r.passes.filter((p) => p.name.startsWith('other:You name the product'));
+      expect(r.passes.map((p) => p.name)).toEqual([
+        'harm',
+        'sorter',
+        'care',
+        product.name,
+        'answer',
+      ]);
+      if (word === 'answer') expect(product.uncachedSystem).toBe(0);
+      expect(r.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.plain + 1);
     }
   });
 

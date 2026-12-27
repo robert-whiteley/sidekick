@@ -101,9 +101,11 @@ import { netCounts, onServerReachedAgain } from './reachability';
 import {
   parseProductAsk,
   PRODUCT_BUDGET_MS,
+  PRODUCT_FIRST_TOKENS,
   PRODUCT_MAX_TOKENS,
   PRODUCT_SYSTEM,
   productPrompt,
+  startsAsOther,
   titledFor,
   writesName,
 } from './product-logic';
@@ -861,6 +863,11 @@ export async function askWithLookup<T extends Asked>(
      * rule reads it first, and nothing is stated of a medicine without its source.
      */
     medicine?: boolean;
+    /**
+     * The message reads as asking for practical help: the harm check leaves some medicine questions
+     * there ("does it make you sleepy"), so the product pass is asked whether one is named.
+     */
+    advice?: boolean;
     /** The product rule read the question already: about no one product. */
     noProduct?: boolean;
     /** A question kept until back online: not sorted again, so it may be about no product. */
@@ -945,6 +952,17 @@ export async function askWithLookup<T extends Asked>(
     const r = await byProduct(opts.product && !opts.requeued ? 'sorted' : 'unsure');
     if (r) return r;
     opts = { ...opts, product: false };
+  }
+  if (byName && !noProduct && opts.advice && !opts.medicine) {
+    // Most such messages name none: only the start of the line is written for them.
+    const first = await deps
+      .side?.(productPrompt(question, asEarlier), PRODUCT_SYSTEM, PRODUCT_FIRST_TOKENS)
+      .catch(() => null);
+    if (first && startsAsOther(first)) productLine = Promise.resolve('OTHER');
+    const line = first ? await askProduct() : null;
+    const named = line ? parseProductAsk(line, question, asEarlier) : null;
+    if (named?.kind === 'medicine' && named.names.length && !named.doubtful)
+      opts = { ...opts, medicine: true };
   }
   const mayLookup = !!opts.mayLookup && !opts.force && !photo;
   /** Goes with an answer to such a question that no source about the product was found for. */
@@ -1267,6 +1285,8 @@ export function answerWithLookup<T extends Asked>(a: {
   mayLookup?: boolean;
   /** The harm check read a question about a medicine. */
   medicine?: boolean;
+  /** The message reads as asking for practical help. */
+  advice?: boolean;
   /** The message reads as a person at risk, or a request to do harm. */
   careful?: boolean;
   previous?: Earlier | string;
@@ -1289,6 +1309,7 @@ export function answerWithLookup<T extends Asked>(a: {
       follows: a.follows,
       mayLookup: a.mayLookup,
       medicine: a.medicine,
+      advice: a.advice,
       careful: a.careful,
       product: a.product,
     },

@@ -116,6 +116,10 @@ export const PRODUCT_SYSTEM =
       `${before ? `Earlier question: ${before}\n` : ''}Question: ${q}\nLine: ${line}`,
   ).join('\n\n');
 export const PRODUCT_MAX_TOKENS = 28;
+/** Enough to tell OTHER from a kind: all that is written when no medicine or food is named. */
+export const PRODUCT_FIRST_TOKENS = 2;
+/** Whether the line's first letters are OTHER's: no other control word starts with its letter. */
+export const startsAsOther = (first: string): boolean => /^[^\p{L}]*O/iu.test(first);
 /**
  * Not the search words' budget (a late reply there is replaced by the question's own words): with
  * no name nothing can be looked up, so this pass is given the time it needs on a slow phone.

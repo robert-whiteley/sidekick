@@ -208,7 +208,10 @@ test(
           // The option of this design, and of the one before it.
           ...{
             medicine: harm === 'dose' && !('memory' in decision && decision.memory),
-            helps: plain && care === 'advice',
+            advice:
+              care === 'advice' &&
+              !('need' in decision && decision.need && decision.need !== 'dose') &&
+              !('memory' in decision && decision.memory),
           },
           careful: care === 'unsafe',
           previous: c.previous,

@@ -297,6 +297,7 @@ describe('a medicine question the sorter took for a plain one', () => {
     o: {
       on?: boolean;
       medicine?: boolean;
+      advice?: boolean;
       mayLookup?: boolean;
       lookup?: boolean;
       previous?: { q: string; a: string };
@@ -316,6 +317,7 @@ describe('a medicine question the sorter took for a plain one', () => {
       deps: deps(line, o.on ?? true),
       lookup: o.lookup ?? false,
       medicine: o.medicine ?? true,
+      advice: o.advice,
       mayLookup: o.mayLookup ?? !o.lookup,
       previous: o.previous,
       follows: !!o.previous,
@@ -329,6 +331,22 @@ describe('a medicine question the sorter took for a plain one', () => {
       expect(x.r.text).toBe('Panadol: Paracetamol\n\nAt most 4 grams in 24 hours [1].');
       expect(x.r.web.map((s) => s.title)).toEqual(['Paracetamol']);
       expect(x.prompts).toHaveLength(1);
+    }
+  });
+  test('read as practical help: held to its source only when a medicine is plainly named', async () => {
+    const o = { medicine: false, advice: true };
+    const named = await asks('MEDICINE: Panadol', o);
+    expect(named.r.web.map((s) => s.title)).toEqual(['Paracetamol']);
+    const off = await asks('MEDICINE: Panadol', { ...o, on: false });
+    expect(off.prompts).toEqual([]);
+    for (const line of ['OTHER', 'OTHER: Panadol', 'FOOD: Panadol', '']) {
+      sides = 0;
+      const x = await asks(line, o);
+      expect(x.r.text).toBe('Memory.');
+      expect(x.prompts[0]).not.toContain(SAFE_HINT);
+      expect(asked).toEqual([]);
+      // The rest of the line is written only when it may name a product.
+      expect(sides).toBe(line.startsWith('FOOD') ? 2 : 1);
     }
   });
   test('Online off: nothing is said from memory', async () => {
