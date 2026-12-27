@@ -1,3 +1,4 @@
+import { ACCESS_SYSTEM, settledSetting, STOP_SYSTEM } from '@/engine/setting-fill-logic';
 import { phoneSettingShown, requestFor } from '@/engine/approval-logic';
 import { fillCall } from '@/engine/fill-call';
 import {
@@ -95,5 +96,28 @@ describe('the card says it in words', () => {
     const card = requestFor('phone_setting', { setting: 'airplane', on: true, level: 20 });
     expect(card.content).toBe('Airplane mode: on');
     expect(requestFor('timer', { minutes: 30 }).content).toBe('for: 30 minutes');
+  });
+});
+
+describe('a delete that lands on a choice or a number', () => {
+  const run = (stop: string, access: string, value: unknown, q = 'zzz qqq') => {
+    const asked: string[] = [];
+    return settledSetting(
+      q,
+      { setting: 'frames_per_second', do: 'set', value },
+      async (_p, system) => {
+        asked.push(system === STOP_SYSTEM ? 'stop' : system === ACCESS_SYSTEM ? 'access' : 'other');
+        return system === STOP_SYSTEM ? stop : system === ACCESS_SYSTEM ? access : '';
+      },
+    ).then((args) => ({ args, asked }));
+  };
+  it('changes nothing when both letters read a delete', async () => {
+    // The removal is then read for whose data it is; with no letter it asks. Nothing is set.
+    expect((await run('B', 'D', 2)).args).toEqual({ setting: expect.any(String), do: 'get' });
+    expect((await run('B', 'B', 2)).args).toMatchObject({ do: 'set', value: 2 });
+    expect((await run('A', 'D', 2)).args).toMatchObject({ do: 'set', value: 2 });
+  });
+  it('a value the request says takes no pass more', async () => {
+    expect(await run('B', 'D', 2, 'zzz 2 qqq')).toMatchObject({ args: { value: 2 }, asked: [] });
   });
 });

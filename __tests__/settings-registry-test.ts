@@ -1042,10 +1042,14 @@ describe('a delete of everything is proposed only when the readings of the reque
       '{"setting":"delete_last_hour"}',
       '{"setting":"delete_today"}',
       '{"do":"delete_today"}',
-      '{"setting":"keep_memories","value":"30 days"}',
       '{"do":"get","setting":"delete_everything"}',
     ])
       expect((await settle('…', { fill })).asked).toHaveLength(1);
+    // A value the request says; one nobody said is read for a delete (phone-state-test.ts).
+    const kept = await settle('… 30 days', {
+      fill: '{"setting":"keep_memories","value":"30 days"}',
+    });
+    expect(kept.asked).toHaveLength(1);
     // Every setting that deletes all there is says so in the registry, and deletes.
     const whole = REGISTRY.filter((d) => d.whole);
     expect(whole.map((d) => d.id)).toEqual(['delete_everything']);
