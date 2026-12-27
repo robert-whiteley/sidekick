@@ -490,6 +490,8 @@ let lastExchange: { q: string; a: string } | undefined;
  * in the next request, ahead of any older picture memory may hold. Cleared by a new chat.
  */
 let lastUsedPicture = false;
+/** The latest exchange was answered from the live camera's view of that moment, not from before. */
+let lastFromView = false;
 /** What the last camera look was about ("the towel"): "show me the image of it" finds it again. */
 let lastLookThing = '';
 /**
@@ -529,6 +531,8 @@ function recordExchange(x: {
   /** A model-written answer: a turn of the chat. Else a tool's reply or result (a last action). */
   chat?: boolean | { promptChars: number; notes?: string; tokens?: number };
   photo?: string | null;
+  /** Answered from the live camera's view of that moment. */
+  view?: boolean;
   kind?: string;
   routine?: boolean;
   stopped?: boolean;
@@ -536,6 +540,7 @@ function recordExchange(x: {
   noReferent?: boolean;
 }): void {
   recordSeq++;
+  lastFromView = !!x.view;
   const keep = !x.offRecord && !x.routine && !x.stopped;
   if (x.chat) {
     lastExchange = { q: x.q, a: x.a };
@@ -794,6 +799,7 @@ export function forgetConversation() {
   lastExchange = undefined;
   askedOfFile = null;
   lastUsedPicture = false;
+  lastFromView = false;
   lastLookThing = '';
   lastLookAsked = '';
   referents = [];
@@ -817,6 +823,7 @@ export function startNewChat(now = Date.now()) {
   forgetDeclinedChat();
   lastExchange = undefined;
   lastUsedPicture = false;
+  lastFromView = false;
   lastLookThing = '';
   lastLookAsked = '';
   referents = [];
@@ -2736,6 +2743,7 @@ async function answerRequest(
             cameraOn: !opts?.routine && (liveCameraOn() || previewOpen()),
             // The chat's last exchange was about a picture that is still kept.
             pictureChat: !opts?.routine && !opts?.part && !!chatPicture(offRecord),
+            viewChat: !opts?.routine && !opts?.part && lastFromView,
             ...(view ? { view } : {}),
             ...(captionsNote ? { captions: captionsNote } : {}),
           },
@@ -4174,6 +4182,7 @@ async function answerRequest(
       ? true
       : { promptChars, notes: appNotes || undefined, tokens: stats.contextTokens },
     photo: image,
+    view: lookNow && !!image && recall?.mode !== 'recall' && liveNow(),
     kind: opts?.attachedFile
       ? `file ${opts.attachedFile.name}`
       : image

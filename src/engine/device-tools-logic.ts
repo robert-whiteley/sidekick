@@ -221,6 +221,8 @@ export type DeviceState = {
    * camera tool is about that picture (look-gate-logic.ts asks nothing then).
    */
   pictureChat?: boolean;
+  /** The chat's last exchange was answered from the live camera's view of that moment. */
+  viewChat?: boolean;
   /** With the live camera on: the line telling the text read from its newest view (viewLine, camera-view.ts), if any. */
   view?: string;
   /** What the captions screen heard lately (captionsContext), if anything. */

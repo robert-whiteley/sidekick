@@ -148,6 +148,7 @@ import { SPLIT_SYSTEM } from './multi-logic';
 import {
   LOOK_NOW_SYSTEM,
   LOOK_NOW_TOKENS,
+  lookNowAfterPrompt,
   lookNowPrompt,
   namesTime,
   parseLookNow,
@@ -2869,19 +2870,12 @@ export async function decideRequest(
     r.decision = { kind: 'answer', memory: true };
     r.reply = `${r.reply} > own: memory`;
   }
-  // The camera is on and a question of its own was sorted to `look`: about what is in front of it
-  // now, it needs none of that tool's arguments (look-now-logic.ts). A reply to the exchange before
-  // or one part of a request may mean what was said there: filled as before.
-  if (
-    cameraLive &&
-    r.decision.kind === 'do' &&
-    r.decision.tool === 'look' &&
-    !r.decision.args &&
-    !follow &&
-    !r.several &&
-    !opts.part &&
-    !namesTime(question, new Date()) &&
-    (await side(lookNowPrompt(question), {
+  // The camera is on and a question was sorted to `look`: about what is in front of it now, it needs
+  // none of that tool's arguments (look-now-logic.ts). One part of a request may mean what another
+  // said: filled as before. So may a reply, unless the exchange before was about the live view
+  // too: it is read once more beside that exchange, and both readings must say now.
+  const saysNow = (prompt: string) =>
+    side(prompt, {
       system: LOOK_NOW_SYSTEM,
       pass: 'asked',
       maxTokens: LOOK_NOW_TOKENS,
@@ -2889,7 +2883,20 @@ export async function decideRequest(
       diskSystem: true,
     })
       .then((x) => parseLookNow(x.text))
-      .catch(() => false))
+      .catch(() => false);
+  if (
+    cameraLive &&
+    r.decision.kind === 'do' &&
+    r.decision.tool === 'look' &&
+    !r.decision.args &&
+    !r.several &&
+    !opts.part &&
+    !namesTime(question, new Date()) &&
+    (await saysNow(lookNowPrompt(question))) &&
+    (!follow ||
+      !opts.previous ||
+      !!opts.device?.viewChat ||
+      (await saysNow(lookNowAfterPrompt(question, opts.previous.q))))
   ) {
     r.decision = { ...r.decision, tool: 'look_now' };
     r.reply = `${r.reply} > now`;

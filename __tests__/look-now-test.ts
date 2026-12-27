@@ -9,8 +9,11 @@ import { LOOK_NOW_SYSTEM, lookNowPrompt, namesTime, parseLookNow } from '@/engin
 let mockSorter = 'look';
 let mockWhen = 'B';
 let mockReply = 'B';
+/** The same letter asked beside the exchange before, when it differs. */
+let mockBeside = '';
 const mockAsk = jest.fn(async (prompt: string, system: string) => {
-  if (system.includes('say, with one letter, when a message is about')) return { text: mockWhen };
+  if (system.includes('say, with one letter, when a message is about'))
+    return { text: (prompt.includes('Which jugs did I pass?') && mockBeside) || mockWhen };
   if (system.startsWith('You check the choice')) return { text: 'A' };
   if (/^You (sort|are)/.test(system)) return { text: mockSorter };
   return { text: prompt.includes('replied') ? mockReply : 'B' };
@@ -52,13 +55,28 @@ describe('a look with the camera on', () => {
       expect(asked()).toBe(0);
     },
   );
-  test('one part of a request, or a reply to the exchange before, is filled', async () => {
+  test('one part of a request is filled', async () => {
     expect(await pick('Is this jug cracked?', { ...live, part: true })).toMatchObject({ tool: 'look' }); // prettier-ignore
-    mockReply = 'A';
-    const previous = { q: 'Which jugs did I pass?', a: 'Two brown ones.' };
-    expect(await pick('And the blue one?', { ...live, previous })).toMatchObject({ tool: 'look' });
-    mockReply = 'B';
     expect(asked()).toBe(0);
+  });
+  describe('in a running chat, read as a reply to the exchange before', () => {
+    const previous = { q: 'Which jugs did I pass?', a: 'Two brown ones.' };
+    const viewed = { device: { cameraOn: true, viewChat: true }, previous };
+    beforeEach(() => (mockReply = 'A'));
+    afterEach(() => (mockReply = 'B'));
+    test('after a live look: a question about now is one too, one about before is not', async () => {
+      expect(await pick('Is this jug cracked?', viewed)).toMatchObject({ tool: 'look_now' });
+      expect(asked()).toBe(1);
+      expect(await pick('Who put this jug here?', viewed, 'A')).toMatchObject({ tool: 'look' });
+    });
+    test('after anything else: only when it is about now beside that exchange too', async () => {
+      const opts = { ...live, previous };
+      expect(await pick('Is this jug cracked?', opts)).toMatchObject({ tool: 'look_now' });
+      expect(asked()).toBe(2);
+      mockBeside = 'A';
+      expect(await pick('And the blue one?', opts)).toMatchObject({ tool: 'look' });
+      mockBeside = '';
+    });
   });
   test('any other pick is not asked about', async () => {
     expect(await pick('Set a timer for the jug', live, 'B', 'timer')).toMatchObject({ tool: 'timer' }); // prettier-ignore

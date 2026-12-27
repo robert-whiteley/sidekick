@@ -5270,6 +5270,28 @@ lookup bench's false-premise rows (17/38 against 18/38 correct) and cost its amb
 premise is not challenged). The h2h emulator run now starts a new chat for tasks whose setup says fresh
 conversation (K01, G16), as the tasks say; before, the task before it was read as what "it" and "there" meant.
 
+## A live question inside a running chat (27 Dec 2026, branch fix/live-view-in-chat)
+
+On a Pixel 5 only the first "What do you see?" skipped the arguments. Repeats and other wordings were
+read as replies to the exchange before, and a reply always had its arguments written (32 to 54 s in all,
+against about 25 s). The now-or-before letter is now asked of a reply too. When the exchange before was not
+answered from the live view, it is asked a second time beside that exchange, and both must say now.
+`looknow` with the chat's last exchange (about the view, the past, or neither), camera on, local CPU; the
+held-back set was written before the change and scored once, on the final code.
+
+| Inside a chat                          | seen, main | seen, now | held back, main | held back, now |
+| -------------------------------------- | ---------- | --------- | --------------- | -------------- |
+| about now, no arguments                | 7/17       | 15/17     | 7/16            | 15/16          |
+| about before taken for now (the worse) | 0/13       | 0/13      | 1/12            | 1/12           |
+
+- With no chat before, the three sets of the section below are as they were: 15/19, 14/20, 15/20, and 0
+  about before taken for now.
+- The held-back question taken for now is an Italian "and the plates?" after a question about the past: it
+  was not read as a reply, so main does the same.
+- Asked alone, 6 of 13 short replies about the past were read as now; beside the question they carry on,
+  none. Eight other wordings, some with worked cases in the prompt, were worse; the prompt is unchanged.
+- Left: "What do you see?" right after a question about the past still writes its arguments.
+
 ## A camera question about now (27 Dec 2026, perf/camera-args)
 
 On a Pixel 5 (27 Dec) typed questions about what is in view took 29 to 39 s, 10 to 14.6 s of it writing
