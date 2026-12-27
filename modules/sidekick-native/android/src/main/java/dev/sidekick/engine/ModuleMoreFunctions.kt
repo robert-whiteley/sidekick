@@ -140,4 +140,11 @@ fun ModuleDefinitionBuilder.moreFunctions(context: () -> Context, activity: () -
     context().getSharedPreferences("sidekick", android.content.Context.MODE_PRIVATE)
       .edit().putString("keyboard.draft", org.json.JSONObject().put("text", text).put("at", System.currentTimeMillis()).toString()).apply()
   }
+
+  // The phone's words for tomorrow, the parts of the day, the units and the currencies in a
+  // language (LocaleWords.kt), which the JavaScript engine does not have.
+  Function("localeWords") { tag: String -> LocaleWords.json(tag) }
+  Function("measureWords") { tag: String -> LocaleWords.measures(tag) }
+  Function("currencyCodes") { LocaleWords.currencies() }
+  Function("countryNames") { tag: String -> LocaleWords.countries(tag) }
 }

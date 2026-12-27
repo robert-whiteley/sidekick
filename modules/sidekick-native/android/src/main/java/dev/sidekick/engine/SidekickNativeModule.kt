@@ -142,12 +142,6 @@ class SidekickNativeModule : Module() {
     Function("networkCountry") { TravelCountry.network(context) }
     Function("simCountry") { TravelCountry.sim(context) }
     Function("networkUnmetered") { TravelCountry.unmetered(context) }
-    // The phone's words for tomorrow, the parts of the day, the units and the currencies in a
-    // language (LocaleWords.kt), which the JavaScript engine does not have.
-    Function("localeWords") { tag: String -> LocaleWords.json(tag) }
-    Function("measureWords") { tag: String -> LocaleWords.measures(tag) }
-    Function("currencyCodes") { LocaleWords.currencies() }
-    Function("countryNames") { tag: String -> LocaleWords.countries(tag) }
 
     Function("getDeviceInfo") {
       val mem = ActivityManager.MemoryInfo()

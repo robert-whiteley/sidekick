@@ -34,7 +34,10 @@ jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
 const mockRunCode = jest.fn();
 jest.mock('@/engine/sandbox', () => ({ runCode: (c: string) => mockRunCode(c) }));
 jest.mock('@/engine/interpreter', () => ({ openInterpreter: jest.fn(() => 'Interpreting') }));
+const mockTold = jest.fn(async (_said: string): Promise<string | null> => 'send');
 jest.mock('@/engine/actions', () => ({
+  saidOfDraft: (said: string) => mockTold(said),
+  LEFT_WAITING: 'left waiting',
   planIntent: jest.fn(),
   contactNumber: jest.fn(async (n: string) => ({
     kind: 'reply',
@@ -668,6 +671,13 @@ describe('running a tool', () => {
       { type: 'cancelIt' },
     ]);
   });
+  it('the open draft: a refusal filled as a send is not sent', async () => {
+    jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);
+    mockTold.mockResolvedValueOnce(null);
+    const out = await runTool('draft', { do: 'send' }, 'x', quiet, NOW);
+    expect(out).toMatchObject({ plan: { text: 'left waiting' } });
+    expect(planIntent).not.toHaveBeenCalled();
+  });
   it('alarms: set, turn off (a time or the next one), snooze, show the list', async () => {
     jest.mocked(planIntent).mockResolvedValue({ kind: 'reply', text: 'ok' } as never);
     await runTool('alarm', { time: '07:00' }, 'wake me at 7', quiet, NOW);
@@ -933,7 +943,8 @@ describe('running a tool', () => {
       tool: 'phone_setting',
       args: { setting: 'ringer', change: 'silent' },
     });
-    expect(ask).toHaveBeenCalledTimes(2);
+    // Twice for its arguments, then whether it is about callers' names (caller-pick-logic.ts).
+    expect(ask).toHaveBeenCalledTimes(3);
   });
   it('the clipboard is added to a normal answer', async () => {
     expect(await runTool('clipboard', {}, 'what did I copy?', quiet, NOW)).toEqual({
