@@ -30,7 +30,7 @@ object KvPersist {
    * load, EarlyLoad), about a second for the sorter's instead of reading it again (48.6 s on a
    * Pixel 5, 15 Dec). With 3 for every prompt together, the small prompts saved after the sorter's
    * pushed its file out within one session and every restart read it again.
-   * 64: four read in at the start, the checks (34 on 27 Dec: decide.ts CHECK_PROMPTS) and the
+   * 64: four read in at the start, the checks (34 to 38 on 27 Dec: decide.ts CHECK_PROMPTS) and the
    * argument prompts of the tools used last, under a size together ([MAX_SIDE_BYTES]).
    */
   const val MAX_SIDE_FILES = 64
@@ -47,7 +47,7 @@ object KvPersist {
    * `__tests__/read-ahead-test.ts` fails when the list outgrows this. Past it the least
    * recently used go.
    */
-  const val MAX_SIDE_BYTES = 1024L * 1024 * 1024
+  const val MAX_SIDE_BYTES = 1280L * 1024 * 1024
 
   /**
    * Saved states of the chat's system prompt kept at once: it changes with the chat's summary, so

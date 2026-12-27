@@ -111,7 +111,7 @@ export function measureUsage(): Usage {
     audio: dirSize(dirs.audio),
     photos: dirSize(`${dataDir()}/photos`),
     text: dirSize(databasesDir()),
-    // With the model's saved prompt states (Android: up to 1 GB beside the model, kept where
+    // With the model's saved prompt states (Android: up to 1.25 GB beside the model, kept where
     // the system does not back up; LlmEngine kv-state), so the figure shown is what the models take.
     models: dirSize(modelsDir()) + savedStatesBytes(),
   };

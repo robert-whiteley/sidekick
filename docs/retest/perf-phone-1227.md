@@ -11,7 +11,7 @@ pass times, not measurements.
    from about twenty checks to 34, and the room for their saved states stayed at 768 MB. The reads
    logged after each force-stop name the cause: 1,995, 1,174 and 1,120 characters are the last three
    of the list, 1,043 is the alarm's argument prompt. Each saved state pushed another out. The room is
-   now 1 GB and 64 files; a test fails when the list outgrows it; and a state pushed out twice is no
+   now 1.25 GB and 64 files; a test fails when the list outgrows it; and a state pushed out twice is no
    longer read at every start.
 2. **The answer read the chat again** (Q1). Those late reads went through the few prompts kept in
    memory and could push the chat's start out, and the app believed it was still there. They now go to
