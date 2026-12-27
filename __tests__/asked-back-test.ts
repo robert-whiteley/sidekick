@@ -153,4 +153,15 @@ describe('an alarm changed in words', () => {
     expect(mockGate.mock.calls.map((c) => c[0])).toEqual(['alarm']);
     expect(mockIntent.mock.calls[0][0]).toMatchObject({ type: 'alarm', hour: 5, minute: 40 });
   });
+
+  test('a call for nobody asks who, in a routine too, and shows no card', async () => {
+    const run = (routine: boolean) => runTool('call', { to: '' }, 'Ring them', { routine });
+    expect(await run(false)).toMatchObject({
+      kind: 'reply',
+      text: ASK_WHO,
+      asks: { tool: 'call' },
+    });
+    expect(await run(true)).toEqual({ kind: 'reply', text: ASK_WHO });
+    expect(mockGate).not.toHaveBeenCalled();
+  });
 });

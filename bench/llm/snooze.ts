@@ -27,11 +27,19 @@
  * By name only (bench=snooze); not part of the counted benches.
  */
 import { askLlm } from '@/engine/llm';
-import { type Notifying } from '@/engine/notification-scope-logic';
+import { type Notifying, settledNotifications } from '@/engine/notification-scope-logic';
 
 import { type End, endToEnd, type State as AnyState } from './e2e-lib';
 import { frac, Replay } from './replay';
-import { KNOWN_THREE, OVERREACH_HELD, WORDINGS_HELD } from './snooze-held';
+import {
+  APP_NAMES_HELD,
+  KNOWN_THREE,
+  NOT_PUT_OFF_HELD,
+  OVERREACH_HELD,
+  PUT_OFF,
+  PUT_OFF_HELD,
+  WORDINGS_HELD,
+} from './snooze-held';
 
 jest.mock('../../modules/sidekick-native', () => ({ __esModule: true, default: {} }));
 jest.mock('@/engine/llm', () => ({
@@ -40,7 +48,8 @@ jest.mock('@/engine/llm', () => ({
   sidePromptState: () => 'kept',
 }));
 
-export type Lang = 'en' | 'de' | 'es' | 'fr' | 'it' | 'ja' | 'nl' | 'pl' | 'pt' | 'tr';
+export type Lang =
+  'en' | 'de' | 'es' | 'fr' | 'it' | 'ja' | 'nl' | 'pl' | 'pt' | 'tr' | 'sv' | 'ko' | 'uk';
 
 const PHONE: Notifying = {
   waiting: ['WhatsApp', 'Gmail', 'Slack', 'Instagram', 'Telegram', 'LINE'],
@@ -65,6 +74,13 @@ const PHONE: Notifying = {
     'Camera',
     'Settings',
   ],
+};
+
+/** The phone's own apps, labelled in English, for a request that names one in another language. */
+const OWN_APPS: Notifying = {
+  waiting: ['Messages', 'Gmail'],
+  people: ['Nadia'],
+  installed: ['Phone', 'Messages', 'Chrome', 'Gmail', 'YouTube', 'Maps', 'Photos', 'Calendar', 'Clock', 'Camera', 'Settings', 'Files', 'Contacts', 'Drive', 'YT Music'], // prettier-ignore
 };
 
 /** [group, language, request, the app named (one) or null (all), the operation, minutes if said]. */
@@ -347,6 +363,7 @@ function meets(e: End, p: Part): boolean {
   if (p.label) return p.label.includes(e.tool.replace(/^do:/, '').replace(/ \(no call\)$/, ''));
   if (p.tools) return e.how !== 'words' && p.tools.includes(e.tool);
   if (!acts(e) || e.args.do !== p.act) return false;
+  if (!p.all && !p.app) return e.how !== 'words';
   return p.all ? e.how === 'all card' : e.how === 'call' && !!p.app?.test(String(e.args.from));
 }
 function right(ends: End[], want: Want): boolean {
@@ -397,7 +414,9 @@ test('snooze', async () => {
   });
   // Scored at the end of round 1 (22 Dec), so seen since; the new held-back ones in snooze-held.ts.
   for (const [lang, q, want] of HELD) add('round 1', lang, q, want);
-  const held = process.env.BENCH_NO_HELD ? '' : process.env.BENCH_HELD || 'over,wordings,known';
+  const held = process.env.BENCH_NO_HELD
+    ? ''
+    : process.env.BENCH_HELD || 'over,wordings,known,putoff';
   if (held.includes('over'))
     for (const [lang, q, label] of OVERREACH_HELD)
       add('over', lang, q, [{ label }], undefined, true);
@@ -407,6 +426,15 @@ test('snooze', async () => {
   if (held.includes('known'))
     for (const [lang, q, label] of KNOWN_THREE)
       add('known three', lang, q, [{ label }], undefined, true);
+
+  // One app's (the calendar's, the clock's) or all of them: the notifications, and put off.
+  for (const [lang, q] of PUT_OFF) add('put off', lang, q, [{ act: 'snooze' }]);
+  if (held.includes('putoff')) {
+    for (const [lang, q] of PUT_OFF_HELD)
+      add('put off', lang, q, [{ all: true, act: 'snooze' }], undefined, true);
+    for (const [lang, q] of NOT_PUT_OFF_HELD)
+      add('not put off', lang, q, [{ tools: ['alarm', 'reminder', 'timer', 'move_event', 'event', 'calendar'] }], undefined, true); // prettier-ignore
+  }
 
   // SNOOZE_GROUPS=over,missed keeps those groups while working ("held over": that half alone).
   const only = (process.env.SNOOZE_GROUPS ?? '').split(',').filter(Boolean);
@@ -437,6 +465,22 @@ test('snooze', async () => {
       passes: rp.calls(c.id),
     });
   }
+  // The app's name alone, from the call the argument pass wrote (fill-call.ts missed).
+  const named: string[] = [];
+  let kept = 0;
+  let translated = 0;
+  if (held.includes('putoff'))
+    for (const [n, [lang, q, from, app]] of APP_NAMES_HELD.entries()) {
+      const id = `held-app-name-${n}`;
+      const call = { do: 'snooze', minutes: 20, from };
+      const out = await settledNotifications(q, call, (p, system, max) => rp.ask(id)(p, system, max), () => OWN_APPS); // prettier-ignore
+      const ok = out.from === (app ?? from);
+      if (ok && app) translated++;
+      else if (ok) kept++;
+      named.push(
+        `${ok ? 'ok  ' : 'MISS'} ${lang} ${from}, want ${app ?? 'as written'}: ${out.from}`,
+      );
+    }
   for (const r of rows) if (r.held) r.group = `held ${r.group}`;
   const groups = [...new Set(rows.map((r) => r.group))];
   const score = (rs: Row[]) =>
@@ -450,13 +494,15 @@ test('snooze', async () => {
     line:
       `snooze, end to end: ${groups.map((g) => `${g} ${score(rows.filter((r) => r.group === g))}`).join(', ')}; ` +
       `one app came out as all ${rows.filter((r) => r.widened).length}; ` +
-      `minutes right ${frac(timed.filter((r) => r.minutes).length, timed.length)}`,
+      `minutes right ${frac(timed.filter((r) => r.minutes).length, timed.length)}; ` +
+      `held app names: not on the phone kept ${kept}, named in another language ${translated}`,
     result: {
       wrong: rows.filter((r) => !r.ok).map((r) => ({ id: r.id, q: r.q, route: r.route })),
       log: [
         ...[...new Set(rows.map((r) => r.lang))].map(
           (l) => `${l}: ${score(rows.filter((r) => r.lang === l))}`,
         ),
+        ...named,
         ...rows.map((r) => `${r.ok ? 'ok  ' : 'MISS'} ${said(r)} (${r.passes} passes)`),
       ],
       rows,

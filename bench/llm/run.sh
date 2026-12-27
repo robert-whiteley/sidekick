@@ -2,7 +2,7 @@
 # Runs one model bench against this checkout: the app's code under jest builds every prompt,
 # ask.py asks the model, and the app's code reads the replies; repeated until nothing is pending
 # (a retry prompt needs the first reply).
-#   bash bench/llm/run.sh decide|decide-cold|webno|sheet|fill|context|multi|agent|honest|facts|followups|vision|twophotos|lookup|expect|expect-route|widen|deep|limits|premise|premise-held|setfill|neutral|snooze|state|spokentimes|homes|falsedone|emptystate|forget|e2e|remindertimes|situations MODEL.litertlm OUT_DIR [ask.py options]
+#   bash bench/llm/run.sh decide|decide-cold|webno|sheet|fill|context|multi|agent|honest|facts|followups|vision|twophotos|lookup|expect|expect-route|widen|deep|limits|premise|premise-held|setfill|neutral|snooze|state|spokentimes|homes|falsedone|emptystate|forget|lines|sendnow|e2e|remindertimes|situations|settingend[-held]|docked|senddraft[-held]|saynames|whonamed[-held]|pasted[-held]|freetime|closedcard MODEL.litertlm OUT_DIR [ask.py options]
 # Needs node_modules (npm ci) and a Python with litert-lm-api (PYTHON, default python3).
 # OUT_DIR gets replies.json, result.json and score.txt (one line).
 #   PART=k/n     ask only this share of the cases (replay.ts inPart): OUT_DIR gets replies.json
@@ -12,12 +12,18 @@
 set -euo pipefail
 BENCH=$1 MODEL=$2 OUT=$3
 shift 3
+# settingend-held: the setting-end bench on its held-back cases (endheld-cases.ts).
+[ "$BENCH" = settingend-held ] && { BENCH=settingend; export BENCH_HELD=1; }
+# pasted-held: the pasted lists, on their held-back cases (pasted-cases.ts).
+[ "$BENCH" = pasted-held ] && { BENCH=pasted; export BENCH_HELD=1; }
 PY=${PYTHON:-python3}
 # The chat-context bench asks through the Conversation alone (ask.py --no-prefill): its long
 # free answers were not word for word the same with the system prompt read once.
 [ "$BENCH" = context ] && set -- "$@" --no-prefill
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE/../.."
+# "<bench>-held" with no file of its own: the held-back cases of <bench>, scored once at the end.
+case "$BENCH" in *-held) [ -f "$HERE/$BENCH.ts" ] || { BENCH=${BENCH%-held}; export BENCH_HELD=1; } ;; esac
 mkdir -p "$OUT"
 # The situations bench is the blind round's runner on made-up cases of our own, scored by code
 # (situations.json, blind-lib.ts situationScore): never a round's cases.
@@ -61,9 +67,10 @@ if [ -n "${PART:-}" ]; then
   exit 0
 fi
 cat "$OUT/score.txt"
-# Wall time per pass and per case (timing.py): fails when the median case is over 25% slower than
-# bench/llm/latency-baseline.json (LATENCY_GATE=0 reports only; LATENCY_UPDATE=1 stores a baseline).
-"$PY" -I "$HERE/timing.py" "$BENCH" "$OUT" ${LATENCY_UPDATE:+--update} || [ "${LATENCY_GATE:-1}" = 0 ] || LATENCY_FAILED=1
+# Speed (timing.py): fails on over 25% more model passes for the cases it shares with
+# bench/llm/latency-baseline.json, or over 25% more seconds a pass than stored for this processor
+# (LATENCY_GATE=0 reports only; timing.py --refresh stores a new baseline).
+"$PY" -I "$HERE/timing.py" "$BENCH" "$OUT" || [ "${LATENCY_GATE:-1}" = 0 ] || LATENCY_FAILED=1
 # The misses in the log too (one line each), for sessions that can't download artefacts.
 "$PY" -c '
 import json, sys

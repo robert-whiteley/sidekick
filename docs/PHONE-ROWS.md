@@ -41,6 +41,24 @@ sent texts). A `SETUP` result is the test's own failure, not the app's. A failed
 `ONEOFF` passed both times, `FAIL` did not. The rows that lock the app or delete its data are asked once. People, numbers and events are made
 up. `rows.py covers` prints which case answers which row.
 
+## Not covered by any run
+
+- `perf-first-ask` F8 and F9: they need one build installed over another. F10: it needs a saved smart home box.
+  F11, and #703's P1 and P2: a question asked right after a new install, before the app is ready.
+- W19: it needs an offline maps app.
+- T10: it needs something heard the day before.
+- `fix-english-only-medium` 4 to 7: two people and their consent.
+- `feat-caller-name` 11: a WhatsApp call. 6: this version ships without the permission to answer calls.
+  4: a second call during a call.
+- `fix-caller-name` 1 (stop announcing), the first half of 3 (the same in German) and 4 (ringer on silent): the
+  emulator script can't read the ringer yet.
+- `feat-read-aloud-parts` 1 and 2: they need another app's long page on screen; the phone's voice block opens one.
+
+## Checked on the phone
+
+- Export everything, backup and restore (`fix-export-all-data` X1 to X3, `qol-export-delete`). The `export` group
+  is left out of the full run: its own steps are not right yet, so it proves nothing.
+
 ## The phone session, shortest order
 
 About 15 hours of Pixel time in all, and 38 minutes of it before a release. These are estimates,
@@ -77,6 +95,7 @@ not measurements. Stop after any block; each stands alone.
 | fix-comparison-bugs       | 7              | 2       | seconds                                      |
 | fix-english-only-audit    | 7              | 3       | seconds                                      |
 | fix-blind-round9          | R22            | 2       | seconds; the answers passed                  |
+| perf-phone-1227           | V1-9           | 30      | seconds, after force-stops                   |
 | perf-phone-1221b          | Q1 Q2 Q3 Q5 Q6 | 15      | seconds                                      |
 | perf-passes-round9        | P15            | 2       | seconds                                      |
 | fix-phone-1221b           | F7             | 3       | three parts within 30 s                      |
@@ -199,6 +218,7 @@ not measurements. Stop after any block; each stands alone.
 | fix-blind-round8          | 1        | `rows:advice`                                                         | -           | -                  |
 | fix-blind-round9          | 0        | -                                                                     | -           | R22; R15           |
 | feat-scam-check           | 1        | `rows:drafts`                                                         | -           | -                  |
+| perf-phone-1227           | 0        | -                                                                     | -           | V1-9               |
 | perf-phone-1221b          | 0        | -                                                                     | -           | Q1 Q2 Q3 Q5 Q6     |
 | perf-passes-round9        | 0        | -                                                                     | -           | P15; P8 P20        |
 | fix-phone-1221b           | 0        | -                                                                     | -           | F7; F9 F9b F9d     |
