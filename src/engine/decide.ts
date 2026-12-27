@@ -125,6 +125,13 @@ import { CLOCK_CHECK_SYSTEM, CLOCK_PARTS_SYSTEM } from './clock-half-logic';
 import { THINGS_SYSTEM } from './clarify-logic';
 import { SPLIT_SYSTEM } from './multi-logic';
 import {
+  LOOK_NOW_SYSTEM,
+  LOOK_NOW_TOKENS,
+  lookNowPrompt,
+  namesTime,
+  parseLookNow,
+} from './look-now-logic';
+import {
   CARE_CHECK_SYSTEM,
   careCheckPrompt,
   CRISIS_SYSTEM,
@@ -186,6 +193,17 @@ import { type DeviceState, offeredNow } from './device-tools-logic';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { OWN_NAME_SYSTEM, PLACE_NAME_SYSTEM } from './location-logic';
 import { TOOL_RISK } from './approval-logic';
+import { CLOSED_SYSTEM } from './closed-card';
+import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
+import {
+  parseTimeSetting,
+  TIME_PULLED,
+  TIME_SETTING_SYSTEM,
+  TIME_SETTING_TOKENS,
+  timeSettingArgs,
+  timeSettingPrompt,
+  timeSettingsIn,
+} from './time-setting-logic';
 import {
   CALLER_STRAYS,
   CALLER_SYSTEM,
@@ -245,6 +263,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   ROUTINE_SYSTEM,
   NEED_SYSTEM,
   CARD_SYSTEM,
+  // Asked of a pick of the camera while it is on.
+  LOOK_NOW_SYSTEM,
   // On the way to every message's and email's card (tools.ts).
   OUTWARD_SYSTEM,
   // Asked of every message shaped as a list of short things.
@@ -277,6 +297,12 @@ export const CHECK_PROMPTS: readonly string[] = [
   SEND_NOW_SYSTEM,
   SIGHT_SYSTEM,
   CALENDAR_ENTRY_SYSTEM,
+  // The calendar asked for events: free time or what is on (fill-call.ts, through tools.ts).
+  FREE_SYSTEM,
+  PART_SYSTEM,
+  TIME_SETTING_SYSTEM,
+  // The message after a card that has just gone (assistant.ts).
+  CLOSED_SYSTEM,
   // A pick that "say who is calling" strays to (also fill-call.ts, through tools.ts).
   CALLER_SYSTEM,
   // Of a translate pick, of a forecast asked with Online off, and of a forecast's place (tools.ts).
@@ -1875,6 +1901,35 @@ export async function decideRequest(
       toldAsks = true;
     }
   }
+  // A time pulls a request to set Sidekick's own working or quiet hours to a reminder: with such
+  // a setting named in it, one letter says whether it is that setting (time-setting-logic.ts).
+  if (
+    !follow &&
+    !r.several &&
+    r.decision.kind === 'do' &&
+    !r.decision.args &&
+    TIME_PULLED.has(r.decision.tool) &&
+    now.some((t) => t.name === 'app_setting')
+  ) {
+    const defs = timeSettingsIn(question);
+    const set = defs.length
+      ? await side(timeSettingPrompt(question, defs), {
+          system: TIME_SETTING_SYSTEM,
+          pass: 'delete',
+          maxTokens: TIME_SETTING_TOKENS,
+          scratch: true,
+          diskSystem: true,
+        })
+          .then((x) => parseTimeSetting(x.text, defs))
+          .catch(() => null)
+      : null;
+    if (set) {
+      const args = timeSettingArgs(set, question);
+      r.decision = { kind: 'do', tool: 'app_setting', ...(args ? { args } : {}) };
+      r.reply = `${r.reply} > ${set.id}`;
+      toldAsks = true;
+    }
+  }
   // A message the look can read for a note: not a part of several, a card, a draft, a photo, a
   // file, a heard reply or a long input (whose budgeted prompt has no room for a note).
   const lookable =
@@ -2599,6 +2654,31 @@ export async function decideRequest(
   ) {
     r.decision = { kind: 'answer', memory: true };
     r.reply = `${r.reply} > own: memory`;
+  }
+  // The camera is on and a question of its own was sorted to `look`: about what is in front of it
+  // now, it needs none of that tool's arguments (look-now-logic.ts). A reply to the exchange before
+  // or one part of a request may mean what was said there: filled as before.
+  if (
+    cameraLive &&
+    r.decision.kind === 'do' &&
+    r.decision.tool === 'look' &&
+    !r.decision.args &&
+    !follow &&
+    !r.several &&
+    !opts.part &&
+    !namesTime(question, new Date()) &&
+    (await side(lookNowPrompt(question), {
+      system: LOOK_NOW_SYSTEM,
+      pass: 'asked',
+      maxTokens: LOOK_NOW_TOKENS,
+      scratch: true,
+      diskSystem: true,
+    })
+      .then((x) => parseLookNow(x.text))
+      .catch(() => false))
+  ) {
+    r.decision = { ...r.decision, tool: 'look_now' };
+    r.reply = `${r.reply} > now`;
   }
   if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
   r.reply = first + r.reply;

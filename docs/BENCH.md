@@ -24,6 +24,28 @@ scored once, there; seen now.
 - Counted benches: decide 259/297 with held out 48/59, the same misses as main; fill 538/601 (537);
   honest: no invented path 30/30. The decide score is red only for its timing check on a slow runner.
 
+## Free time, moves, working hours and a card that has gone, 27 Dec 2026 (branch fix/free-time)
+
+"Am I free tomorrow afternoon?" listed the day's events, a move to "4" asked for the time again,
+working hours became a reminder, and "make it half past four" after a cancelled card opened a web
+search (emulator, 23 Dec). WRONG is anything done that was not asked. The held-back sets were
+written before each fix and scored once, on 80e76ad; main is fe5821f.
+
+| Set                                                                 | main                              | this branch                            |
+| ------------------------------------------------------------------- | --------------------------------- | -------------------------------------- |
+| `bench=freetime`, held back: free, events, move, hours, near misses | WRONG 4; 0/12, 6/8, 2/7, 0/6, 4/5 | WRONG 3; 9/12, 6/8, 6/7, 1/6, 4/5      |
+| `bench=freetime`, seen                                              | WRONG 2; 2/14, 6/6, 2/7, 0/5, 4/4 | WRONG 0; 10/14, 6/6, 5/7, 4/5, 4/4     |
+| `bench=closedcard`, held back: a change, a request of its own       | WRONG 14; 0/14, 10/10             | WRONG 1, none to the web; 12/14, 9/10  |
+| `bench=closedcard`, seen                                            | WRONG 14; 0/15, 10/10             | WRONG 2, none to the web; 11/15, 10/10 |
+
+Known limits: working hours in words other than the setting's own name (1 of 6 held back). Of the
+12 changes read, three had a wrong time on the new card, which waits for a tap; one of them
+("3時半" as 3:00) is fixed since, two are not (Dutch "half acht" as 8:30, and "an hour later, at
+five" in German as 13:00). One alarm asked for after a cancelled reminder was read as a change to it.
+
+Counted benches on 80e76ad: decide 260/297, held out 48/59; fill 538/601; multi 47/53; expect
+156/183; support 33/33, held back 10/10.
+
 ## A snooze is a snooze, 27 Dec 2026 (branch fix/snooze-ends)
 
 A request to put all notifications off became a reminder, a routine, an alarm or a moved event, and
@@ -5075,6 +5097,41 @@ lookup bench's false-premise rows (17/38 against 18/38 correct) and cost its amb
 3/2/1 correct/wrong/not sure), so it was dropped; W15 and K09 stay failing (the sources are quoted, the
 premise is not challenged). The h2h emulator run now starts a new chat for tasks whose setup says fresh
 conversation (K01, G16), as the tasks say; before, the task before it was read as what "it" and "there" meant.
+
+## A camera question about now (27 Dec 2026, perf/camera-args)
+
+On a Pixel 5 (27 Dec) typed questions about what is in view took 29 to 39 s, 10 to 14.6 s of it writing
+the `look` tool's arguments, and one took 68.8 s with the arguments asked twice. `look_now` has no
+arguments, but the sorter picked it for 1 of 59 such questions: the line that tells it the camera is on
+says a question about what is in front of it "is look".
+
+`looknow` (bench/llm/looknow.ts: questions with the camera on, 59 about now and 61 about before, in nine
+languages; `bash bench/llm/run.sh looknow MODEL OUT`, cloud CPU, the app's model, one run):
+
+| Way                                                    | Tuning set (19 now, 21 before)            |
+| ------------------------------------------------------ | ----------------------------------------- |
+| the state line names `look_now` for now, `look` before | 17 now without arguments, 10 before wrong |
+| one letter after the pick, "now or before"             | 18, 5 wrong                               |
+| the same as "past or present tense" (kept)             | 19, 0 wrong                               |
+
+The last two rows are the letter alone, not through the sorter. The first held-back set then had 2 of
+20 about before read as now, so the past was described more widely, and a request that names a day, a
+time or a stretch of time is not asked at all (its arguments hold it). Through the app's sorter, on the
+final code:
+
+| Set                             | now, no arguments | before taken for now |
+| ------------------------------- | ----------------- | -------------------- |
+| tuning                          | 15/19             | 0/21                 |
+| held back, read once, then seen | 14/20             | 0/20                 |
+| second held back, scored once   | 15/20             | 0/20                 |
+
+Of the 15 about now that did not skip the arguments, 11 were not sorted to the camera (the sorter is not
+changed here) and 4 were filled as before. The letter is one short pass (0.4 s on that computer). On a
+Pixel 5 it should take about 1 to 1.5 s in place of 10 to 14.6 s: an estimate, not measured.
+
+The `look` prompt itself is as long as it was (about 1,470 characters, read whole for each request):
+keeping it read in scored worse on the fill bench (15 Dec), so questions about before are not faster,
+except that a clock copied into `when` no longer costs a second pass when the request names no time.
 
 ## Live camera on a card, captions, time zone (8 Dec 2026, Pixel 5 build 25 follow-up)
 

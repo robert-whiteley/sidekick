@@ -20,6 +20,7 @@
  * State only (the card is a notice, notices.ts). Tested in __tests__/approval-test.ts.
  */
 import { taskTagged } from './task-context';
+import { closedCard } from './closed-card';
 import {
   type ApprovalRequest,
   cardActions,
@@ -453,12 +454,19 @@ export async function gateTool(
     };
   const extra = { ...(await extraFor(tool, args)), ...(sets?.length ? { sets } : {}) };
   for (const a of extra.attachments ?? []) nameAttachment(a.uri);
-  const asked = requestFor(tool, args, extra, declared);
+  const plain = requestFor(tool, args, extra, declared);
   const req = ctx.note
-    ? { ...asked, content: [asked.content, ctx.note].filter(Boolean).join('\n') }
-    : asked;
+    ? { ...plain, content: [plain.content, ctx.note].filter(Boolean).join('\n') }
+    : plain;
   const d = await requestApproval(req, routine, Date.now(), ctx.draftGroup);
   if (d !== 'denied' && d !== 'expired') return { ok: true, request: req };
+  // Cancelled, or closed as the person wrote again: the next message may change it (closed-card.ts).
+  if (d === 'denied' && !routine && req.risk !== 'read')
+    closedCard.set({
+      text: cardLines(req).join('\n'),
+      how: 'cancelled',
+      call: { tool, args, question: asked ?? '' },
+    });
   return {
     ok: false,
     text: d === 'denied' ? DENIED_TEXT : 'No answer, so I didn’t do that.',
