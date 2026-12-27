@@ -84,7 +84,7 @@ import {
   mayBeCallerCall,
   parseCaller,
 } from './caller-pick-logic';
-import { isSwitch, readState, settledChange } from './phone-state-logic';
+import { isSwitch, readState, readStateTwice, settledChange } from './phone-state-logic';
 import { parseRepeat } from '@/memory/repeat-logic';
 import { parseSteps, PHONE_HELP, STEPS_SYSTEM, STEPS_TOKENS, stepsPrompt } from './steps-logic';
 import { settledSetting, settledWhose, strayDelete } from './setting-fill-logic';
@@ -425,7 +425,7 @@ async function settledState(question: string, g: ToolPick, ctx: FillContext): Pr
   });
   const settled = (p: ToolPick, now: boolean) => settledChange(question, p.args, now, ctx.ask);
   if (g.tool === 'phone_setting') {
-    const state = await readState(question, ctx.ask);
+    const state = await readStateTwice(question, ctx.ask);
     if (state !== 'later') return as(g, await settled(g, state === 'now'));
     const r = await filledCall(question, 'routine', ctx);
     const adds = r?.tool === 'routine' && !r.error && r.args.do === 'add' && !!r.args.when;

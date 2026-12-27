@@ -2,6 +2,7 @@ import { ACCESS_SYSTEM, settledSetting, STOP_SYSTEM } from '@/engine/setting-fil
 import { phoneSettingShown, requestFor } from '@/engine/approval-logic';
 import { fillCall } from '@/engine/fill-call';
 import {
+  END_SYSTEM,
   ON_SYSTEM,
   ownArgs,
   parseState,
@@ -54,13 +55,21 @@ describe('a phone setting takes only its own values', () => {
 });
 
 describe('a setting with an end is never a routine that does it at the end', () => {
-  const run = (tool: string, letter: string, routine: string, setting: string, q = 'zzz 17:00') => {
+  const run = (
+    tool: string,
+    letter: string,
+    routine: string,
+    setting: string,
+    q = 'zzz 17:00',
+    end = 'B',
+  ) => {
     const asked: string[] = [];
     const ask = async (prompt: string, system: string) => {
       if (system === STATE_SYSTEM) {
         asked.push('state');
         return letter;
       }
+      if (system === END_SYSTEM) return end;
       if (system === ON_SYSTEM) return 'A';
       return /phone_setting/.test(system + prompt) ? setting : routine;
     };
@@ -79,6 +88,12 @@ describe('a setting with an end is never a routine that does it at the end', () 
   it('a setting asked for later is a routine, not a change now', async () => {
     const r = await run('phone_setting', 'B', add, '{"setting":"airplane","level":22}');
     expect(r.g).toMatchObject({ tool: 'routine', args: { do: 'add' } });
+    // Unless its time is the end, read once more.
+    const ends = await run('phone_setting', 'B', add, '{"setting":"airplane"}', 'zzz 17:00', 'A');
+    expect(ends.g).toMatchObject({
+      tool: 'phone_setting',
+      args: { setting: 'airplane', on: true },
+    });
   });
   it('asks nothing when the request names no time', async () => {
     const r = await run('phone_setting', 'A', add, '{"setting":"airplane","on":true}', 'zzz');

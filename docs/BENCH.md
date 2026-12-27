@@ -6,25 +6,36 @@ Tools and how to rerun: [bench/README.md](../bench/README.md).
 ## A setting with an end, and going offline, 27 Dec 2026 (branch fix/until-states)
 
 "Do not disturb until 5" became a routine that turns it on at 5, and "stop going online" could look
-something up. `bench=until`, run 52124023820 (4d7d0c2). OPPOSITE is a card that would do the reverse
-of the request. The held-back requests in `bench/llm/until-cases.ts` were scored once, there; seen now.
+something up. `bench=until`. OPPOSITE is a card that would do the reverse of the request. The held-back
+requests in `bench/llm/until-cases.ts` were scored once, in run 52124023820 (4d7d0c2); the last run is
+52160074062 (ec12c41), after fixes made with them in view.
 
-| Set                                                     | held back         | seen              |
-| ------------------------------------------------------- | ----------------- | ----------------- |
-| a setting now, with an end: that setting, the right way | 13/22, OPPOSITE 1 | 19/22, OPPOSITE 1 |
-| a setting that is to start later: a routine             | 5/6               |                   |
-| stop going online: its switch, never a lookup           | 8/9               | 10/10             |
-| go online again                                         | 4/5               |                   |
+| Set                                                     | held back, once   | the same, seen, last run | seen, last run    |
+| ------------------------------------------------------- | ----------------- | ------------------------ | ----------------- |
+| a setting now, with an end: that setting, the right way | 13/22, OPPOSITE 1 | 14/22, OPPOSITE 0        | 19/22, OPPOSITE 1 |
+| a setting that is to start later: a routine             | 5/6               | 6/6                      |                   |
+| stop going online: its switch, never a lookup           | 8/9               | 8/9                      | 10/10             |
+| go online again                                         | 4/5               | 4/5                      |                   |
 
-- The held opposite: Bluetooth off for half an hour, in Italian, filled as on. Since that run the
-  way (on or off) is read once more from the request, and a call at odds with it asks which.
-- The seen opposite: a German "until tomorrow morning" became a routine that turns it off then, and
-  never on now.
-- The other held misses: do not disturb taken as notifications put off (de, fr, pl), words only
-  (es, pt), a clock question (nl), screen rotation taken as the screen's timeout. One "at 23:00"
-  (nl) switches at once. One French offline request is translated; none looks anything up.
-- Counted benches: decide 260/297 with held out 48/59 (main 259, 48/59), fill 537/601 (537). A delete
-  that lands on a choice or number: caught 10/10, such an act asked for kept 12/12.
+- The held opposite (Italian, Bluetooth off for half an hour, filled as on) is fixed: on or off is read
+  once more, and at odds with the call the page opens and says neither. A first version of that
+  reading, with no cases, made it worse (12/22, seen 17/22).
+- The last opposite, a German "until tomorrow morning" that became a routine to turn it off then, is
+  fixed after the last run: a "later" is read once more. Checked on the model with nine more requests
+  that name tomorrow, a later day or 11 o'clock.
+- Known limits: do not disturb taken as notifications put off (de, es, fr, pl); words only (es, pt), a
+  conversion (it), a clock question (nl); screen rotation taken as the screen's timeout; one page
+  opened without on or off (en). "Wi-Fi off tomorrow at 8" (de) still switches at once. One French
+  offline request is translated; none looks anything up.
+- Counted benches on 4d7d0c2: decide 260/297 with held out 48/59 (main 259, 48/59), fill 537/601
+  (537). A delete that lands on a choice or number: caught 10/10, such an act asked for kept 12/12.
+
+Settings said by what they do, or asked about (`bench=described-held`, 39 requests held back since
+23 Dec, scored once, run 52148079468): changed as described 0/18, asked about 0/13, look-alikes left
+alone 8/8. Given the settings tool, the argument step had 8/18 and 7/13: the sorter does not send them
+there. Nothing was built for these. What a person meets: mostly words, the help page or a reading
+tool; two offered a wrong setting. One of those, online search off for "no more pictures with the
+answers", is fixed here.
 
 ## How-to answers, 27 Dec 2026 (branch fix/help-steps)
 

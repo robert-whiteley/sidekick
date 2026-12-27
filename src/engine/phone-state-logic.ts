@@ -98,6 +98,53 @@ export async function readState(question: string, ask: StateAsk): Promise<StateW
   return parseState(await ask(statePrompt(question), STATE_SYSTEM, STATE_TOKENS).catch(() => ''));
 }
 
+/** Made up, in pairs; none is a bench line. */
+const END_CASES: [string, string][] = [
+  ['Torch on till ten past', 'A'],
+  ['Torch on at ten past', 'B'],
+  ['GPS bis Mitternacht aus', 'A'],
+  ['GPS um Mitternacht aus', 'B'],
+  ['Éteins le partage de connexion ce soir à 8 h', 'B'],
+  ['Éteins le partage de connexion jusqu’à ce soir', 'A'],
+  ['Laat de zaklamp een kwartier branden', 'A'],
+  ['Zaklamp aan om kwart over negen', 'B'],
+  ['Sin sonido hasta la una', 'A'],
+  ['Quita el sonido a la una', 'B'],
+  ['Hotspot an bis übermorgen Abend', 'A'],
+  ['Hotspot übermorgen Abend an', 'B'],
+  ['Risparmio batteria da adesso alle 11', 'A'],
+  ['Risparmio batteria alle 11 di stasera', 'B'],
+  ['Every morning at 7 turn dark mode off', 'B'],
+  ['What happened until noon?', 'C'],
+  ['Ciemny motyw przez godzinę', 'A'],
+  ['Ciemny motyw o ósmej', 'B'],
+  ['10分だけ位置情報を切って', 'A'],
+  ['8時に天気を教えて', 'B'],
+  ['Remind me at 4 to charge it', 'B'],
+  ['Tema escuro até sexta de manhã', 'A'],
+  ['Sexta às 9, tema escuro', 'B'],
+];
+
+/**
+ * Asked only of a "later": whether its time is the end all the same. "Airplane mode on until
+ * tomorrow morning" (de) was read as later and became a routine for then; it was never on (until
+ * bench, 27 Dec).
+ */
+export const END_SYSTEM =
+  'You read when a request wants something changed on the phone, in any language. One letter.\n' +
+  'A: from now on, and the time it says is the end: until, for so long, from now to\n' +
+  'B: not yet: the time it says is when it is to happen: at, on, tomorrow, every day\n' +
+  'C: anything else\n\n' +
+  END_CASES.map(([q, letter]) => `${letterCase(q)} ${letter}`).join('\n\n');
+
+/** [readState], where a "later" is read once more for a time that is the end. */
+export async function readStateTwice(question: string, ask: StateAsk): Promise<StateWhen | null> {
+  const state = await readState(question, ask);
+  if (state !== 'later') return state;
+  const again = await ask(statePrompt(question), END_SYSTEM, STATE_TOKENS).catch(() => '');
+  return parseState(again) === 'now' ? 'now' : state;
+}
+
 // --- Which setting, and on or off, where the call does not say ---
 
 /** The switches, each with its letter and the words the model is shown. */
