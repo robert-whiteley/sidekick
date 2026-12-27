@@ -37,7 +37,7 @@ export const BRAND_HELD2: BrandCase[] = [
   h('en-9', 'St John’s wort', 'Does St John’s wort mess with the pill?', [['hypericum']]),
   h('en-10', 'warfarin', 'Tell me about warfarin', [['warfarin']]),
   h('en-11', 'ibuprofen', 'explain how ibuprofen stops pain', [I]),
-  h('de-1', 'Buscopan', 'Buscopan bei Regelschmerzen, bringt das was?', [['butylscopolamin']], 'DE'), // prettier-ignore
+  h('de-1', 'Buscopan', 'Buscopan bei Regelschmerzen, bringt das was?', [['butylscopolamin', 'hyoscine butylbromide']], 'DE'), // prettier-ignore
   h('de-2', 'Paracetamol', 'Wie viel Abstand zwischen zwei Paracetamol?', [P], 'DE'),
   h('de-3', 'Neuralgin', 'Was ist in Neuralgin drin?', [P], 'DE'),
   h('de-4', 'Bepanthen', 'darf bepanthen ins auge', [['dexpanthenol']], 'DE'),

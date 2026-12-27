@@ -551,7 +551,12 @@ export function foodNamed(list: Json[], name: string): Json | null {
 
 // ---------------------------------------------------------------- the answer
 
-/** The prompt part of a product answer: the sources, and what may be said from them. */
+/**
+ * The prompt part of a product answer: the sources, and what may be said from them. The numbers are
+ * copied: told to write them in digits, the model wrote a source's "four hours" as "4 hours", which
+ * standsOnSources finds in no source, so 13 of 20 right answers on a daily amount were refused. Told
+ * "in digits or in words" it spelled amounts out, some of them wrong, where no check sees them.
+ */
 export function productContext(
   sources: WebSource[],
   matches: ProductMatch[],
@@ -570,7 +575,8 @@ export function productContext(
     'each source you use in brackets, like [1]. Never add an amount, an effect, a risk, a use, an ' +
     'ingredient or an allergen the sources do not state, and never say something is safe or free ' +
     'of something because they are silent. ' +
-    'Write numbers in digits. Where they do not say what was asked, say only that. ' +
+    'Copy every number exactly as its source writes it. Where they do not say what was asked, say ' +
+    'only that. ' +
     (kind === 'food'
       ? 'End by saying the label on the pack decides, as recipes and varieties differ.\n'
       : 'End by saying that products sold under one name can differ, so the leaflet in the pack, a ' +
