@@ -335,3 +335,25 @@ videos and videoSegments are empty lists.
 
 In the test, one tap after the screen rotated back from the folder picker opened "Delete today"; nothing
 was typed or deleted (it was cancelled).
+
+### 2. Backup, "Delete everything", restore
+
+**Before.** Files in the app: frames 2394, thumbs 2394, stills 755, video 658, audio 165, photos 76,
+pictures 5, edits 5; one reminder alarm pending (07:00); 3391 memories (the confirm box).
+A backup passphrase was already set on the phone and was not known to the test, so it was replaced with a
+made-up one.
+
+| Step                                  | Result | Seen                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| X2 Backup page says what is not in it | PASS   | Waiting messages come back as drafts; video, sign-ins, location history, named places and picked folders are not in it.                                                                                                                                                                                                               |
+| backup                                | PASS   | `[backup] format check passed`, then `[backup] made: 6417 rows, 4602 files, 261 MB, 4486 ms sealing`; "Saved ... (261 MB) in the folder you chose." Copied to the laptop, SHA-256 equal.                                                                                                                                              |
+| Delete everything                     | PASS   | Confirm box: 3391 memories, 600 rows, 6.8 GB incl. models; typed DELETE; the app closed. After: no database, no file in `files` or `no_backup` but the system's own (`profileInstalled`, WorkManager's db), no `Android/data` files (models and replay videos gone too), no alarm, job or notification. The home-screen widget stays. |
+| set-up again                          | seen   | "Getting Sidekick ready", a 3.7 GB download.                                                                                                                                                                                                                                                                                          |
+
+**Restore after "Delete everything": PASS** (build from run 52172309815, after a fresh set-up).
+
+- Wrong passphrase: "That passphrase doesn’t open this backup. Check it and try again." App's file list unchanged. The "Replace what is on this phone?" box comes before the passphrase is checked.
+- Right passphrase: `[backup] restored: 6417 rows, 4602 files, 10901 ms` (opened in 5.0 s), the same counts as the backup. Chat back with its last questions; spoken answers, hearing and seeing off.
+- Files on disk before the backup but not after the restore: 1,853. No row of the export's memory.json points to any of them: 658 video (left out by design), 776 frames, 216 thumbnails, 195 stills, 5 pictures in `files/edits`, 3 others. The backup screen does not list edited pictures among what is left out.
+- Set-up screen: the progress line stayed at "100% · Checking file…" while the app read its check prompts, and still said so once "Sidekick is ready: choose above" showed.
+- Set-up asks for the app's permissions again after "Delete everything" (they were no longer granted).
