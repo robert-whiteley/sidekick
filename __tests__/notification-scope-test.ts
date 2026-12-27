@@ -19,6 +19,7 @@ import {
   mayBeSnooze,
   FROM_SYSTEM,
   HOLD_SYSTEM,
+  LATER_SYSTEM,
   parseFrom,
   SCOPE_SYSTEM,
   type ScopeNote,
@@ -470,8 +471,9 @@ describe('put off, where the pass wrote told or cleared', () => {
       'zzz qqq vvv',
       call,
       async (_p, system) => {
-        if (system === HOLD_SYSTEM) asked++;
-        return system === HOLD_SYSTEM ? letter : system === NAME_SYSTEM ? 'NONE' : 'ALL';
+        const read = system === (call.do === 'clear' ? LATER_SYSTEM : HOLD_SYSTEM);
+        if (read) asked++;
+        return read ? letter : system === NAME_SYSTEM ? 'NONE' : 'ALL';
       },
       () => PHONE,
       undefined,
@@ -481,7 +483,8 @@ describe('put off, where the pass wrote told or cleared', () => {
   };
   it('all of them are cleared only when no reading says put off', async () => {
     expect(await settled({ do: 'clear' }, 'A')).toEqual({ does: 'snooze', asked: 1 });
-    expect(await settled({ do: 'clear' }, 'C')).toEqual({ does: 'clear', asked: 1 });
+    for (const letter of ['B', ''])
+      expect(await settled({ do: 'clear' }, letter)).toEqual({ does: 'clear', asked: 1 });
   });
   it('a summary that came from a routine is read, a plain one is not', async () => {
     const moved = await settled({ do: 'summary' }, 'A', { moved: true });
