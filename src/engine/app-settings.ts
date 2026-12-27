@@ -546,7 +546,12 @@ const cardKey = (id: string) => `setting:${id}:${Date.now()}:${seq++}`;
 
 /** After a change that couldn't be made from a card, say why in the chat. */
 const report = (key: string, why: string | null, done: string) =>
-  notices.post({ key: `${key}:done`, kind: 'info', text: why ?? done, fadeMs: 10_000 });
+  notices.post({
+    key: `${key}:${why ? 'failed' : 'done'}`,
+    kind: 'info',
+    text: why ?? done,
+    fadeMs: 10_000,
+  });
 
 function postUndo(d: SettingDef, plan: Extract<SettingPlan, { kind: 'change' }>, quiet = false) {
   // The only feedback of a quiet change: "Online lookup: Off", gone by itself, Undo if possible.

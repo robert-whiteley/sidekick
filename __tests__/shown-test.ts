@@ -347,6 +347,7 @@ describe('every source of user-visible words reaches the model', () => {
       task: 'layout',
       text: 'text-in-chat',
       at: 'layout',
+      after: 'layout',
       spoken: 'layout',
       web: 'tool',
       // The article's picture under an answer: its words (title, credit) are the source's, a tool.
