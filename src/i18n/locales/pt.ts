@@ -1072,6 +1072,7 @@ const table: Record<string, string> = {
     'Uma mensagem pode levar até {n} fotos e ficheiros.',
   'About “{subject}”': 'Sobre «{subject}»',
   'Adding in {n} s': 'A adicionar em {n} s',
+  'Saving in {n} s': 'A guardar em {n} s',
   'Allow the camera to capture.': 'Permite que a câmara capture.',
   'Answer ready': 'Resposta pronta',
   'Answer: {text}': 'Resposta: {text}',
@@ -1759,6 +1760,8 @@ const table: Record<string, string> = {
   'Ask Sidekick about this page': 'Perguntar ao Sidekick sobre esta página',
   'Tap a result and I will read it for you.': 'Toca num resultado e eu leio-o por ti.',
   'Reading this page for your question…': 'A ler esta página para a tua pergunta…',
+  'This page asks for a check. You can complete it here yourself, or close this window and carry on without the web answer.':
+    'Esta página pede uma verificação. Podes concluí-la aqui tu mesmo, ou fechar esta janela e continuar sem a resposta da web.',
   'This page asks for a check. Go back and open another result.':
     'Esta página pede uma verificação. Volta atrás e abre outro resultado.',
   'Your question about this page': 'A tua pergunta sobre esta página',
@@ -1820,6 +1823,15 @@ const table: Record<string, string> = {
   'first {when}': 'a primeira vez {when}',
   'Sends {when}': 'Envio: {when}',
   'no day or time, so I won’t remind you': 'sem dia nem hora, por isso não vou lembrar',
+  'This version of Sidekick can’t see your call history.':
+    'Esta versão do Sidekick não consegue ver o seu histórico de chamadas.',
+  'With notification access, under Settings → Connections → Notifications, I can read out missed-call notifications. Your Phone app has the full list.':
+    'Com acesso às notificações (Configurações → Conexões → Notificações), posso ler as notificações de chamadas perdidas. A lista completa está na app Telefone.',
+  'I see no notification from your phone app that answers this. Your Phone app has the full list.':
+    'Não vejo nenhuma notificação da app de telefone que responda a isto. A lista completa está na app Telefone.',
+  'Your phone app’s notifications show:': 'As notificações da app de telefone mostram:',
+  'This version of Sidekick can’t see your call history, so I can’t tell who rang last. Tell me who to call.':
+    'Esta versão do Sidekick não consegue ver o seu histórico de chamadas, por isso não sei quem ligou por último. Diga-me a quem ligar.',
 };
 
 export default table;

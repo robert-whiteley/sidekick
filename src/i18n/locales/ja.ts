@@ -1055,6 +1055,7 @@ const table: Record<string, string> = {
     '1 通のメッセージに添付できる写真とファイルは最大 {n} 個です。',
   'About “{subject}”': '「{subject}」について',
   'Adding in {n} s': '{n} 秒後に追加',
+  'Saving in {n} s': '{n} 秒後に保存',
   'Allow the camera to capture.': '撮影するにはカメラを許可してください。',
   'Answer ready': '回答の準備ができました',
   'Answer: {text}': '回答:{text}',
@@ -1735,6 +1736,8 @@ const table: Record<string, string> = {
   'Ask Sidekick about this page': 'このページについてSidekickに聞く',
   'Tap a result and I will read it for you.': '結果をタップすると、私が読みます。',
   'Reading this page for your question…': '質問のためにこのページを読んでいます…',
+  'This page asks for a check. You can complete it here yourself, or close this window and carry on without the web answer.':
+    'このページは確認を求めています。ここでご自身で確認を済ませるか、このウィンドウを閉じてウェブの回答なしで続けてください。',
   'This page asks for a check. Go back and open another result.':
     'このページは確認を求めています。戻って別の結果を開いてください。',
   'Your question about this page': 'このページについての質問',
@@ -1794,6 +1797,15 @@ const table: Record<string, string> = {
   'first {when}': '初回 {when}',
   'Sends {when}': '送信日時: {when}',
   'no day or time, so I won’t remind you': '日時がないため、お知らせはしません',
+  'This version of Sidekick can’t see your call history.':
+    'このバージョンのSidekickは通話履歴を見ることができません。',
+  'With notification access, under Settings → Connections → Notifications, I can read out missed-call notifications. Your Phone app has the full list.':
+    '通知へのアクセス（設定 → 連携 → 通知）があれば、不在着信の通知を読み上げられます。すべての一覧は電話アプリにあります。',
+  'I see no notification from your phone app that answers this. Your Phone app has the full list.':
+    'この質問に答えられる電話アプリの通知はありません。すべての一覧は電話アプリにあります。',
+  'Your phone app’s notifications show:': '電話アプリの通知の内容:',
+  'This version of Sidekick can’t see your call history, so I can’t tell who rang last. Tell me who to call.':
+    'このバージョンのSidekickは通話履歴を見られないため、最後に誰からかかってきたかわかりません。誰にかけるか教えてください。',
 };
 
 export default table;

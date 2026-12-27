@@ -179,6 +179,7 @@ object NotificationHub {
           .put("text", text.take(1000))
           .put("at", sbn.postTime)
           .put("canReply", replyAction(n) != null)
+          .put("phoneApp", NotificationFilter.phoneApp(sbn.packageName, dialer))
           .put("system", NotificationFilter.systemNotice(sbn.packageName, n.category))
           .put("hidden", hidden != null && text.trim() == hidden),
       )
