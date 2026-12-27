@@ -262,6 +262,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
+      # ref may be the run's own commit, the one its replies fit: its speed is still read by the
+      # dispatching commit's timing.py, against that commit's baseline.
+      - name: The speed check of the dispatching commit
+        run: |
+          git fetch --depth 1 origin "$GITHUB_SHA"
+          git checkout FETCH_HEAD -- bench/llm/timing.py bench/llm/latency-baseline.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc

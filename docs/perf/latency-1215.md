@@ -91,8 +91,8 @@ python3 -I bench/llm/timing.py --refresh RUN_ID --pr N --reason "why"
 It prints old and new passes and seconds side by side and stores them with the run, pull request and
 reason; commit the file. It reads the run's job logs through `gh api`. A run of code from before this
 check prints no figures: rescore it first (no model) with
-`gh workflow run model-benches.yml --ref <branch> -f rescore=RUN_ID -f bench=decide` and name the
-rescore run.
+`gh workflow run model-benches.yml --ref <branch> -f rescore=RUN_ID -f ref=<that run's commit> -f bench=decide`
+and name the rescore run.
 
 ## Update: draft card, one-shot attachments, instrumentation, GPU (15 Dec, later)
 
