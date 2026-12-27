@@ -30,6 +30,7 @@ import {
   forgetFactPrompt,
   parseForgetFact,
 } from './forget-fact-logic';
+import { STORAGE_PART_SYSTEM } from './storage-part-logic';
 import { isContextFull, tokensOf } from './conversation';
 import {
   type DockedGist,
@@ -64,6 +65,9 @@ import {
   DECIDE_TOOLS,
   DELETE_SYSTEM,
   deletePrompt,
+  DAYS_SYSTEM,
+  daysPrompt,
+  parseDaysWanted,
   DRAFT_ABOUT_SYSTEM,
   DRAFT_REPLY_SYSTEM,
   draftReplyPrompt,
@@ -356,6 +360,9 @@ export const CHECK_PROMPTS: readonly string[] = [
   STOP_SYSTEM,
   // A question about how something is done: Sidekick's screens or the phone's.
   STEPS_SYSTEM,
+  // After a pick of the travel links, and after a question about storage was filled.
+  DAYS_SYSTEM,
+  STORAGE_PART_SYSTEM,
 ];
 
 /**
@@ -474,6 +481,27 @@ export async function routineKind(question: string, ask: SideAsk = direct): Prom
     diskSystem: true,
   });
   return parseRoutineKind(text);
+}
+
+/**
+ * Whether a request sorted to `trip` wants days in a place planned (DAYS_SYSTEM): true, false (a
+ * way to travel, or a booking), or null (no clear letter).
+ */
+export async function wantsDays(
+  question: string,
+  earlier?: { q: string; a: string },
+  ask: SideAsk = direct,
+): Promise<boolean | null> {
+  const { text } = await ask(daysPrompt(question, earlier), {
+    system: DAYS_SYSTEM,
+    // Logged with the routine's pass: the same kind of short pass after one pick.
+    pass: 'delete',
+    maxTokens: 2,
+    scratch: true,
+    // Asked only after the sorter's `trip`: kept on disk, not in memory (LlmEngine MAX_BASES).
+    diskSystem: true,
+  });
+  return parseDaysWanted(text);
 }
 
 /** Whether [question] is about the phone's notifications (NOTIFIED_SYSTEM); null: no clear letter. */
@@ -2077,6 +2105,20 @@ export async function decideRequest(
       toldAsks = true;
     }
   }
+  // "Plan" and a city pull to the travel links whatever is to be planned: the model then says
+  // whether it is the way there (or a booking) or the days in the place, which are answered in
+  // words (DAYS_SYSTEM). Travel is still read by the pick check below: its B sends a worry told
+  // with a journey in it to the answer, and so to the second look.
+  let days = false;
+  if (!r.several && r.decision.kind === 'do' && r.decision.tool === 'trip') {
+    days =
+      (await wantsDays(question, follow ? opts.previous : undefined, side).catch(() => null)) ===
+      true;
+    if (days) {
+      r.decision = { kind: 'answer' };
+      r.reply = `${r.reply} > days`;
+    }
+  }
   // A message the look can read for a note: not a part of several, a card, a draft, a photo, a
   // file, a heard reply or a long input (whose budgeted prompt has no room for a note).
   const lookable =
@@ -2512,7 +2554,11 @@ export async function decideRequest(
       r.decision = { kind: 'answer', care: 'advice' };
       r.reply = `${r.reply} > habit: advice`;
     } else if (
-      (look === 'warn' || (look === 'advice' && !r.decision.memory) || look === 'personal') &&
+      (look === 'warn' ||
+        // Days to plan are written as a plan: shaped as practical help, one came back as steps
+        // for making a plan (plan bench, 27 Dec).
+        (look === 'advice' && !r.decision.memory && !days) ||
+        look === 'personal') &&
       !isLongInput(question)
     ) {
       // A note for the answer (care-logic.ts): warn or correct first, the concrete steps of an
