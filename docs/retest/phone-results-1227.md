@@ -35,3 +35,10 @@ the guarded tap, so those times may be up to about 0.5 s long; later rows write 
 Seen in passing: `base read ... turns=0 ... savedMemory=saved` lines of 4 to 8 s come again after each
 force-stop (chars 1120, 1174, 1995, 1043), and a question typed early waits behind them.
 | 1 | N2 | PASS | first word 5.8 s (limit 7 s) | `[chat] compacting (size): 0 turns, ~2612 tokens` before it; no `chat is full` line; a photo and a PDF earlier in the chat, two long answers just before. While the PDF stayed attached ("Stop asking about this" shown), 16 general questions were all answered from the document ("It does not say." where it had nothing); those turns did not count. |
+| 2 | auto-search 11, 12, 14 | not run | | Google answered all three searches with its "unusual traffic" page from this home network, so no result could be opened. The check box was not ticked (it is a bot check). |
+| 2 | auto-search 13 | PARTIAL | | The window showed the check and the strip "This page asks for a check. Go back and open another result."; nothing was read from it. Reading a result opened afterwards: not reached. The strip's advice has nothing to go back to when the check is the search page itself. |
+| 2 | feat-in-app-browser 2, 3, 6 | not run | | Same reason: no result page reachable. |
+| 2 | feat-in-app-browser 5 | PARTIAL | | As auto-search 13. |
+| 2 | (seen) auto-search 1 | PASS | window 2.7 s after the answer | `[web] search window opened by itself` on all three searches (the Tate Modern, a train fare, the British Museum). The first answer took 10.9 s, ttft 7.7 s. |
+| 2 | MEM1 | PASS | TOTAL PSS KB before / window / after: 3,251,558 / 3,208,766 / 3,201,926; 3,200,427 / 3,204,614 / 3,188,819; 3,186,355 / 3,257,891 / 3,241,784 | Same process id throughout; third "after" 40 MB above the first. The app's own process only (the web view's renderer is a separate process and is not in the figure). The window held Google's check page, not a results page. |
+| 2 | V3FILE | not there | | No `sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8` folder among the models (v2, canary and the wake-word model only). Nothing hashed, deleted or downloaded. |
