@@ -30,6 +30,7 @@ import {
   withAskedRepeat,
   withoutUnsaidRepeat,
 } from './clarify-logic';
+import { namesTime } from './look-now-logic';
 import { HALF_SYSTEM, halfPrompt, isLongInput, parseHalf } from './long-input';
 import {
   englishMisses,
@@ -118,6 +119,21 @@ export function retryLabel(error: string, argNames: string[]): string {
     .split(':')[0]
     .slice(0, 30);
   return `${name} ${kind.startsWith('not one of') ? 'not a choice' : kind}`;
+}
+
+/**
+ * [args] of the camera's look without time words that are only the prompt's own clock, when the
+ * request names no time in any language: nothing to ask again, as [withoutCopiedDay]. The second
+ * pass was half of a 34 s argument step (Pixel 5, 27 Dec: "asked again: clock copied").
+ */
+export function withoutCopiedWhen(
+  args: Record<string, unknown>,
+  copied: string[],
+  question: string,
+  now: Date,
+): Record<string, unknown> | null {
+  if (copied.length !== 1 || copied[0] !== 'when' || namesTime(question, now)) return null;
+  return Object.fromEntries(Object.entries(args).filter(([k]) => k !== 'when'));
 }
 
 /**
@@ -361,8 +377,11 @@ async function filledCall(
       ? nowCopied(tool === 'alarm' ? withAlarmHalf(v.args, now) : v.args, question, now, parseDays)
       : [];
     if (v.ok && copied.length) {
-      // Only today's day, with no day in the request: left out here, not asked again.
-      const kept = withoutCopiedDay(v.args, copied, question);
+      // Only today's day, or a look's time, with none in the request: left out, not asked again.
+      const kept =
+        tool === 'look'
+          ? withoutCopiedWhen(v.args, copied, question, now)
+          : withoutCopiedDay(v.args, copied, question);
       const again = kept ? validateCall({ tool, args: kept }, [spec]) : null;
       if (again?.ok) return { reply, args: repairArgs(tool, question, again.args, now) };
       return { reply, error: NOW_COPIED_ERROR, args: v.args };

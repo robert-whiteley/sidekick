@@ -122,6 +122,13 @@ import { CLOCK_CHECK_SYSTEM, CLOCK_PARTS_SYSTEM } from './clock-half-logic';
 import { THINGS_SYSTEM } from './clarify-logic';
 import { SPLIT_SYSTEM } from './multi-logic';
 import {
+  LOOK_NOW_SYSTEM,
+  LOOK_NOW_TOKENS,
+  lookNowPrompt,
+  namesTime,
+  parseLookNow,
+} from './look-now-logic';
+import {
   CARE_CHECK_SYSTEM,
   careCheckPrompt,
   CRISIS_SYSTEM,
@@ -234,6 +241,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   ROUTINE_SYSTEM,
   NEED_SYSTEM,
   CARD_SYSTEM,
+  // Asked of a pick of the camera while it is on.
+  LOOK_NOW_SYSTEM,
   // On the way to every message's and email's card (tools.ts).
   OUTWARD_SYSTEM,
   TROUBLE_SYSTEM,
@@ -2487,6 +2496,31 @@ export async function decideRequest(
   ) {
     r.decision = { kind: 'answer', memory: true };
     r.reply = `${r.reply} > own: memory`;
+  }
+  // The camera is on and a question of its own was sorted to `look`: about what is in front of it
+  // now, it needs none of that tool's arguments (look-now-logic.ts). A reply to the exchange before
+  // or one part of a request may mean what was said there: filled as before.
+  if (
+    cameraLive &&
+    r.decision.kind === 'do' &&
+    r.decision.tool === 'look' &&
+    !r.decision.args &&
+    !follow &&
+    !r.several &&
+    !opts.part &&
+    !namesTime(question, new Date()) &&
+    (await side(lookNowPrompt(question), {
+      system: LOOK_NOW_SYSTEM,
+      pass: 'asked',
+      maxTokens: LOOK_NOW_TOKENS,
+      scratch: true,
+      diskSystem: true,
+    })
+      .then((x) => parseLookNow(x.text))
+      .catch(() => false))
+  ) {
+    r.decision = { ...r.decision, tool: 'look_now' };
+    r.reply = `${r.reply} > now`;
   }
   if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
   r.reply = first + r.reply;

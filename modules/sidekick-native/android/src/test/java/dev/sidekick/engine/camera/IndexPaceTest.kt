@@ -32,11 +32,11 @@ class IndexPaceTest {
   }
 
   @Test fun aFrameOfTheSameSceneReusesTheLastVectorButNeverAWakeFrame() {
-    assertTrue(IndexPace.reuseVector(0.005f, 2_000, false))
-    assertFalse(IndexPace.reuseVector(0.30f, 2_000, false)) // the scene changed
-    assertFalse(IndexPace.reuseVector(0.005f, 60_000, false)) // too old
-    assertFalse(IndexPace.reuseVector(0.005f, 2_000, true)) // wake word frame: encoded fresh
-    assertFalse(IndexPace.reuseVector(0.005f, -1, false))
+    assertTrue(IndexPace.reuseVector(true, 2_000, false))
+    assertFalse(IndexPace.reuseVector(false, 2_000, false)) // the scene changed
+    assertFalse(IndexPace.reuseVector(true, 60_000, false)) // too old
+    assertFalse(IndexPace.reuseVector(true, 2_000, true)) // wake word frame: encoded fresh
+    assertFalse(IndexPace.reuseVector(true, -1, false))
   }
 
   @Test fun theBigVectorOnlyWhenChargingAndNothingWaits() {
