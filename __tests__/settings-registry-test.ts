@@ -7,6 +7,7 @@ import { join } from 'path';
 
 import { INTEGRATIONS } from '@/integrations/registry';
 import type { Settings } from '@/engine/settings';
+import { CALLER_SYSTEM } from '@/engine/caller-pick-logic';
 import {
   cannotRemove,
   changeRisk,
@@ -1074,7 +1075,8 @@ describe('a switch named with nothing to do is asked once more: on, off or only 
   ])('takes what the second reading says: %s', async (q) => {
     const on = await settle(q, { fill: SWITCH, turn: 'A' });
     expect(on.args).toEqual({ setting: 'speak_answers', do: 'on' });
-    expect(on.asked.map((a) => a.system).slice(1)).toEqual([SWITCH_SYSTEM]);
+    // The answers' own switch is also read for callers' names (caller-pick-logic.ts).
+    expect(on.asked.map((a) => a.system).slice(1)).toEqual([SWITCH_SYSTEM, CALLER_SYSTEM]);
     expect((await settle(q, { fill: SWITCH, turn: 'b.' })).args).toMatchObject({ do: 'off' });
     expect((await settle(q, { fill: SWITCH, turn: 'C' })).args).toMatchObject({ do: 'get' });
     // Still none: the call goes on with no `do`, and the tool asks which (app-settings.ts).

@@ -5,6 +5,7 @@
  */
 
 import type { Sky, WeatherCard } from '@/engine/cards';
+import { marksIn } from '@/memory/moment-words';
 
 /** The weather tool's reply with Online lookup off (location.ts); the Online card is offered next to it. */
 export const WEATHER_NEEDS_ONLINE =
@@ -43,11 +44,48 @@ export type WeatherQuestion = {
   rain: boolean;
   /** "weather in Paris": a town name as said. */
   town: string | null;
+  /** The town is the tool's own argument, whole (weatherPhrase), not words cut from a sentence. */
+  named?: boolean;
 };
+
+/**
+ * The words the tool router writes for a forecast call (tools.ts), which every later step is
+ * given in place of the request (the offline queue and a blocked setting's card keep them): the
+ * place between marks, so it is read back whole, in any script and however many words it has.
+ * Written as "in Keswick Saturday" it was read back by the sentence pattern below as a town
+ * called "keswick saturday", which is none, and the forecast shown was the phone's own town's
+ * (phone, 22 Dec); a name with a letter outside a to z was not read at all.
+ */
+export const weatherPhrase = (place: string, day: string) =>
+  `what's the weather${place.trim() ? ` in «${place.replace(/[«»]/g, '').trim()}»` : ''} ${day}`.trim();
+
+const MARKED_PLACE = /\sin «([^»]*)»/;
+
+/**
+ * The day when the English patterns below read none: the argument step is asked for English
+ * ("tomorrow", "Saturday") and at times leaves the request's own ("Samstag", "demain"), read
+ * here by the platform's words (moment-words.ts).
+ */
+function whenInAnyLanguage(words: string): WeatherWhen | null {
+  for (const m of marksIn(words)) {
+    if (m.kind === 'weekday') return m.weekday;
+    if (m.kind === 'relative' && m.days === 1) return 'tomorrow';
+    if (m.kind === 'relative' && m.days === 0) return 'today';
+  }
+  return null;
+}
 
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 
 export function parseWeatherQuestion(q: string): WeatherQuestion | null {
+  // The tool's own words: the place is the argument as written, the rest is the day.
+  const marked = MARKED_PLACE.exec(q);
+  if (marked) {
+    const day = q.replace(MARKED_PLACE, '');
+    const rest = parseWeatherQuestion(day);
+    const place = marked[1].trim();
+    return rest ? { ...rest, town: place || null, ...(place ? { named: true } : {}) } : null;
+  }
   const s = q.toLowerCase().replace(/[’]/g, "'");
   const rain =
     /\b((will|is|does|did) it (going to |gonna )?(rain|be (wet|rainy)|shower|pour|drizzle)|rain(ing|y)? (today|tomorrow|later|tonight|this)|(need|bring|take|pack) (an? |my )?(umbrella|brolly|raincoat|rain jacket))\b/.test(
@@ -61,7 +99,7 @@ export function parseWeatherQuestion(q: string): WeatherQuestion | null {
   if (!weather) return null;
   // Not about the weather here: "what's the weather like on Mars", "weather app".
   if (/\b(weather app|on mars|climate)\b/.test(s)) return null;
-  let when: WeatherWhen = 'today';
+  let when: WeatherWhen | null = null;
   if (/\btomorrow\b/.test(s)) when = 'tomorrow';
   else if (/\b(tonight|this evening)\b/.test(s)) when = 'evening';
   else if (/\bthis afternoon\b/.test(s)) when = 'afternoon';
@@ -77,7 +115,11 @@ export function parseWeatherQuestion(q: string): WeatherQuestion | null {
     )?.[1] ?? null;
   const notTown =
     /^(the (morning|afternoon|evening|week|weekend)|a (bit|while|few|minute)|an hour|the next|here|my area|the area)$/;
-  return { when, rain, town: town && !notTown.test(town) ? town : null };
+  return {
+    when: when ?? whenInAnyLanguage(q) ?? 'today',
+    rain,
+    town: town && !notTown.test(town) ? town : null,
+  };
 }
 
 // --- Forecast ---
