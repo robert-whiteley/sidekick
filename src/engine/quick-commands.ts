@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import { t } from '@/i18n';
 import SidekickNative from '../../modules/sidekick-native';
 import { askCameraState, changeAskCamera, takeShot } from './ask-camera';
-import { setLastAnswer } from './last-answer';
+import { setLastAnswer, takeCutAnswer } from './last-answer';
 import { planCameraChange } from './camera-settings-logic';
 import { postCodeCards, scanCodes } from './codes';
 import { describeCode } from './codes-logic';
@@ -72,7 +72,7 @@ async function execute(
       return rateReply(rate);
     }
     case 'repeat':
-      return lastAnswer || "I haven't said anything yet.";
+      return takeCutAnswer(lastAnswer) || "I haven't said anything yet.";
     case 'listening': {
       if (Platform.OS !== 'android') return IPHONE.listen;
       if (!cmd.on) {

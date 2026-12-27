@@ -95,7 +95,7 @@ class SidekickNativeModule : Module() {
       // Android's low-memory signals free the big models (they reload on demand); JS drops caches.
       appContext.reactContext?.let { MemoryWatch.install(it) }
       MemoryWatch.listener = { body -> sendEvent("onMemoryPressure", body) }
-      Voice.onIdle = { sendEvent("onVoiceIdle", emptyMap<String, Any?>()) }
+      Voice.onIdle = { stopped -> sendEvent("onVoiceIdle", mapOf("stopped" to stopped)) }
       dev.sidekick.engine.camera.LiveCapture.listener = { body -> sendEvent("onCamera", body) }
       // Inputs/outputs (engine/usb): USB camera plug/unplug, audio device changes, headset button.
       dev.sidekick.engine.usb.UsbCameras.listener = { name, body -> sendEvent(name, body) }

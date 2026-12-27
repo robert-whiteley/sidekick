@@ -2674,7 +2674,13 @@ async function answerRequest(
     // pass run (approvals.ts postDraftCard).
     const draft: { card: DraftCard | null; drawn?: Promise<void> } = { card: null };
     const requestAt = Date.now();
+    // Heard, not typed: speech-to-text may have lost a word ("How many ..." became a statement
+    // and drew a reminder's card; phone, 27 Dec), so whether anything was asked for is read before
+    // a card is shown, not beside it. The card's buttons wait for that check either way.
+    const heardLine = !!opts?.spoken && !opts?.routine;
+    let checkedPick = !heardLine;
     const startDraft = (tool: string) => {
+      if (!checkedPick) return;
       const spec = toolByName(tool);
       if (draft.card?.tool === tool || !spec || opts?.routine || opts?.dryActions || opts?.part)
         return;
@@ -3006,6 +3012,7 @@ async function answerRequest(
     // a tap here; any other pick is checked now, before anything acts on it.
     if (confirm) {
       const cardWaits =
+        !heardLine &&
         decision.kind === 'do' &&
         !decision.args &&
         !ERRAND_TOOLS.has(decision.tool) &&
@@ -3016,6 +3023,7 @@ async function answerRequest(
         if (final) take(final);
       }
     }
+    checkedPick = true;
     if (decision.kind !== 'do' || several) draft.card?.end();
     // The microphone heard Sidekick's name in talk not said to it: nothing is answered or kept.
     if (decision.kind === 'ignore')
