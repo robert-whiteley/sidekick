@@ -111,7 +111,10 @@ jest.mock('@/engine/phone-search', () => ({
 jest.mock('@/engine/photo-edit', () => ({ runPhotoEdit: jest.fn() }));
 jest.mock('@/engine/photo-ocr', () => ({ photoTextOrNull: async () => null }));
 jest.mock('@/engine/picture', () => ({ makePicture: jest.fn() }));
-jest.mock('@/engine/quick-commands', () => ({ trackAnswer: (f: unknown) => f }));
+jest.mock('@/engine/quick-commands', () => ({
+  forgetSaid: jest.fn(),
+  trackAnswer: (f: unknown) => f,
+}));
 jest.mock('@/engine/recap', () => ({ answerRecap: jest.fn() }));
 jest.mock('@/engine/residency', () => ({ embedderEvictsChat: () => false }));
 jest.mock('@/engine/routines-store', () => ({

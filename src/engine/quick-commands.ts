@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import { t } from '@/i18n';
 import SidekickNative from '../../modules/sidekick-native';
 import { askCameraState, changeAskCamera, takeShot } from './ask-camera';
-import { lastAnswerText, setLastAnswer } from './last-answer';
+import { setLastAnswer, takeCutAnswer } from './last-answer';
 import { planCameraChange } from './camera-settings-logic';
 import { postCodeCards, scanCodes } from './codes';
 import { describeCode } from './codes-logic';
@@ -27,14 +27,21 @@ import { latestFramePaths } from '@/memory/frames';
  * shown and, when the question was spoken, said like any answer.
  */
 
+let lastAnswer = '';
 const listeningListeners = new Set<(on: boolean) => void>();
 
 /** Wraps an answer's onText so "repeat that" has the last answer. */
 export function trackAnswer(onText: (full: string) => void): (full: string) => void {
   return (full) => {
+    if (full.trim()) lastAnswer = full;
     setLastAnswer(full);
     onText(full);
   };
+}
+
+/** Delete everything: "repeat that" has nothing to repeat. */
+export function forgetSaid() {
+  lastAnswer = '';
 }
 
 /** Listening turned on or off by voice (the Ask screen follows it). */
@@ -70,7 +77,7 @@ async function execute(
       return rateReply(rate);
     }
     case 'repeat':
-      return lastAnswerText() || "I haven't said anything yet.";
+      return takeCutAnswer(lastAnswer) || "I haven't said anything yet.";
     case 'listening': {
       if (Platform.OS !== 'android') return IPHONE.listen;
       if (!cmd.on) {

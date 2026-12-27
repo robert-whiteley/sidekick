@@ -42,17 +42,65 @@ export function applyVoiceChoice() {
 }
 
 export class StreamingSpeaker {
+  /** Waiting for the answer before it to be read out: what it would have said so far, in order. */
+  private waiting: string[] | null = null;
+  private ended = false;
+  private releasing = false;
+  /** Stopped or dropped before its end: the voice will not say it has finished this one. */
+  silenced = false;
   private buffer = '';
   private spokenUpTo = 0;
   /** What has been spoken (or queued) so far; a reply that doesn't continue it starts over. */
   private spoken = '';
   private readonly native = Platform.OS === 'android';
-  private readonly answerId: number;
+  private answerId: number;
   /** When the first words went to the voice (ms), for the timing log; null before. */
   firstSaidAt: number | null = null;
-  constructor(private enabled: boolean) {
+  /**
+   * [after]: the answer still being read out, which this one waits for (Android, where the voice
+   * says when it has finished): it is written meanwhile and said once [release] is called. Stop
+   * on this one stops both.
+   */
+  constructor(
+    private enabled: boolean,
+    private after: StreamingSpeaker | null = null,
+  ) {
     if (enabled && this.native) applyVoiceChoice();
-    this.answerId = enabled && this.native ? SidekickNative.voiceBegin() : 0;
+    if (!enabled || !this.native) this.after = null;
+    if (this.after) this.waiting = [];
+    this.answerId = enabled && this.native && !this.after ? SidekickNative.voiceBegin() : 0;
+  }
+
+  /** Whether it still waits for the answer before it. */
+  get held(): boolean {
+    return this.enabled && this.waiting !== null;
+  }
+
+  /** The answer before it was read out: this one is said now, what is written next as it comes. */
+  release() {
+    const said = this.waiting;
+    this.waiting = null;
+    this.after = null;
+    if (!this.enabled || !said) return;
+    this.answerId = SidekickNative.voiceBegin();
+    this.releasing = true;
+    for (const s of said) this.say(s);
+    this.releasing = false;
+    if (this.ended) SidekickNative.voiceEnd(this.answerId);
+  }
+
+  /** Said now, in place of the rest of the answer before it. */
+  interrupt() {
+    this.after?.stop();
+    this.release();
+  }
+
+  /** Not to be said after all (the voice was stopped by talking over the answer before it). */
+  drop() {
+    this.enabled = false;
+    this.silenced = true;
+    this.waiting = null;
+    this.after = null;
   }
 
   /** Call with the full answer so far each time it grows. */
@@ -89,12 +137,22 @@ export class StreamingSpeaker {
     const tail = full.slice(this.spokenUpTo).trim();
     if (tail) this.say(tail);
     this.spokenUpTo = full.length;
-    if (this.native) SidekickNative.voiceEnd(this.answerId);
+    this.end();
+  }
+
+  /** Nothing more comes (also after a failure): the voice says when it has finished. */
+  end() {
+    if (!this.enabled || this.ended) return;
+    this.ended = true;
+    if (this.native && !this.waiting) SidekickNative.voiceEnd(this.answerId);
   }
 
   stop() {
     const was = this.enabled;
+    this.waiting = null;
+    this.after = null;
     this.enabled = false;
+    this.silenced = true;
     this.pending = 0;
     if (this.native) {
       if (was) SidekickNative.voiceStop();
@@ -107,8 +165,13 @@ export class StreamingSpeaker {
   private pending = 0;
 
   private say(text: string) {
+    if (!this.releasing) this.ended = false;
     const t = forSpeech(text);
     if (!t) return;
+    if (this.waiting) {
+      this.waiting.push(t);
+      return;
+    }
     this.firstSaidAt ??= Date.now();
     if (this.native) {
       SidekickNative.voiceSay(t, this.answerId);
