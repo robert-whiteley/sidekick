@@ -521,17 +521,13 @@ export async function settledRepeat(
       if (said === 'every' || (await habit()) !== 'once') return unsure('repeat');
       parts = { ...parts, often: 'once' };
     }
-    // One day named and no word for each one: the parts pass writes the day ("samedi": Saturday),
-    // which is a rule for it. The argument step wrote no repeat; with both looks at the rhythm
-    // reading none either, it is that day alone.
-    if (
-      !every &&
-      parts.often !== 'once' &&
-      (await spacing()) === 'once' &&
-      (await habit()) === 'once'
-    )
-      // prettier-ignore
-      parts = { ...parts, often: 'once', days: [], date: null };
+    // One day named and no word for each one: the parts pass and the English both write a rule for
+    // it ("samedi": Saturday, every Saturday; 27 Dec, 48 of 56 one-offs asked about). The argument
+    // step wrote no repeat; with the look made for this reading none either, it is that day alone.
+    // A rhythm that may leave some out needs the English to read none as well.
+    if (!every && parts.often !== 'once' && (await habit()) === 'once')
+      if (parts.often !== 'other' || (await spacing()) === 'once')
+        parts = { ...parts, often: 'once', days: [], date: null };
     // Said to be one the app cannot keep only when both readings leave some out; else asked.
     if (parts.often === 'other') return unsure((await spacing()) === 'skips' ? 'rhythm' : 'repeat');
     if (parts.often === 'once') {

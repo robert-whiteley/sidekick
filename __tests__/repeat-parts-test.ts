@@ -185,16 +185,18 @@ describe('a plain repeat is not asked about', () => {
     expect(parseSpacing('every first Saturday of the month')).toBe('skips');
   });
 
-  test('one day named, with no repeat written, is that day alone when both looks say once', async () => {
+  test('one day named, with no repeat written, is that day alone when the look at habits says so', async () => {
     const q = 'Rappelle-moi jeudi de vider le lave-linge';
     const args = { what: 'vider le lave-linge', when: '24 December 2026' };
-    const l = { parts: 'Thursday; 0; 0', spacing: 'on Thursday', habit: 'once' };
-    expect(await settledRepeat('reminder', q, args, NOW, looks(l).ask)).toEqual(args);
-    // Either look reading a habit, or a repeat written, is asked about as before.
-    for (const other of [{ habit: 'every' }, { spacing: 'every Thursday' }])
-      expect((await settledRepeat('reminder', q, args, NOW, looks({ ...l, ...other }).ask)).unsure).toBe('repeat'); // prettier-ignore
-    const wrote = { ...args, repeat: 'weekly' };
-    expect((await settledRepeat('reminder', q, wrote, NOW, looks(l).ask)).unsure).toBe('repeat');
+    const l = { parts: 'Thursday; 0; 0', spacing: 'every Thursday', habit: 'once' };
+    const settled = (a: Record<string, unknown>, o: Partial<typeof l>) =>
+      settledRepeat('reminder', q, a, NOW, looks({ ...l, ...o }).ask);
+    expect(await settled(args, {})).toEqual(args);
+    // A habit read, a rhythm with some left out, or a repeat written, is not set once.
+    expect((await settled(args, { habit: 'every' })).repeat).toBe('weekly');
+    const skips = { parts: 'other; 0; 0', spacing: 'every other Thursday' };
+    expect((await settled(args, skips)).unsure).toBe('rhythm');
+    expect((await settled({ ...args, repeat: 'weekly' }, { spacing: 'on Thursday' })).unsure).toBe('repeat'); // prettier-ignore
   });
 
   test('neither the thing nor the day it repeats on is its end', async () => {
