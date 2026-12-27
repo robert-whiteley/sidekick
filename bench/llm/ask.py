@@ -88,11 +88,11 @@ def cpu_model():
 
 
 cpu_name = cpu_model()
-# --seed N: the model's own sampler with that seed. With none it starts from the same one each time,
-# so the same prompt asked again gives the same reply: repeats need a seed each.
+# --seed N: sampled with that seed, at Gemma's published settings (the package ignores a seed given
+# alone). With none the same prompt asked again gives the same reply: repeats need a seed each.
 seed = int(sys.argv[sys.argv.index('--seed') + 1]) if '--seed' in sys.argv else None
 sampler = (litert_lm.SamplerConfig(top_k=1, top_p=1.0, temperature=1.0) if greedy else
-           litert_lm.SamplerConfig(seed=seed) if seed is not None else None)
+           litert_lm.SamplerConfig(top_k=64, top_p=0.95, temperature=1.0, seed=seed) if seed is not None else None)
 bases = {}
 times = []
 # A system prompt asked with more than once is worth reading once and keeping.
