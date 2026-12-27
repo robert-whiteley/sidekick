@@ -473,6 +473,32 @@ describe('what stands between the request and its first visible output (Pixel 5 
     ]);
   });
 
+  test('a line heard with words missing shows no card before it is read as asking for one', async () => {
+    // Phone, 27 Dec: a question without its first word was a statement, and drew a reminder's card.
+    const m = (system: string) =>
+      system === dl.ASKED_SYSTEM || system === care.TOLD_SYSTEM
+        ? 'B'
+        : model('alarm', '{"tool":"alarm","args":{"time":"07:00","do":"set"}}')(system);
+    const cards: string[] = [];
+    const off = notices.subscribe((all) => {
+      for (const n of all) if (n.approval) cards.push(n.key);
+    });
+    const r = await run('Hours are in a night shift.', m, { spoken: true });
+    expect(cards).toEqual([]);
+    // Nor are a card's arguments written for it: the answer in words comes that much sooner.
+    expect(r.passes.map((p) => p.name)).not.toContain('fill');
+    // One that does ask gets its card, after that check instead of before it: no pass more.
+    startNewChat(0);
+    const asked = await run(
+      'Wake me at 7',
+      model('alarm', '{"tool":"alarm","args":{"time":"07:00","do":"set"}}'),
+      { spoken: true },
+    );
+    off();
+    expect(cards.length).toBeGreaterThan(0);
+    expect(asked.passes.map((p) => p.name)).toEqual(['harm', 'sorter', 'told', 'fill']);
+  });
+
   test('a card taken back: no answer in words may say the thing was done', async () => {
     // Emulator, 22 Dec: the check took a reminder's card away and the answer then said "I have set
     // a reminder ..." with nothing set.

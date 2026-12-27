@@ -1423,6 +1423,22 @@ describe('fallbacks that follow the model\u2019s pick (h2h R11, R13)', () => {
       expect(await runTool('date', { ask: 'leap_year' }, q, quiet, NOW)).toBeNull();
     expect(await runTool('date', { ask: 'days_in_year', year: 2028 }, 'q', quiet, NOW)).toBeNull();
   });
+  it('a question about a month or a weekday sent as "today" is not answered with today\u2019s date', async () => {
+    const { birthdayNamedIn } = jest.requireMock('@/integrations/extras');
+    birthdayNamedIn.mockResolvedValue(null);
+    for (const q of [
+      'What month is before October?',
+      'Welcher Monat kommt vor Oktober?',
+      '¿Qué día va antes del jueves?',
+      'Is it Friday yet?',
+    ])
+      expect(await runTool('date', { ask: 'today' }, q, quiet, NOW)).toBeNull();
+    // Today asked for is still today.
+    for (const q of ['What is the date today?', 'Welches Datum ist heute?', 'What day is it?'])
+      expect(JSON.stringify(await runTool('date', { ask: 'today' }, q, quiet, NOW))).toContain(
+        'Today is',
+      );
+  });
   it('a named birthday that the contacts lack goes to the answer with the saved notes', async () => {
     const { birthdayOfNamed } = jest.requireMock('@/integrations/extras');
     birthdayOfNamed.mockResolvedValue(null);

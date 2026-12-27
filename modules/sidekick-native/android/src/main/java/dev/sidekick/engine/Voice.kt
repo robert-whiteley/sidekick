@@ -118,8 +118,8 @@ object Voice {
     )
   private val systemPending = AtomicInteger(0)
 
-  /** Told when Sidekick finishes an answer (the follow-up window opens) or is stopped. */
-  @Volatile var onIdle: (() -> Unit)? = null
+  /** Told when Sidekick finishes an answer (the follow-up window opens), or is stopped (true). */
+  @Volatile var onIdle: ((stopped: Boolean) -> Unit)? = null
 
   fun speaking(): Boolean {
     if (pending.get() > 0) return true
@@ -326,7 +326,7 @@ object Voice {
     volume = 1f
     hold.stop()
     if (reply) turns.finished(System.currentTimeMillis()) else turns.stoppedByUser(System.currentTimeMillis())
-    onIdle?.invoke()
+    onIdle?.invoke(true)
   }
 
   /**
@@ -404,7 +404,7 @@ object Voice {
   private fun maybeIdle() {
     if (!endRequested || speaking()) return
     turns.finished(System.currentTimeMillis())
-    onIdle?.invoke()
+    onIdle?.invoke(false)
     decideLater?.let {
       decideLater = null
       decideSoon(it)

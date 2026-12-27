@@ -53,10 +53,10 @@ import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
 import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
-import { asksNextAlarm, fitCall, ROUTE_MARKS } from './tool-fit-logic';
+import { asksNextAlarm, fitCall, namesCalendar, ROUTE_MARKS } from './tool-fit-logic';
 import { CALLER_SYSTEM, PAST_SYSTEM } from './caller-pick-logic';
 import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
-import { fillCall, type FillContext, type ToolPick } from './fill-call';
+import { dayNamed, fillCall, type FillContext, type ToolPick } from './fill-call';
 import {
   deceptiveCall,
   OUTWARD_DECLINED,
@@ -148,6 +148,7 @@ import {
   wontGoBackNote,
 } from '@/integrations/setting-end';
 import { currencyCode } from '@/web/currency-logic';
+import { onlyTime } from '@/memory/moment-words';
 import { weatherPhrase } from '@/web/weather-logic';
 import { geoPack } from './geo';
 import { foldName, packFindAll, packFindIn, popPeople } from './geo-pack';
@@ -1547,7 +1548,8 @@ async function toolOutcome(
       // town) is asked about in one letter (location-logic.ts PLACE_NAME_SYSTEM): no name, no
       // place, and the forecast is for where the phone is. Not asked for a big town's name or
       // with no place, so the common forecast takes no pass more.
-      let place = str(a.place);
+      // A day written as the place ("zondag") is none.
+      let place = onlyTime(str(a.place)) ? '' : str(a.place);
       if (place.trim()) {
         const pack = geoPack();
         const biggest = pack ? packFindAll(pack, place)[0] : undefined;
@@ -1580,9 +1582,12 @@ async function toolOutcome(
           }
         }
       }
+      // A day the argument step left out ("zondag" written as the place) is read from the request
+      // by code: the forecast was today's.
+      const day = str(a.day).trim() || (dayNamed(question, now) ?? '');
       // The place goes on whole, between marks (weather-logic.ts weatherPhrase): cut out of a
       // sentence again it was read as another name, and the phone's own town was shown.
-      return rules(weatherPhrase(place, str(a.day)));
+      return rules(weatherPhrase(place, day));
     }
     case 'location': {
       if (a.question === 'nearest_places') {
@@ -1741,6 +1746,8 @@ async function toolOutcome(
         args.days = n[2].toLowerCase() === 'before' ? -Number(n[1]) : Number(n[1]);
       }
       if (args.ask === 'today' && /\b\d{1,2}\/\d{1,2}\/\d{4}\b/.test(question)) return null;
+      // A question about the calendar itself, not about today: answered in words.
+      if (args.ask === 'today' && namesCalendar(question)) return null;
       let monthFirst = false;
       try {
         monthFirst = MONTH_FIRST_COUNTRIES.has((currentRegion().country ?? '').toUpperCase());
