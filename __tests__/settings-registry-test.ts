@@ -255,6 +255,7 @@ describe('every setting is in the registry', () => {
     deletePlace: 'item',
     renamePlace: 'item',
     askToDeleteDownload: 'item',
+    callLogMissing: 'read',
   };
   const READ_ONLY =
     /^([A-Z_]+|get|on|is|has|list|count|format|read|recommended|saved|phone|speed|picture|exact|stills|measure|check|catalog|available|bytes|chat|active|update(State)?$|lock|law|current|kind|parse|describe|named|track|folder|notification|google|drive|captionMode|platformText|integration|normalise|wake|speakerLabel|watch|cancel|confirm|pending|typed|friendly)/;
@@ -781,9 +782,10 @@ describe('a delete of the phone’s data that ended at an unrelated act', () => 
       });
       return [g?.tool, passes];
     };
-    expect(await help('D', true)).toEqual(['app_setting', 3]);
-    expect(await help('C', true)).toEqual(['help', 3]);
-    expect(await help('D')).toEqual(['help', 1]);
+    expect(await help('D', true)).toEqual(['app_setting', 4]);
+    expect(await help('C', true)).toEqual(['help', 4]);
+    // One of them is whose screens the question is about (steps-logic.ts).
+    expect(await help('D')).toEqual(['help', 2]);
   });
   it('only a clear of every notification is read, never a snooze, a summary or one app’s', () => {
     expect(actsUnnamed('missed', { do: 'clear' })).toBe(true);

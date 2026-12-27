@@ -9,7 +9,7 @@ import { Platform } from 'react-native';
 import { resetContinue } from '@/engine/continue-request';
 import { notices } from '@/engine/notices';
 import { routineTool } from '@/engine/routines-tool';
-import { addRoutine, listRoutines, setRoutinesStore } from '@/engine/routines-store';
+import { addRoutine, deleteRoutine, listRoutines, setRoutinesStore } from '@/engine/routines-store';
 
 jest.mock('@/engine/settings', () => ({ getSettings: () => ({}), updateSettings: () => {} }));
 jest.mock('@/engine/activity', () => ({ record: jest.fn() }));
@@ -288,5 +288,20 @@ describe('monthly routines and ends (plan audit 21 Dec, rm-monthly-recurrence)',
       NOW,
     );
     expect(cards().at(-1)!.text).not.toMatch(/until/);
+  });
+
+  it('two set up in the same moment have their own ids, so deleting one keeps the other', () => {
+    const random = jest.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+      const at = NOW.getTime();
+      addRoutine('a', { type: 'daily', hour: 18, minute: 0 }, 'read the news', at);
+      addRoutine('b', { type: 'daily', hour: 8, minute: 0 }, 'tell me the weather', at);
+      const [first, second] = listRoutines();
+      expect(second.id).not.toBe(first.id);
+      deleteRoutine(second.id);
+      expect(listRoutines().map((r) => r.action)).toEqual(['read the news']);
+    } finally {
+      random.mockRestore();
+    }
   });
 });

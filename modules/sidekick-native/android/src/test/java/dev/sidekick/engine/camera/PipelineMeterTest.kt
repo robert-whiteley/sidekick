@@ -27,11 +27,49 @@ class PipelineMeterTest {
 
   @Test fun aSmallChangeIsANewSceneAndAFrameWithNoSignatureIsKept() {
     val a = grid(0f)
-    // One cell of sixteen moved: mean difference 0.0125, motion 0.06, over the same-scene line.
+    // One block of sixteen changed: a small thing came into view.
     val b = FloatArray(16) { if (it == 0) 0.2f else 0f }
     val out = SceneSkip.distinct(listOf(F("a", a, 1f), F("b", b, 1f), F("n", null, 1f), F("n2", null, 1f)), { it.sig }, { it.sharp })
     assertEquals(listOf("a", "b", "n", "n2"), out.map { it.name })
     assertEquals(emptyList<F>(), SceneSkip.distinct(emptyList<F>(), { it.sig }, { it.sharp }))
+  }
+
+  /** A 160×120 picture of a wall with a dark edge, with each pixel's own [noise] (grey levels) from [seed]. */
+  private fun wall(seed: Long, noise: Double = 4.0, exposure: Int = 0, cup: Boolean = false): IntArray {
+    val r = java.util.Random(seed)
+    return IntArray(160 * 120) {
+      val x = it % 160
+      val y = it / 160
+      val base = if (cup && x in 60 until 72 && y in 50 until 64) 90 else if (x < 40) 60 else 150
+      (base + exposure + r.nextGaussian() * noise).toInt().coerceIn(0, 255)
+    }
+  }
+
+  private fun cells(luma: IntArray) = SceneCells.of(luma, 160, 120)
+
+  @Test fun aStillSceneIsTheSameThroughTheCamerasNoiseAndExposure() {
+    val first = cells(wall(1))
+    for (seed in 2L..40L) assertTrue("frame $seed", SceneCells.same(first, cells(wall(seed))))
+    assertTrue(SceneCells.same(first, cells(wall(50, exposure = 8))))
+    // What the encoder does on it: one frame every 8 s for a minute, most of them not encoded.
+    var encodedAt = -1L
+    var reused = 0
+    for (i in 0L..7L) {
+      val same = encodedAt >= 0 && SceneCells.same(first, cells(wall(100 + i)))
+      if (IndexPace.reuseVector(same, i * 9_000 - encodedAt, false)) reused++ else encodedAt = i * 9_000
+    }
+    assertTrue("reused $reused of 8", reused >= 6)
+  }
+
+  @Test fun aSmallThingPutDownIsAnotherScene() {
+    assertEquals(false, SceneCells.same(cells(wall(1)), cells(wall(2, cup = true))))
+  }
+
+  @Test fun nothingToCompareIsNeverTheSame() {
+    assertEquals(false, SceneCells.same(null, cells(wall(1))))
+    assertEquals(false, SceneCells.same(FloatArray(0), FloatArray(0)))
+    assertEquals(false, SceneCells.same(cells(wall(1)), SceneCells.of(IntArray(80 * 60), 80, 60)))
+    assertEquals(0, SceneCells.of(IntArray(9), 3, 3).size)
   }
 
   @Test fun theLineComesOnceAMinuteWithEachStagesRate() {

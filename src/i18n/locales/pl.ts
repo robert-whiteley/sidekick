@@ -123,7 +123,7 @@ const table: Record<string, string> = {
   'Inputs and outputs': 'Wejścia i wyjścia',
   'Instructions only': 'Tylko instrukcje',
   'Interpreter languages': 'Języki tłumacza',
-  Keep: 'Przechowywanie',
+  Keep: 'Zachowaj',
   'Keep camera stills for': 'Przechowuj kadry z aparatu przez',
   'Keep conversation audio for': 'Przechowuj dźwięk rozmów przez',
   'Low-power camera': 'Kamera energooszczędna',
@@ -526,7 +526,7 @@ const table: Record<string, string> = {
   'Pause reading aloud': 'Wstrzymaj czytanie na głos',
   'Skip ahead': 'Przeskocz dalej',
   'Remember this': 'Zapamiętaj to',
-  Erase: 'Usuń',
+  Erase: 'Wymaż',
   'There is no photo to erase from. Ask Sidekick about a photo, then tap “Brush over it”.':
     'Nie ma zdjęcia do edycji. Zapytaj Sidekicka o zdjęcie, a potem stuknij „Brush over it”.',
   '1 day': '1 dzień',
@@ -1075,6 +1075,7 @@ const table: Record<string, string> = {
     'Wiadomość może zawierać do {n} zdjęć i plików.',
   'About “{subject}”': 'O „{subject}”',
   'Adding in {n} s': 'Dodawanie za {n} s',
+  'Saving in {n} s': 'Zapisywanie za {n} s',
   'Allow the camera to capture.': 'Zezwól aparatowi na robienie zdjęć.',
   'Answer ready': 'Odpowiedź gotowa',
   'Answer: {text}': 'Odpowiedź: {text}',
@@ -1825,6 +1826,15 @@ const table: Record<string, string> = {
   'first {when}': 'pierwszy raz {when}',
   'Sends {when}': 'Wysyłka: {when}',
   'no day or time, so I won’t remind you': 'bez dnia i godziny, więc nie przypomnę',
+  'This version of Sidekick can’t see your call history.':
+    'Ta wersja Sidekicka nie widzi historii połączeń.',
+  'With notification access, under Settings → Connections → Notifications, I can read out missed-call notifications. Your Phone app has the full list.':
+    'Z dostępem do powiadomień (Ustawienia → Połączenia → Powiadomienia) mogę odczytywać powiadomienia o nieodebranych połączeniach. Pełna lista jest w aplikacji Telefon.',
+  'I see no notification from your phone app that answers this. Your Phone app has the full list.':
+    'Nie widzę powiadomienia z aplikacji telefonu, które by na to odpowiadało. Pełna lista jest w aplikacji Telefon.',
+  'Your phone app’s notifications show:': 'Powiadomienia z aplikacji telefonu pokazują:',
+  'This version of Sidekick can’t see your call history, so I can’t tell who rang last. Tell me who to call.':
+    'Ta wersja Sidekicka nie widzi historii połączeń, więc nie wiem, kto dzwonił ostatnio. Powiedz, do kogo zadzwonić.',
 };
 
 export default table;

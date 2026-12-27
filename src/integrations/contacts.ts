@@ -21,11 +21,16 @@ const FAMILY: Record<string, string[]> = {
 };
 
 function norm(s: string): string {
-  return s
-    .toLowerCase()
-    .replace(/[^a-z0-9 ]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return (
+    s
+      .normalize('NFKD')
+      .replace(/\p{Diacritic}/gu, '')
+      .toLowerCase()
+      // Any script: a name in Japanese was nothing at all, and so matched every other one.
+      .replace(/[^\p{L}\p{N} ]/gu, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+  );
 }
 
 function aliases(name: string): string[] {

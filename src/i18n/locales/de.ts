@@ -596,7 +596,7 @@ const table: Record<string, string> = {
   'Backup failed; see the chat.': 'Backup fehlgeschlagen; siehe Chat.',
   'Being tracked': 'Wird verfolgt',
   'Brush over what to remove, a little wider than it, then tap Erase.':
-    'Male über das, was entfernt werden soll, etwas breiter als es selbst, und tippe dann auf Löschen.',
+    'Male über das, was entfernt werden soll, etwas breiter als es selbst, und tippe dann auf Entfernen.',
   'By downloading you agree to the terms below.':
     'Mit dem Download stimmst du den untenstehenden Bedingungen zu.',
   'Calendar permission was not given.': 'Die Kalenderberechtigung wurde nicht erteilt.',
@@ -893,7 +893,7 @@ const table: Record<string, string> = {
   'Storage used by kind': 'Speicher nach Art',
   'Subtitles are off.': 'Untertitel sind aus.',
   'Subtitles could not start. Tap Start to try again.':
-    'Die Untertitel konnten nicht gestartet werden. Tippe auf Start, um es erneut zu versuchen.',
+    'Die Untertitel konnten nicht gestartet werden. Tippe auf Starten, um es erneut zu versuchen.',
   'Suggested (approve, edit or dismiss)': 'Vorgeschlagen (freigeben, bearbeiten oder verwerfen)',
   'Suggested from what you said (only used once you approve)':
     'Aus deinen Aussagen vorgeschlagen (wird erst nach deiner Freigabe verwendet)',
@@ -1074,6 +1074,7 @@ const table: Record<string, string> = {
     'Eine Nachricht kann bis zu {n} Fotos und Dateien enthalten.',
   'About “{subject}”': 'Zu „{subject}“',
   'Adding in {n} s': 'Hinzufügen in {n} s',
+  'Saving in {n} s': 'Speichern in {n} s',
   'Allow the camera to capture.': 'Erlaube der Kamera die Aufnahme.',
   'Answer ready': 'Antwort bereit',
   'Answer: {text}': 'Antwort: {text}',
@@ -1406,9 +1407,9 @@ const table: Record<string, string> = {
   'An iPhone doesn’t let an app read the sound of another app or of a call, so I can’t subtitle what the phone is playing. Live captions can show what the microphone hears, so play it out loud next to the phone.':
     'Ein iPhone erlaubt einer App nicht, den Ton einer anderen App oder eines Anrufs zu lesen, daher kann ich nicht untertiteln, was das Handy abspielt. Live-Untertitel können zeigen, was das Mikrofon hört, spiele es also laut neben dem Handy ab.',
   'Android asks before Sidekick may read what the phone is playing. You said no, so subtitles are off. Tap Start to be asked again.':
-    'Android fragt, bevor Sidekick lesen darf, was das Handy abspielt. Du hast Nein gesagt, daher sind die Untertitel aus. Tippe auf Start, um erneut gefragt zu werden.',
+    'Android fragt, bevor Sidekick lesen darf, was das Handy abspielt. Du hast Nein gesagt, daher sind die Untertitel aus. Tippe auf Starten, um erneut gefragt zu werden.',
   'Android gives the phone’s playing sound only to apps with the microphone permission. Allow the microphone for Sidekick, then tap Start.':
-    'Android gibt den Ton des Handys nur Apps mit Mikrofonberechtigung. Erlaube Sidekick das Mikrofon und tippe dann auf Start.',
+    'Android gibt den Ton des Handys nur Apps mit Mikrofonberechtigung. Erlaube Sidekick das Mikrofon und tippe dann auf Starten.',
   'Android only': 'Nur Android',
   'Android’s Alarms & reminders permission, so nothing runs late.':
     'Androids Berechtigung „Wecker & Erinnerungen“, damit nichts zu spät läuft.',
@@ -1541,7 +1542,7 @@ const table: Record<string, string> = {
   'Lets Sidekick switch Do Not Disturb on and off when you ask.':
     'Erlaubt Sidekick, „Nicht stören“ ein- und auszuschalten, wenn du darum bittest.',
   'Listen is on: it keeps what it usually keeps. These captions are not saved unless you tap Keep.':
-    'Zuhören ist an: Es behält, was es üblicherweise behält. Diese Untertitel werden nur gespeichert, wenn du auf Behalten tippst.',
+    'Zuhören ist an: Es behält, was es üblicherweise behält. Diese Untertitel werden nur gespeichert, wenn du auf Aufbewahren tippst.',
   'Listening pauses every day between the start and end times.':
     'Das Zuhören pausiert jeden Tag zwischen der Start- und der Endzeit.',
   'Location track, named places and parking, kept on the phone.':
@@ -1642,7 +1643,7 @@ const table: Record<string, string> = {
   'Read, search and draft mail in your own mailbox (IMAP and SMTP); Android only.':
     'E-Mails in deinem eigenen Postfach lesen, durchsuchen und entwerfen (IMAP und SMTP); nur Android.',
   'Reads what this phone plays, on the phone; nothing is saved unless you tap Keep. Calls, and apps that block capture (most paid video and music apps), stay silent here. Use split screen to watch while you read.':
-    'Liest, was dieses Handy abspielt, auf dem Handy; nichts wird gespeichert, außer du tippst auf Behalten. Anrufe und Apps, die Aufnahmen blockieren (die meisten bezahlten Video- und Musik-Apps), bleiben hier stumm. Nutze den geteilten Bildschirm, um beim Lesen zuzusehen.',
+    'Liest, was dieses Handy abspielt, auf dem Handy; nichts wird gespeichert, außer du tippst auf Aufbewahren. Anrufe und Apps, die Aufnahmen blockieren (die meisten bezahlten Video- und Musik-Apps), bleiben hier stumm. Nutze den geteilten Bildschirm, um beim Lesen zuzusehen.',
   'Recent frames looked at for a question.': 'Zuletzt für eine Frage angesehene Bilder.',
   'Recommended for this phone, or a fixed model.':
     'Für dieses Handy empfohlen oder ein festes Modell.',
@@ -1677,7 +1678,7 @@ const table: Record<string, string> = {
   'Show what is said on the main screen while listening (display only).':
     'Beim Zuhören anzeigen, was gesagt wird, auf dem Hauptbildschirm (nur Anzeige).',
   'Shown here only. Nothing is saved unless you tap Keep.':
-    'Nur hier angezeigt. Nichts wird gespeichert, außer du tippst auf Behalten.',
+    'Nur hier angezeigt. Nichts wird gespeichert, außer du tippst auf Aufbewahren.',
   'Sign in with Google': 'Mit Google anmelden',
   'Sign in with Google the first time you send': 'Beim ersten Senden mit Google anmelden',
   'Small app fixes on Wi-Fi, without an App Store update.':
@@ -1836,6 +1837,15 @@ const table: Record<string, string> = {
   'Sends {when}': 'Wird gesendet: {when}',
   'no day or time, so I won’t remind you':
     'kein Tag und keine Uhrzeit, also erinnere ich dich nicht',
+  'This version of Sidekick can’t see your call history.':
+    'Diese Version von Sidekick kann deine Anrufliste nicht sehen.',
+  'With notification access, under Settings → Connections → Notifications, I can read out missed-call notifications. Your Phone app has the full list.':
+    'Mit Benachrichtigungszugriff (Einstellungen → Verbindungen → Benachrichtigungen) kann ich Benachrichtigungen über verpasste Anrufe vorlesen. Die vollständige Liste steht in deiner Telefon-App.',
+  'I see no notification from your phone app that answers this. Your Phone app has the full list.':
+    'Ich sehe keine Benachrichtigung deiner Telefon-App, die das beantwortet. Die vollständige Liste steht in deiner Telefon-App.',
+  'Your phone app’s notifications show:': 'Die Benachrichtigungen deiner Telefon-App zeigen:',
+  'This version of Sidekick can’t see your call history, so I can’t tell who rang last. Tell me who to call.':
+    'Diese Version von Sidekick kann deine Anrufliste nicht sehen, deshalb weiß ich nicht, wer zuletzt angerufen hat. Sag mir, wen ich anrufen soll.',
 };
 
 export default table;
