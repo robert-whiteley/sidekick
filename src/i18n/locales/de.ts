@@ -7,6 +7,7 @@ const table: Record<string, string> = {
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'Das habe ich nicht getan: Es wurde nichts eingestellt, gesendet oder geändert. Versuch es mit anderen Worten.',
   'Nothing was set, sent or changed.': 'Es wurde nichts eingestellt, gesendet oder geändert.',
+  'About the answer before:': 'Zur Antwort davor:',
   'Correction: your camera’s memory has pictures, and I didn’t look at them for this answer. Ask what the camera saw and I will.':
     'Korrektur: Im Kameraspeicher gibt es Bilder, und ich habe sie für diese Antwort nicht angesehen. Frag, was die Kamera gesehen hat, dann schaue ich nach.',
   'Correction: I didn’t do that. Nothing was set, sent or changed.':
