@@ -3010,6 +3010,13 @@ async function answerRequest(
         } else startDraft(decision.tool);
         if (draft.card && draft.drawn && !decision.args) await draft.drawn;
         const people = personNow();
+        // The photo sent with the request, else the one the chat's last exchange was about: what
+        // "this photo" is to a message. The card shows it before anything goes.
+        const photoToSend =
+          photoNow ??
+          (opts?.routine || opts?.part || opts?.attachedFile
+            ? null
+            : (chatPicture(offRecord)?.path ?? null));
         const fill: ToolPick | null = decision.args
           ? { offered: [decision.tool], tool: decision.tool, args: decision.args, ms: 0 }
           : await fillTool(question, decision.tool, {
@@ -3029,6 +3036,7 @@ async function answerRequest(
               // two alarms read 275 tokens, the alarm after a start 195).
               recent: fillRecent(recent, !!offeredPrevious, !!decision.previous),
               people,
+              ...(photoToSend || opts?.attachedFile ? { sentFile: true } : {}),
               ...(recentTurn ? { chat: recentTurn } : {}),
               ...(decision.needed ? { sure: true } : {}),
               ...(!photoNow && !opts?.attached && !chatPicture(offRecord)
@@ -3156,7 +3164,7 @@ async function answerRequest(
                 }
               : {}),
             attach: {
-              photo: photoNow,
+              photo: photoToSend,
               file: opts?.attachedFile,
               gathered: gathered?.map((i) => ({ path: i.path!, name: i.name ?? '', mime: i.mime })),
             },

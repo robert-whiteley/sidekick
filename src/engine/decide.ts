@@ -109,6 +109,16 @@ import {
   SIGHT_TOKENS,
   sightPrompt,
 } from './look-gate-logic';
+import {
+  CARRIED_SYSTEM,
+  GETS_SYSTEM,
+  NUMBER_OF_SYSTEM,
+  OWN_SYSTEM,
+  OWNER_NAME_SYSTEM,
+  STATEMENT_SYSTEM,
+  TEXT_SYSTEM,
+  WORDS_SYSTEM,
+} from './carried';
 import { PASTED_LINE_SYSTEM, PASTED_SYSTEM, pastedList } from './pasted-list';
 import { WHO_IN_CHAT_SYSTEM, WHO_NAMED_SYSTEM } from './who-named';
 import {
@@ -267,6 +277,14 @@ export const CHECK_PROMPTS: readonly string[] = [
   LOOK_NOW_SYSTEM,
   // On the way to every message's and email's card (tools.ts).
   OUTWARD_SYSTEM,
+  CARRIED_SYSTEM,
+  NUMBER_OF_SYSTEM,
+  WORDS_SYSTEM,
+  GETS_SYSTEM,
+  TEXT_SYSTEM,
+  STATEMENT_SYSTEM,
+  OWN_SYSTEM,
+  OWNER_NAME_SYSTEM,
   // Asked of every message shaped as a list of short things.
   PASTED_SYSTEM,
   PASTED_LINE_SYSTEM,
