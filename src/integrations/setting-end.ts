@@ -6,8 +6,9 @@
  * itself; Wi-Fi, Bluetooth, airplane mode and the other switches are the user's to flip, so for
  * those the reply says so and offers a reminder.
  */
+import { t } from '@/i18n';
 import { parseWhen } from '@/memory/followup-logic';
-import { mayNameTime, momentsIn } from '@/memory/moment-words';
+import { mayNameTime, momentsIn, namesHours } from '@/memory/moment-words';
 
 const NUMBER_WORDS: Record<string, number> = {
   a: 1, an: 1, one: 1, two: 2, couple: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8,
@@ -240,13 +241,14 @@ export async function settingEndAsked(
   if (!q || !mayNameTime(q)) return null;
   const kind = parseEndKind(await ask(endKindPrompt(q), END_KIND_SYSTEM, END_KIND_TOKENS).catch(() => '')); // prettier-ignore
   if (!kind || kind === 'none') return null;
-  if (kind === 'length') {
+  const length = async () => {
     const minutes = parseEndMinutes(
       await ask(endMinutesPrompt(q), END_MINUTES_SYSTEM, END_MINUTES_TOKENS).catch(() => ''),
       q,
     );
     return minutes ? now.getTime() + minutes * 60_000 : null;
-  }
+  };
+  if (kind === 'length') return length();
   // The day the request's own words name, if it names one that is not today.
   const days = [...new Set(momentsIn(q, now).flatMap((m) => (m.day !== null ? [m.day] : [])))];
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -256,7 +258,9 @@ export async function settingEndAsked(
   // was for a 24-hour time, "até às 21h": neutral bench, 22 Dec), so the clock is asked for and
   // must be the request's own number; with no number it is not read here.
   if (kind === 'part' && day !== null) return new Date(day).setHours(9, 0, 0, 0);
-  if (kind === 'part' && !numbersSaid(q).length) return null;
+  if (kind === 'part' && !numbersSaid(q).length)
+    // "The hour ahead" was read as a part of the day: hours or minutes named are a length.
+    return namesHours(q) ? length() : null;
   const c = parseEndClock(
     await ask(endClockPrompt(q), END_CLOCK_SYSTEM, END_CLOCK_TOKENS).catch(() => ''),
     q,
@@ -388,3 +392,15 @@ export function cannotEndNote(what: string, at: number | null): string {
     ? ` I can’t switch ${what} back at ${endClock(at)} myself (Android doesn’t let apps do that). Say “remind me at ${endClock(at)} to switch ${what} back” and I’ll nudge you.`
     : '';
 }
+
+/**
+ * The same on the card of a switch the person flips themselves, in their language and with no name
+ * in it: the card already says which switch. Empty when no end was read.
+ */
+export const wontGoBackNote = (at: number | null): string =>
+  at
+    ? t(
+        'It won’t go back by itself at {time}. Switch it back yourself, or ask me for a reminder.',
+        { time: endClock(at) },
+      )
+    : '';

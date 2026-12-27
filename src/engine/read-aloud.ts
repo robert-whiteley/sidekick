@@ -23,6 +23,8 @@ export class ReadAloud {
   private base = 0;
   private startedAt = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** When it was last paused: a pause left for long is no longer meant by a bare "carry on". */
+  pausedAt = 0;
   private readonly listeners = new Set<(s: ReadState) => void>();
 
   constructor(
@@ -82,6 +84,7 @@ export class ReadAloud {
     )
       return this.play(next.index);
     if (next.status !== 'playing') this.cut();
+    if (next.status === 'paused' && this.s.status !== 'paused') this.pausedAt = this.now();
     this.s = next;
     this.emit();
   }
