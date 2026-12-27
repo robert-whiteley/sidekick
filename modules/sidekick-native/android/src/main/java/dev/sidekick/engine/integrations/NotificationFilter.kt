@@ -74,16 +74,43 @@ object NotificationFilter {
   /** The system downloader's package: it posts "Download complete" for every app's downloads. */
   private const val DOWNLOADS_PKG = "com.android.providers.downloads"
 
+  /** The downloader's tag on a notice: what it is about, then the app it is for or the download's id. */
+  private val DOWNLOAD_TAG = Regex("""^\d+:(.+)$""")
+
   /**
    * True for the system downloader's notice of a download Sidekick started itself (a model file):
    * the downloader posts it, not Sidekick, so the own-package rule misses it and "What did I miss"
-   * listed "Download complete" for every model file. [ownTitles] are the titles Sidekick gave its
-   * downloads (Downloads.ownTitles). Every one of them starts with [OWN_TITLE] (downloads.ts), which
-   * is enough by itself: the kept titles go when the app's data is cleared, the notice stays.
+   * listed the app's own model download. Whose download it is comes from the notice's [tag], never
+   * from the file's name: the downloader (DownloadNotifier) tags one that runs or waits with the
+   * app it is for ([own]), and a finished one with its id, which is among [ownIds] (the downloader
+   * lists an app only its own). A phone maker's downloader that tags differently: the titles
+   * Sidekick gave its downloads ([ownTitles]), which all start with [OWN_TITLE] (downloads.ts).
    */
-  fun ownDownload(pkg: String, title: String?, ownTitles: Set<String>): Boolean =
-    pkg.startsWith(DOWNLOADS_PKG) && title != null &&
-      (title.trim() in ownTitles || title.trim().startsWith(OWN_TITLE))
+  fun ownDownload(
+    pkg: String,
+    tag: String?,
+    title: String?,
+    own: String,
+    ownIds: () -> Set<Long>,
+    ownTitles: () -> Set<String>,
+  ): Boolean {
+    if (!pkg.startsWith(DOWNLOADS_PKG)) return false
+    val of = tag?.let { DOWNLOAD_TAG.find(it)?.groupValues?.get(1) }
+    if (of != null) return of == own || of.toLongOrNull()?.let { it in ownIds() } == true
+    val t = title?.trim() ?: return false
+    return t.startsWith(OWN_TITLE) || t in ownTitles()
+  }
 
   private const val OWN_TITLE = "Sidekick: "
+
+  /**
+   * True for a notification that is a message from someone: a chat's own style, the message
+   * category, or a messaging app ([messenger]). Never the phone app's ([dialer]): a missed call or
+   * a voicemail was listed among the new texts.
+   */
+  fun message(pkg: String, dialer: String?, hasStyle: Boolean, category: String?, messenger: Boolean): Boolean =
+    messenger || (pkg != dialer && pkg !in PHONE_PKGS && (hasStyle || category == CATEGORY_MESSAGE))
+
+  private const val CATEGORY_MESSAGE = "msg"
+  private val PHONE_PKGS = setOf("com.android.phone", "com.android.server.telecom")
 }
