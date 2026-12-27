@@ -30,6 +30,7 @@ import {
   TARGET_ARGS,
   WHO_ARGS,
 } from './clarify-logic';
+import { ASK_WHO_GETS } from './carried';
 import { QUESTION_WINDOW_MS } from './pending-question';
 import { timeAnswered } from './spoken-when';
 import { ASK_ALARM_TIME } from './tool-fit-logic';
@@ -49,10 +50,13 @@ export type AskedBack = {
 
 /** The argument a question of [tool]'s asks for, or null when it is none of these questions. */
 export function askedField(tool: string, ask: string): string | null {
+  // Also with why it is asked before it ("There is no event called …", clarify-logic.ts).
+  if (ask.endsWith(ASK_WHICH)) return TARGET_ARGS[tool] ?? null;
   switch (ask) {
     case ASK_ALARM_TIME:
       return tool === 'alarm' ? 'time' : null;
     case ASK_WHO:
+    case ASK_WHO_GETS:
       return WHO_ARGS[tool] ?? null;
     case ASK_WHERE:
     case ASK_WHERE_TO:
@@ -66,8 +70,6 @@ export function askedField(tool: string, ask: string): string | null {
     case ASK_REMINDER_STOP:
     case ASK_ROUTINE_STOP:
       return 'until';
-    case ASK_WHICH:
-      return TARGET_ARGS[tool] ?? null;
     case ASK_MOVE_TO:
       return 'to';
     default:

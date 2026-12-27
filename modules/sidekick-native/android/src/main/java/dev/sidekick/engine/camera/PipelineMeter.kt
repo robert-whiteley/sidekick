@@ -7,30 +7,68 @@ package dev.sidekick.engine.camera
  * at each stage, how busy the picture encoder and the video encoder are, and the process's CPU).
  */
 
+/**
+ * Whether two frames show the same thing, from block averages of the small brightness image. The
+ * 32×18 grid ([FrameDedupe.signature]) reads a few pixels a cell, so the camera's own noise made a
+ * still wall differ by about 2 grey levels a cell from one frame to the next: over the line for
+ * "unchanged", which was 1 level (Pixel 5, 27 Dec: 0.00 fps skipped in three minutes on a still
+ * wall). A block averages 64 pixels, so noise is well under a level, and one block that changed is
+ * enough to say the scene did: a small thing put down is never taken for "nothing changed".
+ */
+object SceneCells {
+  /** Pixels along a block's side, on the 160 px brightness image. */
+  const val BLOCK = 8
+
+  /** The most any block may differ (0..1 brightness) in the same scene: 6 of 255 grey levels. */
+  const val SAME_BELOW = 6f / 255f
+
+  /**
+   * The mean brightness of each whole [BLOCK]×[BLOCK] block of a [w]×[h] image, scaled to 0..1,
+   * with the picture's own mean removed (the exposure drifts on a still scene). Empty when the
+   * image is smaller than one block.
+   */
+  fun of(luma: IntArray, w: Int, h: Int): FloatArray {
+    val cols = w / BLOCK
+    val rows = h / BLOCK
+    if (cols < 1 || rows < 1 || luma.size < w * h) return FloatArray(0)
+    val out = FloatArray(cols * rows)
+    for (y in 0 until rows * BLOCK) for (x in 0 until cols * BLOCK) {
+      out[y / BLOCK * cols + x / BLOCK] += luma[y * w + x].toFloat()
+    }
+    for (i in out.indices) out[i] /= BLOCK * BLOCK * 255f
+    val mean = out.average().toFloat()
+    for (i in out.indices) out[i] -= mean
+    return out
+  }
+
+  /** No block of [b] differs from [a]'s by [SAME_BELOW] or more. Nothing to compare: not the same. */
+  fun same(a: FloatArray?, b: FloatArray?): Boolean =
+    a != null && b != null && a.isNotEmpty() && a.size == b.size &&
+      a.indices.all { Math.abs(a[it] - b[it]) < SAME_BELOW }
+}
+
 /** Frames of one scene: the model is shown one of them, not each. */
 object SceneSkip {
   /**
    * [frames] (oldest first) with each run of the same scene cut to its sharpest frame: a frame is
-   * the same scene as the run's first when it changed less than [IndexPace.SAME_SCENE] (as
-   * [Quality.motion]). A frame with no signature is always kept. Oldest first.
+   * the same scene as the run's first when no part of it changed ([SceneCells.same]). A frame
+   * with no cells is always kept. Oldest first.
    */
   fun <T> distinct(
     frames: List<T>,
-    sigOf: (T) -> FloatArray?,
+    cellsOf: (T) -> FloatArray?,
     sharpOf: (T) -> Float,
-    sameScene: Float = IndexPace.SAME_SCENE,
   ): List<T> {
     val out = ArrayList<T>()
     var runFirst: FloatArray? = null
     for (f in frames) {
-      val sig = sigOf(f)
-      val same = sig != null && runFirst != null && Quality.motion(runFirst, sig) < sameScene
-      if (same) {
+      val cells = cellsOf(f)
+      if (SceneCells.same(runFirst, cells)) {
         // Same scene as the run: the sharper of the two stands for it.
         if (sharpOf(f) > sharpOf(out.last())) out[out.size - 1] = f
       } else {
         out.add(f)
-        runFirst = sig
+        runFirst = cells
       }
     }
     return out

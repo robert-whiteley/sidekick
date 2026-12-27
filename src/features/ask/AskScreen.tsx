@@ -914,6 +914,13 @@ export function AskScreen({
   /** First use of voice chat or the live camera: what it is, once (listen-intro.ts). */
   const [modeHint, setModeHint] = useState<string | null>(null);
   const noticeList = useNotices();
+  // Undone from the status line (app-settings.ts report): the change is gone, and its line in the
+  // chat with it. An Undo that failed, or that waits for Approve, leaves the line: it holds.
+  useEffect(() => {
+    const undone = (x: ChatMessage) =>
+      !!x.after && noticeList.some((n) => n.key === `${x.after}:done`);
+    setMessages((m) => (m.some(undone) ? m.filter((x) => !undone(x)) : m));
+  }, [noticeList]);
   const dark = useScheme() === 'dark' || offRecord;
   // The keyboard covers the home indicator / navigation bar, so no room is kept for it then.
   const keyboardUp = useKeyboardUp();
@@ -2995,10 +3002,17 @@ export function AskScreen({
       else if (r.quiet) {
         // The tool's own status line (with Undo) says it: no answer bubble, but the faint line the
         // chat keeps after a restart stays under the question, so no request ends with nothing
-        // once the status line has gone (emulator, 23 Dec).
+        // once the status line has gone (emulator, 23 Dec). Until then it waits (after).
+        const after = notices.fading();
         setMessages((m) =>
           r.text.trim()
-            ? patchMessage(m, replyId, { text: r.text, pending: false, info: true, stopped })
+            ? patchMessage(m, replyId, {
+                text: r.text,
+                pending: false,
+                info: true,
+                stopped,
+                ...(after ? { after } : {}),
+              })
             : m.filter((x) => x.id !== replyId),
         );
         setSpeakingId(null);
