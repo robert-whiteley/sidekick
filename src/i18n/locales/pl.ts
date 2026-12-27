@@ -6,6 +6,9 @@ const table: Record<string, string> = {
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'Nie zostało to zrobione: nic nie zostało ustawione, wysłane ani zmienione. Spróbuj powiedzieć to inaczej.',
   'Nothing was set, sent or changed.': 'Nic nie zostało ustawione, wysłane ani zmienione.',
+  'About the answer before:': 'Co do poprzedniej odpowiedzi:',
+  'Correction: your camera’s memory has pictures, and I didn’t look at them for this answer. Ask what the camera saw and I will.':
+    'Sprostowanie: w pamięci kamery są zdjęcia, ale nie zostały sprawdzone przy tej odpowiedzi. Zapytaj, co widziała kamera, a zostaną sprawdzone.',
   'Correction: I didn’t do that. Nothing was set, sent or changed.':
     'Sprostowanie: to nie zostało zrobione. Nic nie zostało ustawione, wysłane ani zmienione.',
   '1. Here, send a backup straight to the new phone with Quick Share, AirDrop or a cable. Sidekick uploads nothing; the file only goes online if you pick an online app.':
@@ -1810,6 +1813,11 @@ const table: Record<string, string> = {
     'Ten iPhone ma za mało pamięci, by wypatrywać czegoś aparatem, gdy odpowiadam. Zapytaj zamiast tego, co widzę, z włączonym „Wzrok” w „Kontekst”.',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     'Nie pomagam ustalać, gdzie mieszka osoba prywatna, ani szukać innych prywatnych danych o kimś. Niczego nie wyszukałem.',
+  'I couldn’t check that search, so I haven’t sent it. Please ask again.':
+    'Nie udało się sprawdzić tego wyszukiwania, więc go nie wysłano. Zapytaj jeszcze raz.',
+  'I won’t search for that.': 'Nie będę tego szukać.',
+  'For well-known people, I could answer with the Wikipedia download in Settings → Offline knowledge.':
+    'O znanych osobach mogę odpowiedzieć po pobraniu Wikipedii w Ustawienia → Wiedza offline.',
   '{name} is in your contacts, with no address saved.':
     '{name} jest w Twoich kontaktach, ale bez zapisanego adresu.',
   'It won’t go back by itself at {time}. Switch it back yourself, or ask me for a reminder.':

@@ -84,6 +84,8 @@ import {
   parseNaming,
 } from './naming-pick-logic';
 import { CALLER_FILLED, callerArgs, mayBeCallerCall, readCaller } from './caller-pick-logic';
+import { isSwitch, readState, readStateTwice, settledChange } from './phone-state-logic';
+import { parseRepeat } from '@/memory/repeat-logic';
 import { parseSteps, PHONE_HELP, STEPS_SYSTEM, STEPS_TOKENS, stepsPrompt } from './steps-logic';
 import { settledSetting, settledWhose, strayDelete } from './setting-fill-logic';
 import { whoInChat, whoNamed } from './who-named';
@@ -270,20 +272,23 @@ export function needArgs(
   now: Date,
 ): Record<string, unknown> | null {
   if (Object.values(spec.args).some((a) => a.required)) return null;
-  if (!spec.args.day) return {};
+  const day = spec.args.day ? dayNamed(question, now) : null;
+  return day ? { day } : {};
+}
+
+/** The first day [question] names within the week, as the argument step writes one; else null. */
+export function dayNamed(question: string, now: Date): string | null {
   // The first day the request names, in any language (moment-words.ts), written as the argument
   // step writes a day: today, tomorrow, or the weekday's name.
   const at = momentsIn(question, now).find((m) => m.day !== null)?.day ?? null;
-  if (at === null) return {};
+  if (at === null) return null;
   const ahead = Math.round((at - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
-  if (ahead < 0 || ahead > 6) return {};
-  const day =
-    ahead === 0
-      ? 'today'
-      : ahead === 1
-        ? 'tomorrow'
-        : new Intl.DateTimeFormat('en', { weekday: 'long' }).format(new Date(at));
-  return { day };
+  if (ahead < 0 || ahead > 6) return null;
+  return ahead === 0
+    ? 'today'
+    : ahead === 1
+      ? 'tomorrow'
+      : new Intl.DateTimeFormat('en', { weekday: 'long' }).format(new Date(at));
 }
 
 /**
@@ -346,13 +351,13 @@ export async function fillCall(
   tool: string,
   ctx: FillContext,
 ): Promise<ToolPick | null> {
-  const g = await filledCall(question, tool, ctx);
+  const filled = await filledCall(question, tool, ctx);
   const odd =
-    !!g?.tool &&
+    !!filled?.tool &&
     !ctx.previous &&
-    (mayBeSnooze(g.tool, g.args ?? {}, question) ||
-      (g.tool === 'timer' && !!ctx.notifying && (await timesAnApp(question, ctx.notifying))));
-  if (g && odd) {
+    (mayBeSnooze(filled.tool, filled.args ?? {}, question) ||
+      (filled.tool === 'timer' && !!ctx.notifying && (await timesAnApp(question, ctx.notifying))));
+  if (filled && odd) {
     // Notifications put off that would have become a reminder, a routine or an alarm
     // (notification-scope-logic.ts): read once more, and theirs is the call. No clear reading, or
     // no usable call: the person is asked which, and for how long; nothing else is set up.
@@ -360,20 +365,20 @@ export async function fillCall(
       await ctx.ask(holdPrompt(question), HOLD_SYSTEM, HOLD_TOKENS).catch(() => ''),
     );
     // An alarm with no time sets nothing: it asks for the time, unless the request reads as theirs.
-    const asksItself = g.tool === 'alarm' && !g.args.time;
+    const asksItself = filled.tool === 'alarm' && !filled.args.time;
     if (about || (about === null && !asksItself)) {
       const m = about ? await filledCall(question, 'missed', { ...ctx, held: true }) : null;
       const usable = m?.tool === 'missed' && !m.error && Object.keys(m.args).length > 0;
       return {
-        offered: [...g.offered, 'missed'],
+        offered: [...filled.offered, 'missed'],
         tool: 'missed',
         args: usable ? m.args : { do: 'snooze', from: ASK_WHICH },
-        ms: g.ms + (m?.ms ?? 0),
+        ms: filled.ms + (m?.ms ?? 0),
       };
     }
   }
-  if (!g) return g;
-  if (NAMING_FILLED.has(tool) && mayBeNaming(tool, g, question)) {
+  if (!filled) return filled;
+  if (NAMING_FILLED.has(tool) && mayBeNaming(tool, filled, question)) {
     // A name given with a verb that also means phoning (naming-pick-logic.ts): never a phone call.
     const to = parseNaming(
       await ctx.ask(namingPrompt(question), NAMING_SYSTEM, NAMING_TOKENS).catch(() => ''),
@@ -384,32 +389,72 @@ export async function fillCall(
     if (named && (tool === 'call' || (named.tool && !named.error)))
       return {
         ...named,
-        offered: [...g.offered, ...named.offered],
+        offered: [...filled.offered, ...named.offered],
         settled: true,
-        ms: g.ms + named.ms,
+        ms: filled.ms + named.ms,
       };
   }
   if (CALLER_FILLED.has(tool)) {
     // The ringer made silent, or a call to nobody the phone knows, may be a request about Sidekick
     // saying callers' names (caller-pick-logic.ts): read once more before it goes any further.
-    const to = typeof g.args.to === 'string' ? g.args.to.trim() : '';
+    const to = typeof filled.args.to === 'string' ? filled.args.to.trim() : '';
     const known = to && ctx.contacts ? (await ctx.contacts(to).catch(() => 1)) > 0 : undefined;
-    const names = mayBeCallerCall(tool, g, known) ? await readCaller(question, ctx.ask) : null;
+    const names = mayBeCallerCall(tool, filled, known) ? await readCaller(question, ctx.ask) : null;
     if (names)
       return {
-        offered: [...g.offered, 'app_setting'],
+        offered: [...filled.offered, 'app_setting'],
         tool: 'app_setting',
         args: callerArgs(names),
         settled: true,
-        ms: g.ms,
+        ms: filled.ms,
       };
   }
+  if (!filled.tool) return filled;
+  if (filled.error) {
+    // The setting's name written as the argument's: settled below, else the refusal stands.
+    if (tool !== 'phone_setting' || filled.args.setting) return filled;
+    const args = await settledChange(question, filled.args, false, ctx.ask);
+    if (!isSwitch(args)) return filled;
+    const { error: _error, ...rest } = filled;
+    return { ...rest, args };
+  }
+  const g = await settledState(question, filled, ctx);
   if (!g.tool || g.error) return g;
   // A delete of the phone's own data that ended at an unrelated act (setting-fill-logic.ts).
   const said = await strayDelete(question, g.tool, g.args ?? {}, ctx.ask, ctx.moved);
   return said
     ? { ...g, offered: [...g.offered, 'app_setting'], tool: 'app_setting', args: said }
     : g;
+}
+
+/**
+ * A phone setting asked for with an end, or a routine that may be one (phone-state-logic.ts): on
+ * or off from now is that change; only later is a routine. Asked nothing without a word for a
+ * time. A routine that would turn on at the end what was asked for until then never stands.
+ */
+async function settledState(question: string, g: ToolPick, ctx: FillContext): Promise<ToolPick> {
+  const as = (p: ToolPick, args: Record<string, unknown>): ToolPick => ({
+    ...p,
+    offered: [...new Set([...g.offered, ...p.offered])],
+    args,
+    ms: p === g ? g.ms : g.ms + p.ms,
+  });
+  const settled = (p: ToolPick, now: boolean) => settledChange(question, p.args, now, ctx.ask);
+  if (g.tool === 'phone_setting') {
+    const state = await readStateTwice(question, ctx.ask);
+    if (state !== 'later') return as(g, await settled(g, state === 'now'));
+    const r = await filledCall(question, 'routine', ctx);
+    const adds = r?.tool === 'routine' && !r.error && r.args.do === 'add' && !!r.args.when;
+    return adds ? as(r, r.args) : as(g, await settled(g, false));
+  }
+  const when = typeof g.args.when === 'string' ? g.args.when : '';
+  if (g.tool !== 'routine' || g.args.do !== 'add' || !when || parseRepeat(when)) return g;
+  if ((await readState(question, ctx.ask)) !== 'now') return g;
+  const p = await filledCall(question, 'phone_setting', ctx);
+  const args = p?.tool === 'phone_setting' && !p.error ? await settled(p, true) : {};
+  return p && isSwitch(args)
+    ? as(p, args)
+    : { ...g, tool: null, args: {}, error: 'a setting with an end, not a routine' };
 }
 
 const timesAnApp = async (question: string, notifying: NonNullable<FillContext['notifying']>) => {

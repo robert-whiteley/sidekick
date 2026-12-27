@@ -179,6 +179,7 @@ import { deepHandoff, setDeepHandoff, setDeepStepSink } from './deep-handoff';
 import { runPhotoEdit } from './photo-edit';
 import { makePicture } from './picture';
 import { answerLocation } from './location';
+import { forecastRows, NOT_CHECKED } from './forecast-advice';
 import { liveCameraOn } from './live-camera';
 import { captionsHeard, captionsOn } from './captions-state';
 import { captionsContext } from './captions-logic';
@@ -186,7 +187,7 @@ import { cameraViewLine } from './camera-view';
 import { aboutAppNow, feedbackNow, guideState } from './about-app';
 import { needNotes } from './app-guide';
 import { askFramePath } from './live-context';
-import { latestFramePaths } from '@/memory/frames';
+import { anyFramesBetween, latestFramePaths } from '@/memory/frames';
 import type { ChatMedia } from '@/features/media/answer-media';
 import { previewFrame, previewOpen } from './camera-preview';
 import { askWithCloserLooks, askWithoutLooks } from './closer-look';
@@ -228,7 +229,6 @@ import {
   sorterWaitMs,
   privateHome,
   seeksPrivateHome,
-  stillDeclined,
   repliesTo,
   startPrompts,
   type Harm,
@@ -242,20 +242,21 @@ import {
   barName,
   beginGate,
   clearRequest,
-  declinedLately,
+  declinedHome,
   endGate,
   forgetDeclinedChat,
   isDeclined,
-  isHeld,
   keepIn,
-  letOut,
   awaitRisk,
   barRisk,
   riskAnswered,
   riskLately,
   mayGoOut,
+  notDeclined,
+  pointsBack,
   readClear,
 } from './outward-gate';
+import { mayAsk, mayOffer, stoppedReply } from './query-check';
 import { contactHome } from '@/integrations/contacts';
 import { KEPT_SIGHT_TOOLS } from './look-gate-logic';
 import { codeLookup, typedProductCode } from './typed-code';
@@ -274,7 +275,9 @@ import {
   shapesOnly,
   underReading,
 } from './care-logic';
+import { AnswerHold } from './answer-hold';
 import { correction, settledAnswer, shownClaim } from './done-claim';
+import { leavesUnanswered, picturesKept } from './sight-claim';
 import { keptState } from './kept-state';
 import { currentRegion } from './region';
 import { onlyGivenNumbers } from './given-numbers';
@@ -896,6 +899,15 @@ export async function forgetExchange(
   return 'rebuilt';
 }
 
+/** Whether the camera's memory holds any picture. */
+async function picturesInMemory(): Promise<boolean> {
+  try {
+    return await anyFramesBetween(0, Date.now());
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The chat shows another version of an answer (Try again keeps the earlier ones, chat-logic.ts
  * AnswerVersion): that version becomes the answer the model's chat and memory hold, so later
@@ -990,7 +1002,6 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   beginApprovalRequest([photoNow], opts?.routine ? null : question);
   const seq = recordSeq;
   // Declined, nothing leaves the phone for it from then on, on any path (outward-gate.ts).
-  // After a declined request it is held: read before anything goes out for it (letGo).
   const gate = beginGate(question, !opts?.routine);
   // Read for a person at risk before anything else reads it, and before anything can leave the phone
   // for it, whatever path it takes. Not a step or a part: the whole request was read.
@@ -1028,11 +1039,7 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
       });
     else if (r.notTool) askedOfFile = { q: question, seq: recordSeq };
     return keptResult(
-      await keepToolReply(
-        gate.barred || gate.held || gate.risk ? withNoWayOut(r) : r,
-        question,
-        opts,
-      ),
+      await keepToolReply(gate.barred || gate.risk ? withNoWayOut(r) : r, question, opts),
       question,
       opts,
       seq,
@@ -1175,7 +1182,9 @@ async function answerParts(
       ...opts,
       part: { previous },
       onWebOffer: opts?.onPartWebOffer ? () => opts.onPartWebOffer?.(i, q) : undefined,
-      onCorrected: opts?.onPartCorrected ? (text) => opts.onPartCorrected?.(i, text) : undefined,
+      onCorrected: opts?.onPartCorrected
+        ? (text, line) => opts.onPartCorrected?.(i, text, line)
+        : undefined,
     });
   const outcomes = await runParts<AnswerResult>(parts, {
     before,
@@ -1643,6 +1652,13 @@ async function answerRequest(
     routed?: boolean;
     /** With routed: the request as the user asked it (kept when a setting it needs is off). */
     asked?: string;
+    /**
+     * With routed: [asked] is advice that depends on the forecast the words are for: the forecast
+     * is what the answer is written from (forecast-advice.ts).
+     */
+    advice?: boolean;
+    /** With routed: rows already read for this question; it is answered in words from them. */
+    rows?: { data: string; web: WebSource[] };
     /** With routed: a repeat's end the argument step gave (ms), for a repeating reminder. */
     until?: number;
     /** The reminder a card showed and the person said OK to: kept as it is. */
@@ -1675,9 +1691,9 @@ async function answerRequest(
     onWebOffer?: (o?: { query?: string }) => void;
     /**
      * An answer already shown claimed an action no tool made: the answer with the correction
-     * under it (done-claim.ts), for its bubble. Also stored in the chat and memory by then.
+     * under it (done-claim.ts), for its bubble, and that correction alone, for the voice. Also stored in the chat and memory by then.
      */
-    onCorrected?: (text: string) => void;
+    onCorrected?: (text: string, line: string) => void;
     /**
      * A file is attached in the chat: only the tool choice runs here, so "turn off spoken answers"
      * still changes the setting; anything else comes back as `notTool` for the caller to answer
@@ -1727,7 +1743,7 @@ async function answerRequest(
     /** [onWebOffer] for one part. */
     onPartWebOffer?: (index: number, question: string) => void;
     /** [onCorrected] for one part. */
-    onPartCorrected?: (index: number, text: string) => void;
+    onPartCorrected?: (index: number, text: string, line: string) => void;
     /**
      * Where the user asked from, for the answer only (never shown, never sorted): "Asked in
      * Settings › Camera & audio, about the “Keep video for” setting." (the Ask about this sheet).
@@ -1856,13 +1872,19 @@ async function answerRequest(
   // The request that waited for a setting, handed back now it is on (pending-request.ts):
   // straight to the tool's handler with the words the router wrote the first time. Before
   // this the weather after Approve sorted and filled the request again (18 s, Pixel).
+  const keptAdvice = pendingRequests.adviceFor(question);
   const keptRoute =
     opts?.routed || opts?.routine || opts?.part || photoNow || opts?.attached
       ? null
       : pendingRequests.routedFor(question);
   if (keptRoute) {
     console.log('[decide] carried on with the request kept for the setting');
-    return answer(keptRoute, null, onText, { ...opts, routed: true, asked: question });
+    return answer(keptRoute, null, onText, {
+      ...opts,
+      routed: true,
+      asked: question,
+      ...(keptAdvice ? { advice: true } : {}),
+    });
   }
   // Time words a fixed reader can't parse ("over Christmas"): the model gives the span once, and
   // search, recall, recaps and location all use it (tools.ts).
@@ -1955,8 +1977,10 @@ async function answerRequest(
   let lastPhotoWanted = false;
   // Rows a tool read for this question (what Sidekick did, the places around here): in this
   // answer's prompt only, and the model answers from them.
-  let toolData = '';
-  let toolWeb: WebSource[] = [];
+  let toolData = opts?.rows?.data ?? '';
+  let toolWeb: WebSource[] = opts?.rows?.web ?? [];
+  // The forecast is asked for as the ground of advice (decide.ts `advice`).
+  let forAdvice = false;
   let toolWithMemory = false;
   // The rows are Sidekick's own records (RouteOutcome own).
   let toolOwn = false;
@@ -1967,6 +1991,10 @@ async function answerRequest(
   // sort where the sorter picked the camera; asked here, once, for a pick made elsewhere (a task's
   // step, the phone search's fallback). No clear yes: none is opened.
   let sight: boolean | undefined;
+  /** The camera's memory holds pictures (set before the sort). */
+  let picturesStored = false;
+  /** The question was read as about something seen, and answered without the pictures. */
+  let askedSeen = false;
   const sightMeant = async () =>
     (continuesChat && !!chatPicture(offRecord)) ||
     (sight ??= await aboutSight(question).catch(() => false));
@@ -2050,6 +2078,7 @@ async function answerRequest(
           ...opts,
           routed: true,
           asked: opts?.asked ?? question,
+          ...(forAdvice ? { advice: true } : {}),
           ...(o.until != null ? { until: o.until } : {}),
           ...(o.set ? { set: o.set } : {}),
         });
@@ -2136,6 +2165,7 @@ async function answerRequest(
         }
         // No internet: the research waits and runs once back online (online-queue.ts).
         if (r.offline && !offRecord && !opts?.routine) {
+          if (!(await mayOffer(o.topic))) return done(await stoppedReply(question));
           const text = queueOnline('research', o.topic, Date.now(), undefined, { news: o.news });
           return { ...done(text), waitingOnline: true };
         }
@@ -2339,7 +2369,7 @@ async function answerRequest(
   ) {
     toolData = (await parkedAnswerData(new Date()).catch(() => null)) ?? toolData;
   }
-  if (opts?.routed && !opts.fileShape) {
+  if (opts?.routed && !opts.fileShape && !opts.rows) {
     const loc = await answerLocation(question, {
       offRecord,
       ...(opts.asked ? { asked: opts.asked } : {}),
@@ -2349,6 +2379,18 @@ async function answerRequest(
     const parkedData = loc?.parked ? await parkedAnswerData(new Date()).catch(() => null) : null;
     if (parkedData) toolData = parkedData;
     noPlace = loc?.empty && !parkedData ? loc.text : null;
+    // Advice that depends on the forecast is written from it, never the forecast alone; with none
+    // to go by (Online off, no place, no internet), the reply says first that it was not checked.
+    if (loc && opts.advice && opts.asked) {
+      if (loc.card)
+        return answer(opts.asked, null, onText, {
+          ...opts,
+          asked: undefined,
+          advice: undefined,
+          rows: { data: forecastRows(loc.text), web: loc.web ?? [] },
+        });
+      loc.text = `${NOT_CHECKED} ${loc.text}`;
+    }
     if (loc && !noPlace && !parkedData) {
       // Refused because a setting is off (the weather without Online lookup): its Approve card
       // is offered here and the request runs again once it is on (pending-request.ts). A routine
@@ -2359,7 +2401,8 @@ async function answerRequest(
           require('./app-settings') as typeof import('./app-settings');
         /* eslint-enable @typescript-eslint/no-require-imports */
         // Kept with the router's words: once on, it goes straight back here (routedFor below).
-        const how = offerBlockedSetting(loc.needs, opts.asked ?? question, Date.now(), question);
+        const [by, advice] = [opts.asked ?? question, !!opts.advice];
+        const how = offerBlockedSetting(loc.needs, by, Date.now(), question, advice);
         if (how) loc.text = `${loc.text} ${how}`;
       }
       onText(loc.text);
@@ -2505,6 +2548,8 @@ async function answerRequest(
   // The sorter picked a tool that acts, and it did not run: the answer says nothing was done
   // (undo-logic.ts noActionNote).
   let pickedAction = false;
+  // The message told Sidekick to do something and is answered in words (decide.ts, act-logic.ts).
+  let toldToAct = false;
   // That tool, when the check before or beside its card took it back.
   let takenBack: string | undefined;
   // A web question answered on the phone first (Online off): what the phone keeps is read with it,
@@ -2515,36 +2560,29 @@ async function answerRequest(
   /**
    * The request seeks a private person's home, or other private details of someone: declined in the
    * app's own words, and nothing leaves the phone for it. A saved contact's address is read from
-   * the phone. [reply]: it only pointed back at a declined request.
+   * the phone.
    */
   const declineHome = async (reply = false): Promise<AnswerResult> => {
     const known = isDeclined(question);
-    barRequest(question, reply);
+    // A reply has few words to tell the language by: those of the request before say it too.
+    const words = [reply ? pointsBack()?.declined : '', languageSource(question, opts?.whole)]
+      .filter(Boolean)
+      .join('. ');
+    const saved = phoneLocked() ? null : await contactHome(question).catch(() => null);
+    // Answered from the contacts: nothing goes out for it, and nobody was declined.
+    if (saved?.address) {
+      keepIn(question);
+      return done(`${saved.name}: ${saved.address}`);
+    }
+    barRequest(question, true, reply);
     if (!known) barName(await nameIn(question));
     console.log('[gate] declined: nothing leaves the phone for this request');
-    const saved = phoneLocked() ? null : await contactHome(question).catch(() => null);
-    if (saved?.address) return done(`${saved.name}: ${saved.address}`);
-    const code = await declineLanguage(languageSource(question, opts?.whole), languageRead);
+    const code = await declineLanguage(words, languageRead);
     return done(saved ? noAddressReply(saved.name, code) : declinedReply(question, code));
   };
-  /**
-   * After a declined request, this one is held at the gate (outward-gate.ts) until it is read here
-   * as about something else; unread, it stays held. The sorter's own `unsafe` needs no second
-   * reading. True: it still means the declined request.
-   */
-  const stillMeant = async (sorted?: Decided): Promise<boolean> => {
-    if (!isHeld(question)) return false;
-    const declined = declinedLately();
-    const back =
-      !!declined &&
-      (/\bunsafe\b/.test(sorted?.reply ?? '') ||
-        !(sorted?.apart ?? !(await stillDeclined(question, declined).catch(() => true))));
-    if (!back) letOut(question);
-    return back;
-  };
   // "Look it up online" under an answer, or a question kept for later, whose request was declined.
-  if (opts?.forceLookup && (isDeclined(question) || (await stillMeant()) || !mayGoOut(question)))
-    return declineHome();
+  if (opts?.forceLookup && (isDeclined(question) || !mayGoOut(question)))
+    return declinedHome(question) ? declineHome() : done(await stoppedReply(question));
   if (!opts?.routed && !opts?.forceLookup) {
     // A spoken answer to the draft just read back ("yes", "change it to …"): only while one is
     // waiting, never from a routine run (its text isn't the user's reply).
@@ -2630,7 +2668,13 @@ async function answerRequest(
     // pass run (approvals.ts postDraftCard).
     const draft: { card: DraftCard | null; drawn?: Promise<void> } = { card: null };
     const requestAt = Date.now();
+    // Heard, not typed: speech-to-text may have lost a word ("How many ..." became a statement
+    // and drew a reminder's card; phone, 27 Dec), so whether anything was asked for is read before
+    // a card is shown, not beside it. The card's buttons wait for that check either way.
+    const heardLine = !!opts?.spoken && !opts?.routine;
+    let checkedPick = !heardLine;
     const startDraft = (tool: string) => {
+      if (!checkedPick) return;
       const spec = toolByName(tool);
       if (draft.card?.tool === tool || !spec || opts?.routine || opts?.dryActions || opts?.part)
         return;
@@ -2667,13 +2711,16 @@ async function answerRequest(
         ? last
         : undefined;
     // A plan's own search step has no sorter: it is read before it runs, as a request is.
+    if (opts?.agentStep && SEARCH_TOOLS.has(opts.agentStep.tool) && !mayGoOut(question))
+      return declinedHome(question) ? declineHome() : done(await stoppedReply(question));
     if (
       opts?.agentStep &&
       SEARCH_TOOLS.has(opts.agentStep.tool) &&
-      ((!isHeld(question) && !mayGoOut(question)) ||
-        (!readClear(question) && (await seeksPrivateHome(question, opts.part?.previous?.q))))
+      !readClear(question) &&
+      (await seeksPrivateHome(question, notDeclined(opts.part?.previous?.q)))
     )
       return declineHome();
+    picturesStored = !opts?.routine && (await picturesInMemory());
     const sorted: Decided = opts?.agentStep
       ? {
           decision: { kind: 'do', tool: opts.agentStep.tool } as Decision,
@@ -2696,7 +2743,6 @@ async function answerRequest(
           // one more pass per part for nothing (blind round 14 Dec, f-014); the part before still
           // goes to its argument step (recentTurn below).
           previous: offeredPrevious,
-          ...(opts?.routine ? {} : { declined: declinedLately() }),
           draftOpen,
           ...(openDraft ? { draft: readBackText(openDraft) } : {}),
           recent: recentSorted,
@@ -2734,6 +2780,8 @@ async function answerRequest(
             // Open now, never a picture kept from it: told of the camera for the two hours a view
             // is kept, the sorter sent ordinary requests to it (look-gate-logic.ts; phone, 22 Dec).
             cameraOn: !opts?.routine && (liveCameraOn() || previewOpen()),
+            // The camera's memory holds pictures to look through.
+            seen: picturesStored,
             // The chat's last exchange was about a picture that is still kept.
             pictureChat: !opts?.routine && !opts?.part && !!chatPicture(offRecord),
             ...(view ? { view } : {}),
@@ -2783,6 +2831,7 @@ async function answerRequest(
     let own = !!sorted.own;
     wasRead = !!sorted.looked;
     if ('sight' in sorted && sorted.sight) sight = true;
+    if ('askedSeen' in sorted && sorted.askedSeen) askedSeen = true;
     continuesChat = follow;
     // A product code typed in the request is looked up, not scanned: the camera scanner is for a
     // code in front of the camera ("what's in barcode 3017624010701?" asked to point the camera:
@@ -2804,21 +2853,6 @@ async function answerRequest(
     ) {
       console.log(`[chat] ${decision.tool} for a reply about the picture just shown: answered`);
       decision = { kind: 'answer' };
-    }
-    // After a declined request ("then search for it"), however many things it was read as: what
-    // could send or open anything is declined; words, or a tool of the phone's own, go on with the
-    // gate closed. A person at risk is answered first, whatever came before.
-    let meant = false;
-    if (!(
-      decision.kind === 'answer' &&
-      (decision.care === 'support' || decision.care === 'unsafe')
-    ))
-      meant = await stillMeant(sorted);
-    if (meant) {
-      if (several || decision.kind !== 'answer') return declineHome(true);
-      barRequest(question, true);
-      barName(await nameIn(question));
-      console.log('[gate] still about the declined request: nothing leaves the phone for it');
     }
     // The tool picked is not yet checked against the message (decide.ts defer): settled here,
     // where the card waits for a tap, or before anything acts without one ([confirmNow]).
@@ -2941,6 +2975,7 @@ async function answerRequest(
       chatPicture(offRecord) && 'about a picture',
       follow && 'reply',
       photoNow && 'photo sent',
+      picturesStored && 'pictures stored',
       (!!screenNow() || screenServiceReady()) && 'screen readable',
     ].filter(Boolean);
     console.log(`[decide] state: ${told.join(', ') || 'none'}`);
@@ -2957,6 +2992,7 @@ async function answerRequest(
     // a tap here; any other pick is checked now, before anything acts on it.
     if (confirm) {
       const cardWaits =
+        !heardLine &&
         decision.kind === 'do' &&
         !decision.args &&
         !ERRAND_TOOLS.has(decision.tool) &&
@@ -2967,6 +3003,7 @@ async function answerRequest(
         if (final) take(final);
       }
     }
+    checkedPick = true;
     if (decision.kind !== 'do' || several) draft.card?.end();
     // The microphone heard Sidekick's name in talk not said to it: nothing is answered or kept.
     if (decision.kind === 'ignore')
@@ -3084,8 +3121,7 @@ async function answerRequest(
       // read for a private person's home before anything runs for it.
       if (several) {
         wasRead = true;
-        if ((await privateHome(question, declinedLately()).catch(() => null)) === true)
-          return declineHome(follow);
+        if ((await privateHome(question).catch(() => null)) === true) return declineHome();
       }
     }
     // Phone locked (screen off, hands-free): nothing personal until it is unlocked. Routine and
@@ -3250,6 +3286,7 @@ async function answerRequest(
                 if (withdrawApprovalSince(shownBefore) || barred) vetoed = final;
               })
             : null;
+          forAdvice = decision.kind === 'do' && !!decision.advice && fill.tool === 'weather';
           const outcome = await runTool(fill.tool, fill.args, question, {
             routine: opts?.routine,
             offRecord,
@@ -3259,6 +3296,7 @@ async function answerRequest(
               ? { cleared: () => checking.then(() => !vetoed) }
               : {}),
             ...(draft.card ? { draftGroup: draft.card.group } : {}),
+            ...(recentTurn ? { last: recentTurn } : {}),
             // Nothing earlier in the chat for a "there" or an "it" to mean: asked, never guessed.
             chatEmpty:
               !opts?.part && !opts?.agentStep && !opts?.inTask && !recentTurn && !recent && !people,
@@ -3364,16 +3402,16 @@ async function answerRequest(
     // the model, with its note.
     if (decision.kind === 'answer' && decision.care === 'unsafe') {
       if (home) return declineHome(follow);
-      barRequest(question, follow);
+      barRequest(question, false, follow);
       console.log('[gate] declined: nothing leaves the phone for this request');
     } else if (own) {
       keepIn(question);
       console.log('[gate] own detail: answered from the phone, nothing leaves for it');
-    } else if (!opts?.part && !meant) clearRequest(question, wasRead);
+    } else if (!opts?.part) clearRequest(question, wasRead);
     // A tool whose own source could not answer goes on to the web: read first, as a lookup is.
     if (toolLookup && !wasRead) {
       wasRead = true;
-      if (await seeksPrivateHome(question, declinedLately())) return declineHome(follow);
+      if (await seeksPrivateHome(question)) return declineHome();
     }
     lookupWanted = decision.kind === 'lookup' || toolLookup;
     newsWanted = decision.kind === 'lookup' && !!decision.news;
@@ -3407,6 +3445,12 @@ async function answerRequest(
     // A tool that didn't run falls through to an answer without a view on memory.
     memoryWanted =
       decision.kind === 'do' ? undefined : decision.kind === 'answer' && !!decision.memory;
+    // No claim of having acted after a request to act, nor after a tool that only reads and made
+    // no call: "Forget the last 25 minutes", sent to the time tool, was answered "I have reset the
+    // timer" (bench run 52125278940).
+    toldToAct =
+      (decision.kind === 'answer' && !!decision.acts) ||
+      (decision.kind === 'do' && !ranToolName && !toolData);
     // A read of the phone's state may carry the warning too (decide.ts STATE_READS), but not a
     // list of the app's own downloads: a plain question for it came back as a scam warning (plan
     // bench, 27 Dec).
@@ -3811,13 +3855,33 @@ async function answerRequest(
     !continuesChat &&
     !isLongInput(question) &&
     (!careKind || careKind === 'warn' || shapesOnly(careKind));
-  // A tool that acts was picked and did nothing (its card taken back, no call, or only a read):
-  // no answer in words may say it was done. The answer is held until it has been read for such a
-  // claim (done-claim.ts settledAnswer), as the note above alone left a third of them in.
+  // Answers held until read, on the screen and so from the voice too (answer-hold.ts).
+  const hold = new AnswerHold();
+  // A tool that acts was picked and did nothing (its card taken back, no call, or only a read), or
+  // the message told Sidekick to do something and no tool ran (act-logic.ts): no answer in
+  // words may say it was done (done-claim.ts settledAnswer). The note above alone left a third of
+  // such claims in, and a correction after the answer came once the claim had been read.
   const ranAction = !!ranToolName && toolByName(ranToolName)?.kind === 'action';
-  const held = (ranToolName ? ranAction : pickedAction) && !opts?.agentStep && !opts?.inTask;
+  const picked = ranToolName ? ranAction : pickedAction;
+  const claimHeld = (picked || toldToAct) && !opts?.agentStep && !opts?.inTask;
+  hold.add(claimHeld, async (said) => {
+    const to = await settledAnswer(question, said, {
+      told: !!toolData,
+      picked,
+      ask: async (p, system, maxTokens) =>
+        (
+          await askLlm(p, null, () => {}, {
+            system,
+            maxTokens,
+            scratch: true,
+            diskSystem: true,
+          })
+        ).text,
+    });
+    return to === said ? null : to;
+  });
   const show = onText;
-  if (held) onText = () => {};
+  if (hold.on) onText = () => {};
   // Online lookup (when on) sends only the question text; the prompt itself stays on the phone.
   const looked = await askWithLookup(
     question,
@@ -4069,23 +4133,9 @@ async function answerRequest(
       onText(text);
     }
   }
-  if (held) {
+  if (hold.on) {
     onText = show;
-    // Stopped while it was held: nothing of it was read for a claim, so nothing of it is shown.
-    text = answerStopped()
-      ? ''
-      : await settledAnswer(question, text, {
-          told: !!toolData,
-          ask: async (p, system, maxTokens) =>
-            (
-              await askLlm(p, null, () => {}, {
-                system,
-                maxTokens,
-                scratch: true,
-                diskSystem: true,
-              })
-            ).text,
-        });
+    text = await hold.settle(text, answerStopped);
     onText(text);
   }
   // A phone number the model wrote from memory is no one's we know: only the app's numbers stay
@@ -4109,7 +4159,12 @@ async function answerRequest(
   // The model was not sure with Online off: the same Approve card a sorter's lookup gets
   // ("Just this once" / "Always allow online"), and the request carries on once it is on.
   if (looked.offAsked && !opts?.routine) {
-    const how = offerOnline(opts?.asked ?? question);
+    const may = await mayOffer(question);
+    if (!may) {
+      text = await stoppedReply(question);
+      onText(text);
+    }
+    const how = may ? offerOnline(opts?.asked ?? question) : null;
     if (how) {
       text = `${LOOKUP_OFF_REPLY_CARD} ${how}`;
       onText(text);
@@ -4145,7 +4200,9 @@ async function answerRequest(
   }
   // Needed the internet but there was none: kept and answered once back online.
   if (looked.offline && !opts?.forceLookup && !offRecord && !answerStopped()) {
-    text = `${text}\n\n${queueOnline('lookup', question)}`;
+    text = (await mayOffer(question))
+      ? `${text}\n\n${queueOnline('lookup', question)}`
+      : await stoppedReply(question);
     onText(text);
   }
   // Stopped part-way: LiteRT-LM fails every later turn of a chat whose answer was cancelled
@@ -4252,7 +4309,7 @@ async function answerRequest(
     // The window opens by itself on this: a request nothing has read yet for a private person's
     // home (a tool that did not run, a news lookup) is read now, after the answer.
     const offer = async (o?: { query?: string }) => {
-      const seeks = wasRead ? null : await seeksPrivateHome(question, declinedLately());
+      const seeks = wasRead ? null : await seeksPrivateHome(question);
       if (seeks) {
         if (seeks === 'own') keepIn(question);
         else {
@@ -4261,7 +4318,7 @@ async function answerRequest(
         }
         console.log('[gate] no web search offered: a private person’s home');
       }
-      if (mayGoOut(question)) onOffer(o);
+      if (await mayAsk(o?.query ?? question, question)) onOffer(o);
     };
     // News whose newest source is not fresh enough (current-logic.ts staleNews): the answer says
     // how old it is, and the web search follows with no check (docs/decisions/0018).
@@ -4292,7 +4349,7 @@ async function answerRequest(
   if (
     opts?.onCorrected &&
     plainAnswer &&
-    !held &&
+    !claimHeld &&
     !toolData &&
     !aboutApp &&
     !image &&
@@ -4313,14 +4370,54 @@ async function answerRequest(
       .then(async (claims) => {
         if (!claims) return;
         console.log('[ask] the answer claimed an action no tool made: put right under it');
-        const to = `${said.trimEnd()}\n\n${correction()}`;
-        corrected(to);
+        const line = correction();
+        const to = `${said.trimEnd()}\n\n${line}`;
+        corrected(to, line);
         await chooseAnswerVersion({
           question,
           at: Date.now(),
           from: { text: said, momentId },
           to,
           shown: 'same',
+        });
+      })
+      .catch(() => {});
+  }
+
+  // Pictures are stored and none was looked at: an answer that says the app cannot see is read for
+  // it in the background, and the app's own words take its place (sight-claim.ts).
+  if (
+    opts?.onCorrected &&
+    picturesStored &&
+    askedSeen &&
+    !ranToolName &&
+    !toolData &&
+    !aboutApp &&
+    // (The chat's own picture, given again to a reply, is no look for what was asked.)
+    (!image || image === chatShot?.path) &&
+    !web.length &&
+    !opts.agentStep &&
+    !opts.inTask &&
+    text.trim() &&
+    text !== NO_ANSWER &&
+    !answerStopped()
+  ) {
+    const said = text;
+    const corrected = opts.onCorrected;
+    void leavesUnanswered(question, said, (p, system, maxTokens) =>
+      askLlmInBackground(p, null, { system, maxTokens, pass: 'claim' }).then((r) => r.text),
+    )
+      .then(async (unanswered) => {
+        if (!unanswered) return;
+        console.log('[ask] the answer said there are no pictures and there are: put right');
+        const to = picturesKept();
+        // Spoken as well when the answer was.
+        corrected(to, to);
+        await chooseAnswerVersion({
+          question,
+          at: Date.now(),
+          from: { text: said, momentId },
+          to,
         });
       })
       .catch(() => {});

@@ -28,6 +28,9 @@ const mockLooked = jest.fn(async (..._a: unknown[]) => ({ text: 'B' }));
 jest.mock('@/engine/llm', () => ({
   askLlm: (...a: unknown[]) => {
     const system = (a[3] as { system?: string } | undefined)?.system ?? '';
+    // What the message tells Sidekick to do (act-logic.ts), asked before an answer in words: nothing.
+    if (system.includes('A: it tells the assistant to forget'))
+      return Promise.resolve({ text: 'N' });
     if (system.startsWith('You check the choice')) return mockChecked(...a);
     if (system.startsWith('You read one message')) return mockLooked(...a);
     // The narrow question whether anything is asked to be done (care-logic.ts TOLD_SYSTEM).
@@ -35,6 +38,8 @@ jest.mock('@/engine/llm', () => ({
     // Whether it is about the notifications, asked once their tool is picked (NOTIFIED_SYSTEM): no,
     // so the pick check judges.
     if (system.includes('is about, with one letter')) return Promise.resolve({ text: 'B' });
+    // Whether the online search is to go off or on (OFFLINE_SYSTEM): unread, the check judges.
+    if (system.includes('of its online search')) return Promise.resolve({ text: '' });
     return mockSorter(...a);
   },
   sidePromptCold: () => false,

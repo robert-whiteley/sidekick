@@ -53,11 +53,11 @@ import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
 import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
-import { asksNextAlarm, fitCall, ROUTE_MARKS } from './tool-fit-logic';
+import { asksNextAlarm, fitCall, namesCalendar, ROUTE_MARKS } from './tool-fit-logic';
 import { NAMING_SYSTEM } from './naming-pick-logic';
 import { CALLER_SYSTEM, PAST_SYSTEM } from './caller-pick-logic';
 import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
-import { fillCall, type FillContext, type ToolPick } from './fill-call';
+import { dayNamed, fillCall, type FillContext, type ToolPick } from './fill-call';
 import {
   deceptiveCall,
   OUTWARD_DECLINED,
@@ -69,6 +69,7 @@ import { noteToolStarting } from './action-started';
 import { answerCard } from './continue-request';
 import { nameFromModel } from '@/integrations/name-filter';
 import { SNOOZE_DEFAULT_MIN } from './missed-logic';
+import { END_SYSTEM, ON_SYSTEM, STATE_SYSTEM, SWITCH_SYSTEM } from './phone-state-logic';
 import {
   ENGLISH_SYSTEM,
   FROM_SYSTEM,
@@ -118,6 +119,7 @@ import { contactInPlace } from './care-logic';
 import { tripText } from './trip-logic';
 import { PHONE_HELP, PHONE_HELP_ONLY, PHONE_HELP_OPENED, STEPS_SYSTEM } from './steps-logic';
 import { linksText } from './links-logic';
+import { mayFind, stoppedReply } from './query-check';
 import { isOn } from '@/integrations/prefs';
 import {
   nameInDoubt,
@@ -148,6 +150,7 @@ import {
   wontGoBackNote,
 } from '@/integrations/setting-end';
 import { currencyCode } from '@/web/currency-logic';
+import { onlyTime } from '@/memory/moment-words';
 import { weatherPhrase } from '@/web/weather-logic';
 import { geoPack } from './geo';
 import { foldName, packFindAll, packFindIn, popPeople } from './geo-pack';
@@ -332,6 +335,8 @@ export type RouteContext = {
    * when known: a thing to act on that neither they nor the request name is a guess.
    */
   chatText?: string;
+  /** The chat's last exchange, for a "forget that" right after an answer from a saved fact. */
+  last?: { q: string; a: string };
   now?: Date;
   /** The model call; replaceable in tests. */
   ask?: (
@@ -396,6 +401,10 @@ const defaultAsk = async (
         system === OWN_NAME_SYSTEM ||
         // Whose notifications, and what a settings request asks for, on the way to their cards.
         system === FROM_SYSTEM ||
+        system === STATE_SYSTEM ||
+        system === END_SYSTEM ||
+        system === ON_SYSTEM ||
+        system === SWITCH_SYSTEM ||
         system === ENGLISH_SYSTEM ||
         system === HOLD_SYSTEM ||
         system === LATER_SYSTEM ||
@@ -1225,13 +1234,17 @@ async function toolOutcome(
       // A leg of a journey as links (trip-logic.ts); "there" with no place named asks where.
       const to = str(a.to);
       if (STAND_IN.test(to.trim())) return { kind: 'reply', text: 'Where do you want to go?' };
+      if (to.trim() && !(await mayFind(to))) return { kind: 'reply', text: await stoppedReply(to) };
       return computed(
         tripText({ to, from: str(a.from), by: str(a.by), when: str(a.when) }, now),
         'Where do you want to go?',
       );
     }
     case 'links': {
-      // One errand's links (links-logic.ts); nothing to look for asks what.
+      // One errand's links (links-logic.ts); nothing to look for asks what. A link is an offer to
+      // search: its words are read first, as a search's are.
+      if (str(a.query).trim() && !(await mayFind(str(a.query))))
+        return { kind: 'reply', text: await stoppedReply(str(a.query)) };
       return computed(
         linksText(
           { kind: str(a.kind), query: str(a.query), near: str(a.near), when: str(a.when) },
@@ -1544,7 +1557,8 @@ async function toolOutcome(
       // town) is asked about in one letter (location-logic.ts PLACE_NAME_SYSTEM): no name, no
       // place, and the forecast is for where the phone is. Not asked for a big town's name or
       // with no place, so the common forecast takes no pass more.
-      let place = str(a.place);
+      // A day written as the place ("zondag") is none.
+      let place = onlyTime(str(a.place)) ? '' : str(a.place);
       if (place.trim()) {
         const pack = geoPack();
         const biggest = pack ? packFindAll(pack, place)[0] : undefined;
@@ -1577,9 +1591,12 @@ async function toolOutcome(
           }
         }
       }
+      // A day the argument step left out ("zondag" written as the place) is read from the request
+      // by code: the forecast was today's.
+      const day = str(a.day).trim() || (dayNamed(question, now) ?? '');
       // The place goes on whole, between marks (weather-logic.ts weatherPhrase): cut out of a
       // sentence again it was read as another name, and the phone's own town was shown.
-      return rules(weatherPhrase(place, str(a.day)));
+      return rules(weatherPhrase(place, day));
     }
     case 'location': {
       if (a.question === 'nearest_places') {
@@ -1738,6 +1755,8 @@ async function toolOutcome(
         args.days = n[2].toLowerCase() === 'before' ? -Number(n[1]) : Number(n[1]);
       }
       if (args.ask === 'today' && /\b\d{1,2}\/\d{1,2}\/\d{4}\b/.test(question)) return null;
+      // A question about the calendar itself, not about today: answered in words.
+      if (args.ask === 'today' && namesCalendar(question)) return null;
       let monthFirst = false;
       try {
         monthFirst = MONTH_FIRST_COUNTRIES.has((currentRegion().country ?? '').toUpperCase());
@@ -1858,9 +1877,11 @@ async function toolOutcome(
         if (ctx.routine) return null;
         return {
           kind: 'plan',
-          plan: await lazy
-            .forget()
-            .forgetTool(str(a.fact), question, ctx.ask ?? defaultAsk, a.judged === true),
+          plan: await lazy.forget().forgetTool(str(a.fact), question, ctx.ask ?? defaultAsk, {
+            judged: a.judged === true,
+            pointed: a.last === true,
+            last: ctx.last,
+          }),
         };
       }
       if (ctx.offRecord)

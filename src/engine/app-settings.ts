@@ -795,7 +795,8 @@ const spanLabel = (r: { from: number; to: number }) =>
 /** Delete a stretch of time: the sheet says what goes, deleteRange removes it, files and all. */
 async function deleteRangeTool(a: Record<string, unknown>): Promise<string> {
   const r = rangeFromArgs(a);
-  if (!r) return 'Say how far back, or from when to when.';
+  if (!r)
+    return 'Nothing is deleted yet. How far back should it go? Say a length of time, or from when to when.';
   const label =
     typeof a.minutes === 'number'
       ? a.minutes === 1
@@ -847,6 +848,8 @@ export function offerBlockedSetting(
   now = Date.now(),
   /** The tool router's words for the request, so it carries on without being sorted again. */
   routed?: string,
+  /** The request asks for advice that depends on that tool's reading (pending-request.ts). */
+  advice = false,
 ): string {
   const d = settingById(id);
   if (!d) return '';
@@ -854,7 +857,7 @@ export function offerBlockedSetting(
   if (d.type !== 'boolean' || (d.android && iphone())) return where;
   const plan = planSetting(d, 'on', undefined, currentValue(d), ctx(), runtimeChoices(d));
   if (plan.kind !== 'change') return where;
-  pendingRequests.remember(question, id, now, routed);
+  pendingRequests.remember(question, id, now, routed, advice);
   watchPending();
   postApproval(d, plan, now, question);
   return ONE_OFF_SETTINGS.includes(id)

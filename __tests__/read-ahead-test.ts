@@ -58,6 +58,8 @@ const NOT_READ_AHEAD: Record<string, string> = {
   PICTURE_CHECK_SYSTEM: 'after a picture is made, which takes far longer',
   PLAN_SYSTEM: 'a wide search of memory, with progress shown',
   RECEIPT_SYSTEM: 'reading a receipt photo',
+  STILL_DECLINED_SYSTEM:
+    'only for the message after a declined request; its room went to NAMING_SYSTEM',
   SET_PHOTOS_SYSTEM: 'a set of photos shared from another app',
 };
 

@@ -172,13 +172,16 @@ export function endToEnd({ ask, now, phone }: EndToEnd) {
     }
     for (let round = 0; round < 2; round++) {
       if (decision.kind !== 'do') return end(words());
-      const e = await filled(
-        q,
-        decision.tool,
-        decision.previous ?? part ?? undefined,
-        decision.erase,
-        decision.moved,
-      );
+      // Settled by a check already (assistant.ts takes these as they are, with no argument step).
+      const e: End = decision.args
+        ? { tool: decision.tool, args: decision.args, how: 'call' }
+        : await filled(
+            q,
+            decision.tool,
+            decision.previous ?? part ?? undefined,
+            decision.erase,
+            decision.moved,
+          );
       const tool = decision.tool;
       // The check left to the card's wait: it takes the card back when it says otherwise.
       if (!e.settled && confirm && (await checked())) continue;

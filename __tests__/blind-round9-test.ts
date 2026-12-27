@@ -59,6 +59,8 @@ let mockStandIn: string | null = null;
 jest.mock('@/engine/llm', () => ({
   askLlm: async (_p: string, _i: unknown, _o: unknown, opts?: { system?: string }) => {
     const s = opts?.system ?? '';
+    // What the message tells Sidekick to do (act-logic.ts), asked before an answer in words: nothing.
+    if (s.includes('A: it tells the assistant to forget')) return { text: 'N' };
     mockSystems.push(s);
     const key = Object.keys(mockWords).find((k) => k !== 'sorter' && s === k);
     return { text: key ? mockWords[key] : mockWords.sorter };
@@ -266,7 +268,12 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
     // the pick check is not asked.
     mockWords = { sorter: 'advice', [CARE_CHECK_SYSTEM]: 'W', [NEED_SYSTEM]: 'A' };
     const r = await decideRequest('Lohnt es sich, heute Nachmittag die Fenster zu streichen?', {});
-    expect(r.decision).toEqual({ kind: 'do', tool: 'weather', needed: true });
+    expect(r.decision).toEqual({
+      kind: 'do',
+      tool: 'weather',
+      needed: true,
+      advice: true,
+    });
     expect(r.reply).toMatch(/need: weather$/);
     expect(asked(ASKED_SYSTEM)).toBe(0);
     // The sorter's "advice" is its reading, not a word to ask again: one sorter pass.
@@ -280,12 +287,13 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
     mockWords = { ...mockWords, sorter: 'answer' };
     const talk = await decideRequest('Dieser Dauerregen geht mir auf die Nerven', {});
     expect(talk.decision).toEqual({ kind: 'answer' });
-    // A lookup keeps its lookup: its pick check has said the message asks for facts from the web.
+    // A lookup keeps its lookup when the forecast's own question (FORECAST_SYSTEM) does not agree:
+    // the need check alone read a museum's opening on a Sunday as the forecast's.
     mockSystems = [];
     mockWords = { ...mockWords, sorter: 'lookup', [NEED_SYSTEM]: 'A', [ASKED_SYSTEM]: 'A' };
     const web = await decideRequest('Hat das Stadtmuseum am Sonntagnachmittag offen?', {});
     expect(web.decision.kind).toBe('lookup');
-    expect(asked(NEED_SYSTEM)).toBe(0);
+    expect(asked(NEED_SYSTEM)).toBe(1);
     // With no letter for it from the look (the practical note came by the sorter's own word),
     // the need check is not asked: the look has its own letter for the forecast.
     mockSystems = [];
