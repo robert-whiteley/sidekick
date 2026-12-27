@@ -160,7 +160,7 @@ export function cameraNotice(e: CameraEvent): NoticeDraft | null {
       return {
         key: 'camera-lost',
         kind: 'info',
-        text: 'The live camera could not start: the camera is in use by another app or not available. Live is off; try again in a moment.',
+        text: 'The live camera could not start: the camera is in use by another app or not available. Seeing is off; try again in a moment.',
       };
     return {
       key: 'camera-lost',

@@ -1,6 +1,8 @@
 /** Dutch. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
   'No alarm is set.': 'Er staat geen wekker.',
+  'The download has stalled. Sidekick keeps trying.':
+    'De download staat stil. Sidekick blijft het proberen.',
   'To set one, say the time.': 'Zeg een tijd om er een te zetten.',
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'Dat heb ik niet gedaan: er is niets ingesteld, verstuurd of gewijzigd. Probeer het anders te zeggen.',
@@ -1054,7 +1056,7 @@ const table: Record<string, string> = {
     'Server voor uitgaande mail (SMTP), als die anders is',
   'Paste the app password': 'Plak het app-wachtwoord',
   'Sidekick connects to the servers you type below and to nothing else, always encrypted, and only while you ask. Your mail is read on this phone and is not kept; the password stays in the secure keystore, not in exports or backups. Nothing is sent or saved to your mailbox until you tap Send or Save to Drafts on the card showing the mail.':
-    'Sidekick maakt alleen verbinding met de servers die je hieronder invult, altijd versleuteld en alleen als je het vraagt. Je mail wordt op deze telefoon gelezen en niet bewaard; het wachtwoord blijft in de beveiligde sleutelopslag, niet in exports of back-ups. Er wordt niets naar je mailbox gestuurd of opgeslagen tot je op de kaart met de mail op Verzenden of Opslaan als concept tikt.',
+    'Sidekick maakt alleen verbinding met de servers die je hieronder invult, altijd versleuteld en alleen als je het vraagt. Je mail wordt op deze telefoon gelezen en niet bewaard; het wachtwoord blijft in de beveiligde sleutelopslag, niet in exports of back-ups. Er wordt niets naar je mailbox gestuurd of opgeslagen tot je op de kaart met de mail op Versturen of Opslaan als concept tikt.',
   'The mail settings and password were removed from this phone.':
     'De mailinstellingen en het wachtwoord zijn van deze telefoon verwijderd.',
   'Use an app password made in your mail account’s security page, not your main password. Port 993 (SSL/TLS) is used for incoming mail unless you add another, such as imap.example.org:993; outgoing uses 465, or add :587 for STARTTLS.':
@@ -1075,6 +1077,7 @@ const table: Record<string, string> = {
     'Een bericht kan maximaal {n} foto’s en bestanden bevatten.',
   'About “{subject}”': 'Over ‘{subject}’',
   'Adding in {n} s': 'Toevoegen over {n} s',
+  'Saving in {n} s': 'Opslaan over {n} s',
   'Allow the camera to capture.': 'Geef de camera toestemming om op te nemen.',
   'Answer ready': 'Antwoord klaar',
   'Answer: {text}': 'Antwoord: {text}',
@@ -1137,6 +1140,12 @@ const table: Record<string, string> = {
   'From your memory · {label}': 'Uit je geheugen · {label}',
   'Front camera': 'Camera voorkant',
   'Getting ready, sends by itself': 'Wordt voorbereid, verstuurt vanzelf',
+  'Getting ready…': 'Wordt voorbereid…',
+  'Getting ready, about {n} s…': 'Wordt voorbereid, nog ongeveer {n} s…',
+  'Thinking…': 'Denkt na…',
+  'Loading the model…': 'Model wordt geladen…',
+  'Loading model…': 'Model wordt geladen…',
+  'Testing {chip} (first run only)…': '{chip} wordt getest (alleen de eerste keer)…',
   'How can I help?': 'Waarmee kan ik helpen?',
   'I couldn’t make the file.': 'Ik kon het bestand niet maken.',
   'I couldn’t read that to answer. Try sending it again.':
@@ -1400,9 +1409,9 @@ const table: Record<string, string> = {
   'An iPhone doesn’t let an app read the sound of another app or of a call, so I can’t subtitle what the phone is playing. Live captions can show what the microphone hears, so play it out loud next to the phone.':
     'Een iPhone laat een app het geluid van een andere app of van een gesprek niet lezen, dus ik kan niet ondertitelen wat de telefoon afspeelt. Live ondertitels kunnen tonen wat de microfoon hoort, dus speel het hardop af naast de telefoon.',
   'Android asks before Sidekick may read what the phone is playing. You said no, so subtitles are off. Tap Start to be asked again.':
-    'Android vraagt of Sidekick mag lezen wat de telefoon afspeelt. Je zei nee, dus ondertitels staan uit. Tik op Start om het opnieuw te worden gevraagd.',
+    'Android vraagt of Sidekick mag lezen wat de telefoon afspeelt. Je zei nee, dus ondertitels staan uit. Tik op Starten om het opnieuw te worden gevraagd.',
   'Android gives the phone’s playing sound only to apps with the microphone permission. Allow the microphone for Sidekick, then tap Start.':
-    'Android geeft het geluid dat de telefoon afspeelt alleen aan apps met microfoontoestemming. Geef Sidekick toegang tot de microfoon en tik dan op Start.',
+    'Android geeft het geluid dat de telefoon afspeelt alleen aan apps met microfoontoestemming. Geef Sidekick toegang tot de microfoon en tik dan op Starten.',
   'Android only': 'Alleen Android',
   'Android’s Alarms & reminders permission, so nothing runs late.':
     'De Android-toestemming ‘Wekkers en herinneringen’, zodat niets te laat gebeurt.',
@@ -1762,6 +1771,8 @@ const table: Record<string, string> = {
   'Ask Sidekick about this page': 'Vraag Sidekick over deze pagina',
   'Tap a result and I will read it for you.': 'Tik op een resultaat en ik lees het voor je.',
   'Reading this page for your question…': 'Ik lees deze pagina voor je vraag…',
+  'This page asks for a check. You can complete it here yourself, or close this window and carry on without the web answer.':
+    'Deze pagina vraagt om een controle. Je kunt die hier zelf uitvoeren, of dit venster sluiten en verdergaan zonder het antwoord van het web.',
   'This page asks for a check. Go back and open another result.':
     'Deze pagina vraagt om een controle. Ga terug en open een ander resultaat.',
   'Your question about this page': 'Je vraag over deze pagina',
@@ -1794,6 +1805,16 @@ const table: Record<string, string> = {
   'Pictures in answers': 'Afbeeldingen bij antwoorden',
   'Show the picture of the Wikipedia article an answer used, with its author and licence (Online lookup on; off saves data).':
     'Toont de afbeelding van het Wikipedia-artikel dat een antwoord gebruikte, met maker en licentie (online zoeken aan; uit bespaart data).',
+  'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Seeing on in Context (top right), then ask again.':
+    'De live camera staat uit, dus ik kan nu niets zien. Tik op de cameraknop om een foto te maken, of zet ‘Zien’ aan onder ‘Context’ (rechtsboven) en vraag het dan opnieuw.',
+  'Switch Seeing on in Context (top right) to turn the camera on.':
+    'Zet ‘Zien’ aan onder ‘Context’ (rechtsboven) om de camera aan te zetten.',
+  'Switch Seeing on in Context (top right) so I can see.':
+    'Zet ‘Zien’ aan onder ‘Context’ (rechtsboven) zodat ik iets kan zien.',
+  'On iPhone the live camera works while Sidekick is open: switch Seeing on in Context (top right), then ask what it sees or ask it to watch for something. iPhone apps can’t film in the background, so nothing is recorded while it is closed and there is no video; what the camera saw while open is kept as pictures in your memory (not while Off the record). A photo you take is kept if Remember photos is on.':
+    'Op de iPhone werkt de live camera zolang Sidekick open is: zet ‘Zien’ aan onder ‘Context’ (rechtsboven) en vraag dan wat hij ziet of laat hem op iets letten. iPhone-apps kunnen niet op de achtergrond filmen, dus er wordt niets opgenomen zolang de app dicht is en er is geen video; wat de camera zag terwijl de app open was, blijft als afbeeldingen in je geheugen (niet bij ‘Vertrouwelijk’). Een foto die je maakt, wordt bewaard als ‘Foto’s onthouden’ aanstaat.',
+  'This iPhone has too little memory to watch with the camera while I answer. Ask what I see instead, with Seeing on in Context.':
+    'Deze iPhone heeft te weinig geheugen om met de camera op iets te letten terwijl ik antwoord. Vraag in plaats daarvan wat ik zie, met ‘Zien’ aan onder ‘Context’.',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     'Ik help niet om uit te zoeken waar een privépersoon woont, of om andere privégegevens van iemand te vinden. Ik heb er niet naar gezocht.',
   'I couldn’t check that search, so I haven’t sent it. Please ask again.':
@@ -1803,6 +1824,10 @@ const table: Record<string, string> = {
     'Over bekende mensen zou ik kunnen antwoorden met de Wikipedia-download in Instellingen → Offline kennis.',
   '{name} is in your contacts, with no address saved.':
     '{name} staat in je contacten, maar zonder opgeslagen adres.',
+  'It won’t go back by itself at {time}. Switch it back yourself, or ask me for a reminder.':
+    'Dit gaat om {time} niet vanzelf terug. Zet het zelf terug of vraag me om een herinnering.',
+  'Your phone hides what some notifications say from me ({apps}). Open the app to read them.':
+    'Je telefoon verbergt voor mij wat er in sommige meldingen staat ({apps}). Open de app om ze te lezen.',
   'every day': 'elke dag',
   'Monday to Friday': 'maandag tot en met vrijdag',
   'every month': 'elke maand',
@@ -1812,6 +1837,15 @@ const table: Record<string, string> = {
   'first {when}': 'eerste keer {when}',
   'Sends {when}': 'Wordt verzonden: {when}',
   'no day or time, so I won’t remind you': 'geen dag of tijd, dus ik herinner je er niet aan',
+  'This version of Sidekick can’t see your call history.':
+    'Deze versie van Sidekick kan je belgeschiedenis niet zien.',
+  'With notification access, under Settings → Connections → Notifications, I can read out missed-call notifications. Your Phone app has the full list.':
+    'Met toegang tot meldingen (Instellingen → Verbindingen → Meldingen) kan ik meldingen van gemiste oproepen voorlezen. De volledige lijst staat in je Telefoon-app.',
+  'I see no notification from your phone app that answers this. Your Phone app has the full list.':
+    'Ik zie geen melding van je telefoonapp die dit beantwoordt. De volledige lijst staat in je Telefoon-app.',
+  'Your phone app’s notifications show:': 'De meldingen van je telefoonapp tonen:',
+  'This version of Sidekick can’t see your call history, so I can’t tell who rang last. Tell me who to call.':
+    'Deze versie van Sidekick kan je belgeschiedenis niet zien, dus ik weet niet wie het laatst belde. Zeg me wie ik moet bellen.',
 };
 
 export default table;

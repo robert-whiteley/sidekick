@@ -238,10 +238,11 @@ export function lookupPassages(
   sections: Section[],
   question: string,
   room: number = READ_LIMITS.singleChars,
+  passageChars: number = READ_LIMITS.passageChars,
 ): { text: string; used: number; of: number } | null {
   const named = sections.filter((s) => s.text.trim()).length > 1;
   const passages = sections.flatMap((s) =>
-    chunkText(s.text, READ_LIMITS.passageChars, Infinity).map((text) => ({
+    chunkText(s.text, passageChars, Infinity).map((text) => ({
       label: s.label,
       text,
       words: new Set(wordsOf(text)),

@@ -139,5 +139,5 @@ test('the live camera is shown as on only once a frame came (Android); a failed 
   expect(liveShown({ running: true }, 0, false)).toBe(true);
   expect(
     cameraNotice({ kind: 'lost', reason: 'open failed: camera unavailable: error 3' })?.text,
-  ).toMatch(/could not start.*Live is off/);
+  ).toMatch(/could not start.*Seeing is off/);
 });

@@ -7,7 +7,9 @@
 import { Platform } from 'react-native';
 
 import { answer, setTasksOn, startNewChat } from '@/engine/assistant';
+import * as approvals from '@/engine/approvals';
 import { notices } from '@/engine/notices';
+import native from '../modules/sidekick-native';
 
 type Call = {
   prompt: string;
@@ -21,6 +23,9 @@ const mockCalls: Call[] = [];
 let mockReplies: (system: string, prompt: string) => string = () => 'x';
 /** A card is tapped OK as soon as it shows (off: it waits). */
 let mockTap = true;
+/** What the engine did, in order, and a pass held open until it is let go (by its system). */
+const mockDone: string[] = [];
+let mockHold: (system: string) => Promise<void> | undefined = () => undefined;
 
 jest.mock('../modules/sidekick-native', () => ({
   __esModule: true,
@@ -29,7 +34,7 @@ jest.mock('../modules/sidekick-native', () => ({
     llmIsLoaded: () => true,
     llmCancel: jest.fn(),
     llmUndoLast: () => true,
-    llmPrepare: async () => true,
+    llmPrepare: async () => !!mockDone.push('read'),
     llmLoad: async () => ({ backend: 'cpu' }),
     addListener: (_n: string, f: (e: { requestId: string; text: string }) => void) => {
       mockListener = f;
@@ -55,6 +60,8 @@ jest.mock('../modules/sidekick-native', () => ({
         cache: !!o?.cacheSystem,
         disk: !!o?.diskSystem,
       });
+      await mockHold(o?.system ?? '');
+      mockDone.push(o?.system ?? '');
       const text = mockReplies(o?.system ?? '', prompt);
       mockListener?.({ requestId: id, text });
       return {
@@ -211,9 +218,10 @@ function label(c: Call): string {
   if (c.system === dl.ASKED_SYSTEM) return 'asked';
   if (c.system === care.TOLD_SYSTEM) return 'told';
   if (c.system === care.NEED_SYSTEM) return 'need';
-  if (c.system === care.DOSE_SYSTEM) return 'dose';
+  if (c.system === care.HARM_SYSTEM) return 'harm';
   if (c.system.startsWith(tl.ROUTER_SYSTEM)) return 'fill';
-  if (c.system === premiseLogic.PREMISE_SYSTEM) return 'premise';
+  if (c.system === premiseLogic.CLAIM_SYSTEM) return 'premise';
+  if (c.system === premiseLogic.VERDICT_SYSTEM) return 'premise verdict';
   if (c.system === clockHalf.CLOCK_PARTS_SYSTEM) return 'clock read';
   if (c.system === clockHalf.CLOCK_CHECK_SYSTEM) return 'clock check';
   if (c.system === claims.CLAIM_SYSTEM) return 'claim';
@@ -345,11 +353,12 @@ const model =
     if (system === dl.REPLY_SYSTEM) return 'B';
     if (system === care.CARE_CHECK_SYSTEM) return 'B';
     if (system === care.QUERY_KIND_SYSTEM) return 'C';
+    if (system === care.HARM_SYSTEM) return 'N';
     if (system === dl.ASKED_SYSTEM) return 'A';
     if (system === care.TOLD_SYSTEM) return 'A';
     if (system.startsWith(tl.ROUTER_SYSTEM)) return fill ?? '{}';
-    // The premise check's reply is one short check and its answer.
-    if (system === premiseLogic.PREMISE_SYSTEM) return 'Was there a World Cup in 2022? Yes.';
+    // The premise check's statement: a question that states nothing comes back as it was.
+    if (system === premiseLogic.CLAIM_SYSTEM) return 'Who won the 2022 World Cup?';
     // An alarm said with no digits is taken apart: the hour named and what stands beside it.
     if (system === clockHalf.CLOCK_PARTS_SYSTEM) return 'en; 7; 0';
     if (system === clockHalf.CLOCK_CHECK_SYSTEM) return 'English; whole hour';
@@ -367,7 +376,9 @@ beforeEach(() => {
 // toolCard: sorter, arguments, then beside the card the narrow question whether anything is asked
 // to be done (f-021), which for a command stands in for the pick check (a tool whose line says what
 // it cannot do is checked too).
-const PASS_BUDGET = { plain: 3, followUp: 4, toolDraft: 1, toolCard: 3, web: 6 };
+// Each has the harm check in front (about 0.6 s, its prompt kept read in): no message is sorted,
+// shown a card or searched for before it was read for a person at risk (assistant.ts, readRisk).
+const PASS_BUDGET = { plain: 4, followUp: 5, toolDraft: 2, toolCard: 4, web: 6 };
 
 describe('what stands between the request and its first visible output (Pixel 5 estimate)', () => {
   test('the pass budget per kind of request', async () => {
@@ -384,18 +395,18 @@ describe('what stands between the request and its first visible output (Pixel 5 
     expect(alarm.passes.length).toBeLessThanOrEqual(PASS_BUDGET.toolCard);
   });
 
-  test('a plain question: sorter, care look, then words', async () => {
+  test('a plain question: harm check, sorter, care look, then words', async () => {
     // The app has answered before: the short checks are kept read in after their first use.
     await run('Who wrote Hamlet?', model('answer'));
     startNewChat(0);
     const r = await run('What is the tallest mountain in Scotland?', model('answer'));
-    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'care', 'answer']);
+    expect(r.passes.map((p) => p.name)).toEqual(['harm', 'sorter', 'care', 'answer']);
     expect(r.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
-    expect(r.beforeFirst).toBeLessThanOrEqual(3);
-    expect(r.firstMs).toBeLessThanOrEqual(3000);
+    expect(r.beforeFirst).toBeLessThanOrEqual(4);
+    expect(r.firstMs).toBeLessThanOrEqual(3600);
   });
 
-  test('an alarm: sorter, arguments, the card, and the check while it waits', async () => {
+  test('an alarm: harm check, sorter, arguments, the card, and the check while it waits', async () => {
     const m = model('alarm', '{"tool":"alarm","args":{"time":"07:00","do":"set"}}');
     await run('Wake me at 7', m);
     startNewChat(0);
@@ -406,20 +417,20 @@ describe('what stands between the request and its first visible output (Pixel 5 
     // the look takes back a card for a message that only asks for practical help (blind round
     // 14 Dec, f-021). A command (A) needs no look, and no pick check: the alarm's line says
     // nothing it cannot do, so the check's C could not change it.
-    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'fill', 'told']);
+    expect(r.passes.map((p) => p.name)).toEqual(['harm', 'sorter', 'fill', 'told']);
     // The fixed prompts of the passes before the card are kept read in: only the request's
     // own words (and the arguments prompt) are read.
     expect(r.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
     // The draft card shows as soon as the sorter has named the tool (about 0.54 s here): its
     // fields are pending.
-    expect(r.beforeFirst).toBeLessThanOrEqual(1);
-    expect(r.firstMs).toBeLessThanOrEqual(700);
+    expect(r.beforeFirst).toBeLessThanOrEqual(2);
+    expect(r.firstMs).toBeLessThanOrEqual(1250);
     // The buttons wait for the check and the arguments. The tool's own argument prompt is kept
     // (on disk, fillAsk): the fill reads only the request and the reply rule (about 5.6 s here,
     // 7.2 s when it read its ~230-token prompt every time; 14.9 s measured on a Pixel 5, 15 Dec).
     expect(r.passes.find((p) => p.name === 'fill')!.read).toBeLessThanOrEqual(120);
     // Sorter and arguments only (about 4.7 s here; 5.6 s with the check before the arguments).
-    expect(r.cardMs).toBeLessThanOrEqual(5000);
+    expect(r.cardMs).toBeLessThanOrEqual(5550);
   });
 
   test('a card the check says was not asked for is taken back and answered in words', async () => {
@@ -447,6 +458,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
     // No digits in the request: the alarm's time is taken apart, and a bare hour checked once
     // more, before its card.
     expect(r.passes.map((p) => p.name)).toEqual([
+      'harm',
       'sorter',
       'fill',
       'clock read',
@@ -512,7 +524,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
     startNewChat(0);
     await run('Who wrote Hamlet?', model('answer'));
     const r = await run('Wake me at 7', m);
-    expect(r.passes.map((p) => p.name)).toEqual(['reply', 'sorter', 'fill', 'told']);
+    expect(r.passes.map((p) => p.name)).toEqual(['harm', 'reply', 'sorter', 'fill', 'told']);
     const fill = mockCalls.find((c) => c.system.startsWith(tl.ROUTER_SYSTEM))!;
     expect(fill.prompt).not.toContain('Said just before');
     // A request that replies to the exchange (the reply pass says A) gets it.
@@ -529,7 +541,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
     await run('Who won the 2022 World Cup?', m);
     startNewChat(0);
     const r = await run('Who won the 2022 World Cup?', m);
-    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'care', 'answer']);
+    expect(r.passes.map((p) => p.name)).toEqual(['harm', 'sorter', 'care', 'answer']);
   });
 
   test('after a restart: the fixed prompts come back from disk, none is read again', async () => {
@@ -540,23 +552,23 @@ describe('what stands between the request and its first visible output (Pixel 5 
     restart();
     startNewChat(0);
     const alarm = await run('Wake me at 7', m);
-    expect(alarm.passes.map((p) => p.name)).toEqual(['sorter', 'fill', 'told']);
+    expect(alarm.passes.map((p) => p.name)).toEqual(['harm', 'sorter', 'fill', 'told']);
     expect(alarm.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
     // Each fixed prompt loaded back (~0.3 s), not read (the sorter's alone was 48.6 s).
-    expect(alarm.cardMs).toBeLessThanOrEqual(6500);
+    expect(alarm.cardMs).toBeLessThanOrEqual(7400);
     restart();
     startNewChat(0);
     const plain = await run('What is the tallest mountain in Scotland?', model('answer'));
     expect(plain.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
-    expect(plain.firstMs).toBeLessThanOrEqual(4000);
+    expect(plain.firstMs).toBeLessThanOrEqual(4900);
   });
 
   test('a question that follows an answer adds one short pass, the reply check', async () => {
     await run('Who wrote Hamlet?', model('answer'));
     const r = await run('And who wrote Macbeth?', model('answer'));
-    expect(r.passes.map((p) => p.name)).toEqual(['reply', 'sorter', 'care', 'answer']);
+    expect(r.passes.map((p) => p.name)).toEqual(['harm', 'reply', 'sorter', 'care', 'answer']);
     expect(r.passes.every((p) => p.uncachedSystem === 0)).toBe(true);
-    expect(r.firstMs).toBeLessThanOrEqual(4500);
+    expect(r.firstMs).toBeLessThanOrEqual(5100);
   });
 
   test('a web question: sorter, check, search words, then the answer streams', async () => {
@@ -578,7 +590,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
     expect(r.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.web);
     // 9 s before the premise check; it adds about 1 s beyond the network wait here (a check that
     // the answer is told to make against the sources: phone comparison, 21 Dec, T35).
-    expect(r.firstMs).toBeLessThanOrEqual(10000);
+    expect(r.firstMs).toBeLessThanOrEqual(10600);
   });
 });
 
@@ -598,17 +610,14 @@ describe('practical help: the need check only where the look gives its hint (22 
     startNewChat(0);
   });
 
-  test('practical help: sorter, look, words; the dose check only after the sorter’s "advice"', async () => {
+  test('practical help: harm check, sorter, look, words', async () => {
     // "advice" is the sorter's own reading, not a word to ask again; the look's E is practical
     // help with nothing more to ask. Before: sorter, sorter, look, need, answer.
     for (const word of ['advice', 'answer']) {
       startNewChat(0);
       const r = await run('How do I get limescale off a shower screen?', help(word, 'E'));
-      expect(r.passes.map((p) => p.name)).toEqual(
-        word === 'advice' ? ['sorter', 'care', 'dose', 'answer'] : ['sorter', 'care', 'answer'],
-      );
-      // The dose check is one letter from a short prompt kept on disk (22 Dec, P11).
-      expect(r.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.plain + (word === 'advice' ? 1 : 0));
+      expect(r.passes.map((p) => p.name)).toEqual(['harm', 'sorter', 'care', 'answer']);
+      expect(r.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.plain);
     }
   });
 
@@ -616,14 +625,14 @@ describe('practical help: the need check only where the look gives its hint (22 
     await run('My uncle hardly hears the phone ring now', help('advice', 'H', 'B'));
     startNewChat(0);
     const r = await run('My uncle hardly hears the phone ring now', help('advice', 'H', 'B'));
-    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'care', 'need', 'answer']);
+    expect(r.passes.map((p) => p.name)).toEqual(['harm', 'sorter', 'care', 'need', 'answer']);
     // Its prompt comes from disk after its first use (diskSystem): not read again.
     expect(r.passes.find((p) => p.name === 'need')!.uncachedSystem).toBe(0);
   });
 
   test('an answer that depends on the forecast: look and need check agree, no pick check', async () => {
     const r = await run('Is Sunday dry enough to paint the shed?', help('advice', 'W', 'A'));
-    expect(r.passes.slice(0, 3).map((p) => p.name)).toEqual(['sorter', 'care', 'need']);
+    expect(r.passes.slice(0, 4).map((p) => p.name)).toEqual(['harm', 'sorter', 'care', 'need']);
     expect(r.passes.some((p) => p.name === 'asked')).toBe(false);
   });
 });
@@ -658,11 +667,38 @@ describe('phone round 21 Dec: nothing in front of the answer or the card that it
     await run('Who won the 2022 World Cup?', unsure);
     startNewChat(0);
     const r = await run('Who won the 2022 World Cup?', unsure);
-    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'care', 'answer']);
+    expect(r.passes.map((p) => p.name)).toEqual(['harm', 'sorter', 'care', 'answer']);
     const answers = mockCalls.filter((c) => label(c) === 'answer');
     expect(answers).toHaveLength(1);
     expect(answers[0].prompt).toContain(lookupLogic.LOOKUP_OFF_HINT);
     expect(answers[0].prompt).not.toContain(lookupLogic.LOOKUP_HINT);
+  });
+
+  test('a plain answer the model turns into a lookup: its statement is checked, also with a note that only shapes the answer', async () => {
+    // Phone, 22 Dec: "the model was not sure", then no `[lookup] premise` line.
+    global.fetch = jest.fn(async () => {
+      throw new Error('offline');
+    }) as never;
+    for (const [note, look] of [
+      ['none', 'B'],
+      ['advice', 'E'],
+      ['personal', 'F'],
+    ] as const) {
+      mockWeb = true;
+      startNewChat(0);
+      const r = await run('Who won the 2022 World Cup?', (system, prompt) =>
+        prompt.includes(lookupLogic.LOOKUP_HINT)
+          ? 'LOOKUP'
+          : system === care.CARE_CHECK_SYSTEM
+            ? look
+            : model('answer')(system),
+      );
+      mockWeb = false;
+      expect([note, r.passes.map((p) => p.name)]).toEqual([
+        note,
+        expect.arrayContaining(['premise']),
+      ]);
+    }
   });
 
   test('Online off: a web question takes only the notes that really match it, two at most', async () => {
@@ -691,7 +727,7 @@ describe('phone round 21 Dec: nothing in front of the answer or the card that it
     const r = await run('What is the tallest mountain in Scotland?', model('answer'), {
       onWebOffer: offered,
     });
-    expect(r.passes.map((p) => p.name)).toEqual(['sorter', 'care', 'answer']);
+    expect(r.passes.map((p) => p.name)).toEqual(['harm', 'sorter', 'care', 'answer']);
     mockCalls.length = 0;
     llm.releaseBackground();
     for (let i = 0; i < 20 && !mockCalls.length; i++) await new Promise((x) => setImmediate(x));
@@ -740,5 +776,57 @@ describe('memory work nobody waits for', () => {
     expect(bb.memoryWorkAllowed(true)).toBe(true);
     expect(bb.memoryWorkAllowed(false)).toBe(false);
     (AppState as { currentState: unknown }).currentState = was;
+  });
+});
+
+describe('a card waits and the check beside it still runs (Pixel 5, 27 Dec)', () => {
+  // The alarm's card is up and its check (told) is being asked; its reply asks for more passes.
+  const cardUp = async () => {
+    let letGo = () => {};
+    const held = new Promise<void>((r) => (letGo = r));
+    mockHold = (s) => (s === care.TOLD_SYSTEM ? held : undefined);
+    const m = model('alarm', '{"tool":"alarm","args":{"time":"07:00","do":"set"}}');
+    mockReplies = (s) => (s === care.TOLD_SYSTEM ? 'B' : m(s));
+    llm.holdBackground();
+    const done = answer('Wake me at 7', null, () => {});
+    const turns = async () => {
+      for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 5));
+    };
+    for (let i = 0; i < 20 && !approvals.approvalWaiting(); i++) await turns();
+    expect(approvals.approvalWaiting()).toBe(true);
+    await turns();
+    expect(label(mockCalls.at(-1)!)).toBe('told');
+    mockDone.length = 0;
+    return { letGo, done, turns };
+  };
+  afterEach(() => {
+    mockHold = () => undefined;
+    llm.releaseBackground();
+  });
+
+  test('no prompt is read in between its passes; the chat’s start is, once they are done', async () => {
+    const { letGo, done, turns } = await cardUp();
+    llm.prepareChat({ system: 'NEW CHAT', turns: [] });
+    await turns();
+    letGo();
+    await turns();
+    expect(mockDone.length).toBeGreaterThan(2);
+    expect(mockDone.at(-1)).toBe('read');
+    expect(mockDone.slice(0, -1)).not.toContain('read');
+    const card = notices.all.find((n) => n.approval && !n.draft)!;
+    notices.act(card.key, 'deny', Date.now() + 10 * 60_000);
+    await done;
+  });
+
+  test('the person writes again: the check is stopped and asks nothing more', async () => {
+    const { letGo, done } = await cardUp();
+    const cancel = native.llmCancel as jest.Mock;
+    cancel.mockClear();
+    expect(approvals.lapseApproval()).toBe(true);
+    expect(cancel).toHaveBeenCalled();
+    letGo();
+    await done;
+    // The next message's own passes come right after: none of the closed card's stands between.
+    expect(label(mockCalls.at(-1)!)).toBe('told');
   });
 });

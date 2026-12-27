@@ -73,6 +73,7 @@ import {
   REGISTRY,
   type SectionId,
 } from './settings-registry';
+import { switchOfTime } from './time-setting-logic';
 import type { KeepKind } from './storage';
 import {
   diskSpace,
@@ -546,9 +547,20 @@ const cardKey = (id: string) => `setting:${id}:${Date.now()}:${seq++}`;
 
 /** After a change that couldn't be made from a card, say why in the chat. */
 const report = (key: string, why: string | null, done: string) =>
-  notices.post({ key: `${key}:done`, kind: 'info', text: why ?? done, fadeMs: 10_000 });
+  notices.post({
+    key: `${key}:${why ? 'failed' : 'done'}`,
+    kind: 'info',
+    text: why ?? done,
+    fadeMs: 10_000,
+  });
 
-function postUndo(d: SettingDef, plan: Extract<SettingPlan, { kind: 'change' }>, quiet = false) {
+function postUndo(
+  d: SettingDef,
+  plan: Extract<SettingPlan, { kind: 'change' }>,
+  quiet = false,
+  /** What came on with the change, turned off again with it. */
+  also?: SettingDef,
+) {
   // The only feedback of a quiet change: "Online lookup: Off", gone by itself, Undo if possible.
   const line = quiet
     ? d.type === 'action'
@@ -574,6 +586,7 @@ function postUndo(d: SettingDef, plan: Extract<SettingPlan, { kind: 'change' }>,
   if (risk === 'destructive') return quiet ? void chip() : undefined;
   const key = cardKey(d.id);
   const undo = () => {
+    if (also) void apply(also, false);
     if (risk === 'critical') {
       const again = planSetting(d, 'set', back, plan.next, ctx(), runtimeChoices(d));
       if (again.kind === 'change') postApproval(d, again);
@@ -914,7 +927,7 @@ export function settingsGuide(section?: string, setting?: string): string {
       .map((d) => {
         const choices = (runtimeChoices(d) ?? []).map((c) => c.label).join(', ');
         return (
-          `${d.name} (Settings → ${SECTION_NAMES[d.section]}): ${d.desc}.` +
+          `${d.name} (More, top right → Settings → ${SECTION_NAMES[d.section]}): ${d.desc}.` +
           (d.detail ? ` ${d.detail}` : '') +
           (d.type === 'action' ? ' It is an action, done when asked.' : ` Now: ${value(d)}.`) +
           (choices ? ` Choices: ${choices}.` : '')
@@ -1069,6 +1082,16 @@ async function runSettingTool(
     case 'normal': {
       const why = await apply(d, plan.next, plan.item);
       if (why) return why;
+      // The start or end of hours that are off would change nothing: their switch comes on with
+      // it, and both are said.
+      const sw = switchOfTime(d);
+      if (sw && currentValue(sw) !== true && changeRisk(sw, true, false) === 'normal') {
+        if (!(await apply(sw, true))) {
+          plan.text = `${plan.text} ${describeLine(sw, true)}.`;
+          postUndo(d, plan, false, sw);
+          return plan.text;
+        }
+      }
       // Self-evident unless the setting has its own words to say (a page it opened, steps).
       out.quiet = d.done === undefined;
       postUndo(d, plan, out.quiet);

@@ -184,6 +184,39 @@ class KvPersistTest {
     }
   }
 
+  /**
+   * Pixel 5, 27 Dec: the four prompts read at the start and 34 checks filled the room there was, so
+   * each start read the last three again and an alarm's argument prompt never stayed. Sizes about
+   * as on the phone (38 KB a token); nothing named and none of a dozen tools' may go.
+   */
+  @Test
+  fun everyFixedPromptAndADozenToolsStayAcrossRestarts() {
+    val dir = java.nio.file.Files.createTempDirectory("kv").toFile()
+    val mb = 1024L * 1024
+    var clock = 1_000_000L
+    try {
+      val fixed = listOf("sorter" to 145L, "asked" to 52L) + (1..36).map { "check$it" to 16L }
+      val tools = (1..12).map { "fill$it" to 10L }
+      val first = fixed.map { KvPersist.file(dir, it.first).name }
+      fun readIn(name: String, size: Long): String {
+        clock += 60_000
+        val f = KvPersist.file(dir, name)
+        val before = f.isFile
+        val modified = f.lastModified()
+        // Only its length counts: a file with no blocks written.
+        if (!before) java.io.RandomAccessFile(f, "rw").use { it.setLength(size * mb) }.also { f.setLastModified(clock) }
+        val outcome = KvPersist.outcome(before, modified, f)
+        KvPersist.touch(f, clock)
+        KvPersist.prune(dir, keep = f, maxSideBytes = KvPersist.budget(80_000 * mb, KvPersist.sideBytes(dir)), first = first)
+        return outcome
+      }
+      for (p in fixed + tools) readIn(p.first, p.second)
+      for (start in 1..2) assertEquals(setOf("restored"), (fixed + tools).map { readIn(it.first, it.second) }.toSet())
+    } finally {
+      dir.deleteRecursively()
+    }
+  }
+
   @Test
   fun aSavedStateThatChangedIsNeverUsed() {
     val dir = java.nio.file.Files.createTempDirectory("kv").toFile()

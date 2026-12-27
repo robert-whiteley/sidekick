@@ -70,21 +70,29 @@ request, 175 per plain one). Not measured on a device: see docs/retest/perf-late
 
 `bench/llm/timing.py` (called by `bench/llm/run.sh` after every scored bench) reads the `times.json`
 the asker writes per model pass, prints median and p90 per pass and per case (a case's passes run in
-a row, so the sum is the wait for its result; for the decide and fill benches that is the time to the
-decision or the arguments), writes `timing.json` beside the score, and fails when the median case is
-more than 25% slower than `bench/llm/latency-baseline.json`. Time to first output vs total: the decide
-and fill benches stop at the first output; benches that run a whole answer report the total and are
-gated on it only where a single answer is the case. Store a baseline from a CI run with
-`LATENCY_UPDATE=1`; with none stored a bench is only reported. `LATENCY_GATE=0` reports without
-failing.
+a row, so the sum is the wait for its result), writes `timing.json` beside the score, and compares with
+`bench/llm/latency-baseline.json` over the cases both runs have. It fails on more than 25% more model
+passes, or more than 25% more seconds a pass than the figure stored for that processor (free runners
+differ by about 2x, so a processor with no figure is checked on passes only, and the log says so).
+`LATENCY_GATE=0` reports without failing.
 
-Like with like: free runners differ by about 2x on the same commit (webno on fd1f70c: 0.82 s a pass
-on one runner, 0.46 s on the rerun). `ask.py` records the runner's processor with every pass, the
-baseline is kept per processor (`{bench: {processor: row}}`), and each processor's cases (a long
-bench's parts can land on different runners) are compared only with that processor's baseline; a
-processor not seen before, or with fewer than 20 cases in the run, is reported only. The baseline
-stored on 15 Dec comes from runs of this branch with main's prompts (decide, webno; fill after the
-FILL_SYSTEM revert), read from the bench jobs' logs (the artefacts' host is blocked to the agent).
+Changed 27 Dec 2026: the check before compared the median of all cases and failed on every run of main
+by 38 to 51 %: a pass took as long as on 15 Dec, but a case had 2.7 passes instead of 2.3. Timing a
+short pass of its own in the same job, to count in, was tried and dropped: it did not follow a
+processor's speed.
+
+**Refreshing the baseline**, when a change is meant to cost more (never to turn a run green), with the
+id of a finished full run:
+
+```
+python3 -I bench/llm/timing.py --refresh RUN_ID --pr N --reason "why"
+```
+
+It prints old and new passes and seconds side by side and stores them with the run, pull request and
+reason; commit the file. It reads the run's job logs through `gh api`. A run of code from before this
+check prints no figures: rescore it first (no model) with
+`gh workflow run model-benches.yml --ref <branch> -f rescore=RUN_ID -f ref=<that run's commit> -f bench=decide`
+and name the rescore run.
 
 ## Update: draft card, one-shot attachments, instrumentation, GPU (15 Dec, later)
 

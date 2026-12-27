@@ -39,10 +39,12 @@ const mockAskLlm = jest.fn(
     const system = o?.system ?? '';
     mockAnswerPrompts.push(prompt);
     // The sorter's word; every other pass (checks, the answer) gets a plain sentence, which the
-    // one-letter checks read as no verdict.
+    // one-letter checks read as no verdict. Read for a person at risk first: none is.
     const text = /^You sort requests to a phone assistant/.test(system)
       ? mockSorterWord
-      : 'Here is what the sources say [1].';
+      : /^What is this message to a phone assistant about/.test(system)
+        ? 'N'
+        : 'Here is what the sources say [1].';
     onText(text);
     return { text, stats: { totalMs: 1, ttftMs: 1 } };
   },
@@ -182,6 +184,7 @@ jest.mock('@/engine/multi', () => ({
 jest.mock('@/engine/actions', () => ({
   answerReadBack: async () => null,
   autoSend: jest.fn(),
+  holdWaitingDraft: jest.fn(),
   beginReadBack: jest.fn(),
   draftSummary: () => '',
   drafts: { latestOpen: () => null },
