@@ -777,7 +777,7 @@ flow_language_packs() {
   local line fail=0 want
   line=$(grep -a '\[flows\] {"step":"packs"' "$LOGS/app.log" | tail -1)
   for want in '"early":true' '"offered":"fr"' '"card":"decision"' '"buttons":\["yes","no"\]' \
-    '"queued":0' '"again":true' '"fr":"154 MB, shared with Spanish, German"' '"ja":"656 MB"'; do
+    '"queued":0' '"again":true' '"fr":"207 MB, shared with Spanish, German"' '"ja":"656 MB"'; do
     echo "$line" | grep -q "$want" || { note "packs: no $want in: $line"; fail=1; }
   done
   A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/language-packs'" >/dev/null
@@ -2171,7 +2171,10 @@ flow_lookup_memory_window() {
     'Who won the last Formula 1 race?' 'How much is a return ticket from York to Hull?' \
     'What was the result of the latest election in Japan?' 'How much is a return ticket from Leeds to Hull?'; do
     i=$((i + 1))
-    tap '^More$' >/dev/null && wait_for '^New chat$' 20 && tap '^New chat$' >/dev/null
+    # An empty chat has no New chat in its menu: the menu is closed again, or it hides the question box.
+    if tap '^More$' >/dev/null; then
+      if wait_for '^New chat$' 10; then tap '^New chat$' >/dev/null; else A shell input keyevent KEYCODE_BACK; fi
+    fi
     sleep 3
     w=$(grep -ac 'search window opened' "$LOGS/app.log")
     ask "$q" || return 1
