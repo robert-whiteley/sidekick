@@ -729,7 +729,7 @@ describe('phone round 21 Dec: nothing in front of the answer or the card that it
       mockWeb = true;
       startNewChat(0);
       const r = await run('Who won the 2022 World Cup?', (system, prompt) =>
-        prompt.includes(lookupLogic.LOOKUP_HINT)
+        prompt.includes(lookupLogic.LOOKUP_NOW_HINT)
           ? 'LOOKUP'
           : system === care.CARE_CHECK_SYSTEM
             ? look
