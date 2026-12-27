@@ -109,7 +109,10 @@ object NotificationFilter {
    * a voicemail was listed among the new texts.
    */
   fun message(pkg: String, dialer: String?, hasStyle: Boolean, category: String?, messenger: Boolean): Boolean =
-    messenger || (pkg != dialer && pkg !in PHONE_PKGS && (hasStyle || category == CATEGORY_MESSAGE))
+    messenger || (!phoneApp(pkg, dialer) && (hasStyle || category == CATEGORY_MESSAGE))
+
+  /** True for the phone app in use ([dialer]) or Android's own telephony. */
+  fun phoneApp(pkg: String, dialer: String?): Boolean = pkg == dialer || pkg in PHONE_PKGS
 
   private const val CATEGORY_MESSAGE = "msg"
   private val PHONE_PKGS = setOf("com.android.phone", "com.android.server.telecom")

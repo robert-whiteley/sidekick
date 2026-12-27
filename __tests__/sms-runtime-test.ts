@@ -3,8 +3,10 @@ import { PermissionsAndroid, Platform } from 'react-native';
 import { drafts, planIntent, planTelephony, runAction } from '../src/engine/actions';
 import { runTool } from '../src/engine/tools';
 import { notices } from '../src/engine/notices';
+import { shownIntegration } from '../src/features/settings/connections-logic';
 import { setIntegrationsNative } from '../src/integrations/native';
 import { setPrefsStore, setSwitch } from '../src/integrations/prefs';
+import { integration } from '../src/integrations/registry';
 import { parseTimeRangeRules } from '../src/memory/time-range';
 
 const mockKv = new Map<string, string>();
@@ -271,4 +273,53 @@ it('calls without the role explain how to turn it on', async () => {
   const p = await calls(false);
   expect(p?.kind === 'reply' && p.text).toMatch(/digital assistant/);
   expect(native.callLog).not.toHaveBeenCalled();
+});
+
+describe('a build without the call log permission (every store release)', () => {
+  const none = 'This version of Sidekick can’t see your call history.';
+  beforeEach(() => {
+    status = {
+      declared: false,
+      assistant: false,
+      readSms: false,
+      sendSms: false,
+      callLog: false,
+    } as typeof status;
+  });
+
+  it('says so, never asks for the assistant role, and reads the phone app’s notifications', async () => {
+    native.messageThreads.mockImplementationOnce(() =>
+      JSON.stringify([
+        { sender: 'Missed call', text: 'Sam Taylor', at: T - 1000, phoneApp: true },
+        { sender: 'Mum', text: 'Lunch?', at: T - 1000 },
+      ]),
+    );
+    const p = await calls(false, 'today');
+    expect(p?.kind === 'reply' && p.text).toBe(
+      `${none} Your phone app’s notifications show:\nMissed call: Sam Taylor`,
+    );
+    expect(native.callLog).not.toHaveBeenCalled();
+    expect(notices.all.some((n) => n.key.startsWith('telephony'))).toBe(false);
+  });
+
+  it('claims no missed calls when no notification shows, or none may be read', async () => {
+    const empty = await calls(true);
+    expect(empty?.kind === 'reply' && empty.text).toMatch(/no notification from your phone app/);
+    native.notificationAccess.mockReturnValueOnce(false);
+    const closed = await calls(true);
+    expect(closed?.kind === 'reply' && closed.text).toMatch(/^This version.*With notification/);
+  });
+
+  it('cannot call back', async () => {
+    const p = await planTelephony({ type: 'callBack' }, now);
+    expect(p?.kind === 'reply' && p.text).toMatch(/can’t tell who rang last/);
+    expect(p?.kind === 'reply' && p.text).not.toMatch(/assistant/);
+  });
+});
+
+it('Phone calls offers no call history switch or assistant role without the permission', () => {
+  const calls_ = integration('calls')!;
+  expect(shownIntegration(calls_, true).switches.map((s) => s.id)).toEqual(['direct']);
+  expect(shownIntegration(calls_, true).access).toEqual([]);
+  expect(shownIntegration(calls_, false)).toBe(calls_);
 });

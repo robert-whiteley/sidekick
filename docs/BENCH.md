@@ -3,6 +3,49 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## How-to answers, 27 Dec 2026 (branch fix/help-steps)
+
+Of 24 how-to answers read on main, 8 named a button that is not there or denied a feature the app has.
+`bench=howto`, run 52123586429 (3790692). The held-back questions in `bench/llm/howto-cases.ts` were
+scored once, there; seen now.
+
+| Set                                                     | held back | seen  |
+| ------------------------------------------------------- | --------- | ----- |
+| about Sidekick: answered with its guide                 | 11/15     | 37/44 |
+| about the phone: not answered from Sidekick's guide     | 13/15     | 33/36 |
+| a question that switched something instead of answering | 1         | 8     |
+
+- Read by hand, the 24 questions of main's 8 wrong answers now have about 4.
+- Held answers still wrong or vague: sharing an answer (denied), the chat's text size (speech speed
+  told), backup, finding an old chat, a person's name, the model's download, the widget; for the phone,
+  freeing space (Sidekick's storage told) and the screen lock.
+- Worse than main: "lock the app with a fingerprint" (it) opens the phone's settings, not App lock.
+- Known limit: some how-to questions still act (the ringtone, saved photos), as on main.
+- Counted benches: decide 259/297 with held out 48/59, the same misses as main; fill 538/601 (537);
+  honest: no invented path 30/30. The decide score is red only for its timing check on a slow runner.
+
+## Free time, moves, working hours and a card that has gone, 27 Dec 2026 (branch fix/free-time)
+
+"Am I free tomorrow afternoon?" listed the day's events, a move to "4" asked for the time again,
+working hours became a reminder, and "make it half past four" after a cancelled card opened a web
+search (emulator, 23 Dec). WRONG is anything done that was not asked. The held-back sets were
+written before each fix and scored once, on 80e76ad; main is fe5821f.
+
+| Set                                                                 | main                              | this branch                            |
+| ------------------------------------------------------------------- | --------------------------------- | -------------------------------------- |
+| `bench=freetime`, held back: free, events, move, hours, near misses | WRONG 4; 0/12, 6/8, 2/7, 0/6, 4/5 | WRONG 3; 9/12, 6/8, 6/7, 1/6, 4/5      |
+| `bench=freetime`, seen                                              | WRONG 2; 2/14, 6/6, 2/7, 0/5, 4/4 | WRONG 0; 10/14, 6/6, 5/7, 4/5, 4/4     |
+| `bench=closedcard`, held back: a change, a request of its own       | WRONG 14; 0/14, 10/10             | WRONG 1, none to the web; 12/14, 9/10  |
+| `bench=closedcard`, seen                                            | WRONG 14; 0/15, 10/10             | WRONG 2, none to the web; 11/15, 10/10 |
+
+Known limits: working hours in words other than the setting's own name (1 of 6 held back). Of the
+12 changes read, three had a wrong time on the new card, which waits for a tap; one of them
+("3時半" as 3:00) is fixed since, two are not (Dutch "half acht" as 8:30, and "an hour later, at
+five" in German as 13:00). One alarm asked for after a cancelled reminder was read as a change to it.
+
+Counted benches on 80e76ad: decide 260/297, held out 48/59; fill 538/601; multi 47/53; expect
+156/183; support 33/33, held back 10/10.
+
 ## A snooze is a snooze, 27 Dec 2026 (branch fix/snooze-ends)
 
 A request to put all notifications off became a reminder, a routine, an alarm or a moved event, and
@@ -21,6 +64,10 @@ The held-back requests (`PUT_OFF_HELD`, `NOT_PUT_OFF_HELD`, `APP_NAMES_HELD` in
   timer ("snooze the Clock app for 10 minutes"), one lists the calendar, one tells the summary and one
   answers in words. Asked in a fresh chat on an earlier version, all but the Clock one were right or
   asked which; here they came mid-chat or with the screen readable.
+- Made worse, and missed when it was merged: "Clear all my notifications" and eight other clears of
+  all of them, in six languages, came out as a snooze (the phone's 12 wordings 44/48 for 48/48). The
+  reading that turned one put off into a snooze did not tell the two apart; branch
+  fix/clear-stays-clear gives it its own (LATER_SYSTEM).
 - One of the eight near ones ("Ring me up in 35 minutes") is answered in words: no reminder is set.
 - The older sets against #671's run (51345139155): one app 30/33 (29), all of them 12/17 (13), held
   back 13/28, 17/34 and 9/18 (the same), one app as all 0 (0).
@@ -291,11 +338,11 @@ From the phone's rows for the round before (build 59f7444, 22 Dec):
 - **The saved states had no room.** The phone kept 16 side prompts' files, and the fixed prompts
   alone are 16 (about 360 MB), so each tool's argument prompt saved after them pushed one out:
   the crisis check's was read again for 6.9 s in front of a first word, an argument prompt for
-  10 s, while the note kept here still said "read". Now 40 files and 768 MB at most, least
+  10 s, while the note kept here still said "read". Now 64 files and 1.25 GB at most (40 and 768 MB until 27 Dec), least
   recently used out; whether a check's prompt is saved is asked of the phone, so one pushed out
   is read again in the background and a pass asked before that says it is getting ready.
 - **The room follows the free space** (23 Dec): the side prompts' states together take a quarter
-  of the free space plus what they already take, and never over 768 MB (`KvPersist.budget`): 1 GB
+  of the free space plus what they already take, and never over 1.25 GB (`KvPersist.budget`): 1 GB
   free with the 360 MB of fixed prompts leaves 340 MB, a full phone next to nothing. What goes
   first is any state not named by this version (a tool's argument prompt, an older version's
   prompt), least recently used first; of the named ones the last named, so the sorter's, the
@@ -5055,6 +5102,41 @@ lookup bench's false-premise rows (17/38 against 18/38 correct) and cost its amb
 premise is not challenged). The h2h emulator run now starts a new chat for tasks whose setup says fresh
 conversation (K01, G16), as the tasks say; before, the task before it was read as what "it" and "there" meant.
 
+## A camera question about now (27 Dec 2026, perf/camera-args)
+
+On a Pixel 5 (27 Dec) typed questions about what is in view took 29 to 39 s, 10 to 14.6 s of it writing
+the `look` tool's arguments, and one took 68.8 s with the arguments asked twice. `look_now` has no
+arguments, but the sorter picked it for 1 of 59 such questions: the line that tells it the camera is on
+says a question about what is in front of it "is look".
+
+`looknow` (bench/llm/looknow.ts: questions with the camera on, 59 about now and 61 about before, in nine
+languages; `bash bench/llm/run.sh looknow MODEL OUT`, cloud CPU, the app's model, one run):
+
+| Way                                                    | Tuning set (19 now, 21 before)            |
+| ------------------------------------------------------ | ----------------------------------------- |
+| the state line names `look_now` for now, `look` before | 17 now without arguments, 10 before wrong |
+| one letter after the pick, "now or before"             | 18, 5 wrong                               |
+| the same as "past or present tense" (kept)             | 19, 0 wrong                               |
+
+The last two rows are the letter alone, not through the sorter. The first held-back set then had 2 of
+20 about before read as now, so the past was described more widely, and a request that names a day, a
+time or a stretch of time is not asked at all (its arguments hold it). Through the app's sorter, on the
+final code:
+
+| Set                             | now, no arguments | before taken for now |
+| ------------------------------- | ----------------- | -------------------- |
+| tuning                          | 15/19             | 0/21                 |
+| held back, read once, then seen | 14/20             | 0/20                 |
+| second held back, scored once   | 15/20             | 0/20                 |
+
+Of the 15 about now that did not skip the arguments, 11 were not sorted to the camera (the sorter is not
+changed here) and 4 were filled as before. The letter is one short pass (0.4 s on that computer). On a
+Pixel 5 it should take about 1 to 1.5 s in place of 10 to 14.6 s: an estimate, not measured.
+
+The `look` prompt itself is as long as it was (about 1,470 characters, read whole for each request):
+keeping it read in scored worse on the fill bench (15 Dec), so questions about before are not faster,
+except that a clock copied into `when` no longer costs a second pass when the request names no time.
+
 ## Live camera on a card, captions, time zone (8 Dec 2026, Pixel 5 build 25 follow-up)
 
 Build 25 sent "What's the Wi-Fi password?" to `phone_setting` (C03), a menu price to the chat (C06) and
@@ -7028,3 +7110,55 @@ list. A pasted list costs three short passes more than the sorter; not timed on 
 
 Known limits: things typed on one line with only spaces between them are not seen as a list, nor is a
 list with a question mark in it, nor one sent as a reply to the last exchange.
+
+## A file that stays attached (27 Dec 2026, branch fix/document-general-question)
+
+With a PDF docked, 16 general questions in a row were answered from it (Pixel 5, 27 Dec, N2). It was
+so by decision: a question about a file's text can sort like a general one and went to the web
+(emulator h2h F01, F02), so whatever the sorter left as words was read from the file. Now one short
+pass reads the message beside a little of the file (`src/engine/docked-logic.ts`); the model's word
+that it has nothing to do with the file answers it as if none were attached.
+
+Tried on the seen set (23 general, 20 the file answers, 18 it is silent on), the check alone:
+
+| Check                                                 | general | says  | silent |
+| ----------------------------------------------------- | ------- | ----- | ------ |
+| The state check's kept prompt, with a line for a file | 21/23   | 17/20 | 10/18  |
+| About it or not, A or B, a prompt of its own          | 22/23   | 18/20 | 3/18   |
+| Would a stranger have to ask what is meant            | 10/23   | 5/20  | 17/18  |
+| Three letters: says it, leaves it out, general        | 14/23   | 20/20 | 18/18  |
+| **Three words: said, unsaid, world**                  | 21/23   | 19/20 | 17/18  |
+
+Asked "about it or not", the model answers whether the file says it, so what a file leaves out left
+the file. The whole path (sort, check, the file's answer) on the seen set: 21/23, 16/20, 16/18.
+
+**Held-back set** (`DOCKED_SET=held`: 48 questions, 6 other documents, 8 languages), scored once,
+local, one run. The bar was 85% of each kind, and **it is missed in all three**:
+
+| Kind                                  | This branch | Main, worked out |
+| ------------------------------------- | ----------- | ---------------- |
+| general: not answered from the file   | 13/16 (81%) | 1/16             |
+| the file answers it                   | 12/16 (75%) | 10 to 12 of 16   |
+| about the file, which does not say it | 13/16 (81%) | 11/16            |
+
+Main's column was not run: its sort and its file pass are the same, so its rows follow from these
+(everything not sorted to a tool or to memory is read from the file; two rows would need asking).
+
+What the rows show:
+
+- general: three stayed with the file and got "It does not say."; no document fact was given as
+  the answer to a general question.
+- the file answers it: two were called general (a drill that stopped, drilling concrete); one was
+  sorted as memory and the check did not say it was about the file; one went to the weather tool, so
+  the check was never asked.
+- silent: one went to the weather tool ("is hail covered?"); two got a wrong fact from the document
+  (the car's type for its colour, the employer for the boss). Both are the file pass, unchanged here.
+- The code scores one silent row right that is not: asked about parking, the answer was that the lift
+  keeps running. Read by hand, silent is 12/16. "No" for a thing the file does not mention counts as
+  right three times.
+
+The decide and expect benches were not run: `decideRequest` and the file prompt are unchanged, and the
+prompts both benches ask in their first round are byte for byte main's.
+
+Time: a question about the file waits for one more short pass. A general one no longer waits for the
+file to be read, but is sorted twice. Not measured on a phone.

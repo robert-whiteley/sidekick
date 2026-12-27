@@ -31,6 +31,13 @@ import {
   parseForgetFact,
 } from './forget-fact-logic';
 import { isContextFull, tokensOf } from './conversation';
+import {
+  type DockedGist,
+  DOCKED_SYSTEM,
+  DOCKED_TOKENS,
+  dockedPrompt,
+  parseDocked,
+} from './docked-logic';
 import { draftWord } from './draft-word';
 import { SEND_NOW_SYSTEM } from './readback-logic';
 import { isMoneyConversion } from '@/web/currency-logic';
@@ -100,6 +107,7 @@ import {
   type WaitingCard,
   decisionLabel,
 } from './decide-logic';
+import { parseSteps, STEPS_SYSTEM, STEPS_TOKENS, stepsPrompt } from './steps-logic';
 import { isListInput, isLongInput } from './long-input';
 import {
   KEPT_SIGHT_TOOLS,
@@ -108,6 +116,16 @@ import {
   SIGHT_TOKENS,
   sightPrompt,
 } from './look-gate-logic';
+import {
+  CARRIED_SYSTEM,
+  GETS_SYSTEM,
+  NUMBER_OF_SYSTEM,
+  OWN_SYSTEM,
+  OWNER_NAME_SYSTEM,
+  STATEMENT_SYSTEM,
+  TEXT_SYSTEM,
+  WORDS_SYSTEM,
+} from './carried';
 import { PASTED_LINE_SYSTEM, PASTED_SYSTEM, pastedList } from './pasted-list';
 import { WHO_IN_CHAT_SYSTEM, WHO_NAMED_SYSTEM } from './who-named';
 import {
@@ -123,6 +141,13 @@ import { OUTWARD_SYSTEM, parseReceived, RECEIVED_SYSTEM, receivedPrompt } from '
 import { CLOCK_CHECK_SYSTEM, CLOCK_PARTS_SYSTEM } from './clock-half-logic';
 import { THINGS_SYSTEM } from './clarify-logic';
 import { SPLIT_SYSTEM } from './multi-logic';
+import {
+  LOOK_NOW_SYSTEM,
+  LOOK_NOW_TOKENS,
+  lookNowPrompt,
+  namesTime,
+  parseLookNow,
+} from './look-now-logic';
 import {
   CARE_CHECK_SYSTEM,
   careCheckPrompt,
@@ -185,6 +210,17 @@ import { type DeviceState, offeredNow } from './device-tools-logic';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { OWN_NAME_SYSTEM, PLACE_NAME_SYSTEM } from './location-logic';
 import { TOOL_RISK } from './approval-logic';
+import { CLOSED_SYSTEM } from './closed-card';
+import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
+import {
+  parseTimeSetting,
+  TIME_PULLED,
+  TIME_SETTING_SYSTEM,
+  TIME_SETTING_TOKENS,
+  timeSettingArgs,
+  timeSettingPrompt,
+  timeSettingsIn,
+} from './time-setting-logic';
 import {
   CALLER_STRAYS,
   CALLER_SYSTEM,
@@ -200,7 +236,7 @@ import {
   namingPrompt,
   parseNaming,
 } from './naming-pick-logic';
-import { ENGLISH_SYSTEM, FROM_SYSTEM, HOLD_SYSTEM } from './notification-scope-logic';
+import { ENGLISH_SYSTEM, FROM_SYSTEM, HOLD_SYSTEM, LATER_SYSTEM } from './notification-scope-logic';
 import {
   ACCESS_SYSTEM,
   STOP_SYSTEM,
@@ -251,8 +287,18 @@ export const CHECK_PROMPTS: readonly string[] = [
   ROUTINE_SYSTEM,
   NEED_SYSTEM,
   CARD_SYSTEM,
+  // Asked of a pick of the camera while it is on.
+  LOOK_NOW_SYSTEM,
   // On the way to every message's and email's card (tools.ts).
   OUTWARD_SYSTEM,
+  CARRIED_SYSTEM,
+  NUMBER_OF_SYSTEM,
+  WORDS_SYSTEM,
+  GETS_SYSTEM,
+  TEXT_SYSTEM,
+  STATEMENT_SYSTEM,
+  OWN_SYSTEM,
+  OWNER_NAME_SYSTEM,
   // Asked of every message shaped as a list of short things.
   PASTED_SYSTEM,
   PASTED_LINE_SYSTEM,
@@ -278,11 +324,19 @@ export const CHECK_PROMPTS: readonly string[] = [
   LANGUAGE_SYSTEM,
   NAME_SYSTEM,
   SITUATION_SYSTEM,
+  // Every question asked while a file stays attached.
+  DOCKED_SYSTEM,
   DRAFT_ABOUT_SYSTEM,
   DRAFT_REPLY_SYSTEM,
   SEND_NOW_SYSTEM,
   SIGHT_SYSTEM,
   CALENDAR_ENTRY_SYSTEM,
+  // The calendar asked for events: free time or what is on (fill-call.ts, through tools.ts).
+  FREE_SYSTEM,
+  PART_SYSTEM,
+  TIME_SETTING_SYSTEM,
+  // The message after a card that has just gone (assistant.ts).
+  CLOSED_SYSTEM,
   // A pick that "say who is calling" strays to (also fill-call.ts, through tools.ts).
   CALLER_SYSTEM,
   // A pick that a name given strays to (also fill-call.ts, through tools.ts).
@@ -296,10 +350,13 @@ export const CHECK_PROMPTS: readonly string[] = [
   FROM_SYSTEM,
   ENGLISH_SYSTEM,
   HOLD_SYSTEM,
+  LATER_SYSTEM,
   WHOSE_SYSTEM,
   STRAY_SYSTEM,
   ACCESS_SYSTEM,
   STOP_SYSTEM,
+  // A question about how something is done: Sidekick's screens or the phone's.
+  STEPS_SYSTEM,
 ];
 
 /**
@@ -452,6 +509,27 @@ export async function situationOf(
     diskSystem: true,
   });
   return parseSituation(text, there);
+}
+
+/**
+ * Whether a message sent while a file stays attached is about that file (docked-logic.ts).
+ * Null: no clear word.
+ */
+export async function aboutDocked(
+  question: string,
+  gist: DockedGist,
+  previous?: { q: string; a: string },
+  ask: SideAsk = direct,
+): Promise<boolean | null> {
+  const { text } = await ask(dockedPrompt(question, gist, previous), {
+    system: DOCKED_SYSTEM,
+    // Logged with the card's pass, like [situationOf].
+    pass: 'card',
+    maxTokens: DOCKED_TOKENS,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseDocked(text);
 }
 
 /** Tools that put a draft of their own in the chat. */
@@ -935,9 +1013,10 @@ export type Decided = {
    * With [defer]: the tool picked was not yet checked against the message (askedForPick). This
    * runs the decision again with that check, from the passes already asked (only the check and
    * what follows from it reach the model), so its result is the one decideRequest gives without
-   * [defer]. Undefined when nothing was left to check.
+   * [defer]. Undefined when nothing was left to check. [dropped]: the card the check guards has
+   * closed; no further pass is asked for it, and its result means nothing.
    */
-  confirm?: () => Promise<Decided>;
+  confirm?: (dropped?: () => boolean) => Promise<Decided>;
 };
 
 /** How the reply pass is asked: a few tokens, its system prompt kept read in. */
@@ -1034,6 +1113,8 @@ export async function decideRequest(
      * the pick as it stands without the check.
      */
     defer?: boolean;
+    /** What this decides is no longer wanted (confirm, its card closed): no pass is asked. */
+    dropped?: () => boolean;
     /** The passes asked so far for this request (confirm): asked again, each is read from here. */
     memo?: PassMemo;
   } = {},
@@ -1045,6 +1126,7 @@ export async function decideRequest(
   // A check whose prompt this phone has not read in yet reads it now, before it answers: the
   // chat says it is getting ready, not a bare "Thinking…" (Pixel 5, 22 Dec: 17 s before a sum).
   const side: SideAsk = (prompt, o) => {
+    if (opts.dropped?.()) return Promise.reject(new Error('the check is no longer wanted'));
     if (o.system && unread(o.system))
       opts.onGettingReady?.(
         typeof sideReadLeftMs === 'function' ? (sideReadLeftMs(o.system) ?? undefined) : undefined,
@@ -1912,6 +1994,35 @@ export async function decideRequest(
       toldAsks = true;
     }
   }
+  // A time pulls a request to set Sidekick's own working or quiet hours to a reminder: with such
+  // a setting named in it, one letter says whether it is that setting (time-setting-logic.ts).
+  if (
+    !follow &&
+    !r.several &&
+    r.decision.kind === 'do' &&
+    !r.decision.args &&
+    TIME_PULLED.has(r.decision.tool) &&
+    now.some((t) => t.name === 'app_setting')
+  ) {
+    const defs = timeSettingsIn(question);
+    const set = defs.length
+      ? await side(timeSettingPrompt(question, defs), {
+          system: TIME_SETTING_SYSTEM,
+          pass: 'delete',
+          maxTokens: TIME_SETTING_TOKENS,
+          scratch: true,
+          diskSystem: true,
+        })
+          .then((x) => parseTimeSetting(x.text, defs))
+          .catch(() => null)
+      : null;
+    if (set) {
+      const args = timeSettingArgs(set, question);
+      r.decision = { kind: 'do', tool: 'app_setting', ...(args ? { args } : {}) };
+      r.reply = `${r.reply} > ${set.id}`;
+      toldAsks = true;
+    }
+  }
   // A message the look can read for a note: not a part of several, a card, a draft, a photo, a
   // file, a heard reply or a long input (whose budgeted prompt has no room for a note).
   const lookable =
@@ -2140,7 +2251,27 @@ export async function decideRequest(
           false,
           side,
         ).catch(() => null);
-    if (asked === false) {
+    // A question about Sidekick is answered from its own guide: the plain answer knows nothing of
+    // the app and denied what it has ("answers are only text"; probe, 23 Dec). One letter more, on
+    // a help pick this check turned down; what is about neither the app nor the phone goes on.
+    const guided =
+      (asked === false || asked === 'cannot') &&
+      r.decision.kind === 'do' &&
+      r.decision.tool === 'help' &&
+      ['app', 'phone'].includes(
+        await side(stepsPrompt(question), {
+          system: STEPS_SYSTEM,
+          pass: 'asked',
+          maxTokens: STEPS_TOKENS,
+          scratch: true,
+          diskSystem: true,
+        })
+          .then((x) => parseSteps(x.text) ?? '')
+          .catch(() => ''),
+      );
+    if (guided) {
+      r.reply = `${r.reply} > guide`;
+    } else if (asked === false) {
       if (r.decision.kind === 'do') takenBack = r.decision.tool;
       r.decision = { kind: 'answer' };
       r.reply = `${r.reply} > not asked`;
@@ -2617,6 +2748,31 @@ export async function decideRequest(
     r.decision = { kind: 'answer', memory: true };
     r.reply = `${r.reply} > own: memory`;
   }
+  // The camera is on and a question of its own was sorted to `look`: about what is in front of it
+  // now, it needs none of that tool's arguments (look-now-logic.ts). A reply to the exchange before
+  // or one part of a request may mean what was said there: filled as before.
+  if (
+    cameraLive &&
+    r.decision.kind === 'do' &&
+    r.decision.tool === 'look' &&
+    !r.decision.args &&
+    !follow &&
+    !r.several &&
+    !opts.part &&
+    !namesTime(question, new Date()) &&
+    (await side(lookNowPrompt(question), {
+      system: LOOK_NOW_SYSTEM,
+      pass: 'asked',
+      maxTokens: LOOK_NOW_TOKENS,
+      scratch: true,
+      diskSystem: true,
+    })
+      .then((x) => parseLookNow(x.text))
+      .catch(() => false))
+  ) {
+    r.decision = { ...r.decision, tool: 'look_now' };
+    r.reply = `${r.reply} > now`;
+  }
   if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
   r.reply = first + r.reply;
   return {
@@ -2634,10 +2790,11 @@ export async function decideRequest(
     ...(sight ? { sight } : {}),
     ...(deferred && memo
       ? {
-          confirm: () =>
+          confirm: (dropped?: () => boolean) =>
             decideRequest(question, {
               ...opts,
               defer: false,
+              dropped,
               memo,
               onPick: undefined,
               onGettingReady: undefined,
