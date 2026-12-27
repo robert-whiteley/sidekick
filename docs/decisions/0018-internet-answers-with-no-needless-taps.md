@@ -135,7 +135,8 @@ decided for itself whether it may go online, and none asked how the request had 
    would let it answer about well-known people. An answer that can't be read stops the search,
    and the reply says only that; an offer (the Approve card) is still made, as nothing leaves with
    it. A place for a map is read as one (`PLACE_KIND_SYSTEM`): a street named after someone goes, a
-   street the model made out of a person's name does not.
+   street the model made out of a person's name does not, nor the street of someone's home. Asked
+   where the phone itself is, nothing of the declined person goes out: answered as usual.
    A private person with a famous person's full name still goes out.
 
 ## Tests and benches

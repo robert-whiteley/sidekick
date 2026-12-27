@@ -7,7 +7,7 @@
  * split into its parts (multi.ts) and sorts each part here again.
  */
 import { lastDeclined, notDeclined } from './outward-gate';
-import { mayAsk } from './query-check';
+import { seeksNobody } from './query-check';
 import {
   parsePhotoPick,
   PHOTO_PICK_SYSTEM,
@@ -540,7 +540,7 @@ async function whoseDetail(
   isPrivate = () => privateHome(question, before, ask).catch(() => null),
 ): Promise<'own' | 'public' | 'private'> {
   if ((await ownDetail(question, ask).catch(() => null)) === 'own') return 'own';
-  return (await isPrivate()) === false && (await mayAsk(question)) ? 'public' : 'private';
+  return (await isPrivate()) === false && (await seeksNobody(question)) ? 'public' : 'private';
 }
 
 /** The app language [question] is written in, read by the model (LANGUAGE_SYSTEM); null: another. */

@@ -125,7 +125,7 @@ jobs:
         env:
           BENCH: ${{ matrix.bench }}
           PACKS_DIR: ${{ runner.temp }}/packs
-          HOMES_ONLY: ${{ matrix.bench == 'homes-main' && '^w.*[0-9]$' || '' }}
+          HOMES_ONLY: ${{ matrix.bench == 'homes-main' && '^[wx].*[0-9]$' || '' }}
           PART: ${{ matrix.part }}
           ROUNDS: ${{ matrix.bench == 'deep' && '70' || matrix.bench == 'limits' && '100' || (matrix.bench == 'situations' || startsWith(matrix.bench, 'homes')) && '80' || matrix.bench == 'expect' && '40' || '24' }}
           RUNS: ${{ inputs.runs || '1' }}
@@ -291,7 +291,7 @@ jobs:
         env:
           BENCH: ${{ matrix.bench }}
           PACKS_DIR: ${{ runner.temp }}/packs
-          HOMES_ONLY: ${{ matrix.bench == 'homes-main' && '^w.*[0-9]$' || '' }}
+          HOMES_ONLY: ${{ matrix.bench == 'homes-main' && '^[wx].*[0-9]$' || '' }}
         run: |
           python3 -I bench/llm/merge.py "$RUNNER_TEMP/out/$BENCH" "$RUNNER_TEMP"/parts/*
           bash bench/llm/run.sh "${BENCH%-main}" - "$RUNNER_TEMP/out/$BENCH"

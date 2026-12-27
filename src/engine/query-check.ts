@@ -119,16 +119,30 @@ async function check(
   );
   // A place the request does not have word for word was worded by the model ("which street is … in?"
   // became a street of that name): with a person's name in it, a B is not taken.
-  const reworded = place && !!question && !same(question).includes(same(query));
+  const reworded =
+    place &&
+    !!question &&
+    query.split(/[,;()\n]/).some((piece) => !same(question).includes(same(piece)));
   if (kind === 'C' || (kind === 'B' && !reworded)) return GOES;
   if (kind !== 'A' && kind !== 'B') return { may: false, name: '', unread: true };
   const name = await deps.nameIn(both).catch(() => null);
   // A place that names nobody ("my mum’s house") tells a map nothing of a person.
   if (place && name === '') return GOES;
+  // A street or place the model made: it goes unless a part of the name is in it.
+  const made = kind === 'B';
+  if (
+    made &&
+    name &&
+    !same(name)
+      .split(' ')
+      .some((part) => same(query).includes(part))
+  )
+    return GOES;
   const named = await who(both);
   // Nobody is named (a king, a president): so in each of the two alone as well, or it is a person.
   if (
     named === 'N' &&
+    !made &&
     (both === query || ((await who(question)) === 'N' && (await who(query)) === 'N'))
   )
     return GOES;
@@ -215,6 +229,13 @@ export async function mayAsk(
   console.log('[gate] not sent: still about the declined request');
   return false;
 }
+
+/**
+ * Whether [question] itself seeks nobody's home, whatever was declined before it: "where am I?"
+ * straight after a declined home sends nothing about it, and was refused as if it did.
+ */
+export const seeksNobody = async (question: string, deps: QueryDeps = phone): Promise<boolean> =>
+  mayGoOut(question) && (await readOnce(question, '', deps)).may;
 
 /**
  * Whether an offer to look [question] up (the Approve card with Online off, a wait for the internet)

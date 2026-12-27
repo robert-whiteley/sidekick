@@ -152,6 +152,13 @@ describe('mayAsk', () => {
     expect(await mayFind('Signe Wallmark Street', deps)).toBe(false);
     endGate(scope);
     resetGate();
+    const made = beginGate('Which street is Signe Wallmark in?');
+    expect(await mayFind('Signe Wallmark Street', model({ kind: 'B', who: 'N' }).deps)).toBe(false);
+    endGate(made);
+    resetGate();
+    const town = beginGate('Take me to Signe Wallmark Street in Ludlow');
+    expect(await mayFind('Signe Wallmark Street, Ludlow', deps)).toBe(true);
+    endGate(town);
     const own = beginGate('Take me to 4 Signe Wallmark Street');
     expect(await mayFind('4 Signe Wallmark Street', deps)).toBe(true);
     endGate(own);
