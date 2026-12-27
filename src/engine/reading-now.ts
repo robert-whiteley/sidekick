@@ -11,7 +11,7 @@ import type { ReadAction, ReadState } from './read-aloud-logic';
 export const READING_DOS = ['pause', 'resume', 'next', 'back', 'again', 'stop'] as const;
 export type ReadingDo = (typeof READING_DOS)[number];
 
-export type ReadingControl = { readonly state: ReadState } & Record<
+export type ReadingControl = { readonly state: ReadState; readonly pausedAt?: number } & Record<
   Exclude<ReadAction, 'finished'> | 'again',
   () => void
 >;
@@ -23,9 +23,21 @@ export function setReading(c: ReadingControl | null) {
   active = c;
 }
 
-/** A text is being read aloud, or is paused part-way. */
-export const readingNow = (): boolean =>
-  !!active && (active.state.status === 'playing' || active.state.status === 'paused');
+/**
+ * How long after a pause a message can still be about the reading. Asking anything pauses it, and
+ * an answer can take a minute, so several questions about the text and their answers fit; much
+ * later, a bare "stop" or "carry on" is more likely about something else. The bar under the chat
+ * goes on working however long it has been paused.
+ */
+export const PAUSED_READING_MS = 10 * 60_000;
+
+const going = (c: ReadingControl | null): c is ReadingControl =>
+  !!c && (c.state.status === 'playing' || c.state.status === 'paused');
+
+/** A text is being read aloud, or was paused part-way a few minutes ago at most. */
+export const readingNow = (now = Date.now()): boolean =>
+  going(active) &&
+  (active.state.status === 'playing' || now - (active.pausedAt ?? now) <= PAUSED_READING_MS);
 
 /** Pauses the reading (a question or the microphone started): it can go on from the same part. */
 export function pauseReading() {
@@ -39,8 +51,8 @@ export const NOT_READING = 'Nothing is being read aloud now.';
  * voice goes on by itself); a line to say when there is nothing to act on.
  */
 export function readingDo(what: string): string {
-  if (!active || !readingNow()) return NOT_READING;
   const r = active;
+  if (!going(r)) return NOT_READING;
   switch (what as ReadingDo) {
     case 'pause':
       r.pause();
