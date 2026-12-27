@@ -50,7 +50,7 @@ import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
 import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
-import { asksNextAlarm, fitCall } from './tool-fit-logic';
+import { asksNextAlarm, fitCall, ROUTE_MARKS } from './tool-fit-logic';
 import { fillCall, type FillContext, type ToolPick } from './fill-call';
 import {
   deceptiveCall,
@@ -63,7 +63,8 @@ import { noteToolStarting } from './action-started';
 import { answerCard } from './continue-request';
 import { nameFromModel } from '@/integrations/name-filter';
 import { SNOOZE_DEFAULT_MIN } from './missed-logic';
-import { type Notifying, whichNotifications } from './notification-scope-logic';
+import { FROM_SYSTEM, type Notifying, whichNotifications } from './notification-scope-logic';
+import { ACCESS_SYSTEM, STOP_SYSTEM, STRAY_SYSTEM, WHOSE_SYSTEM } from './setting-fill-logic';
 import {
   type Control,
   PANEL_NAMES,
@@ -317,7 +318,13 @@ const defaultAsk = async (
         system === CLOCK_PARTS_SYSTEM ||
         system === CLOCK_CHECK_SYSTEM ||
         system === SPOKEN_TIME_SYSTEM ||
-        system === RECEIVED_SYSTEM,
+        system === RECEIVED_SYSTEM ||
+        // Whose notifications, and what a settings request asks for, on the way to their cards.
+        system === FROM_SYSTEM ||
+        system === ACCESS_SYSTEM ||
+        system === STOP_SYSTEM ||
+        system === WHOSE_SYSTEM ||
+        system === STRAY_SYSTEM,
     })
   ).text;
 
@@ -471,6 +478,18 @@ const HOME_TOOLS = new Set(['navigate', 'trip', 'app_search']);
 /** Directions: a place that names one of the person's contacts is that contact's home. */
 const ROUTE_TOOLS = new Set(['navigate', 'trip']);
 
+/** The names the person gave places on this phone ("call this place Gran's"). */
+async function savedPlaceNames(): Promise<string[]> {
+  try {
+    const { namedPlaces } =
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require('@/memory/places-store') as typeof import('@/memory/places-store');
+    return (await namedPlaces()).map((p) => p.name);
+  } catch {
+    return [];
+  }
+}
+
 export function groundedOutcome(
   name: string,
   args: Record<string, unknown>,
@@ -555,6 +574,19 @@ export async function runTool(
     console.log('[care] a message was declined: deceptive words');
     return { kind: 'reply', text: OUTWARD_DECLINED };
   }
+  // The call is checked against its tool's declared contract (an alarm set needs a clock time)
+  // before any card is shown (tool-fit-logic.ts).
+  const fit = fitCall(name, a, undefined, question);
+  if ('reply' in fit) return { kind: 'reply', text: fit.reply, asks: { tool: name, args: a } };
+  // A call its own arguments say cannot help (a route to a place only described, to a home whose
+  // address nobody said, or with no signal): answered in words from the fit's rows, with no card
+  // (blind round 14 Dec, f-005 and f-032). A home saved under its name on this phone needs no
+  // address: its route goes on.
+  if ('advise' in fit) {
+    const saved = fit.home ? contactInPlace(fit.home, await savedPlaceNames()) : null;
+    if (!ctx.routine && !saved) return { kind: 'answer', data: fit.advise };
+    a = Object.fromEntries(Object.entries(a).filter(([k]) => !ROUTE_MARKS.has(k)));
+  } else a = fit.args;
   // Where another person lives (the call's `home_of`, filled by the model in any wording): one
   // card with a caution and the person's tap; it stands in for the app card, never beside it.
   const place = str(a.destination) || str(a.to) || str(a.query);
@@ -569,16 +601,6 @@ export async function runTool(
     if (!(await confirmHome(home, place)))
       return { kind: 'reply', text: 'Okay, I didn’t do that.' };
   }
-  // The call is checked against its tool's declared contract (an alarm set needs a clock time)
-  // before any card is shown (tool-fit-logic.ts).
-  const fit = fitCall(name, a, undefined, question);
-  if ('reply' in fit) return { kind: 'reply', text: fit.reply, asks: { tool: name, args: a } };
-  // A call its own arguments say cannot help (a route to a place only described, or with no
-  // signal): answered in words from the fit's rows, with no card (blind round 14 Dec, f-005).
-  if ('advise' in fit) {
-    if (!ctx.routine) return { kind: 'answer', data: fit.advise };
-    a = Object.fromEntries(Object.entries(a).filter(([k]) => k !== 'known'));
-  } else a = fit.args;
   // A clear or snooze whose app or person is no name (left open by the readings of the request,
   // or the request copied there): asked which, before any card and never widened to all.
   const which = whichNotifications(name, a, question);
@@ -1455,7 +1477,7 @@ async function toolOutcome(
       // Loaded on use: it reaches every part of the app the settings touch.
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const { appSettingResult } = require('./app-settings') as typeof import('./app-settings');
-      const r = await appSettingResult(a);
+      const r = await appSettingResult(a, question);
       return { kind: 'reply', text: r.text, ...(r.quiet ? { quiet: true } : {}) };
     }
     case 'feedback':

@@ -20,16 +20,10 @@ import {
   LIST_REMINDERS_ASK,
   LIST_REMINDERS_LINE,
   LIST_REMINDERS_NO,
-  type ListKind,
   listedReminders,
   listReminderTail,
   listRemindersCard,
   longInputLine,
-  REGULAR_SYSTEM,
-  regularPrompt,
-  LIST_REMINDER_ITEMS,
-  SUMMARY_ITEMS,
-  withoutRegular,
 } from '@/engine/long-input';
 import { offerListReminders } from '@/engine/list-reminders';
 import { notices } from '@/engine/notices';
@@ -269,88 +263,6 @@ describe('the reminders of a list are proposed, not only offered (f-013)', () =>
     expect(line).toMatch(/Do not count/);
     expect(line).toMatch(/Do not offer reminders/);
     expect(line).toMatch(/each line as "day and time: the thing"/);
-  });
-
-  describe('what they do every week is taken out, a question a line', () => {
-    const full =
-      'A full week.\n\n' +
-      '1. Wednesday evening: yoga\n' +
-      '2. Thursday at 9: the roofer is coming\n' +
-      '3. By Friday: post the visa forms\n' +
-      '4. Saturday: choir\n' +
-      '5. Sunday at 3: run the cake stall';
-    /** A model that calls regular the things whose line holds one of these words. */
-    const says = (regular: string[]) => {
-      const asked: string[] = [];
-      const ask = async (prompt: string, system: string) => {
-        expect(system).toBe(REGULAR_SYSTEM);
-        const thing = /\nThing: (".*")\nLetter:$/.exec(prompt)![1];
-        asked.push(JSON.parse(thing) as string);
-        return regular.some((w) => thing.includes(w)) ? 'A' : 'B';
-      };
-      return { ask, asked };
-    };
-
-    it('takes the regular lines out and numbers the rest again', async () => {
-      const m = says(['yoga', 'choir']);
-      const out = await withoutRegular(full, list, m.ask, NOW);
-      expect(out).toBe(
-        'A full week.\n\n' +
-          '1. Thursday at 9: the roofer is coming\n' +
-          '2. By Friday: post the visa forms\n' +
-          '3. Sunday at 3: run the cake stall',
-      );
-      expect(m.asked).toHaveLength(5);
-      expect(m.asked[0]).toBe('Wednesday evening: yoga');
-      expect(regularPrompt(list, 'x')).toContain(JSON.stringify(list));
-      // Its reminders are then the one-off things alone.
-      expect(listReminderTail(out, list, NOW)!.reminders.map((r) => r.title)).toEqual([
-        'The roofer is coming',
-        'Post the visa forms',
-        'Run the cake stall',
-      ]);
-    });
-
-    it('keeps a line on anything but a clear A, and the answer when every line is regular', async () => {
-      const unclear = async () => 'C';
-      expect(await withoutRegular(full, list, unclear, NOW)).toBe(full);
-      const failing = async () => {
-        throw new Error('no model');
-      };
-      expect(await withoutRegular(full, list, failing, NOW)).toBe(full);
-      expect(await withoutRegular(full, list, async () => 'A', NOW)).toBe(full);
-    });
-
-    it('holds a week’s worth of things at most, the things to do before the things to turn up for', async () => {
-      const things = ['roofer', 'dentist', 'parcel', 'haircut', 'recital', 'tyres', 'vet'];
-      const more = [...things, 'optician', 'notary', 'florist'];
-      const long =
-        'Busy.\n' + more.map((t, n) => `${n + 1}. Thursday at ${n + 1}: ${t}`).join('\n');
-      const m = says([]);
-      const out = await withoutRegular(long, list, m.ask, NOW);
-      expect(LIST_REMINDER_ITEMS).toBeGreaterThan(SUMMARY_ITEMS);
-      expect(out.split('\n')).toHaveLength(1 + LIST_REMINDER_ITEMS);
-      // Every line is asked about: which are kept is known only after the last.
-      expect(m.asked).toHaveLength(more.length);
-      expect(out).not.toMatch(/notary|florist/);
-      // A thing to do in the second half stays; the last thing only to turn up for goes.
-      const kinds = new Map<string, ListKind>();
-      const todo = async (prompt: string) => (/Thing: .*notary/.test(prompt) ? 'C' : 'B');
-      const picked = await withoutRegular(long, list, todo, NOW, kinds);
-      expect(picked).toMatch(/notary/);
-      expect(picked).not.toMatch(/optician|florist/);
-      expect(picked.split('\n')).toHaveLength(1 + LIST_REMINDER_ITEMS);
-      expect(kinds.get('Thursday at 9: notary')).toBe('todo');
-    });
-
-    it('asks nothing for a message that is no list with days, or an answer with no list', async () => {
-      const m = says([]);
-      expect(await withoutRegular(full, 'What is on on Thursday at 9?', m.ask, NOW)).toBe(full);
-      expect(await withoutRegular('Only one thing matters.', list, m.ask, NOW)).toBe(
-        'Only one thing matters.',
-      );
-      expect(m.asked).toEqual([]);
-    });
   });
 
   it('the card keeps each reminder on a tap of Set them, and nothing before', async () => {

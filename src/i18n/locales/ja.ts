@@ -1229,6 +1229,8 @@ const table: Record<string, string> = {
   'Something went wrong answering that. Try again.':
     '回答中に問題が発生しました。もう一度お試しください。',
   'Something went wrong. Try again.': '問題が発生しました。もう一度お試しください。',
+  'A file Sidekick needs arrived damaged or changed, so it was deleted. Try again, on Wi-Fi if you can.':
+    'Sidekickに必要なファイルが破損または変更された状態で届いたため、削除しました。できればWi-Fiで、もう一度お試しください。',
   'Sorry, looking at the picture took too long on this phone, so I stopped. Please try again, or ask about the text in it.':
     '申し訳ありません。このスマホで画像を見るのに時間がかかりすぎたため、中止しました。もう一度試すか、画像内の文字について質問してください。',
   'Sorry, that took too long on this phone, so I stopped. Please try again.':

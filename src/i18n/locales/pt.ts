@@ -1246,6 +1246,8 @@ const table: Record<string, string> = {
   'Something went wrong answering that. Try again.':
     'Algo correu mal ao responder. Tenta novamente.',
   'Something went wrong. Try again.': 'Algo correu mal. Tenta novamente.',
+  'A file Sidekick needs arrived damaged or changed, so it was deleted. Try again, on Wi-Fi if you can.':
+    'Um ficheiro de que o Sidekick precisa chegou danificado ou alterado e foi eliminado. Tenta novamente, de preferência por Wi-Fi.',
   'Sorry, looking at the picture took too long on this phone, so I stopped. Please try again, or ask about the text in it.':
     'Desculpa, ver a imagem demorou demasiado neste telefone, por isso parei. Tenta novamente, ou pergunta pelo texto que ela contém.',
   'Sorry, that took too long on this phone, so I stopped. Please try again.':
