@@ -36,8 +36,10 @@ def frame(img):
 
 
 litert_lm.set_min_log_severity(litert_lm.LogSeverity.ERROR)
-eng = litert_lm.Engine(model, backend=litert_lm.interfaces.CPU(thread_count=os.cpu_count() or 4),
-                       max_num_tokens=4096, max_num_images=3, max_vision_tokens_per_image=280)
+cpu = litert_lm.interfaces.CPU(thread_count=os.cpu_count() or 4)
+# Without a vision backend the first picture stops the run ("Vision executor should not be null").
+eng = litert_lm.Engine(model, backend=cpu, vision_backend=cpu, max_num_tokens=4096,
+                       max_num_images=3, max_vision_tokens_per_image=280)
 times = []
 for n, it in enumerate(items):
     content = [{'type': 'image', 'path': frame(i)} for i in it['images']] + [{'type': 'text', 'text': it['prompt']}]

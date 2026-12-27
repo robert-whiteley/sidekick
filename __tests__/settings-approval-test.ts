@@ -13,6 +13,7 @@ import {
   typedConfirms,
 } from '@/engine/delete-confirm';
 import { setActivitySink } from '@/engine/activity';
+import { settingById } from '@/engine/settings-registry';
 import { actionable, APPROVE_ARM_MS, APPROVE_EXPIRES_MS, Notices, notices } from '@/engine/notices';
 
 const mockStore: Record<string, string> = {};
@@ -663,6 +664,46 @@ describe('quiet actions (qol-quiet-actions)', () => {
     await new Promise((r2) => setTimeout(r2, 5));
     // Back to the recommended value (stored as no choice).
     expect(getSettings().haptics ?? true).toBe(true);
+  });
+
+  it('a connection turned off without its name is asked about; named, it goes off at once', async () => {
+    const { appSettingResult } =
+      require('@/engine/app-settings') as typeof import('@/engine/app-settings');
+    const { isOn, setSwitch } =
+      require('@/integrations/prefs') as typeof import('@/integrations/prefs');
+    const off = { do: 'off', setting: 'calls_log' };
+    setSwitch('calls', 'log', true);
+    const asked = await appSettingResult(off, 'q');
+    expect(asked).toMatchObject({ text: expect.stringMatching(/^Tap Approve to turn off /) });
+    expect(asked.quiet).toBeUndefined();
+    expect(isOn('calls', 'log')).toBe(true);
+    const name = settingById('calls_log')!.name;
+    expect((await appSettingResult(off, `${name}: off`)).quiet).toBe(true);
+    expect(isOn('calls', 'log')).toBe(false);
+    // One that only speaks takes nothing away: off at once, named or not.
+    updateSettings({ sayCaller: true });
+    expect((await appSettingResult({ do: 'off', setting: 'say_who_is_calling' }, 'q')).quiet).toBe(
+      true,
+    );
+    expect(getSettings().sayCaller).toBe(false);
+  });
+
+  it('Undo of a switch that gives access puts it on again only after Approve', async () => {
+    const { appSettingResult } =
+      require('@/engine/app-settings') as typeof import('@/engine/app-settings');
+    updateSettings({ webLookup: true });
+    // Nothing is lost with it: off at once, though the request did not name it.
+    expect((await appSettingResult({ do: 'off', setting: 'online_lookup' }, 'q')).quiet).toBe(true);
+    expect(getSettings().webLookup).toBe(false);
+    const chip = notices.all.find((n) => n.actions?.[0]?.id === 'undo' && /: off/.test(n.text))!;
+    expect(chip.text).toMatch(/^Online lookup/);
+    notices.act(chip.key, 'undo');
+    expect(getSettings().webLookup).toBe(false);
+    const card = notices.all.find((n) => n.actions?.some((x) => x.id === 'approve'))!;
+    notices.act(card.key, 'approve', card.armAt!);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(getSettings().webLookup).toBe(true);
+    updateSettings({ webLookup: false });
   });
 
   it('a question about a value, a change that needs Approve and a refusal still get an answer', async () => {

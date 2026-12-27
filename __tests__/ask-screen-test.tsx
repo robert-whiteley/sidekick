@@ -53,6 +53,8 @@ jest.mock('@/engine/llm', () => ({
   cancelLlm: jest.fn(),
   stopAnswer: () => mockStop(),
   answerOver: jest.fn(),
+  lastSignOfLife: () => 0,
+  readingPromptIn: () => false,
   holdBackground: jest.fn(),
   releaseBackground: jest.fn(),
   holdSideReads: jest.fn(),

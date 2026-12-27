@@ -1148,6 +1148,12 @@ const table: Record<string, string> = {
   'From your memory · {label}': 'De ta mémoire · {label}',
   'Front camera': 'Caméra avant',
   'Getting ready, sends by itself': 'En préparation, part tout seul',
+  'Getting ready…': 'En préparation…',
+  'Getting ready, about {n} s…': 'En préparation, environ {n} s…',
+  'Thinking…': 'Réflexion…',
+  'Loading the model…': 'Chargement du modèle…',
+  'Loading model…': 'Chargement du modèle…',
+  'Testing {chip} (first run only)…': 'Test de {chip} (au premier lancement seulement)…',
   'How can I help?': 'Comment puis-je t’aider ?',
   'I couldn’t make the file.': 'Je n’ai pas pu créer le fichier.',
   'I couldn’t read that to answer. Try sending it again.':
@@ -1263,6 +1269,8 @@ const table: Record<string, string> = {
   'Something went wrong answering that. Try again.':
     'Un problème est survenu pendant la réponse. Réessaie.',
   'Something went wrong. Try again.': 'Un problème est survenu. Réessaie.',
+  'A file Sidekick needs arrived damaged or changed, so it was deleted. Try again, on Wi-Fi if you can.':
+    'Un fichier dont Sidekick a besoin est arrivé endommagé ou modifié et a été supprimé. Réessaie, en Wi-Fi si possible.',
   'Sorry, looking at the picture took too long on this phone, so I stopped. Please try again, or ask about the text in it.':
     'Désolé, regarder l’image a pris trop de temps sur ce téléphone, alors je me suis arrêté. Réessaie, ou pose une question sur le texte qu’elle contient.',
   'Sorry, that took too long on this phone, so I stopped. Please try again.':
