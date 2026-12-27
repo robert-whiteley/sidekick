@@ -462,7 +462,8 @@ GROUPS['search'] = [
     C('se-2a', 'auto-search:2', 'What is the capital of Australia?', any=r'Canberra', nolog=WINDOW, pre='online', new=True),
     C('se-2b', 'auto-search:2', 'How many legs does a spider have?', any=r'eight|8', nolog=WINDOW),
     C('se-3', 'auto-search:3 auto-search:1', 'How much is a return ticket from Leeds to York?', log=r'search window opened|\[lookup\]', new=True),
-    C('se-4', 'auto-search:4', 'Research the best-rated vegan restaurants in Hebden Bridge', log=r'\[research\]|\[task\]|search window', new=True, wait=600),
+    # Last: research opens the browser view, and the emulator has died there (27 Dec).
+    C('se-4', 'auto-search:4', 'Research the best-rated vegan restaurants in Hebden Bridge', log=r'\[research\]|\[task\]|search window', new=True, wait=600, last=True),
     C('se-6', 'auto-search:6', 'What time does the Tate Modern close on Sunday?', nolog=WINDOW, any=r'[Oo]nline', pre='online_off', new=True),
     C('se-ph1', 'places-hours:1', 'Is there a chemist open near me?', any=r'OpenStreetMap', log=r'\[places\]', pre='online', new=True),
     C('se-ph5', 'places-hours:5', 'Is there a chemist open near me?', any=r'OpenStreetMap', log=r'\[places\]'),

@@ -16,15 +16,8 @@ CLOCK_PKGS='com.google.android.deskclock com.android.deskclock'
 ROWS_LOG='\[(hw|latency|receipts|outbox|net|erase|export|decide|ask|card|care|gate|lookup|web|research|places|picture|calendar|task|agent|multi|routines|reminder|save-as|look|view|memory|long|recap|entry|call|source|packs)\]|SidekickCall|not said'
 
 TYPE_MAX=45
-rows_menu_fresh() { # a new chat by the app's own button: More > New chat
-  tap '^More$' >/dev/null && wait_for '^New chat$' 20 && tap '^New chat$' >/dev/null || { note 'rows: no new chat from the menu'; return 1; }
-  sleep 4
-}
-rows_fresh() { # a new chat: by the button, or else asked for as a person does and confirmed on its card
+rows_fresh() { # a new chat, asked for as a person does and confirmed on its card: the menu has none
   local n end
-  # The button first: after a declined request the app may decline the words too (23 Dec), and that one
-  # fault hid the rows after it. The words have a row of their own (home-15).
-  rows_menu_fresh && return
   home >/dev/null 2>&1 || true
   n=$(($(answers) + 1))
   send 'Start a new chat' || return 1
