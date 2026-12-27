@@ -42,3 +42,11 @@ force-stop (chars 1120, 1174, 1995, 1043), and a question typed early waits behi
 | 2 | (seen) auto-search 1 | PASS | window 2.7 s after the answer | `[web] search window opened by itself` on all three searches (the Tate Modern, a train fare, the British Museum). The first answer took 10.9 s, ttft 7.7 s. |
 | 2 | MEM1 | PASS | TOTAL PSS KB before / window / after: 3,251,558 / 3,208,766 / 3,201,926; 3,200,427 / 3,204,614 / 3,188,819; 3,186,355 / 3,257,891 / 3,241,784 | Same process id throughout; third "after" 40 MB above the first. The app's own process only (the web view's renderer is a separate process and is not in the figure). The window held Google's check page, not a results page. |
 | 2 | V3FILE | not there | | No `sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8` folder among the models (v2, canary and the wake-word model only). Nothing hashed, deleted or downloaded. |
+| 3 | all rows (assist key, F9, keyboard) | waiting: needs sound | | |
+| 4 | R24, R25, R26, R27, screen-context 3, T24, par-live-words, par-conv-notes | waiting: needs sound | | Stopped on request (no sound) during R24. No verdict; seen before stopping: the wake word was heard with one laptop voice (Hazel) and dictation took the David voice word for word; after `wake word heard` the question never appeared and no `[ask]` line followed (several tries, one after a force-stop). One try where the wake word was missed logged `line not transcribed: Instructions only, and not a question`, which is expected. To be looked at again with sound. |
+| 5 | V1-V4, U3, U19, auto-search 7, V9, V5, V6, R29, answer-layout 6, R2 | waiting: needs sound | | |
+| 7 | R21 | waiting: needs sound | | |
+
+Since about 16:25: laptop speaker muted (level left at 30%), phone on Do Not Disturb total silence and
+media volume 0, Listen and spoken answers off. From about 16:22 the phone is also on USB power
+(Wi-Fi adb still used); it was on a wall charger before.
