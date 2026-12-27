@@ -1,7 +1,7 @@
 """Asks the app's chat model the prompts a bench left pending, on the CPU through LiteRT-LM's
 Python package (the app's runtime, same version), and adds the replies to replies.json.
 
-    python ask.py MODEL.litertlm BENCH_DIR [--runs N] [--greedy] [--no-prefill] [--only RE | --skip RE]
+    python ask.py MODEL.litertlm BENCH_DIR [--runs N] [--greedy] [--seed N] [--no-prefill] [--only RE | --skip RE]
 
 BENCH_DIR/pending.json holds {"items": [{id, prompt, system, max_tokens}]}, written by the jest
 side (replay.ts) with exactly what the app passed. Like the app's cacheSystem, each system prompt
@@ -88,7 +88,11 @@ def cpu_model():
 
 
 cpu_name = cpu_model()
-sampler = litert_lm.SamplerConfig(top_k=1, top_p=1.0, temperature=1.0) if greedy else None
+# --seed N: the model's own sampler with that seed. With none it starts from the same one each time,
+# so the same prompt asked again gives the same reply: repeats need a seed each.
+seed = int(sys.argv[sys.argv.index('--seed') + 1]) if '--seed' in sys.argv else None
+sampler = (litert_lm.SamplerConfig(top_k=1, top_p=1.0, temperature=1.0) if greedy else
+           litert_lm.SamplerConfig(seed=seed) if seed is not None else None)
 bases = {}
 times = []
 # A system prompt asked with more than once is worth reading once and keeping.
