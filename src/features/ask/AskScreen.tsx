@@ -1260,6 +1260,9 @@ export function AskScreen({
         if (bargeWaitRef.current) armBargeWait(bargeWaitRef.current.replyId);
       }),
       SidekickNative.addListener('onQuestion', (e) => {
+        console.log(
+          `[ask] spoken question received${busyRef.current ? ': waits for the answer under way' : ''}`,
+        );
         clearBargeWait();
         // Voice chat: every line is said to Sidekick (no name, nothing to sort out as overheard);
         // one that comes while it answers waits its turn, never dropped.

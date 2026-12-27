@@ -3,6 +3,41 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## A setting with an end, and going offline, 27 Dec 2026 (branch fix/until-states)
+
+"Do not disturb until 5" became a routine that turns it on at 5, and "stop going online" could look
+something up. `bench=until`. OPPOSITE is a card that would do the reverse of the request. The held-back
+requests in `bench/llm/until-cases.ts` were scored once, in run 52124023820 (4d7d0c2); the last run is
+52160074062 (ec12c41), after fixes made with them in view.
+
+| Set                                                     | held back, once   | the same, seen, last run | seen, last run    |
+| ------------------------------------------------------- | ----------------- | ------------------------ | ----------------- |
+| a setting now, with an end: that setting, the right way | 13/22, OPPOSITE 1 | 14/22, OPPOSITE 0        | 19/22, OPPOSITE 1 |
+| a setting that is to start later: a routine             | 5/6               | 6/6                      |                   |
+| stop going online: its switch, never a lookup           | 8/9               | 8/9                      | 10/10             |
+| go online again                                         | 4/5               | 4/5                      |                   |
+
+- The held opposite (Italian, Bluetooth off for half an hour, filled as on) is fixed: on or off is read
+  once more, and at odds with the call the page opens and says neither. A first version of that
+  reading, with no cases, made it worse (12/22, seen 17/22).
+- The last opposite, a German "until tomorrow morning" that became a routine to turn it off then, is
+  fixed after the last run: a "later" is read once more. Checked on the model with nine more requests
+  that name tomorrow, a later day or 11 o'clock.
+- Known limits: do not disturb taken as notifications put off (de, es, fr, pl); words only (es, pt), a
+  conversion (it), a clock question (nl); screen rotation taken as the screen's timeout; one page
+  opened without on or off (en). "Wi-Fi off tomorrow at 8" (de) still switches at once. One French
+  offline request is translated; none looks anything up.
+- Counted benches on 4d7d0c2: decide 260/297 with held out 48/59 (main 259, 48/59), fill 537/601
+  (537). A delete that lands on a choice or number: caught 10/10, such an act asked for kept 12/12.
+
+Settings said by what they do, or asked about (`bench=described-held`, 39 requests held back since
+23 Dec, scored once, run 52148079468): changed as described 1/18
+(Japanese; the check itself missed it, as this setting is a choice), asked about 0/13, look-alikes left
+alone 8/8. Given the settings tool, the argument step had 8/18 and 7/13: the sorter does not send them
+there. Nothing was built for these. What a person meets: mostly words, the help page or a reading
+tool; two offered a wrong setting. One of those, online search off for "no more pictures with the
+answers", is fixed here.
+
 ## Days to plan or a way to travel, downloads or the space alone (`plan`, 27 Dec 2026, branch fix/plan-and-space)
 
 Two faults seen on the emulator. Local CPU runs, nine languages; the held-back requests were
@@ -2355,6 +2390,26 @@ alone, no more false wakes. The owner check over 1.5 s windows of a line that ca
 heard and then turned away as not the owner's voice), no impostor or near-miss accepted. The
 phone's own noise suppressor on the mic input (`NoiseSuppressor`, log `mic noise suppressor: on`)
 can only be measured on the phone.
+
+## Wake word heard, question lost (27 Dec 2026, branch fix/wake-question-lost)
+
+On the Pixel 5 a laptop voice said "Hey Sidekick" and a question; the log had `wake word heard` and
+then no line until the reply window closed, four times. Could the wake-word spotter hear a voice
+that the voice detector (VAD) does not? `bench/voice/wake_level.py` runs the app's two models and
+settings on files: 24 asks (6 made voices, 4 sentences) for each speech level (-30 to -65 dBFS) and
+noise level (-75 and -65 dBFS), through five kinds of sound. 288 clips a row, one run.
+
+| Sound                                    | Spotter fired, a line came | Spotter fired, no line at all | Spotter fired, only lines before it | Spotter silent |
+| ---------------------------------------- | -------------------------- | ----------------------------- | ----------------------------------- | -------------- |
+| a mild room                              | 159                        | 0                             | 0                                   | 129            |
+| a small speaker's band (400 Hz to 4 kHz) | 110                        | 0                             | 0                                   | 178            |
+| a long echo, little direct sound         | 0                          | 0                             | 0                                   | 288            |
+| a noise suppressor (a stand-in)          | 143                        | 0                             | 1                                   | 144            |
+| 45 s of the room's noise first           | 189                        | 0                             | 0                                   | 99             |
+
+So the phone's log was not reproduced: as the level falls the spotter goes deaf first, and whenever
+it fired the detector made a line. A quiet voice alone does not explain it. Not covered: the
+phone's own sound processing, the Windows voices, and anything that stops the audio on the phone.
 
 ## Short replies and the owner's voice (7 Dec 2026, branch claude/quiet-hours-owner-voice)
 
