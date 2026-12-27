@@ -193,6 +193,13 @@ import {
   callerPrompt,
   parseCaller,
 } from './caller-pick-logic';
+import {
+  NAMING_STRAYS,
+  NAMING_SYSTEM,
+  NAMING_TOKENS,
+  namingPrompt,
+  parseNaming,
+} from './naming-pick-logic';
 import { ENGLISH_SYSTEM, FROM_SYSTEM, HOLD_SYSTEM } from './notification-scope-logic';
 import {
   ACCESS_SYSTEM,
@@ -278,6 +285,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   CALENDAR_ENTRY_SYSTEM,
   // A pick that "say who is calling" strays to (also fill-call.ts, through tools.ts).
   CALLER_SYSTEM,
+  // A pick that a name given strays to (also fill-call.ts, through tools.ts).
+  NAMING_SYSTEM,
   // Of a translate pick, of a forecast asked with Online off, and of a forecast's place (tools.ts).
   TRANSLATE_SYSTEM,
   FORECAST_SYSTEM,
@@ -1844,6 +1853,36 @@ export async function decideRequest(
       toldAsks = true;
     }
   }
+  // A name given to a place, a person or a thing (naming-pick-logic.ts), before the callers' names
+  // below, which took "name this place …" for that setting. As there, not a message already read as
+  // about what is going on.
+  let nameGiven = false;
+  if (
+    !about &&
+    !follow &&
+    !r.several &&
+    r.decision.kind === 'do' &&
+    !r.decision.args &&
+    NAMING_STRAYS.has(r.decision.tool)
+  ) {
+    const to = await side(namingPrompt(question), {
+      system: NAMING_SYSTEM,
+      pass: 'delete',
+      maxTokens: NAMING_TOKENS,
+      scratch: true,
+      diskSystem: true,
+    })
+      .then((x) => parseNaming(x.text))
+      .catch(() => null);
+    if (to && now.some((t) => t.name === to)) {
+      nameGiven = true;
+      toldAsks = true;
+      if (to !== r.decision.tool) {
+        r.decision = { kind: 'do', tool: to };
+        r.reply = `${r.reply} > ${to}`;
+      }
+    }
+  }
   // "Stop saying who is calling" was sorted to a watch to stop, a message, the call list, in every
   // language (caller-pick-logic.ts): after such a pick one letter says whether it is Sidekick's
   // own setting and which way, and that is the whole call.
@@ -1851,6 +1890,7 @@ export async function decideRequest(
   if (
     !about &&
     !follow &&
+    !nameGiven &&
     !r.several &&
     r.decision.kind === 'do' &&
     !r.decision.args &&

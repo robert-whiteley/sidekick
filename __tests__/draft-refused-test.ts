@@ -8,6 +8,7 @@ import { decideRequest } from '@/engine/decide';
 import { draftWord, parseDraftWord } from '@/engine/draft-word';
 import { ASKED_SYSTEM, DRAFT_ABOUT_SYSTEM, DRAFT_REPLY_SYSTEM } from '@/engine/decide-logic';
 import { TOLD_SYSTEM, TRANSLATE_SYSTEM } from '@/engine/care-logic';
+import { NAMING_SYSTEM } from '@/engine/naming-pick-logic';
 import { SITUATION_SYSTEM } from '@/engine/situation-logic';
 import { SEND_NOW_SYSTEM } from '@/engine/readback-logic';
 
@@ -16,7 +17,8 @@ let mockAbout = 'A';
 let mockSorter = 'message';
 let mockSituation = 'other';
 const mockAsk = jest.fn(async (_p: string, system: string) => {
-  // No request here is about callers' names.
+  // No request here gives a name, or is about callers' names.
+  if (system === NAMING_SYSTEM) return { text: 'D' };
   if (system === CALLER_SYSTEM) return { text: 'E' };
   if (system === SEND_NOW_SYSTEM) return { text: mockWord };
   // A refusal is asked with the plain question; its worked cases are for changes.

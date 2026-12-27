@@ -43,6 +43,8 @@ export type End = {
   args: Args;
   /** Runs, waits on a card for all of them, or asks which app. */
   how: 'call' | 'all card' | 'asked which' | 'words';
+  /** Settled by a reading of the request itself: the pick's own check has nothing left to say. */
+  settled?: true;
 };
 
 export type EndToEnd = {
@@ -86,7 +88,7 @@ export function endToEnd({ ask, now, phone }: EndToEnd) {
         : riskOf(g.tool, args).everything
           ? 'all card'
           : 'call';
-    return { tool: g.tool, args, how };
+    return { tool: g.tool, args, how, ...(g.settled ? { settled: true as const } : {}) };
   };
 
   /** One request (or a part of one) as assistant.ts answers it. */
@@ -179,7 +181,7 @@ export function endToEnd({ ask, now, phone }: EndToEnd) {
       );
       const tool = decision.tool;
       // The check left to the card's wait: it takes the card back when it says otherwise.
-      if (confirm && (await checked())) continue;
+      if (!e.settled && confirm && (await checked())) continue;
       return end([e.how === 'words' ? { ...e, tool: `${tool} (no call)` } : e]);
     }
     return end(words());

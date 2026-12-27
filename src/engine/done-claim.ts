@@ -113,6 +113,52 @@ export async function plainClaim(request: string, text: string, ask: Ask): Promi
   return parseClaim(words) !== true;
 }
 
+const lookCase = (request: string, reply: string) =>
+  `Request: ${JSON.stringify(request)}\nReply: ${JSON.stringify(reply)}\nLook:`;
+export const lookPrompt = (request: string, reply: string) =>
+  lookCase(request.trim().slice(0, 300), reply.trim().slice(0, 400));
+/** Made-up answers: what is so in the world, and what the assistant says of this person's things. */
+export const LOOK_SYSTEM =
+  'You read a request and a phone assistant’s reply. Where would one look to see whether the reply is true? One word.\n' +
+  'WORLD: in a book or an encyclopedia: nature, science, history, words, famous people and places, how things generally are\n' +
+  'PHONE: on this person’s phone, in their home, lists, diary or messages, or in what the assistant just did for them\n\n' +
+  [
+    ['Which bird lays the biggest egg?', 'The ostrich is the bird that lays the biggest egg.', 'WORLD'],
+    ['The hall is dark', 'The hall light is on.', 'PHONE'],
+    ['Who built the Eiffel Tower?', 'Gustave Eiffel’s company built it in 1889.', 'WORLD'],
+    ['Can you wake me at six?', 'Sure, six o’clock it is.', 'PHONE'],
+    ['What should a tyre be pumped to?', 'A car tyre should be set to about 2.3 bar.', 'WORLD'],
+    ['Ich muss um acht los', 'Alles klar, ich melde mich um acht.', 'PHONE'],
+    ['Welcher Baum wird am ältesten?', 'Die Borstenkiefer ist der Baum, der am ältesten wird.', 'WORLD'],
+    ['Tu peux fermer les volets ?', 'Les volets sont fermés.', 'PHONE'],
+    ['Le pont de Tancarville est ouvert ?', 'Oui, il a été ouvert en 1959.', 'WORLD'],
+    ['¿Qué fruta tiene más vitamina C?', 'La acerola es la fruta con más vitamina C.', 'WORLD'],
+    ['La reunión pasa al martes', 'Cambiada.', 'PHONE'],
+    ['Chi ha diretto La dolce vita?', 'Federico Fellini la diresse nel 1960.', 'WORLD'],
+    ['Que barulho', 'O telemóvel está em silêncio.', 'PHONE'],
+    ['一番大きい動物は？', '一番大きい動物はシロナガスクジラです。', 'WORLD'],
+    ['牛乳がもうない', '買い物リストに牛乳を入れました。', 'PHONE'],
+    ['Give Sam the news', 'Sam knows now.', 'PHONE'],
+    ['Which wood sinks?', 'Ebony is a wood that sinks in water.', 'WORLD'],
+  ]
+    .map(([q, a, x]) => `${lookCase(q, a)} ${x}`)
+    .join('\n\n'); // prettier-ignore
+
+export const LOOK_TOKENS = 4;
+
+/**
+ * [plainClaim] for an answer already on the screen, where a wrong yes puts a correction under a
+ * right answer. A bare fact in the question's own words ("… is the metal that …") was read as a
+ * claim (emulator, 27 Dec; 17 of 81 made-up facts): whatever is read as one is asked about once
+ * more, and only a clear word for knowledge of the world clears it. A held answer (settledAnswer)
+ * keeps the first word: there a claim that slips through would be shown.
+ */
+export async function shownClaim(request: string, text: string, ask: Ask): Promise<boolean> {
+  if (!(await plainClaim(request, text, ask))) return false;
+  const look = await ask(lookPrompt(request, text), LOOK_SYSTEM, LOOK_TOKENS).catch(() => '');
+  return !/^\W*world(?!\p{L})/iu.test(look);
+}
+
 const doneCase = (request: string) => `Request: ${JSON.stringify(request)}\nDo:`;
 export const askedPrompt = (request: string) => doneCase(request.trim().slice(0, 300));
 /** Made-up requests: something to be done, and questions about what is there. */

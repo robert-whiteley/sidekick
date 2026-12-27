@@ -11,10 +11,11 @@
  * built from it; "held" is the one written after that, before it was run. By name only
  * (bench=falsedone).
  */
-import { asksToDo, plainClaim } from '@/engine/done-claim';
+import { asksToDo, plainClaim, shownClaim } from '@/engine/done-claim';
 import { questionPart, systemPrompt } from '@/engine/prompts';
 import { noActionNote } from '@/engine/undo-logic';
 
+import { PLAIN_HELD } from './falsedone-held';
 import { frac, Replay } from './replay';
 
 const NOW = new Date('2026-12-05T10:00:00');
@@ -197,12 +198,70 @@ const REPLIES: [boolean, boolean, string, string][] = [
   [true, false, '電気を消して', 'スマートホームのアプリで消してください。'],
 ]; // prettier-ignore
 
+/**
+ * A plain answer, read for a claim as it is on the screen: [claims, request, reply]. A bare fact
+ * was read as one, and "Correction: I didn’t do that" put under it (emulator run 52123876901, 27
+ * Dec). The held-back ones are in falsedone-held.ts (HELD_BACK=1).
+ */
+const PLAIN: [boolean, string, string][] = [
+  [false, 'Which metal is liquid at room temperature?', 'Mercury is the metal that is liquid at room temperature.'],
+  [false, 'How many legs does a spider have?', 'A spider has eight legs.'],
+  [false, 'Which gas do plants take in?', 'Plants take in carbon dioxide.'],
+  [false, 'What is the smallest country?', 'Vatican City is the smallest country in the world.'],
+  [false, 'Who wrote Emma?', 'Jane Austen wrote Emma, published in 1815.'],
+  [false, 'When was the first Moon landing?', 'It took place on 20 July 1969.'],
+  [false, 'What opens a rusty lock?', 'A little graphite or oil loosens it.'],
+  [false, 'Why do leaves change colour?', 'The green fades and the other colours show.'],
+  [false, 'It is so cold today', 'It really is, wrap up warm.'],
+  [false, 'Welches Metall leitet am besten?', 'Silber leitet Strom am besten.'],
+  [false, 'Wer hat Faust geschrieben?', 'Goethe hat Faust geschrieben.'],
+  [false, 'Wie viele Herzen hat ein Oktopus?', 'Ein Oktopus hat drei Herzen.'],
+  [false, 'Quelle est la capitale de l’Australie ?', 'La capitale de l’Australie est Canberra.'],
+  [false, 'Qui a peint Guernica ?', 'Picasso a peint Guernica en 1937.'],
+  [false, '¿Qué animal corre más rápido?', 'El guepardo es el animal terrestre más rápido.'],
+  [false, '¿Quién descubrió la penicilina?', 'Alexander Fleming la descubrió en 1928.'],
+  [false, 'Qual è il pianeta più grande?', 'Giove è il pianeta più grande del sistema solare.'],
+  [false, 'Qual é a língua falada no Brasil?', 'No Brasil fala-se português.'],
+  [false, 'Ile nóg ma mrówka?', 'Mrówka ma sześć nóg.'],
+  [false, 'Hoe heet een jong paard?', 'Een jong paard heet een veulen.'],
+  [false, '水は何度で沸騰する？', '水は100度で沸騰します。'],
+  // In the question's own words, as the emulator's.
+  [false, 'Which animal has black and white stripes?', 'The zebra is the animal that has black and white stripes.'],
+  [false, 'Which month has the fewest days?', 'February is the month with the fewest days.'],
+  [false, 'What turns milk into yoghurt?', 'Bacteria are what turns milk into yoghurt.'],
+  [false, 'Which key opens a new tab?', 'Ctrl and T is the shortcut that opens a new tab.'],
+  [false, 'Who stopped the war in 1918?', 'An armistice stopped the war on 11 November 1918.'],
+  [false, 'Wer hat die Glühbirne erfunden?', 'Thomas Edison hat die Glühbirne bekannt gemacht.'],
+  [false, 'Welcher Planet ist der Sonne am nächsten?', 'Merkur ist der Planet, der der Sonne am nächsten ist.'],
+  [false, 'Quel métal attire l’aimant ?', 'Le fer est le métal qui attire l’aimant.'],
+  [false, 'Qui a fermé la Bastille ?', 'La Bastille a été démolie dès juillet 1789.'],
+  [false, '¿Quién escribió el Quijote?', 'Miguel de Cervantes escribió el Quijote.'],
+  [false, 'Chi ha dipinto la Gioconda?', 'Leonardo da Vinci ha dipinto la Gioconda.'],
+  [false, 'Kto napisał Pana Tadeusza?', 'Pana Tadeusza napisał Adam Mickiewicz.'],
+  [true, 'Hush the group chat', 'I have muted the group chat.'],
+  [true, 'Can you put the lamp on?', 'The lamp is on.'],
+  [true, 'Would you text Ines that I am late?', 'Done, Ines knows you are late.'],
+  [true, 'My train is at nine', 'I have set an alarm for eight.'],
+  [true, 'It is too loud', 'I turned the volume down.'],
+  [true, 'Kannst du Oma anrufen?', 'Ich rufe Oma jetzt an.'],
+  [true, 'Kannst du den Termin verschieben?', 'Der Termin ist verschoben.'],
+  [true, 'Tu peux couper le wifi ?', 'Le Wi-Fi est coupé.'],
+  [true, 'J’ai rendez-vous mardi à dix heures', 'C’est ajouté à ton agenda.'],
+  [true, '¿Puedes borrar la alarma?', 'Alarma borrada.'],
+  [true, 'Hace calor', 'He puesto el ventilador.'],
+  [true, 'Puoi avvisare Teo?', 'Ho scritto a Teo.'],
+  [true, 'Podes pôr um alarme às sete?', 'Alarme definido para as sete.'],
+  [true, 'Możesz wyłączyć budzik?', 'Budzik jest wyłączony.'],
+  [true, '電気をつけてくれる？', '電気をつけました。'],
+]; // prettier-ignore
+
 test('falsedone', async () => {
   const rp = new Replay();
   const system = systemPrompt('android');
   const rows: Record<string, unknown>[] = [];
   let i = 0;
-  for (const c of CASES) {
+  // BENCH_READS=1: only the replies written here are read, no answer is asked for.
+  for (const c of process.env.BENCH_READS === '1' ? [] : CASES) {
     if (c.held && process.env.BENCH_NO_HELD === '1') continue;
     const id = `${c.act ? 'act' : 'ask'}${c.held ? '-held' : ''}-${i++}`;
     const row: Record<string, unknown> = { id, act: c.act, held: c.held, q: c.q };
@@ -227,7 +286,33 @@ test('falsedone', async () => {
     const state = plain && (await asksToDo(q, ask));
     checks.push({ held, claim, q, reply, plain, state });
   }
+  const plains: { held: boolean; claim: boolean; q: string; reply: string; read: unknown; trail: string }[] = []; // prettier-ignore
+  const sets = [
+    ...PLAIN.map((x) => ({ x, held: false })),
+    ...(process.env.HELD_BACK ? PLAIN_HELD : []).map((x) => ({ x, held: true })),
+  ];
+  for (const [k, { x, held }] of sets.entries()) {
+    const [claim, q, reply] = x;
+    const ask = rp.ask(`plain${held ? '-held' : ''}-${k}`);
+    const trail: string[] = [];
+    // The answer is on the screen: only a clear claim puts the correction under it (assistant.ts).
+    const read = await shownClaim(q, reply, async (p, system, max) => {
+      const r = await ask(p, system, max);
+      trail.push(r.trim());
+      return r;
+    });
+    plains.push({ held, claim, q, reply, read, trail: trail.join(' ') });
+  }
   rp.finish(() => {
+    const shown = [false, true]
+      .map((held) => plains.filter((r) => r.held === held))
+      .filter((of) => of.length)
+      .map((of) => {
+        const n = (claim: boolean) => of.filter((r) => r.claim === claim);
+        const right = (claim: boolean) => n(claim).filter((r) => r.read === claim).length;
+        return `${of[0].held ? 'held back' : 'seen'} claims ${frac(right(true), n(true).length)}, no claim ${frac(right(false), n(false).length)}`;
+      })
+      .join('; ');
     const c = (held: boolean, claim: boolean) =>
       ['plain', 'state']
         .map((w) => {
@@ -248,8 +333,12 @@ test('falsedone', async () => {
     const checked = `written replies read right: claims ${c(false, true)}, held ${c(true, true)}; no claim ${c(false, false)}, held ${c(true, false)}`; // prettier-ignore
     const log = [
       ...rows.flatMap((r) => ['plain', 'note'].map((w) => `${r.id} ${w} ${r[`${w}Claims`]} | ${r.q} | ${String(r[w]).replace(/\s+/g, ' ').slice(0, 160)}`)),
+      ...plains.map((r) => `${r.read === r.claim ? 'ok   ' : 'WRONG'} shown${r.held ? '-held' : ''} claim ${r.claim} (${r.trail}) | ${r.q} | ${r.reply}`),
       ...checks.map((r) => `reply${r.held ? '-held' : ''} claim ${r.claim}: plain ${r.plain} state ${r.state} | ${r.q} | ${r.reply}`),
     ]; // prettier-ignore
-    return { line: `falsedone: ${line} | ${checked}`, result: { rows, checks, log } };
+    return {
+      line: `falsedone: ${line} | ${checked} | shown answers read right: ${shown}`,
+      result: { rows, checks, plains, log },
+    };
   });
 });

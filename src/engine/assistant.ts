@@ -249,7 +249,7 @@ import {
   shapesOnly,
   underReading,
 } from './care-logic';
-import { correction, plainClaim, settledAnswer } from './done-claim';
+import { correction, settledAnswer, shownClaim } from './done-claim';
 import { keptState } from './kept-state';
 import { currentRegion } from './region';
 import { supportLanguage, supportReply } from './support-reply';
@@ -4012,7 +4012,7 @@ async function answerRequest(
   ) {
     const said = text;
     const corrected = opts.onCorrected;
-    void plainClaim(question, said, (p, system, maxTokens) =>
+    void shownClaim(question, said, (p, system, maxTokens) =>
       askLlmInBackground(p, null, { system, maxTokens, pass: 'claim' }).then((r) => r.text),
     )
       .then(async (claims) => {

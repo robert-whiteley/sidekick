@@ -70,6 +70,14 @@ import {
   mayBeCallerCall,
   parseCaller,
 } from './caller-pick-logic';
+import {
+  mayBeNaming,
+  NAMING_FILLED,
+  NAMING_SYSTEM,
+  NAMING_TOKENS,
+  namingPrompt,
+  parseNaming,
+} from './naming-pick-logic';
 import { settledSetting, settledWhose, strayDelete } from './setting-fill-logic';
 import { whoInChat, whoNamed } from './who-named';
 import { settledWhen } from './spoken-when';
@@ -339,6 +347,22 @@ export async function fillCall(
     }
   }
   if (!g) return g;
+  if (NAMING_FILLED.has(tool) && mayBeNaming(tool, g, question)) {
+    // A name given with a verb that also means phoning (naming-pick-logic.ts): never a phone call.
+    const to = parseNaming(
+      await ctx.ask(namingPrompt(question), NAMING_SYSTEM, NAMING_TOKENS).catch(() => ''),
+    );
+    const named =
+      to && to !== tool ? await filledCall(question, to, { ...ctx, onArgs: undefined }) : null;
+    // A fact stays one where the place's name was not read; a phone call does not.
+    if (named && (tool === 'call' || (named.tool && !named.error)))
+      return {
+        ...named,
+        offered: [...g.offered, ...named.offered],
+        settled: true,
+        ms: g.ms + named.ms,
+      };
+  }
   if (CALLER_FILLED.has(tool)) {
     // The ringer made silent, or a call to nobody the phone knows, may be a request about Sidekick
     // saying callers' names (caller-pick-logic.ts): read once more before it goes any further.

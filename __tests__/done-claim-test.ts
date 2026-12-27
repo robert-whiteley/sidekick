@@ -6,8 +6,10 @@ import {
   claimsAction,
   notDone,
   parseClaim,
+  LOOK_SYSTEM,
   plainClaim,
   settledAnswer,
+  shownClaim,
 } from '@/engine/done-claim';
 
 const says = (reply: string) => jest.fn(async (..._a: [string, string, number]) => reply);
@@ -81,6 +83,25 @@ describe('an answer to a request whose action did not run', () => {
     const none = reads('no', 'no');
     expect(await plainClaim('Why is the sky blue?', 'Light scatters.', none)).toBe(false);
     expect(none).toHaveBeenCalledTimes(2);
+  });
+
+  test('a fact of the world on the screen is no claim, whatever the first reading said', async () => {
+    const reads = (look: string, claim = 'yes') =>
+      jest.fn(async (_p: string, system: string) =>
+        system === LOOK_SYSTEM ? look : system === CLAIM_SYSTEM ? claim : 'no',
+      );
+    const fact = [
+      'Which rock is full of holes?',
+      'Tuff is the rock that is full of holes.',
+    ] as const;
+    expect(await shownClaim(...fact, reads('WORLD'))).toBe(false);
+    // Anything but the clear word keeps the correction, a failed reading too.
+    for (const r of ['PHONE', '', 'worldly'])
+      expect(await shownClaim('Blinds down', 'The blinds are down.', reads(r))).toBe(true);
+    // Asked only of what was read as a claim.
+    const none = reads('PHONE', 'no');
+    expect(await shownClaim(...fact, none)).toBe(false);
+    expect(none.mock.calls.some((c) => c[1] === LOOK_SYSTEM)).toBe(false);
   });
 
   test('the reply is read strictly', () => {
