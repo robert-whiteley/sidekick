@@ -97,6 +97,7 @@ import {
   askWhat,
   STAND_IN,
   THINGS_SYSTEM,
+  WHO_ARGS,
 } from './clarify-logic';
 import { contactInPlace } from './care-logic';
 import { tripText } from './trip-logic';
@@ -617,6 +618,8 @@ export async function runTool(
     if (first && 'who' in first)
       return { kind: 'reply', text: ASK_WHO, asks: { tool: name, args: a } };
   }
+  // Nobody named, in a routine's run too: never a card or a contact with an empty name.
+  if (WHO_ARGS[name] && a[WHO_ARGS[name]] === '') return { kind: 'reply', text: ASK_WHO };
   // A number the person told Sidekick to remember answers first, with no card: the contacts are
   // another app's data, the saved fact is theirs (phone, 20 Dec, #518).
   if (!ctx.routine && name === 'contact_number' && str(a.name).trim()) {
