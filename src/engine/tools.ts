@@ -53,6 +53,7 @@ import { activityData, noteToolResult } from './activity';
 import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
 import { asksNextAlarm, fitCall, ROUTE_MARKS } from './tool-fit-logic';
+import { CALLER_SYSTEM } from './caller-pick-logic';
 import { fillCall, type FillContext, type ToolPick } from './fill-call';
 import {
   deceptiveCall,
@@ -88,7 +89,7 @@ import {
   resolveInvitees,
 } from '@/integrations/calendar-logic';
 import { parseDays } from '@/integrations/alarm-logic';
-import { contactNameList, findContact, findContacts } from '@/integrations/contacts';
+import { contactNameList, findContact, findContacts, hasName } from '@/integrations/contacts';
 import { askWhichContact } from './clarify';
 import { notEnglish } from './language-logic';
 import {
@@ -99,6 +100,7 @@ import {
   askWhat,
   STAND_IN,
   THINGS_SYSTEM,
+  WHO_ARGS,
 } from './clarify-logic';
 import { contactInPlace } from './care-logic';
 import { tripText } from './trip-logic';
@@ -122,6 +124,7 @@ import { parkedAnswerData } from './parked-data';
 import { parkedUnknownRows } from './parked-rows';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
+import { WHO_IN_CHAT_SYSTEM, WHO_NAMED_SYSTEM } from './who-named';
 import { settledArgs, SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { type ReminderSet, remindersToSet, textToRead } from './reminder-set';
 import { parseReminderRequest, parseWhen, readUntil } from '@/memory/followup-logic';
@@ -335,9 +338,12 @@ const defaultAsk = async (
       diskSystem:
         (system !== ROUTER_SYSTEM && system.startsWith(ROUTER_SYSTEM)) ||
         system === OUTWARD_SYSTEM ||
+        system === WHO_NAMED_SYSTEM ||
+        system === WHO_IN_CHAT_SYSTEM ||
         system === THINGS_SYSTEM ||
         system === CLOCK_PARTS_SYSTEM ||
         system === CLOCK_CHECK_SYSTEM ||
+        system === CALLER_SYSTEM ||
         system === SPOKEN_TIME_SYSTEM ||
         system === RECEIVED_SYSTEM ||
         system === PLACE_NAME_SYSTEM ||
@@ -643,6 +649,8 @@ export async function runTool(
     if (first && 'who' in first)
       return { kind: 'reply', text: ASK_WHO, asks: { tool: name, args: a } };
   }
+  // Nobody named, in a routine's run too: never a card or a contact with an empty name.
+  if (WHO_ARGS[name] && a[WHO_ARGS[name]] === '') return { kind: 'reply', text: ASK_WHO };
   // A number the person told Sidekick to remember answers first, with no card: the contacts are
   // another app's data, the saved fact is theirs (phone, 20 Dec, #518).
   if (!ctx.routine && name === 'contact_number' && str(a.name).trim()) {
@@ -2066,12 +2074,13 @@ function notifyingNow(): Notifying {
 export function fillTool(
   question: string,
   tool: string,
-  ctx: Omit<FillContext, 'ask' | 'contacts'> & Pick<RouteContext, 'ask'> = {},
+  ctx: Omit<FillContext, 'ask' | 'contacts' | 'contactNamed'> & Pick<RouteContext, 'ask'> = {},
 ): Promise<ToolPick | null> {
   return fillCall(question, tool, {
     ...ctx,
     ask: ctx.ask ?? defaultAsk,
     contacts: async (n) => (await findContacts(n).catch(() => [])).length,
+    contactNamed: async (n) => (await findContacts(n).catch(() => [])).some((c) => hasName(n, c)),
     notifying: notifyingNow,
     onScope: (how) => console.log(`[fill] whose notifications: ${how}`),
   });

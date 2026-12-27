@@ -647,6 +647,8 @@ export function askBeforeCall(
   if (target) return { ask: target };
   const move = unclearMove(tool, args, o.now);
   if (move) return { ask: move };
+  // The argument step found nobody named (who-named.ts) and left the person out.
+  if (WHO_ARGS[tool] && args[WHO_ARGS[tool]] === '') return { who: '' };
   const who = guessedRecipient(tool, args, question, o.chat ?? (o.chatEmpty ? '' : null));
   return who ? { who } : null;
 }

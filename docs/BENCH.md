@@ -3,6 +3,24 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Callers' names by request, 27 Dec 2026 (branch fix/caller-name)
+
+"Stop announcing who is calling" offered to silence the phone's ringer, and "Say the name of
+whoever calls me" to read the call list (emulator, 23 Dec). `bench=saynames`, the app's path from
+the request to the call. WRONG is anything done that was not asked.
+
+| Set (what is right: on, off, near misses)      | main fe5821f               | this branch                |
+| ---------------------------------------------- | -------------------------- | -------------------------- |
+| held back, written before the fix, scored once | WRONG 8; 3/10, 2/10, 8/14  | WRONG 3; 7/10, 4/10, 8/14  |
+| seen                                           | WRONG 11; 0/11, 1/11, 9/12 | WRONG 0; 10/11, 8/11, 7/12 |
+
+The three wrong ones held back turned listening on; none touched the ringer. Listening was then
+added to the picks read again, and that set is seen since.
+
+Counted benches on f19e2f5 (main ae84c00 in brackets): decide 260/297 (258), held out 48/59 (49);
+fill 537/601 (537); multi 47/53 (47); expect 156/183; support 33/33, held back 10/10. What is worse:
+near misses 7/12 for 9/12 on the seen set, each ending in words, not in another action.
+
 ## A delete changes no setting, and access is read twice, 23 Dec 2026 (branch fix/settings-routing)
 
 On the emulator a request to delete the call history switched Sidekick's access to it off: a change
