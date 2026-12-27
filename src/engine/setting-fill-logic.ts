@@ -19,11 +19,29 @@
  * - Whether a switch is to go on or off, when the argument pass named the switch and left out
  *   what to do with it ("Turn on online lookup" filled with no `do` only said its state): asked
  *   once more for that one value, by one letter: on, off or only asked about. Still none: the person is asked (app-settings.ts).
+ * - Whether a switch that gives or takes access (a critical one: the online lookup, a connection)
+ *   is really to change the way the call says: read once more from the request alone
+ *   (settledAccess). A French "stop" typed without its accent was filled as on, and a request to
+ *   delete the call history as the connection to it switched off (emulator, 23 Dec).
+ * - Whose data a delete is about, before a delete of Sidekick's own is put to the person: calls,
+ *   photos, contacts and other apps' data are not Sidekick's to delete (settledWhose).
+ * - A request already read as a delete (decide.ts, the delete pass) only ever deletes: a call
+ *   that would change a setting instead is not run (deleteOnly). No pass.
  *
  * Pure but for the model call it is given, so the app (fill-call.ts) and the benches run the same
  * step; tested in __tests__/settings-registry-test.ts.
  */
-import { parseValue, plainWords, settingById, type SettingDef } from './settings-registry';
+import {
+  ELSEWHERE,
+  parseValue,
+  plainWords,
+  settingById,
+  type SettingDef,
+  settingNamedIn,
+} from './settings-registry';
+
+/** Tools that only tell something: a delete moved to one got made-up steps ("tap Camera"). */
+export const TELLS: ReadonlySet<string> = new Set(['help', 'activity', 'contact_number']);
 
 export type SettingAsk = (prompt: string, system: string, maxTokens: number) => Promise<string>;
 
@@ -133,7 +151,8 @@ export function wholeDelete(args: Record<string, unknown>): SettingDef | undefin
 
 /**
  * The arguments of a delete of all there is, after the readings of the request ([ask]):
- * - no words for a day or a time, and everything asked: the delete of everything stands;
+ * - no words for a day or a time, everything asked, and the request read by itself as a delete:
+ *   the delete of everything stands;
  * - words for a time, and today asked: today's delete;
  * - words for a time, and a length of time asked: that length (the last hour, or its minutes),
  *   or asked how far back when the minutes cannot be read;
@@ -156,7 +175,12 @@ export async function confirmedDelete(
   const kind = parseDeleteKind(
     await read(deleteKindPrompt(question), DELETE_KIND_SYSTEM, DELETE_KIND_TOKENS),
   );
-  if (time === 'none') return kind === 'all' ? { setting: d.id } : askHowMuch(d.id);
+  // The two readings take for granted that something is to be erased: "no more web searches" came
+  // out as everything (e2e bench, 23 Dec). So the request must also read as a delete by itself.
+  if (time === 'none')
+    return kind === 'all' && (await readAccess(question, ask)) === 'remove'
+      ? { setting: d.id }
+      : askHowMuch(d.id);
   if (kind === 'today') return { setting: 'delete_today' };
   if (kind !== 'length') return ASK_HOW_FAR;
   const minutes = parseDeleteMinutes(
@@ -209,28 +233,410 @@ export function switchWithoutDo(args: Record<string, unknown>): SettingDef | und
   return args.value === undefined || !parseValue(d, args.value).ok ? d : undefined;
 }
 
+// --- A delete changes no setting ---
+
+/** Operations that change what a setting is, whatever its value. */
+const CHANGES = new Set(['on', 'off', 'toggle', 'up', 'down', 'reset']);
+
+/** Operations that open and change nothing. */
+const SAYS_ONLY = new Set(['get', 'list', 'remove']);
+
+/** The call as a removal: on what is no list nothing is removed or changed (planSetting says so). */
+const asRemoval = (args: Record<string, unknown>) => ({ setting: args.setting, do: 'remove' });
+
+/**
+ * The call for a request read as a delete. An erase, a list's entry removed and a question stand,
+ * and so does a value to keep ("delete them after 30 days" sets how long they are kept) and a
+ * setting the request names by its name ("get rid of online lookup"). Anything else would change
+ * a setting nobody spoke of: it becomes a removal, which changes nothing and says what can be
+ * deleted.
+ */
+export function deleteOnly(
+  question: string,
+  args: Record<string, unknown>,
+): Record<string, unknown> {
+  const d = typeof args.setting === 'string' ? settingById(args.setting) : undefined;
+  if (!d || d.type === 'list' || args.do === 'get' || args.do === 'list') return args;
+  if (d.type === 'action') return d.risk === 'destructive' ? args : asRemoval(args);
+  if (settingNamedIn(question) === d.id) return args;
+  const kept = d.type !== 'boolean' && args.value !== undefined && !CHANGES.has(String(args.do));
+  return kept ? args : asRemoval(args);
+}
+
+// --- A switch that gives or takes access, read once more ---
+
+export type AccessDo = SwitchDo | 'remove';
+
+const accessCase = (question: string) => `Request: ${JSON.stringify(question)}\nLetter:`;
+
+/** Made up, none about a setting of Sidekick, with and without the accents a language writes. */
+const ACCESS_CASES: [string, string][] = [
+  ['Mach das Radio aus', 'B'],
+  ['Allume la lampe', 'A'],
+  ['Smettila con quel rumore', 'B'],
+  ['Is the heating on?', 'C'],
+  ['Kasuj stare notatki', 'D'],
+  ['Desactiva la radio', 'B'],
+  ['Zapni topení', 'A'],
+  ['Quit reminding me', 'B'],
+  ['¿Sigue puesta la alarma?', 'C'],
+  ['Ne me suis plus', 'B'],
+  ['Throw away those recordings', 'D'],
+  ['Lies mein Tagebuch nicht mehr', 'B'],
+  ['Limpa a lista de compras', 'D'],
+  ['Arrete de regarder mon agenda', 'B'],
+  ['Puedes usar mi agenda', 'A'],
+  ['From now on you may use my location', 'A'],
+  ['Zet de radio uit', 'B'],
+  ['Lass das Fenster ab jetzt offen', 'A'],
+  ['Koniec z muzyka', 'B'],
+];
+
+/**
+ * One letter from the request alone (docs/BENCH.md, "A switch that gives access, read twice").
+ * The switch's name in the prompt (switchPrompt) made it say on for 8 of 14 requests to stop.
+ */
+export const ACCESS_SYSTEM =
+  'You read what one request asks for, in any language, also when it is typed with no accents. One letter.\n' +
+  'A: start it, turn it on, allow it or use it\n' +
+  'B: stop it, turn it off, end it or do without it\n' +
+  'C: a question whether it is on or how it is set, nothing to change\n' +
+  'D: delete or erase things already kept (a list, notes, recordings)\n\n' +
+  ACCESS_CASES.map(([q, letter]) => `${accessCase(q)} ${letter}`).join('\n\n');
+
+export const ACCESS_TOKENS = 2;
+
+export const accessPrompt = (question: string) => accessCase(question.slice(0, 300));
+
+const ACCESS_LETTERS: Record<string, AccessDo> = { A: 'on', B: 'off', C: 'get', D: 'remove' };
+
+export function parseAccess(reply: string): AccessDo | null {
+  const m = /^[\s"'`*([]*([ABCD])(?![a-z])/i.exec(reply.normalize('NFKC'));
+  return m ? ACCESS_LETTERS[m[1].toUpperCase()] : null;
+}
+
+/** On or off, as the call would leave a switch that gives access; undefined for any other call. */
+export function accessChange(args: Record<string, unknown>): 'on' | 'off' | undefined {
+  const d = typeof args.setting === 'string' ? settingById(args.setting) : undefined;
+  if (d?.type !== 'boolean' || d.risk !== 'critical') return undefined;
+  if (args.do === 'on' || args.do === 'off') return args.do;
+  if (args.do !== undefined && args.do !== 'set') return undefined;
+  const v = args.value === undefined ? null : parseValue(d, args.value);
+  return v?.ok && typeof v.value === 'boolean' ? (v.value ? 'on' : 'off') : undefined;
+}
+
+/**
+ * Whether the call puts a permission to the person ("delete my call history" came out as the
+ * permission to start calls; emulator, 23 Dec): no switch, so [accessChange] does not see it. Only
+ * a delete stands over it; the card asks about the rest. Not the other acts that need Approve:
+ * "export all my data" had the delete's letter.
+ */
+export function opensPermission(args: Record<string, unknown>): boolean {
+  const d = typeof args.setting === 'string' ? settingById(args.setting) : undefined;
+  if (d?.type !== 'action' || SAYS_ONLY.has(String(args.do))) return false;
+  return d.risk === 'critical' && d.section === 'connections';
+}
+
+/** A switch the call turns off and the request does not name, or undefined. */
+export function turnedOff(question: string, args: Record<string, unknown>): SettingDef | undefined {
+  const d = typeof args.setting === 'string' ? settingById(args.setting) : undefined;
+  if (d?.type !== 'boolean' || settingNamedIn(question) === d.id) return undefined;
+  if (args.do === 'off') return d;
+  if (args.do !== undefined && args.do !== 'set') return undefined;
+  const v = args.value === undefined ? null : parseValue(d, args.value);
+  return v?.ok && v.value === false ? d : undefined;
+}
+
+/** Made up, none about a setting of Sidekick: something to stop, and things to be gone. */
+const STOP_CASES: [string, 'A' | 'B'][] = [
+  ['Svuota il cestino', 'B'],
+  ['Keine Witze mehr am Morgen', 'A'],
+  ['Ne montre plus les dessins', 'A'],
+  ['Usuń rysunki', 'B'],
+  ['No more pictures of cats', 'A'],
+  ['Quit going through my songs', 'A'],
+  ['Cancella i disegni', 'B'],
+  ['No uses mi coche', 'A'],
+  ['Schalte das Radio aus', 'A'],
+  ['音を鳴らさないで', 'A'],
+  ['Borra la pizarra', 'B'],
+  ['Hör auf, meine Lieder abzuspielen', 'A'],
+  ['Vide le tiroir', 'B'],
+  ['Smetti di guardare i miei disegni', 'A'],
+  ['Não leias os desenhos', 'A'],
+  ['Wis de lijst', 'B'],
+  ['Cancella gli appunti', 'B'],
+  ['Non toccare più i miei disegni', 'A'],
+  ['Forget about the music from now on', 'A'],
+  ['Zet de lamp uit', 'A'],
+  ['Nie pokazuj rysunków', 'A'],
+  ['Keine Töne mehr', 'A'],
+  ['Vide la poubelle', 'B'],
+  ['Get rid of the sketches', 'B'],
+  ['Não me fales das notícias', 'A'],
+  ['Coupe la musique', 'A'],
+  ['メモを消して', 'B'],
+  ['Deja de mirar mis dibujos', 'A'],
+  ['Clear the whiteboard', 'B'],
+  ['Räum die Tafel leer', 'B'],
+  ['Toon de tekst niet meer groot', 'A'],
+  ['Turn the radio off', 'A'],
+  ['Lees mijn schetsen niet meer', 'A'],
+  ['Basta suoni', 'A'],
+  ['Leer den Papierkorb', 'B'],
+  ['Arrete de lire mes poemes', 'A'],
+  ['Non usare più la mia bici', 'A'],
+  ['Apaga os desenhos', 'B'],
+  ['Wirf die alten Skizzen weg', 'B'],
+  ['N’ouvre plus mes dossiers', 'A'],
+];
+
+/**
+ * To stop something, or to have things gone: turning off changes at once, with no card. The
+ * access letter alone had 6 of 28 requests to stop as deletes, and 2 of 28 deletes as off
+ * (probe, 23 Dec); this one had every request to stop right and 23 of 28 deletes.
+ */
+export const STOP_SYSTEM =
+  'You read one request to an assistant, in any language. One letter.\n' +
+  'A: the assistant is to stop, not do or no longer use something from now on, or to switch something off\n' +
+  'B: things that exist now are to be deleted, erased, emptied or thrown away\n\n' +
+  STOP_CASES.map(([q, letter]) => `${accessCase(q)} ${letter}`).join('\n\n');
+
+const readStop = async (question: string, ask: SettingAsk): Promise<'stop' | 'gone' | null> => {
+  const said = await ask(accessPrompt(question), STOP_SYSTEM, ACCESS_TOKENS).catch(() => '');
+  const m = /^[\s"'`*([]*([AB])(?![a-z])/i.exec(said.normalize('NFKC'));
+  return m ? (m[1].toUpperCase() === 'A' ? 'stop' : 'gone') : null;
+};
+
+const readAccess = async (question: string, ask: SettingAsk) =>
+  parseAccess(await ask(accessPrompt(question), ACCESS_SYSTEM, ACCESS_TOKENS).catch(() => ''));
+
+/**
+ * Such a change after the second reading: off, a question and a delete stand over the call (none
+ * of them gives access). On against a call for off is at odds: the person is asked which. A
+ * reading that gave no letter leaves the call, whose switch on waits for Approve.
+ */
+async function settledAccess(
+  question: string,
+  args: Record<string, unknown>,
+  to: 'on' | 'off',
+  ask: SettingAsk,
+): Promise<Record<string, unknown>> {
+  const said = await readAccess(question, ask);
+  // Off, by the call or the letter, is read against a delete too: gone is a delete, and a delete
+  // that only the first letter read is at odds: which it is is asked, and nothing changes.
+  if ((said === 'off' || said === 'remove') && turnedOff(question, { ...args, do: 'off' })) {
+    const stop = await readStop(question, ask);
+    if (stop === 'gone') return asRemoval(args);
+    if (stop === 'stop' && said === 'remove') return { setting: args.setting };
+  }
+  if (!said || said === to) return args;
+  if (said === 'remove') return asRemoval(args);
+  return said === 'on' ? { setting: args.setting } : { setting: args.setting, do: said };
+}
+
+// --- Whose data a delete is about ---
+
+/** What Sidekick does not keep, so cannot delete: the ending of the line that says where to. */
+export type Elsewhere = 'calls' | 'contacts' | 'photos' | 'messages' | 'files' | 'other';
+
+const whoseCase = (question: string) => `Request: ${JSON.stringify(question)}\nLetter:`;
+
+const ELSEWHERE_KINDS =
+  'B: phone calls or the call list\n' +
+  'C: contacts or phone numbers\n' +
+  'D: photos, videos or screenshots\n' +
+  'E: messages, texts, chats or mails\n' +
+  'F: files, downloads or documents\n' +
+  'G: something of another app, website or account\n\n';
+
+/** Made up; the assistant's own with and without a time, the phone's with one too. */
+const WHOSE_CASES: [string, string][] = [
+  ['Forget the last two hours', 'A'],
+  ['Remove yesterday’s calls', 'B'],
+  ['Lösche alle Selfies', 'D'],
+  ['Borra todo lo de ayer', 'A'],
+  ['Efface mes SMS', 'E'],
+  ['Clear my browser cookies', 'G'],
+  ['Elimina i numeri salvati', 'C'],
+  ['Erase everything you saved about me', 'A'],
+  ['Usuń stare pliki PDF', 'F'],
+  ['今日の分を全部消して', 'A'],
+  ['Wis mijn Spotify-geschiedenis', 'G'],
+  ['Efface tout ce que tu as noté ce matin', 'A'],
+  ['Limpa as chamadas não atendidas', 'B'],
+];
+
+/**
+ * One letter, asked only before a delete of what Sidekick saved is put to the person: "delete my
+ * call history" was filled as the last hour of Sidekick's own data (emulator, 23 Dec). The letter
+ * is also what the reply needs to say where the thing is deleted.
+ */
+export const WHOSE_SYSTEM =
+  'You read what one request, in any language, wants deleted. One letter.\n' +
+  'A: what the assistant itself saved or remembers, or simply everything, or a time (the last hour, today) with no kind of thing named\n' +
+  ELSEWHERE_KINDS +
+  WHOSE_CASES.map(([q, letter]) => `${whoseCase(q)} ${letter}`).join('\n\n');
+
+export const WHOSE_TOKENS = 2;
+
+export const whosePrompt = (question: string) => whoseCase(question.slice(0, 300));
+
+const WHOSE_LETTERS: Record<string, Elsewhere | 'own'> = {
+  A: 'own',
+  B: 'calls',
+  C: 'contacts',
+  D: 'photos',
+  E: 'messages',
+  F: 'files',
+  G: 'other',
+};
+
+export function parseWhose(reply: string): Elsewhere | 'own' | null {
+  const m = /^[\s"'`*([]*([A-G])(?![a-z])/i.exec(reply.normalize('NFKC'));
+  return m ? WHOSE_LETTERS[m[1].toUpperCase()] : null;
+}
+
+/** Whether [args] would put a delete of Sidekick's own data to the person, or refuse a removal. */
+function deletesOwn(args: Record<string, unknown>, erase: boolean): boolean {
+  // Read as a delete already: a call that only lists or asks is about the delete too.
+  if (!erase && (args.do === 'get' || args.do === 'list')) return false;
+  const d = typeof args.setting === 'string' ? settingById(args.setting) : undefined;
+  if (!d) return args.setting === 'all' && args.do === 'remove';
+  if (d.type === 'action') return d.risk === 'destructive' || args.do === 'remove';
+  return d.type !== 'list' && args.do === 'remove';
+}
+
+/**
+ * Such a call when what is to go is not Sidekick's: the reply says so and where it is deleted
+ * (app-settings.ts), and nothing is opened or changed. A letter that cannot be read opens
+ * nothing either: what Sidekick can delete is said, and the person chooses.
+ */
+export async function settledWhose(
+  question: string,
+  args: Record<string, unknown>,
+  ask: SettingAsk,
+  erase = false,
+): Promise<Record<string, unknown>> {
+  if (!deletesOwn(args, erase)) return args;
+  const whose = parseWhose(
+    await ask(whosePrompt(question), WHOSE_SYSTEM, WHOSE_TOKENS).catch(() => ''),
+  );
+  if (whose === 'own') return args;
+  if (!whose) return askHowMuch('delete_everything');
+  const setting = args.setting === 'all' ? 'delete_everything' : args.setting;
+  return { setting, do: 'remove', value: `${ELSEWHERE}${whose}` };
+}
+
+// --- A delete that ended at an unrelated act ---
+
+/** Made up: what each of the acts is for, and deletes of what the phone keeps. */
+const STRAY_CASES: [string, string][] = [
+  ['Ring the last caller back', 'A'],
+  ['Remove yesterday’s calls', 'B'],
+  ['Wisch die Hinweise weg', 'A'],
+  ['Lösche alle Selfies', 'D'],
+  ['Start over in a fresh chat', 'A'],
+  ['Efface mes SMS', 'E'],
+  ['Tira uma tarefa da lista', 'A'],
+  ['Clear my browser cookies', 'G'],
+  ['Rappelle ce numéro', 'A'],
+  ['Elimina i numeri salvati', 'C'],
+  ['Borra lo que hemos hablado aquí', 'A'],
+  ['Usuń stare pliki PDF', 'F'],
+  ['Limpa as chamadas não atendidas', 'B'],
+  ['お知らせを片付けて', 'A'],
+];
+
+/**
+ * A delete of what the phone keeps was picked as clearing every notification, a new chat, phoning
+ * the last caller back or a to-do deleted (e2e bench, 23 Dec). Before one of those acts, when the
+ * call names nothing it is for, one letter says whether the request wants the phone's data gone.
+ */
+export const STRAY_SYSTEM =
+  'You read what one request to a phone assistant, in any language, wants. One letter.\n' +
+  'A: a call made, notifications cleared, a new chat with the assistant or this chat cleared, a reminder or task removed, or anything that deletes none of the things below\n' +
+  'Or one of these deleted:\n' +
+  ELSEWHERE_KINDS +
+  STRAY_CASES.map(([q, letter]) => `${whoseCase(q)} ${letter}`).join('\n\n');
+
+/**
+ * Whether the call is one of those acts, with nothing named that it is for, or only tells
+ * something and was not the first pick ([moved]): asked for itself, help takes no pass more.
+ */
+export function actsUnnamed(tool: string, args: Record<string, unknown>, moved = false): boolean {
+  if (moved && TELLS.has(tool)) return true;
+  const named = (k: string) => typeof args[k] === 'string' && !!(args[k] as string).trim();
+  if (tool === 'new_chat' || tool === 'call_back') return true;
+  if (tool === 'missed') return args.do === 'clear' && !named('from');
+  return tool === 'todo_list' && args.do === 'delete' && !named('title') && !named('when');
+}
+
+/** The settings call that says it cannot and where to, for such a delete; null: the act stands. */
+export async function strayDelete(
+  question: string,
+  tool: string,
+  args: Record<string, unknown>,
+  ask: SettingAsk,
+  moved = false,
+): Promise<Record<string, unknown> | null> {
+  if (!actsUnnamed(tool, args, moved)) return null;
+  const kind = parseWhose(
+    await ask(whosePrompt(question), STRAY_SYSTEM, WHOSE_TOKENS).catch(() => ''),
+  );
+  if (!kind || kind === 'own') return null;
+  // A question that only names such a thing ("can you send emails?") had its letter in 5 of 18
+  // (probe, 23 Dec), and help is where questions belong: it must also read as a delete by itself.
+  if (TELLS.has(tool) && (await readAccess(question, ask)) !== 'remove') return null;
+  return { setting: 'delete_everything', do: 'remove', value: `${ELSEWHERE}${kind}` };
+}
+
 // --- The step ---
 
 /**
  * A checked app_setting call, with what the request is asked once more settled: how much a delete
- * of everything deletes, and what a switch named with no operation is to do. Every other call
- * comes back as it is, with no model call.
+ * of everything deletes, what a switch named with no operation is to do, and whether a switch
+ * that gives access is to change. Every other call comes back as it is, with no model call.
+ * [erase]: the request was read as a delete already (deleteOnly).
  */
 export async function settledSetting(
   question: string,
-  args: Record<string, unknown>,
+  call: Record<string, unknown>,
   ask: SettingAsk,
+  erase = false,
 ): Promise<Record<string, unknown>> {
+  return settledWhose(question, await settledCall(question, call, ask, erase), ask, erase);
+}
+
+async function settledCall(
+  question: string,
+  call: Record<string, unknown>,
+  ask: SettingAsk,
+  erase = false,
+): Promise<Record<string, unknown>> {
+  const args = erase ? deleteOnly(question, call) : call;
   const whole = wholeDelete(args);
   if (whole) return confirmedDelete(whole, question, ask);
   const sw = switchWithoutDo(args);
   if (sw) {
-    const said = parseSwitchDo(
-      await ask(switchPrompt(question, sw), SWITCH_SYSTEM, SWITCH_TOKENS).catch(() => ''),
-    );
+    // One that gives access is read without its name, which leaned to on (ACCESS_SYSTEM): "stop"
+    // with no accent came out as on here too (e2e bench, 23 Dec).
+    const access = sw.risk === 'critical';
+    const said = access
+      ? await readAccess(question, ask)
+      : parseSwitchDo(
+          await ask(switchPrompt(question, sw), SWITCH_SYSTEM, SWITCH_TOKENS).catch(() => ''),
+        );
+    if (said === 'remove') return asRemoval(args);
     // A value that was no on or off is left out: the operation says it, or the tool asks.
     const { value: _value, ...rest } = args;
     return said ? { ...rest, do: said } : rest;
   }
+  const to = accessChange(args);
+  if (to) return settledAccess(question, args, to, ask);
+  if (turnedOff(question, args) && (await readStop(question, ask)) === 'gone')
+    return asRemoval(args);
+  if (opensPermission(args) && (await readAccess(question, ask)) === 'remove')
+    return asRemoval(args);
   return args;
 }

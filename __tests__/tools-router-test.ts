@@ -226,7 +226,8 @@ describe('running a tool', () => {
     const { appSettingResult: appSettingTool } = jest.requireMock('@/engine/app-settings') as {
       appSettingResult: jest.Mock;
     };
-    expect(appSettingTool).toHaveBeenCalledWith({ do: 'on', setting: 'online_lookup' });
+    // With the request: a connection it does not name asks before it goes off.
+    expect(appSettingTool).toHaveBeenCalledWith({ do: 'on', setting: 'online_lookup' }, 'q');
   });
   it('asks app_setting again when the model names a setting that does not exist', async () => {
     const ask = replies('{"setting":"internet search"}', '{"do":"get","setting":"online_lookup"}');
