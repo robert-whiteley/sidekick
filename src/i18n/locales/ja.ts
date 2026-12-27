@@ -8,6 +8,8 @@ const table: Record<string, string> = {
     '実行していません。何も設定、送信、変更していません。別の言い方で試してください。',
   'Nothing was set, sent or changed.': '何も設定、送信、変更していません。',
   'About the answer before:': '前の回答について：',
+  'Correction: your camera’s memory has pictures, and I didn’t look at them for this answer. Ask what the camera saw and I will.':
+    '訂正：カメラの記憶には画像がありますが、この回答では確認していません。「カメラに何が映っていたか」と聞いていただければ確認します。',
   'Correction: I didn’t do that. Nothing was set, sent or changed.':
     '訂正：実行していません。何も設定、送信、変更していません。',
   '1. Here, send a backup straight to the new phone with Quick Share, AirDrop or a cable. Sidekick uploads nothing; the file only goes online if you pick an online app.':
