@@ -29,6 +29,8 @@ let mockPieces = 0;
 let mockExportEnds: () => Promise<import('../modules/sidekick-native').SavedFile>;
 const mockFolderCalls: string[] = [];
 const mockStops: string[] = [];
+/** What "Delete everything" ended, in order. */
+const mockEnds: string[] = [];
 let mockPassphrase: string | null = 'kept';
 
 jest.mock('../modules/sidekick-native', () => ({
@@ -47,6 +49,9 @@ jest.mock('../modules/sidekick-native', () => ({
       fileJobStop: (job: string) => void mockStops.push(job),
       journalDrain: () => '[]',
       wipeAllData: () => false,
+      cameraStop: () =>
+        void mockEnds.push(`camera, ${mockKv.has('recentView') ? 'view kept' : 'view gone'}`),
+      endProcess: () => void mockEnds.push('process'),
     } as Record<string, unknown>,
     { get: (o, k: string) => o[k] ?? (() => Promise.resolve(null)) },
   ),
@@ -68,6 +73,8 @@ jest.mock('@/memory/db', () => {
   };
 });
 const mockCacheGone: string[] = [];
+const mockReload = jest.fn(async () => {});
+jest.mock('expo-updates', () => ({ reloadAsync: () => mockReload() }));
 jest.mock('expo-file-system', () => ({
   Directory: class {
     static pickDirectoryAsync: () => Promise<unknown> = async () => ({
@@ -584,6 +591,9 @@ describe('what the export holds', () => {
     Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
     const exit = jest.spyOn(BackHandler, 'exitApp').mockImplementation(() => {});
     mockSqlite.exec('CREATE TABLE IF NOT EXISTS frames_vec2 (id INTEGER PRIMARY KEY, embedding)');
+    mockEnds.length = 0;
+    const seen = '/app/files/data/recent-view/answer-1.jpg';
+    mockKv.set('recentView', JSON.stringify([{ at: 1, path: seen, role: 'answer' }]));
     await deleteAllData();
     Object.defineProperty(Platform, 'OS', { value: os, configurable: true });
     for (const t of [...PLAIN, ...VEC]) expect(`${t}: ${count(t)}`).toBe(`${t}: 0`);
@@ -597,6 +607,10 @@ describe('what the export holds', () => {
     expect(kept.filter((d) => !gone.some((g) => d === g || d.startsWith(`${g}/`)))).toEqual([]);
     expect(mockCacheGone).toEqual(['shared', 'share-out']);
     expect(exit).toHaveBeenCalled();
+    // Filming ended before the last pictures were forgotten, so none came after. What is only in
+    // memory goes with the process: exitApp by itself leaves it running.
+    expect(mockEnds).toEqual(['camera, view kept', 'process']);
+    expect(mockDeleted).toContain('/app/files/data/recent-view/answer-1.jpg');
   });
 
   test('"Delete everything" on an iPhone empties what is beside the app’s own folder too', async () => {
@@ -612,6 +626,18 @@ describe('what the export holds', () => {
       ),
     );
     expect(mockCacheGone).toEqual(['shared', 'share-out']);
+  });
+
+  test('an iPhone that cannot restart the app ends it, so nothing stays in memory', async () => {
+    Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
+    mockEnds.length = 0;
+    mockReload.mockResolvedValueOnce(undefined);
+    await deleteAllData();
+    expect(mockEnds).toEqual([expect.stringMatching(/^camera/)]);
+    mockEnds.length = 0;
+    mockReload.mockRejectedValueOnce(new Error('no'));
+    await deleteAllData();
+    expect(mockEnds).toEqual([expect.stringMatching(/^camera/), 'process']);
   });
 
   test('addresses the person typed lose a password or key; paths stay readable', () => {

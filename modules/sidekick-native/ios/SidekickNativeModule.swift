@@ -124,7 +124,15 @@ public class SidekickNativeModule: Module {
     Function("excludeFromBackup") { (path: String) -> Bool in Files.excludeFromBackup(path) }
 
     // iPhone: wipes files, settings and keychain; JS then restarts the app (data-export.ts).
-    Function("wipeAllData") { () -> Bool in Files.wipeAll() }
+    // This process goes on after it, so the camera and what was being said stop here.
+    Function("wipeAllData") { () -> Bool in
+      LiveCamera.shared.stop()
+      PushToTalk.shared.cancel()
+      return Files.wipeAll()
+    }
+
+    // Only when the restart after the wipe failed: the old data must not stay in memory.
+    Function("endProcess") { () -> Void in exit(0) }
 
     // --- Long file work (FileJob): one job at a time, off the queue the other calls share ---
     // How far a job is; nil when it is not running.

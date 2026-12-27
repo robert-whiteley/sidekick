@@ -64,10 +64,15 @@ class EventHold {
   @Synchronized fun arm(nowMs: Long) {
     armed = true
     armedAt = nowMs
+    lost = 0
     queue.clear()
   }
 
   private var armedAt = 0L
+
+  /** Events dropped since [arm] (too many, or too old when handed over), for the log. */
+  var lost = 0
+    private set
 
   /** True when the event was taken (held or dropped); the caller then does not deliver it. */
   @Synchronized
@@ -80,7 +85,10 @@ class EventHold {
       return false
     }
     if (name == PARTIAL) return true
-    if (queue.size >= MAX_HELD) queue.removeFirst()
+    if (queue.size >= MAX_HELD) {
+      queue.removeFirst()
+      lost++
+    }
     queue.addLast(Held(name, body, nowMs))
     return true
   }
@@ -90,6 +98,7 @@ class EventHold {
   fun release(nowMs: Long): List<Held> {
     armed = false
     val out = queue.filter { nowMs - it.atMs <= MAX_AGE_MS }
+    lost += queue.size - out.size
     queue.clear()
     return out
   }

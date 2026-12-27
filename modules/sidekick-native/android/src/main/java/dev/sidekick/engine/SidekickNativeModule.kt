@@ -277,6 +277,9 @@ class SidekickNativeModule : Module() {
       am.clearApplicationUserData()
     }
 
+    // After Delete everything when the system did not clear and close the app itself.
+    Function("endProcess") { android.os.Process.killProcess(android.os.Process.myPid()) }
+
     // --- Long file work (FileJob.kt): one job at a time, off the thread the other calls share ---
     // How far a job is; null when it is not running.
     Function("fileJob") { job: String -> FileJob.find(job)?.let { mapOf("done" to it.done, "total" to it.total) } }

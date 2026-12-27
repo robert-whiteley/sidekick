@@ -150,6 +150,8 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
    * the app then restarts its JS.
    */
   wipeAllData?(): boolean;
+  /** Ends the app at once, with all it holds in memory (after Delete everything only). */
+  endProcess?(): void;
   /** Everything in one zip, written straight into [folder]; ".part" is in its name until it is whole. */
   exportZip(o: ExportZip): Promise<SavedFile>;
   /** A finished file of the app into a folder the person picked, the same way. */
