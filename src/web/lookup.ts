@@ -10,7 +10,7 @@ import {
 } from '@/engine/llm';
 import { isDictionarySource } from '@/engine/knowledge-packs-logic';
 import { onlineAllowed } from '@/engine/online-access';
-import { mayGoOut } from '@/engine/outward-gate';
+import { mayGoOut, riskRead } from '@/engine/outward-gate';
 import { evidenceFor, wrongNote, type ClaimVerdict, type Premise } from '@/engine/premise-logic';
 import { getSettings } from '@/engine/settings';
 import { listSpeakers } from '@/memory/store';
@@ -846,6 +846,7 @@ export async function askWithLookup<T extends Asked>(
 > {
   // A declined request is answered with no lookup of any kind, also when the model asks for one
   // (outward-gate.ts).
+  await riskRead();
   if (!mayGoOut(question))
     return {
       ...(await ask(build(''), holdBack(onText, CONTROL_WORDS)).then((r) => ({
