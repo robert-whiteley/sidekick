@@ -167,3 +167,6 @@ Disturb, Listen and voice chat off.
 
 Checked for when it runs: the installed build is #685's (ab16272); its mic and voice code is identical to
 main e0f2c32. Microphone permission is allowed.
+
+**Update:** R24 and V1-V4: moved to the emulator. They are not to be tried again on this phone, and
+sound stays off.
