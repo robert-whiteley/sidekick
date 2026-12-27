@@ -7578,3 +7578,25 @@ is asked back. A delete of a stretch never opens on a longer one than was said.
 Cost: one short pass more before an answer in words (0.7 to 0.9 s on a Pixel 5, estimated), two
 more only after a claim was read, one for a timer asked in another language than English, up to
 three before a delete of a stretch of time.
+
+## A day summed up tells only what was done (27 Dec 2026, branch fix/recap-really-done)
+
+A recap told several reminders as set when every card had been cancelled (emulator, 23 Dec): it read
+the chat's words. Now what was done comes from the app's own record, and an exchange whose card was
+cancelled, never answered, or whose draft did not go is left out. Bench `daydone` (made-up days),
+run 52181806072 on bf40dfb, held back, scored once:
+
+| Held back                            | before | now  |
+| ------------------------------------ | ------ | ---- |
+| cancelled things told in the summary | 28/28  | 0/28 |
+| nothing done, and something claimed  | 3/9    | 0/9  |
+| things that were done are told       | 7/7    | 7/7  |
+
+A recap of one topic does not carry the record (it is not searched by meaning); cancelled things are
+left out of it too.
+
+**Tried and taken out: a fact with a date in it, noted instead of made a reminder.** A line for the
+reminder tool ("cannot note down a fact that has a date in it"), read by the pick check, changed
+nothing: held back 12/18 before and after (bench `datednote`; reminders 9/9 and appointments 3/3 both
+times). Five of the six misses stay reminder cards, in German, Spanish, Italian and Polish; one goes to
+saving a file. All six say "note" as an order and end in a date. The held-back set is seen by now.
