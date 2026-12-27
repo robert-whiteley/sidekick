@@ -44,6 +44,7 @@ class EarlyListenTest {
     val out = h.release(75_000)
     assertEquals(1, out.size)
     assertEquals(2, out[0].body["n"])
+    assertEquals(1, h.lost) // said in the log, not silent
   }
 
   @Test
@@ -61,5 +62,6 @@ class EarlyListenTest {
     h.arm(0)
     repeat(EventHold.MAX_HELD + 10) { h.take("onTranscript", mapOf("i" to it), 1_000L) }
     assertEquals(EventHold.MAX_HELD, h.release(1_500).size)
+    assertEquals(10, h.lost)
   }
 }

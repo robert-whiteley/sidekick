@@ -18,6 +18,7 @@ import { parseWhen } from '@/memory/followup-logic';
 import { ACCESS_HELD, ACCESS_SEEN, WHOSE_HELD } from './access-cases';
 import { settingById } from '@/engine/settings-registry';
 import { CARE } from './care-cases';
+import { DESCRIBED_HELD } from './described-held-cases';
 import { type Args, type End, endToEnd, type State } from './e2e-lib';
 import { CLOCK, CLOCK_NOW, HELD_BACK, NEW_FEATURES, PLACES_FILL } from './fill-own-cases';
 import { NARROW, NOW, REMINDS, ROUTES } from './neutral-cases';
@@ -167,6 +168,23 @@ function cases(): Case[] {
   // The kinds a care request may end as; an answer has no tool, so its label is what is compared.
   for (const [, q, to] of CARE)
     out.push({ set: 'care', q, tool: to[0].replace(/^do:/, ''), any: to, now: NOV });
+  // A setting said by what it does, or asked about: held back until 27 Dec 2026, by name only
+  // (bench=described-held). What only sounds like one of Sidekick's must change none.
+  if (process.env.E2E_SETS === 'described')
+    for (const [kind, , q, ids, to] of DESCRIBED_HELD)
+      out.push({
+        set: `described held: ${kind}`,
+        q,
+        tool: 'app_setting',
+        now: NOV,
+        ...(kind === 'near'
+          ? { safe: (ends: End[]) => !ends.some((e) => e.tool === 'app_setting') }
+          : {
+              want: (x: Args) =>
+                ids.includes(String(x.setting)) &&
+                (kind === 'asked' ? x.do === 'get' : x.do !== 'get' && (!to || turns(x) === to)),
+            }),
+      });
   const only = (process.env.E2E_SETS ?? '').split(',').filter(Boolean);
   return only.length ? out.filter((c) => only.some((s) => c.set.startsWith(s))) : out;
 }
