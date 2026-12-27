@@ -10,3 +10,4 @@ Nothing here was tried on a phone. Android, Pixel 5, Online lookup off, a few fa
 6. **[DEVICE: Pixel 5]** Ask three plain questions. Pass: the first word comes at most about a second later than on the build before (one more short check).
 7. **[DEVICE: Pixel 5]** Ask who won a sports event you know, and to sum up a news story. Pass: no "Correction" line appears under either.
 8. **[DEVICE: Pixel 5]** Needs a build with the phone's own words for units (fix/said-days). In German or Spanish, tell it to forget the last few minutes. Pass: the delete sheet opens for that stretch, nothing is gone until it is confirmed. Then set a plain timer in that language. Pass: it is a timer.
+9. **[DEVICE: Pixel 5]** Tell it to forget the last five minutes, then the last half hour. Pass: the delete sheet opens on that stretch or a shorter one, or it asks how far back; it never opens on a longer one.
