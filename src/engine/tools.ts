@@ -100,6 +100,7 @@ import {
 } from './clarify-logic';
 import { contactInPlace } from './care-logic';
 import { tripText } from './trip-logic';
+import { PHONE_HELP, PHONE_HELP_ONLY, PHONE_HELP_OPENED, STEPS_SYSTEM } from './steps-logic';
 import { linksText } from './links-logic';
 import { isOn } from '@/integrations/prefs';
 import { parseLocationQuestion } from './location-logic';
@@ -318,6 +319,7 @@ const defaultAsk = async (
         system === ACCESS_SYSTEM ||
         system === STOP_SYSTEM ||
         system === WHOSE_SYSTEM ||
+        system === STEPS_SYSTEM ||
         system === STRAY_SYSTEM,
     })
   ).text;
@@ -1695,6 +1697,11 @@ async function toolOutcome(
     case 'repeat':
       return command({ type: 'repeat' });
     case 'help':
+      if (a.about === PHONE_HELP) {
+        // openPanel opens the phone's settings for a page it has no name for (PhoneControls.kt).
+        const opened = !!integrationsNative()?.openPanel?.('settings');
+        return { kind: 'reply', text: opened ? PHONE_HELP_OPENED : PHONE_HELP_ONLY };
+      }
       // Its own state (version, resources, permissions): read now, and the model answers from
       // the readings (app-status.ts).
       if ((STATUS_PARTS as readonly string[]).includes(str(a.about))) {
