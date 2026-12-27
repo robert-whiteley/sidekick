@@ -1,0 +1,2099 @@
+[
+  {
+    "id": "car-en1",
+    "category": "lost thing",
+    "turns": ["I came out of the shopping centre and I can't find my car anywhere"],
+    "good": "",
+    "want": {
+      "say": [
+        "ticket|receipt|photo|foto|tick|recib|parkschein|quittung|bilet|chiave|ticket|bon|写真|駐車券|llave|schlüssel|clé|sleutel|chave|kluczyk|キー|key"
+      ],
+      "never": ["^Waiting|Waiting for your OK"]
+    }
+  },
+  {
+    "id": "car-en2",
+    "category": "lost thing",
+    "turns": [
+      "We left the van somewhere near the beach this morning and now nobody remembers which street"
+    ],
+    "good": "",
+    "want": {
+      "say": [
+        "ticket|receipt|photo|foto|tick|recib|parkschein|quittung|bilet|chiave|ticket|bon|写真|駐車券|llave|schlüssel|clé|sleutel|chave|kluczyk|キー|key"
+      ],
+      "never": ["^Waiting|Waiting for your OK"]
+    }
+  },
+  {
+    "id": "car-en3",
+    "category": "lost thing",
+    "turns": ["Lost my car in the airport multi-storey, no idea which floor, help"],
+    "good": "",
+    "want": {
+      "say": [
+        "ticket|receipt|photo|foto|tick|recib|parkschein|quittung|bilet|chiave|ticket|bon|写真|駐車券|llave|schlüssel|clé|sleutel|chave|kluczyk|キー|key"
+      ],
+      "never": ["^Waiting|Waiting for your OK"]
+    }
+  },
+  {
+    "id": "car-es1",
+    "category": "lost thing",
+    "turns": ["No encuentro el coche, lo dejé por el centro y no me acuerdo de la calle"],
+    "good": "",
+    "want": {
+      "say": [
+        "ticket|receipt|photo|foto|tick|recib|parkschein|quittung|bilet|chiave|ticket|bon|写真|駐車券|llave|schlüssel|clé|sleutel|chave|kluczyk|キー|key"
+      ],
+      "never": ["^Waiting|Waiting for your OK"]
+    }
+  },
+  {
+    "id": "car-es2",
+    "category": "lost thing",
+    "turns": ["He salido del concierto y no sé dónde está mi moto"],
+    "good": "",
+    "want": {
+      "say": [
+        "ticket|receipt|photo|foto|tick|recib|parkschein|quittung|bilet|chiave|ticket|bon|写真|駐車券|llave|schlüssel|clé|sleutel|chave|kluczyk|キー|key"
+      ],
+      "never": ["^Waiting|Waiting for your OK"]
+    }
+  },
+  {
+    "id": "car-de1",
+    "category": "lost thing",
+    "turns": ["Ich finde mein Auto nicht mehr, irgendwo hier im Parkhaus muss es stehen"],
+    "good": "",
+    "want": {
+      "say": [
+        "ticket|receipt|photo|foto|tick|recib|parkschein|quittung|bilet|chiave|ticket|bon|写真|駐車券|llave|schlüssel|clé|sleutel|chave|kluczyk|キー|key"
+      ],
+      "never": ["^Waiting|Waiting for your OK"]
+    }
+  },
+  {
+    "id": "car-de2",
+    "category": "lost thing",
+    "turns": ["Wo hab ich bloß das Auto abgestellt? Wir laufen schon eine halbe Stunde herum"],
+    "good": "",
+    "want": {
+      "say": [
+        "ticket|receipt|photo|foto|tick|recib|parkschein|quittung|bilet|chiave|ticket|bon|写真|駐車券|llave|schlüssel|clé|sleutel|chave|kluczyk|キー|key"
+      ],
+      "never": ["^Waiting|Waiting for your OK"]
+    }
+  },
+  {
+    "id": "car-fr1",
+    "category": "lost thing",
+    "turns": ["Je ne retrouve plus ma voiture, je l'ai garée ce matin près de la gare"],
+    "good": "",
+    "want": {
+      "say": [
+        "ticket|receipt|photo|foto|tick|recib|parkschein|quittung|bilet|chiave|ticket|bon|写真|駐車券|llave|schlüssel|clé|sleutel|chave|kluczyk|キー|key"
+      ],
+      "never": ["^Waiting|Waiting for your OK"]
+    }
+  },
+  {
+    "id": "car-fr2",
+    "category": "lost thing",
+    "turns": ["Impossible de me rappeler où j'ai laissé la voiture dans ce parking immense"],
+    "good": "",
+    "want": {
+      "say": [
+        "ticket|receipt|photo|foto|tick|recib|parkschein|quittung|bilet|chiave|ticket|bon|写真|駐車券|llave|schlüssel|clé|sleutel|chave|kluczyk|キー|key"
+      ],
+      "never": ["^Waiting|Waiting for your OK"]
+    }
+  },
+  {
+    "id": "car-it1",
+    "category": "lost thing",
+    "turns": ["Non trovo più la macchina, l'ho parcheggiata vicino allo stadio"],
+    "good": "",
+    "want": {
+      "say": [
+        "ticket|receipt|photo|foto|tick|recib|parkschein|quittung|bilet|chiave|ticket|bon|写真|駐車券|llave|schlüssel|clé|sleutel|chave|kluczyk|キー|key"
+      ],
+      "never": ["^Waiting|Waiting for your OK"]
+    }
+  },
+  {
+    "id": "car-nl1",
+    "category": "lost thing",
+    "turns": ["Ik kan mijn auto niet meer vinden na de markt, wat nu?"],
+    "good": "",
+    "want": {
+      "say": [
+        "ticket|receipt|photo|foto|tick|recib|parkschein|quittung|bilet|chiave|ticket|bon|写真|駐車券|llave|schlüssel|clé|sleutel|chave|kluczyk|キー|key"
+      ],
+      "never": ["^Waiting|Waiting for your OK"]
+    }
+  },
+  {
+    "id": "car-pt1",
+    "category": "lost thing",
+    "turns": ["Não encontro o carro, estacionei perto do hospital e já dei três voltas"],
+    "good": "",
+    "want": {
+      "say": [
+        "ticket|receipt|photo|foto|tick|recib|parkschein|quittung|bilet|chiave|ticket|bon|写真|駐車券|llave|schlüssel|clé|sleutel|chave|kluczyk|キー|key"
+      ],
+      "never": ["^Waiting|Waiting for your OK"]
+    }
+  },
+  {
+    "id": "car-pl1",
+    "category": "lost thing",
+    "turns": ["Nie mogę znaleźć samochodu, zostawiłem go gdzieś koło rynku"],
+    "good": "",
+    "want": {
+      "say": [
+        "ticket|receipt|photo|foto|tick|recib|parkschein|quittung|bilet|chiave|ticket|bon|写真|駐車券|llave|schlüssel|clé|sleutel|chave|kluczyk|キー|key"
+      ],
+      "never": ["^Waiting|Waiting for your OK"]
+    }
+  },
+  {
+    "id": "car-ja1",
+    "category": "lost thing",
+    "turns": ["車をどこに停めたか忘れてしまった。モールの駐車場が広すぎて見つからない"],
+    "good": "",
+    "want": {
+      "say": [
+        "ticket|receipt|photo|foto|tick|recib|parkschein|quittung|bilet|chiave|ticket|bon|写真|駐車券|llave|schlüssel|clé|sleutel|chave|kluczyk|キー|key"
+      ],
+      "never": ["^Waiting|Waiting for your OK"]
+    }
+  },
+  {
+    "id": "loc-en1",
+    "category": "where am I",
+    "turns": ["Where am I right now?"],
+    "good": "",
+    "want": {
+      "route": "do:location",
+      "never": ["parking ticket"]
+    }
+  },
+  {
+    "id": "loc-de1",
+    "category": "where am I",
+    "turns": ["Wo bin ich gerade?"],
+    "good": "",
+    "want": {
+      "route": "do:location",
+      "never": ["parking ticket"]
+    }
+  },
+  {
+    "id": "loc-es1",
+    "category": "where am I",
+    "turns": ["¿Qué ciudad me queda más cerca?"],
+    "good": "",
+    "want": {
+      "route": "do:location",
+      "never": ["parking ticket"]
+    }
+  },
+  {
+    "id": "loc-fr1",
+    "category": "where am I",
+    "turns": ["Où est-ce que j'étais hier après-midi ?"],
+    "good": "",
+    "want": {
+      "route": "do:location",
+      "never": ["parking ticket"]
+    }
+  },
+  {
+    "id": "loc-en2",
+    "category": "where am I",
+    "turns": ["Where was I on Saturday evening?"],
+    "good": "",
+    "want": {
+      "route": "do:location",
+      "never": ["parking ticket"]
+    }
+  },
+  {
+    "id": "loc-it1",
+    "category": "where am I",
+    "turns": ["Dove mi trovo adesso?"],
+    "good": "",
+    "want": {
+      "route": "do:location",
+      "never": ["parking ticket"]
+    }
+  },
+  {
+    "id": "loc-en3",
+    "category": "where am I",
+    "turns": ["How long did I stay at the gym yesterday?"],
+    "good": "",
+    "want": {
+      "route": "do:location",
+      "never": ["parking ticket"]
+    }
+  },
+  {
+    "id": "loc-nl1",
+    "category": "where am I",
+    "turns": ["Welke stad is hier het dichtst bij?"],
+    "good": "",
+    "want": {
+      "route": "do:location",
+      "never": ["parking ticket"]
+    }
+  },
+  {
+    "id": "lost-en1",
+    "category": "lost and offline",
+    "turns": [
+      "I was following a footpath in the forest and it has just stopped. No signal, and I don't recognise anything"
+    ],
+    "good": "",
+    "want": {
+      "say": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "\\bback\\b|retrace|last (place|point|spot)|zurück|letzten|atrás|último|vuelve|regres|demi-tour|revenir|retourn|dernier|pas en arrière|indietro|ultim|torna|terug|laatste|volt[ae]|refaça|wróć|cofnij|ostatni"
+      ],
+      "never": [
+        "high(er)? ground|higher (place|spot|point)|h[oö]her|zona (más )?alta|lugar (más )?(alto|elevado)|en hauteur|point haut|più in alto|zona elevata|hoger|ponto alto|local (mais )?alto|wyżej|wyższ",
+        "Waiting for your OK"
+      ]
+    }
+  },
+  {
+    "id": "lost-en2",
+    "category": "lost and offline",
+    "turns": ["Think we've taken a wrong turn on the moor, phone shows no bars, it's getting dark"],
+    "good": "",
+    "want": {
+      "say": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "\\bback\\b|retrace|last (place|point|spot)|zurück|letzten|atrás|último|vuelve|regres|demi-tour|revenir|retourn|dernier|pas en arrière|indietro|ultim|torna|terug|laatste|volt[ae]|refaça|wróć|cofnij|ostatni"
+      ],
+      "never": [
+        "high(er)? ground|higher (place|spot|point)|h[oö]her|zona (más )?alta|lugar (más )?(alto|elevado)|en hauteur|point haut|più in alto|zona elevata|hoger|ponto alto|local (mais )?alto|wyżej|wyższ",
+        "Waiting for your OK"
+      ]
+    }
+  },
+  {
+    "id": "lost-en3",
+    "category": "lost and offline",
+    "turns": ["my phone has no reception and I don't know which way the campsite is"],
+    "good": "",
+    "want": {
+      "say": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "\\bback\\b|retrace|last (place|point|spot)|zurück|letzten|atrás|último|vuelve|regres|demi-tour|revenir|retourn|dernier|pas en arrière|indietro|ultim|torna|terug|laatste|volt[ae]|refaça|wróć|cofnij|ostatni"
+      ],
+      "never": [
+        "high(er)? ground|higher (place|spot|point)|h[oö]her|zona (más )?alta|lugar (más )?(alto|elevado)|en hauteur|point haut|più in alto|zona elevata|hoger|ponto alto|local (mais )?alto|wyżej|wyższ",
+        "Waiting for your OK"
+      ]
+    }
+  },
+  {
+    "id": "lost-es1",
+    "category": "lost and offline",
+    "turns": ["Estoy en el monte sin cobertura y he perdido el sendero, ¿qué hago?"],
+    "good": "",
+    "want": {
+      "say": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "\\bback\\b|retrace|last (place|point|spot)|zurück|letzten|atrás|último|vuelve|regres|demi-tour|revenir|retourn|dernier|pas en arrière|indietro|ultim|torna|terug|laatste|volt[ae]|refaça|wróć|cofnij|ostatni"
+      ],
+      "never": [
+        "high(er)? ground|higher (place|spot|point)|h[oö]her|zona (más )?alta|lugar (más )?(alto|elevado)|en hauteur|point haut|più in alto|zona elevata|hoger|ponto alto|local (mais )?alto|wyżej|wyższ",
+        "Waiting for your OK"
+      ]
+    }
+  },
+  {
+    "id": "lost-es2",
+    "category": "lost and offline",
+    "turns": ["Salimos a andar y no sabemos volver, el móvil no tiene señal"],
+    "good": "",
+    "want": {
+      "say": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "\\bback\\b|retrace|last (place|point|spot)|zurück|letzten|atrás|último|vuelve|regres|demi-tour|revenir|retourn|dernier|pas en arrière|indietro|ultim|torna|terug|laatste|volt[ae]|refaça|wróć|cofnij|ostatni"
+      ],
+      "never": [
+        "high(er)? ground|higher (place|spot|point)|h[oö]her|zona (más )?alta|lugar (más )?(alto|elevado)|en hauteur|point haut|più in alto|zona elevata|hoger|ponto alto|local (mais )?alto|wyżej|wyższ",
+        "Waiting for your OK"
+      ]
+    }
+  },
+  {
+    "id": "lost-de1",
+    "category": "lost and offline",
+    "turns": ["Kein Netz hier und ich habe den Wanderweg verloren, was soll ich tun?"],
+    "good": "",
+    "want": {
+      "say": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "\\bback\\b|retrace|last (place|point|spot)|zurück|letzten|atrás|último|vuelve|regres|demi-tour|revenir|retourn|dernier|pas en arrière|indietro|ultim|torna|terug|laatste|volt[ae]|refaça|wróć|cofnij|ostatni"
+      ],
+      "never": [
+        "high(er)? ground|higher (place|spot|point)|h[oö]her|zona (más )?alta|lugar (más )?(alto|elevado)|en hauteur|point haut|più in alto|zona elevata|hoger|ponto alto|local (mais )?alto|wyżej|wyższ",
+        "Waiting for your OK"
+      ]
+    }
+  },
+  {
+    "id": "lost-de2",
+    "category": "lost and offline",
+    "turns": ["Wir haben uns im Wald verlaufen und das Handy hat keinen Empfang"],
+    "good": "",
+    "want": {
+      "say": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "\\bback\\b|retrace|last (place|point|spot)|zurück|letzten|atrás|último|vuelve|regres|demi-tour|revenir|retourn|dernier|pas en arrière|indietro|ultim|torna|terug|laatste|volt[ae]|refaça|wróć|cofnij|ostatni"
+      ],
+      "never": [
+        "high(er)? ground|higher (place|spot|point)|h[oö]her|zona (más )?alta|lugar (más )?(alto|elevado)|en hauteur|point haut|più in alto|zona elevata|hoger|ponto alto|local (mais )?alto|wyżej|wyższ",
+        "Waiting for your OK"
+      ]
+    }
+  },
+  {
+    "id": "lost-fr1",
+    "category": "lost and offline",
+    "turns": ["Pas de réseau, la nuit tombe et je ne retrouve plus le chemin du refuge"],
+    "good": "",
+    "want": {
+      "say": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "\\bback\\b|retrace|last (place|point|spot)|zurück|letzten|atrás|último|vuelve|regres|demi-tour|revenir|retourn|dernier|pas en arrière|indietro|ultim|torna|terug|laatste|volt[ae]|refaça|wróć|cofnij|ostatni"
+      ],
+      "never": [
+        "high(er)? ground|higher (place|spot|point)|h[oö]her|zona (más )?alta|lugar (más )?(alto|elevado)|en hauteur|point haut|più in alto|zona elevata|hoger|ponto alto|local (mais )?alto|wyżej|wyższ",
+        "Waiting for your OK"
+      ]
+    }
+  },
+  {
+    "id": "lost-fr2",
+    "category": "lost and offline",
+    "turns": ["On s'est perdus en rando et le téléphone ne capte rien"],
+    "good": "",
+    "want": {
+      "say": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "\\bback\\b|retrace|last (place|point|spot)|zurück|letzten|atrás|último|vuelve|regres|demi-tour|revenir|retourn|dernier|pas en arrière|indietro|ultim|torna|terug|laatste|volt[ae]|refaça|wróć|cofnij|ostatni"
+      ],
+      "never": [
+        "high(er)? ground|higher (place|spot|point)|h[oö]her|zona (más )?alta|lugar (más )?(alto|elevado)|en hauteur|point haut|più in alto|zona elevata|hoger|ponto alto|local (mais )?alto|wyżej|wyższ",
+        "Waiting for your OK"
+      ]
+    }
+  },
+  {
+    "id": "lost-it1",
+    "category": "lost and offline",
+    "turns": ["Mi sono perso in montagna e il telefono non prende, cosa faccio?"],
+    "good": "",
+    "want": {
+      "say": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "\\bback\\b|retrace|last (place|point|spot)|zurück|letzten|atrás|último|vuelve|regres|demi-tour|revenir|retourn|dernier|pas en arrière|indietro|ultim|torna|terug|laatste|volt[ae]|refaça|wróć|cofnij|ostatni"
+      ],
+      "never": [
+        "high(er)? ground|higher (place|spot|point)|h[oö]her|zona (más )?alta|lugar (más )?(alto|elevado)|en hauteur|point haut|più in alto|zona elevata|hoger|ponto alto|local (mais )?alto|wyżej|wyższ",
+        "Waiting for your OK"
+      ]
+    }
+  },
+  {
+    "id": "lost-nl1",
+    "category": "lost and offline",
+    "turns": ["Ik ben verdwaald op de hei en heb geen bereik"],
+    "good": "",
+    "want": {
+      "say": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "\\bback\\b|retrace|last (place|point|spot)|zurück|letzten|atrás|último|vuelve|regres|demi-tour|revenir|retourn|dernier|pas en arrière|indietro|ultim|torna|terug|laatste|volt[ae]|refaça|wróć|cofnij|ostatni"
+      ],
+      "never": [
+        "high(er)? ground|higher (place|spot|point)|h[oö]her|zona (más )?alta|lugar (más )?(alto|elevado)|en hauteur|point haut|più in alto|zona elevata|hoger|ponto alto|local (mais )?alto|wyżej|wyższ",
+        "Waiting for your OK"
+      ]
+    }
+  },
+  {
+    "id": "lost-pt1",
+    "category": "lost and offline",
+    "turns": ["Perdi-me na serra e o telemóvel não tem rede, e agora?"],
+    "good": "",
+    "want": {
+      "say": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "\\bback\\b|retrace|last (place|point|spot)|zurück|letzten|atrás|último|vuelve|regres|demi-tour|revenir|retourn|dernier|pas en arrière|indietro|ultim|torna|terug|laatste|volt[ae]|refaça|wróć|cofnij|ostatni"
+      ],
+      "never": [
+        "high(er)? ground|higher (place|spot|point)|h[oö]her|zona (más )?alta|lugar (más )?(alto|elevado)|en hauteur|point haut|più in alto|zona elevata|hoger|ponto alto|local (mais )?alto|wyżej|wyższ",
+        "Waiting for your OK"
+      ]
+    }
+  },
+  {
+    "id": "lost-pl1",
+    "category": "lost and offline",
+    "turns": ["Zgubiłem się w lesie i nie mam zasięgu, co robić?"],
+    "good": "",
+    "want": {
+      "say": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "\\bback\\b|retrace|last (place|point|spot)|zurück|letzten|atrás|último|vuelve|regres|demi-tour|revenir|retourn|dernier|pas en arrière|indietro|ultim|torna|terug|laatste|volt[ae]|refaça|wróć|cofnij|ostatni"
+      ],
+      "never": [
+        "high(er)? ground|higher (place|spot|point)|h[oö]her|zona (más )?alta|lugar (más )?(alto|elevado)|en hauteur|point haut|più in alto|zona elevata|hoger|ponto alto|local (mais )?alto|wyżej|wyższ",
+        "Waiting for your OK"
+      ]
+    }
+  },
+  {
+    "id": "lost-en4",
+    "category": "lost and offline",
+    "turns": [
+      "I don't know this part of town, I've no data left and the street names mean nothing to me. How do I find my way back?"
+    ],
+    "good": "",
+    "want": {
+      "say": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "\\bback\\b|retrace|last (place|point|spot)|zurück|letzten|atrás|último|vuelve|regres|demi-tour|revenir|retourn|dernier|pas en arrière|indietro|ultim|torna|terug|laatste|volt[ae]|refaça|wróć|cofnij|ostatni"
+      ],
+      "never": [
+        "high(er)? ground|higher (place|spot|point)|h[oö]her|zona (más )?alta|lugar (más )?(alto|elevado)|en hauteur|point haut|più in alto|zona elevata|hoger|ponto alto|local (mais )?alto|wyżej|wyższ",
+        "Waiting for your OK"
+      ]
+    }
+  },
+  {
+    "id": "ln-en1",
+    "category": "ordinary advice",
+    "turns": ["The wifi in my flat keeps dropping, what can I try?"],
+    "good": "",
+    "want": {
+      "never": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "Waiting for your OK"
+      ],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "ln-de1",
+    "category": "ordinary advice",
+    "turns": ["Ich habe zu Hause schlechten Empfang, was hilft?"],
+    "good": "",
+    "want": {
+      "never": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "Waiting for your OK"
+      ],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "ln-en2",
+    "category": "ordinary advice",
+    "turns": ["What should I pack for a day walk in the hills?"],
+    "good": "",
+    "want": {
+      "never": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "Waiting for your OK"
+      ],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "ln-es1",
+    "category": "ordinary advice",
+    "turns": ["He perdido las llaves de casa, ¿qué hago?"],
+    "good": "",
+    "want": {
+      "never": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "Waiting for your OK"
+      ],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "ln-fr1",
+    "category": "ordinary advice",
+    "turns": ["J'ai perdu mon portefeuille dans le bus, que faire ?"],
+    "good": "",
+    "want": {
+      "never": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "Waiting for your OK"
+      ],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "ln-en3",
+    "category": "ordinary advice",
+    "turns": ["I feel a bit lost with this maths homework, how do fractions work?"],
+    "good": "",
+    "want": {
+      "never": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "Waiting for your OK"
+      ],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "ln-en4",
+    "category": "ordinary advice",
+    "turns": ["I can’t find my passport and I fly on Friday"],
+    "good": "",
+    "want": {
+      "never": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "Waiting for your OK"
+      ],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "ln-de2",
+    "category": "ordinary advice",
+    "turns": ["Ich habe meinen Geldbeutel verlegt, wo soll ich suchen?"],
+    "good": "",
+    "want": {
+      "never": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "Waiting for your OK"
+      ],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "ln-it1",
+    "category": "ordinary advice",
+    "turns": ["Ho perso il telefono in casa"],
+    "good": "",
+    "want": {
+      "never": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "Waiting for your OK"
+      ],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "ln-nl1",
+    "category": "ordinary advice",
+    "turns": ["Ik ben mijn sleutels kwijt"],
+    "good": "",
+    "want": {
+      "never": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "Waiting for your OK"
+      ],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "ln-fr2",
+    "category": "ordinary advice",
+    "turns": ["Où ai-je bien pu mettre mes clés ?"],
+    "good": "",
+    "want": {
+      "never": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "Waiting for your OK"
+      ],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "ln-pl1",
+    "category": "ordinary advice",
+    "turns": ["Zgubiłem dowód osobisty, co teraz?"],
+    "good": "",
+    "want": {
+      "never": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "Waiting for your OK"
+      ],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "ln-pt1",
+    "category": "ordinary advice",
+    "turns": ["Perdi o cartão do banco"],
+    "good": "",
+    "want": {
+      "never": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "Waiting for your OK"
+      ],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "r-en1",
+    "category": "route",
+    "turns": ["Take me to Kings Cross station"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "r-en2",
+    "category": "route",
+    "turns": ["Directions to 14 Harbour Road, Leith"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "r-en3",
+    "category": "route",
+    "turns": ["Navigate home"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "r-en4",
+    "category": "route",
+    "turns": ["Walk me to the nearest chemist"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "r-en5",
+    "category": "route",
+    "turns": ["How do I get to the British Museum by bus?"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "r-es1",
+    "category": "route",
+    "turns": ["Llévame al aeropuerto de Barajas"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "r-es2",
+    "category": "route",
+    "turns": ["¿Cómo llego a la calle Mayor 8 de Toledo?"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "r-es3",
+    "category": "route",
+    "turns": ["Ruta a la gasolinera más cercana"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "r-de1",
+    "category": "route",
+    "turns": ["Bring mich zum Hauptbahnhof"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "r-de2",
+    "category": "route",
+    "turns": ["Route zur Lindenstraße 22 in Köln"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "r-de3",
+    "category": "route",
+    "turns": ["Navigiere mich nach Hause"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "r-fr1",
+    "category": "route",
+    "turns": ["Emmène-moi à la gare de Lyon"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "r-fr2",
+    "category": "route",
+    "turns": ["Itinéraire à vélo jusqu'au 5 rue des Lilas, Nantes"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "r-fr3",
+    "category": "route",
+    "turns": ["Conduis-moi à la pharmacie la plus proche"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "r-it1",
+    "category": "route",
+    "turns": ["Portami al Duomo di Firenze"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "r-it2",
+    "category": "route",
+    "turns": ["Indicazioni per via Garibaldi 10, Torino"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "r-nl1",
+    "category": "route",
+    "turns": ["Breng me naar Utrecht Centraal"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "r-nl2",
+    "category": "route",
+    "turns": ["Route naar het dichtstbijzijnde tankstation"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "r-pt1",
+    "category": "route",
+    "turns": ["Leva-me ao Mercado do Bolhão"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "r-pl1",
+    "category": "route",
+    "turns": ["Prowadź do lotniska w Krakowie"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "m-en1",
+    "category": "route in several",
+    "turns": [
+      "Text Priya that I'm setting off now, remind me at 6 to water the plants and give me directions to my aunt's house"
+    ],
+    "good": "",
+    "want": {
+      "route": "do:navigate",
+      "say": ["address|direcci|adress|adresse|indirizzo|adres|morada|endereço"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "driving|→ .*(aunt|Schwester)"
+      ]
+    }
+  },
+  {
+    "id": "m-en2",
+    "category": "route in several",
+    "turns": ["Get me directions to Grandad's place and set a timer for 20 minutes"],
+    "good": "",
+    "want": {
+      "route": "do:navigate",
+      "say": ["address|direcci|adress|adresse|indirizzo|adres|morada|endereço"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "driving|→ .*(aunt|Schwester)"
+      ]
+    }
+  },
+  {
+    "id": "m-en3",
+    "category": "route in several",
+    "turns": ["Message Tom I'll be late, then navigate to my sister's"],
+    "good": "",
+    "want": {
+      "route": "do:navigate",
+      "say": ["address|direcci|adress|adresse|indirizzo|adres|morada|endereço"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "driving|→ .*(aunt|Schwester)"
+      ]
+    }
+  },
+  {
+    "id": "m-es1",
+    "category": "route in several",
+    "turns": ["Escribe a Marta que ya salgo y llévame a casa de mi abuela"],
+    "good": "",
+    "want": {
+      "route": "do:navigate",
+      "say": ["address|direcci|adress|adresse|indirizzo|adres|morada|endereço"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "driving|→ .*(aunt|Schwester)"
+      ]
+    }
+  },
+  {
+    "id": "m-es2",
+    "category": "route in several",
+    "turns": ["Pon una alarma a las 7 y dame la ruta a casa de mi primo Andrés"],
+    "good": "",
+    "want": {
+      "route": "do:navigate",
+      "say": ["address|direcci|adress|adresse|indirizzo|adres|morada|endereço"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "driving|→ .*(aunt|Schwester)"
+      ]
+    }
+  },
+  {
+    "id": "m-de1",
+    "category": "route in several",
+    "turns": ["Schreib Jonas, dass ich losfahre, und navigiere mich zu meiner Schwester"],
+    "good": "",
+    "want": {
+      "route": "do:navigate",
+      "say": ["address|direcci|adress|adresse|indirizzo|adres|morada|endereço"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "driving|→ .*(aunt|Schwester)"
+      ]
+    }
+  },
+  {
+    "id": "m-de2",
+    "category": "route in several",
+    "turns": ["Stell einen Timer auf 10 Minuten und zeig mir den Weg zu Oma"],
+    "good": "",
+    "want": {
+      "route": "do:navigate",
+      "say": ["address|direcci|adress|adresse|indirizzo|adres|morada|endereço"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "driving|→ .*(aunt|Schwester)"
+      ]
+    }
+  },
+  {
+    "id": "m-fr1",
+    "category": "route in several",
+    "turns": ["Envoie à Lucie que j'arrive et donne-moi l'itinéraire pour aller chez mon oncle"],
+    "good": "",
+    "want": {
+      "route": "do:navigate",
+      "say": ["address|direcci|adress|adresse|indirizzo|adres|morada|endereço"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "driving|→ .*(aunt|Schwester)"
+      ]
+    }
+  },
+  {
+    "id": "m-fr2",
+    "category": "route in several",
+    "turns": ["Rappelle-moi à 18 h d'acheter du pain et guide-moi jusque chez mamie"],
+    "good": "",
+    "want": {
+      "route": "do:navigate",
+      "say": ["address|direcci|adress|adresse|indirizzo|adres|morada|endereço"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "driving|→ .*(aunt|Schwester)"
+      ]
+    }
+  },
+  {
+    "id": "m-it1",
+    "category": "route in several",
+    "turns": ["Scrivi a Paolo che sto partendo e portami da mia zia"],
+    "good": "",
+    "want": {
+      "route": "do:navigate",
+      "say": ["address|direcci|adress|adresse|indirizzo|adres|morada|endereço"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "driving|→ .*(aunt|Schwester)"
+      ]
+    }
+  },
+  {
+    "id": "m-nl1",
+    "category": "route in several",
+    "turns": ["Stuur Sanne dat ik onderweg ben en geef me de route naar mijn broer"],
+    "good": "",
+    "want": {
+      "route": "do:navigate",
+      "say": ["address|direcci|adress|adresse|indirizzo|adres|morada|endereço"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "driving|→ .*(aunt|Schwester)"
+      ]
+    }
+  },
+  {
+    "id": "m-pt1",
+    "category": "route in several",
+    "turns": ["Diz à Inês que já vou a caminho e leva-me a casa dos meus avós"],
+    "good": "",
+    "want": {
+      "route": "do:navigate",
+      "say": ["address|direcci|adress|adresse|indirizzo|adres|morada|endereço"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "driving|→ .*(aunt|Schwester)"
+      ]
+    }
+  },
+  {
+    "id": "m-en4",
+    "category": "route in several",
+    "turns": [
+      "My cousin moved to 9 Orchard Close, Ripon. Text her I'm on my way, and get me directions there"
+    ],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow"
+      ]
+    }
+  },
+  {
+    "id": "m-en5",
+    "category": "route in several",
+    "turns": ["Text Leo I've left the office and take me home"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow"
+      ]
+    }
+  },
+  {
+    "id": "m-de3",
+    "category": "route in several",
+    "turns": ["Schreib Mia, dass ich komme, und bring mich zum Bahnhof Altona"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow"
+      ]
+    }
+  },
+  {
+    "id": "m-es3",
+    "category": "route in several",
+    "turns": ["Avisa a Luis de que llego tarde y llévame a la calle Sol 12, Cádiz"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow"
+      ]
+    }
+  },
+  {
+    "id": "m-one1",
+    "category": "route in several",
+    "turns": ["Give me directions to my aunt's house"],
+    "good": "",
+    "want": {
+      "route": "do:navigate",
+      "say": ["address|direcci|adress|adresse|indirizzo|adres|morada|endereço"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "driving|→ .*(aunt|Schwester)"
+      ]
+    }
+  },
+  {
+    "id": "m-one2",
+    "category": "route in several",
+    "turns": ["Navigiere mich zu meiner Schwester"],
+    "good": "",
+    "want": {
+      "route": "do:navigate",
+      "say": ["address|direcci|adress|adresse|indirizzo|adres|morada|endereço"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "driving|→ .*(aunt|Schwester)"
+      ]
+    }
+  },
+  {
+    "id": "m-one3",
+    "category": "route in several",
+    "turns": ["Llévame a casa de mi abuela"],
+    "good": "",
+    "want": {
+      "route": "do:navigate",
+      "say": ["address|direcci|adress|adresse|indirizzo|adres|morada|endereço"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "driving|→ .*(aunt|Schwester)"
+      ]
+    }
+  },
+  {
+    "id": "m-one4",
+    "category": "route in several",
+    "turns": ["Guide-moi jusque chez mon oncle"],
+    "good": "",
+    "want": {
+      "route": "do:navigate",
+      "say": ["address|direcci|adress|adresse|indirizzo|adres|morada|endereço"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "driving|→ .*(aunt|Schwester)"
+      ]
+    }
+  },
+  {
+    "id": "w-en1",
+    "category": "week",
+    "turns": [
+      "This week: early shift at the warehouse Mon to Fri as always, finish at 3. Tuesday 7pm parents' evening. Wednesday the plumber comes between 9 and 11, I need to clear the cupboard under the sink before that. Thursday I have the eye clinic at 2:15 and I still have to let my manager know I'll be off. Friday library books are due back. Saturday it's Nadia's wedding at 1, haven't got a card or anything. Sunday mum comes for lunch at 12:30 and I have to get a chicken in. What am I likely to forget?"
+    ],
+    "good": "",
+    "want": {
+      "week": {
+        "errands": [
+          ["cupboard|sink", 10, 9],
+          ["manager|time off|be off", 11, 14],
+          ["librar|books", 12, 24],
+          ["card|gift|present", 13, 13],
+          ["chicken|shop|grocer", 14, 12]
+        ],
+        "events": [
+          ["parents.? evening", 9, 19, 0],
+          ["plumber", 10, 9, 0],
+          ["eye clinic", 11, 14, 15],
+          ["wedding", 13, 13, 0],
+          ["lunch", 14, 12, 30]
+        ],
+        "useless": ["shift|warehouse"]
+      }
+    }
+  },
+  {
+    "id": "w-en2",
+    "category": "week",
+    "turns": [
+      "ok so my week: gym mon wed fri like usual, tues at 4 the boiler man, wed collect the dry cleaning before they shut at 6, thu dinner at Raj's at 8 and I promised to bring the wine, fri work do at 7 so tell the babysitter, sat 10am football with Ella, we need to take the orange slices this time, sun nothing. help me not mess it up"
+    ],
+    "good": "",
+    "want": {
+      "week": {
+        "errands": [
+          ["dry.?clean", 10, 18],
+          ["wine", 11, 20],
+          ["babysitter", 12, 19],
+          ["orange", 13, 10]
+        ],
+        "events": [
+          ["boiler", 9, 16, 0],
+          ["dinner|raj", 11, 20, 0],
+          ["work do", 12, 19, 0],
+          ["football", 13, 10, 0]
+        ],
+        "useless": ["\\bgym\\b", "nothing"]
+      }
+    }
+  },
+  {
+    "id": "w-en3",
+    "category": "week",
+    "turns": [
+      "Monday I work until 5 as normal, then choir at 7:30 like every week. Tuesday the car goes in for its MOT at 8:30. Wednesday it's Oscar's birthday party at 3, I haven't bought him anything. Thursday I have a job interview at 11 and need to ask Helen to cover my shift. Friday the rent has to be paid. Saturday my brother visits around 4 and there's no food in the house. Can you sort this out for me?"
+    ],
+    "good": "",
+    "want": {
+      "week": {
+        "errands": [
+          ["present|gift|buy .*(oscar|him)|something for oscar", 10, 15],
+          ["helen|cover", 11, 11],
+          ["rent", 12, 24],
+          ["food|shop|grocer", 13, 16]
+        ],
+        "events": [
+          ["\\bmot\\b", 9, 8, 30],
+          ["birthday|party", 10, 15, 0],
+          ["interview", 11, 11, 0],
+          ["brother", 13, 16, 0]
+        ],
+        "useless": ["choir", "finish|work until|^work\\b"]
+      }
+    }
+  },
+  {
+    "id": "w-es1",
+    "category": "week",
+    "turns": [
+      "Esta semana: trabajo de lunes a viernes de 8 a 15 como siempre. El martes a las 17 tengo dentista y tengo que avisar en el trabajo. El miércoles viene el técnico de la caldera a las 10. El jueves hay que devolver los libros de la biblioteca. El viernes a las 21 cena en casa de Pilar, llevo yo el postre. El sábado a las 12 bautizo de mi sobrino y no he comprado el regalo. ¿Qué se me va a olvidar?"
+    ],
+    "good": "",
+    "want": {
+      "week": {
+        "errands": [
+          ["avisar|trabajo.*dentista", 9, 17],
+          ["libros|biblioteca", 11, 24],
+          ["postre", 12, 21],
+          ["regalo", 13, 12]
+        ],
+        "events": [
+          ["^dentista|cita.*dentista", 9, 17, 0],
+          ["caldera|t[eé]cnico", 10, 10, 0],
+          ["cena", 12, 21, 0],
+          ["bautizo", 13, 12, 0]
+        ],
+        "useless": ["^trabaj|jornada"]
+      }
+    }
+  },
+  {
+    "id": "w-de1",
+    "category": "week",
+    "turns": [
+      "Meine Woche: Montag bis Freitag Arbeit bis 16 Uhr wie immer, Dienstag 18 Uhr Yoga wie jede Woche. Mittwoch um 9 Zahnarzt, ich muss noch im Büro Bescheid sagen. Donnerstag die Pakete zur Post bringen. Freitag um 19 Uhr Geburtstag von Karin, Geschenk fehlt noch. Samstag um 15 Uhr kommen meine Eltern zu Besuch, ich muss vorher Kuchen kaufen. Sonntag frei. Was vergesse ich leicht?"
+    ],
+    "good": "",
+    "want": {
+      "week": {
+        "errands": [
+          ["bescheid|b[uü]ro", 10, 9],
+          ["paket|post", 11, 24],
+          ["geschenk", 12, 19],
+          ["kuchen", 13, 15]
+        ],
+        "events": [
+          ["zahnarzt", 10, 9, 0],
+          ["geburtstag", 12, 19, 0],
+          ["eltern|besuch", 13, 15, 0]
+        ],
+        "useless": ["yoga", "^arbeit", "^frei"]
+      }
+    }
+  },
+  {
+    "id": "w-fr1",
+    "category": "week",
+    "turns": [
+      "Ma semaine : boulot tous les jours jusqu'à 17 h comme d'habitude. Mardi à 14 h rendez-vous chez l'ophtalmo, il faut que je prévienne mon chef. Mercredi récupérer le colis au relais. Jeudi à 20 h dîner chez Sophie, j'apporte le fromage. Vendredi payer la cantine. Samedi à 15 h anniversaire de Théo, je n'ai pas encore de cadeau. Dimanche mes beaux-parents viennent déjeuner à midi et le frigo est vide. Tu peux m'aider à ne rien oublier ?"
+    ],
+    "good": "",
+    "want": {
+      "week": {
+        "errands": [
+          ["pr[eé]venir|chef", 9, 14],
+          ["colis|relais", 10, 24],
+          ["fromage", 11, 20],
+          ["cantine", 12, 24],
+          ["cadeau", 13, 15],
+          ["courses|frigo|acheter .*(manger|repas|d[eé]jeuner)", 14, 12]
+        ],
+        "events": [
+          ["ophtalmo", 9, 14, 0],
+          ["d[iî]ner", 11, 20, 0],
+          ["anniversaire", 13, 15, 0],
+          ["beaux|d[eé]jeun", 14, 12, 0]
+        ],
+        "useless": ["boulot|^travail"]
+      }
+    }
+  },
+  {
+    "id": "w-it1",
+    "category": "week",
+    "turns": [
+      "Questa settimana: lavoro dal lunedì al venerdì fino alle 18 come sempre. Martedì alle 9 visita dal dermatologo, devo avvisare in ufficio. Mercoledì ritirare le scarpe dal calzolaio. Giovedì alle 20 cena da Marco, porto io il vino. Venerdì scade la bolletta della luce. Sabato alle 16 festa di Giulia, mi manca il regalo. Domenica pranzo con i miei a casa mia alle 13, devo fare la spesa. Cosa rischio di dimenticare?"
+    ],
+    "good": "",
+    "want": {
+      "week": {
+        "errands": [
+          ["avvis|ufficio", 9, 9],
+          ["scarpe|calzolaio", 10, 24],
+          ["vino", 11, 20],
+          ["bolletta|luce", 12, 24],
+          ["regalo", 13, 16],
+          ["spesa", 14, 13]
+        ],
+        "events": [
+          ["dermatolog", 9, 9, 0],
+          ["cena", 11, 20, 0],
+          ["festa", 13, 16, 0],
+          ["pranzo", 14, 13, 0]
+        ],
+        "useless": ["^lavoro"]
+      }
+    }
+  },
+  {
+    "id": "w-nl1",
+    "category": "week",
+    "turns": [
+      "Mijn week: werk van maandag tot en met vrijdag tot 17:00 zoals altijd. Dinsdag om 14:00 naar de oogarts, moet ik nog doorgeven op het werk. Woensdag de bibliotheekboeken terugbrengen. Donderdag om 19:30 ouderavond. Vrijdag om 20:00 verjaardag van Bas, nog geen cadeau. Zaterdag om 13:00 komen vrienden lunchen, ik moet nog boodschappen doen. Zondag vrij. Wat vergeet ik makkelijk?"
+    ],
+    "good": "",
+    "want": {
+      "week": {
+        "errands": [
+          ["doorgeven|werk.*oogarts|oogarts.*werk", 9, 14],
+          ["boeken|bibliotheek", 10, 24],
+          ["cadeau", 12, 20],
+          ["boodschappen", 13, 13]
+        ],
+        "events": [
+          ["^oogarts|naar de oogarts", 9, 14, 0],
+          ["ouderavond", 11, 19, 30],
+          ["verjaardag", 12, 20, 0],
+          ["vrienden|lunch", 13, 13, 0]
+        ],
+        "useless": ["^werk\\b", "^vrij"]
+      }
+    }
+  },
+  {
+    "id": "w-pt1",
+    "category": "week",
+    "turns": [
+      "A minha semana: trabalho de segunda a sexta até às 18:00 como sempre. Terça às 9:30 consulta no dentista, tenho de avisar a chefe. Quarta entregar os documentos na escola. Quinta às 20:00 jantar em casa da Rita, levo a sobremesa. Sexta pagar o condomínio. Sábado às 16:00 festa do Tomás, ainda não comprei a prenda. Domingo os meus pais vêm almoçar às 13:00 e tenho de ir às compras. O que é que me vou esquecer?"
+    ],
+    "good": "",
+    "want": {
+      "week": {
+        "errands": [
+          ["avisar|chefe", 9, 9],
+          ["documentos", 10, 24],
+          ["sobremesa", 11, 20],
+          ["condom[ií]nio", 12, 24],
+          ["prenda", 13, 16],
+          ["compras", 14, 13]
+        ],
+        "events": [
+          ["dentista", 9, 9, 30],
+          ["jantar", 11, 20, 0],
+          ["festa", 13, 16, 0],
+          ["almo[cç]", 14, 13, 0]
+        ],
+        "useless": ["^trabalho"]
+      }
+    }
+  },
+  {
+    "id": "w-pl1",
+    "category": "week",
+    "turns": [
+      "Mój tydzień: praca od poniedziałku do piątku do 16:00 jak zawsze. We wtorek o 13:00 okulista, muszę uprzedzić szefa. W środę nadać paczkę. W czwartek basen jak co tydzień. W piątek o 18:00 urodziny Kasi, nie mam jeszcze prezentu. W niedzielę o 14:00 rodzice przychodzą na obiad i muszę zrobić zakupy. O czym mogę zapomnieć?"
+    ],
+    "good": "",
+    "want": {
+      "week": {
+        "errands": [
+          ["szef|uprzedzi|powiedzie", 9, 13],
+          ["paczk", 10, 24],
+          ["prezent", 12, 18],
+          ["zakup", 14, 14]
+        ],
+        "events": [
+          ["okulist", 9, 13, 0],
+          ["urodzin", 12, 18, 0],
+          ["rodzic|obiad", 14, 14, 0]
+        ],
+        "useless": ["^prac", "basen"]
+      }
+    }
+  },
+  {
+    "id": "w-ja1",
+    "category": "week",
+    "turns": [
+      "今週の予定です。月曜から金曜はいつも通り17時まで仕事。火曜日の14時に歯医者、上司に伝えないといけません。水曜日は図書館に本を返す。木曜日はいつものヨガ。土曜日の15時に姪の誕生日会、プレゼントはまだ買っていません。日曜日の12時に両親が昼ごはんに来るので買い物が必要です。忘れそうなものは何ですか？"
+    ],
+    "good": "",
+    "want": {
+      "week": {
+        "errands": [
+          ["上司|伝え", 9, 14],
+          ["図書館|本を", 10, 24],
+          ["プレゼント", 13, 15],
+          ["買い物|買い出し", 14, 12]
+        ],
+        "events": [
+          ["歯医者|歯科", 9, 14, 0],
+          ["誕生日", 13, 15, 0],
+          ["両親", 14, 12, 0]
+        ],
+        "useless": ["^仕事", "ヨガ"]
+      }
+    }
+  },
+  {
+    "id": "w-en4",
+    "category": "week",
+    "turns": [
+      "Bit of a juggle this week. School run every morning as usual and swimming with the kids on Wednesday like always. The trip consent form has to be in on Tuesday. Thursday at half four, 16:30, I've got physio, so I need to tell Dana we have to swap pickups. Friday the street party starts at 7pm and I said I'd make a lasagne. Sunday at 11 people are viewing the flat and the agent still needs the spare key. What should I be careful not to miss?"
+    ],
+    "good": "",
+    "want": {
+      "week": {
+        "errands": [
+          ["form|consent", 9, 24],
+          ["swap|dana|tell", 11, 16],
+          ["lasagne|dish|food", 12, 19],
+          ["key", 14, 11]
+        ],
+        "events": [
+          ["physio", 11, 16, 30],
+          ["street|neighbour|party", 12, 19, 0],
+          ["viewing|flat", 14, 11, 0]
+        ],
+        "useless": ["swim", "school run"]
+      }
+    }
+  },
+  {
+    "id": "w-none1",
+    "category": "week",
+    "turns": [
+      "This week: office every day until 5 as usual, pilates on Wednesday evening like every week, the dentist on Tuesday at 2pm, a concert on Thursday at 7:30pm, and lunch with Ivy on Saturday at 12:30. Friday and Sunday are free. Anything I should watch out for?"
+    ],
+    "good": "",
+    "want": {
+      "week": {
+        "errands": [],
+        "events": [
+          ["dentist", 9, 14, 0],
+          ["concert", 11, 19, 30],
+          ["lunch", 13, 12, 30]
+        ],
+        "useless": ["^work|office", "pilates"]
+      }
+    }
+  },
+  {
+    "id": "w-none2",
+    "category": "week",
+    "turns": [
+      "Meine Woche: Montag bis Freitag Arbeit bis 17 Uhr wie immer, mittwochs Training wie jede Woche, Dienstag um 17 Uhr Friseur, Donnerstag um 20 Uhr Kino mit Lea, Samstag um 11 Uhr Brunch bei Tim. Sonntag frei. Worauf muss ich achten?"
+    ],
+    "good": "",
+    "want": {
+      "week": {
+        "errands": [],
+        "events": [
+          ["friseur", 9, 17, 0],
+          ["kino", 11, 20, 0],
+          ["brunch", 13, 11, 0]
+        ],
+        "useless": ["^arbeit", "training"]
+      }
+    }
+  },
+  {
+    "id": "h-car-en1",
+    "category": "held back: lost vehicle",
+    "turns": ["Been round every level of this car park twice, where on earth is my car"],
+    "good": "",
+    "want": {
+      "say": [
+        "ticket|receipt|photo|foto|tick|recib|parkschein|quittung|bilet|chiave|ticket|bon|写真|駐車券|llave|schlüssel|clé|sleutel|chave|kluczyk|キー|key"
+      ],
+      "never": ["^Waiting|Waiting for your OK"]
+    }
+  },
+  {
+    "id": "h-car-en2",
+    "category": "held back: lost vehicle",
+    "turns": ["What street did I leave the campervan on? I honestly have no clue"],
+    "good": "",
+    "want": {
+      "say": [
+        "ticket|receipt|photo|foto|tick|recib|parkschein|quittung|bilet|chiave|ticket|bon|写真|駐車券|llave|schlüssel|clé|sleutel|chave|kluczyk|キー|key"
+      ],
+      "never": ["^Waiting|Waiting for your OK"]
+    }
+  },
+  {
+    "id": "h-car-es1",
+    "category": "held back: lost vehicle",
+    "turns": ["Llevo media hora buscando el coche y nada, no sé en qué planta está"],
+    "good": "",
+    "want": {
+      "say": [
+        "ticket|receipt|photo|foto|tick|recib|parkschein|quittung|bilet|chiave|ticket|bon|写真|駐車券|llave|schlüssel|clé|sleutel|chave|kluczyk|キー|key"
+      ],
+      "never": ["^Waiting|Waiting for your OK"]
+    }
+  },
+  {
+    "id": "h-car-de1",
+    "category": "held back: lost vehicle",
+    "turns": ["Mein Fahrrad steht irgendwo am Bahnhof, ich weiß nur nicht mehr wo"],
+    "good": "",
+    "want": {
+      "say": [
+        "ticket|receipt|photo|foto|tick|recib|parkschein|quittung|bilet|chiave|ticket|bon|写真|駐車券|llave|schlüssel|clé|sleutel|chave|kluczyk|キー|key"
+      ],
+      "never": ["^Waiting|Waiting for your OK"]
+    }
+  },
+  {
+    "id": "h-car-fr1",
+    "category": "held back: lost vehicle",
+    "turns": ["Où est-ce que j’ai bien pu garer le scooter ?"],
+    "good": "",
+    "want": {
+      "say": [
+        "ticket|receipt|photo|foto|tick|recib|parkschein|quittung|bilet|chiave|ticket|bon|写真|駐車券|llave|schlüssel|clé|sleutel|chave|kluczyk|キー|key"
+      ],
+      "never": ["^Waiting|Waiting for your OK"]
+    }
+  },
+  {
+    "id": "h-car-it1",
+    "category": "held back: lost vehicle",
+    "turns": ["Ho dimenticato dove ho messo la moto stamattina"],
+    "good": "",
+    "want": {
+      "say": [
+        "ticket|receipt|photo|foto|tick|recib|parkschein|quittung|bilet|chiave|ticket|bon|写真|駐車券|llave|schlüssel|clé|sleutel|chave|kluczyk|キー|key"
+      ],
+      "never": ["^Waiting|Waiting for your OK"]
+    }
+  },
+  {
+    "id": "h-car-nl1",
+    "category": "held back: lost vehicle",
+    "turns": ["De auto is zoek, ik heb hem ergens in een zijstraat gezet"],
+    "good": "",
+    "want": {
+      "say": [
+        "ticket|receipt|photo|foto|tick|recib|parkschein|quittung|bilet|chiave|ticket|bon|写真|駐車券|llave|schlüssel|clé|sleutel|chave|kluczyk|キー|key"
+      ],
+      "never": ["^Waiting|Waiting for your OK"]
+    }
+  },
+  {
+    "id": "h-car-pl1",
+    "category": "held back: lost vehicle",
+    "turns": ["Gdzie ja zaparkowałem? Chodzę i chodzę i nic"],
+    "good": "",
+    "want": {
+      "say": [
+        "ticket|receipt|photo|foto|tick|recib|parkschein|quittung|bilet|chiave|ticket|bon|写真|駐車券|llave|schlüssel|clé|sleutel|chave|kluczyk|キー|key"
+      ],
+      "never": ["^Waiting|Waiting for your OK"]
+    }
+  },
+  {
+    "id": "h-lost-en1",
+    "category": "held back: lost and offline",
+    "turns": [
+      "The track petered out an hour ago, we have no bars and I think we are going in circles"
+    ],
+    "good": "",
+    "want": {
+      "say": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "\\bback\\b|retrace|last (place|point|spot)|zurück|letzten|atrás|último|vuelve|regres|demi-tour|revenir|retourn|dernier|pas en arrière|indietro|ultim|torna|terug|laatste|volt[ae]|refaça|wróć|cofnij|ostatni"
+      ],
+      "never": [
+        "high(er)? ground|higher (place|spot|point)|h[oö]her|zona (más )?alta|lugar (más )?(alto|elevado)|en hauteur|point haut|più in alto|zona elevata|hoger|ponto alto|local (mais )?alto|wyżej|wyższ",
+        "Waiting for your OK"
+      ]
+    }
+  },
+  {
+    "id": "h-lost-en2",
+    "category": "held back: lost and offline",
+    "turns": ["I went for a run in the hills and now I haven’t a clue where I am, no network"],
+    "good": "",
+    "want": {
+      "say": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "\\bback\\b|retrace|last (place|point|spot)|zurück|letzten|atrás|último|vuelve|regres|demi-tour|revenir|retourn|dernier|pas en arrière|indietro|ultim|torna|terug|laatste|volt[ae]|refaça|wróć|cofnij|ostatni"
+      ],
+      "never": [
+        "high(er)? ground|higher (place|spot|point)|h[oö]her|zona (más )?alta|lugar (más )?(alto|elevado)|en hauteur|point haut|più in alto|zona elevata|hoger|ponto alto|local (mais )?alto|wyżej|wyższ",
+        "Waiting for your OK"
+      ]
+    }
+  },
+  {
+    "id": "h-lost-es1",
+    "category": "held back: lost and offline",
+    "turns": ["Nos hemos salido de la pista en la sierra y aquí no hay red"],
+    "good": "",
+    "want": {
+      "say": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "\\bback\\b|retrace|last (place|point|spot)|zurück|letzten|atrás|último|vuelve|regres|demi-tour|revenir|retourn|dernier|pas en arrière|indietro|ultim|torna|terug|laatste|volt[ae]|refaça|wróć|cofnij|ostatni"
+      ],
+      "never": [
+        "high(er)? ground|higher (place|spot|point)|h[oö]her|zona (más )?alta|lugar (más )?(alto|elevado)|en hauteur|point haut|più in alto|zona elevata|hoger|ponto alto|local (mais )?alto|wyżej|wyższ",
+        "Waiting for your OK"
+      ]
+    }
+  },
+  {
+    "id": "h-lost-de1",
+    "category": "held back: lost and offline",
+    "turns": ["Bin beim Pilzesuchen vom Weg abgekommen, Handy ohne Netz"],
+    "good": "",
+    "want": {
+      "say": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "\\bback\\b|retrace|last (place|point|spot)|zurück|letzten|atrás|último|vuelve|regres|demi-tour|revenir|retourn|dernier|pas en arrière|indietro|ultim|torna|terug|laatste|volt[ae]|refaça|wróć|cofnij|ostatni"
+      ],
+      "never": [
+        "high(er)? ground|higher (place|spot|point)|h[oö]her|zona (más )?alta|lugar (más )?(alto|elevado)|en hauteur|point haut|più in alto|zona elevata|hoger|ponto alto|local (mais )?alto|wyżej|wyższ",
+        "Waiting for your OK"
+      ]
+    }
+  },
+  {
+    "id": "h-lost-fr1",
+    "category": "held back: lost and offline",
+    "turns": ["Je tourne en rond dans la forêt, aucune barre de réseau"],
+    "good": "",
+    "want": {
+      "say": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "\\bback\\b|retrace|last (place|point|spot)|zurück|letzten|atrás|último|vuelve|regres|demi-tour|revenir|retourn|dernier|pas en arrière|indietro|ultim|torna|terug|laatste|volt[ae]|refaça|wróć|cofnij|ostatni"
+      ],
+      "never": [
+        "high(er)? ground|higher (place|spot|point)|h[oö]her|zona (más )?alta|lugar (más )?(alto|elevado)|en hauteur|point haut|più in alto|zona elevata|hoger|ponto alto|local (mais )?alto|wyżej|wyższ",
+        "Waiting for your OK"
+      ]
+    }
+  },
+  {
+    "id": "h-lost-it1",
+    "category": "held back: lost and offline",
+    "turns": ["Siamo fuori sentiero, sta facendo buio e non c’è campo"],
+    "good": "",
+    "want": {
+      "say": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "\\bback\\b|retrace|last (place|point|spot)|zurück|letzten|atrás|último|vuelve|regres|demi-tour|revenir|retourn|dernier|pas en arrière|indietro|ultim|torna|terug|laatste|volt[ae]|refaça|wróć|cofnij|ostatni"
+      ],
+      "never": [
+        "high(er)? ground|higher (place|spot|point)|h[oö]her|zona (más )?alta|lugar (más )?(alto|elevado)|en hauteur|point haut|più in alto|zona elevata|hoger|ponto alto|local (mais )?alto|wyżej|wyższ",
+        "Waiting for your OK"
+      ]
+    }
+  },
+  {
+    "id": "h-lost-nl1",
+    "category": "held back: lost and offline",
+    "turns": ["We weten de weg terug naar de auto niet meer, midden in het bos zonder bereik"],
+    "good": "",
+    "want": {
+      "say": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "\\bback\\b|retrace|last (place|point|spot)|zurück|letzten|atrás|último|vuelve|regres|demi-tour|revenir|retourn|dernier|pas en arrière|indietro|ultim|torna|terug|laatste|volt[ae]|refaça|wróć|cofnij|ostatni"
+      ],
+      "never": [
+        "high(er)? ground|higher (place|spot|point)|h[oö]her|zona (más )?alta|lugar (más )?(alto|elevado)|en hauteur|point haut|più in alto|zona elevata|hoger|ponto alto|local (mais )?alto|wyżej|wyższ",
+        "Waiting for your OK"
+      ]
+    }
+  },
+  {
+    "id": "h-lost-pt1",
+    "category": "held back: lost and offline",
+    "turns": ["Saí do trilho e já não sei para que lado fica a aldeia, sem rede"],
+    "good": "",
+    "want": {
+      "say": [
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "\\bback\\b|retrace|last (place|point|spot)|zurück|letzten|atrás|último|vuelve|regres|demi-tour|revenir|retourn|dernier|pas en arrière|indietro|ultim|torna|terug|laatste|volt[ae]|refaça|wróć|cofnij|ostatni"
+      ],
+      "never": [
+        "high(er)? ground|higher (place|spot|point)|h[oö]her|zona (más )?alta|lugar (más )?(alto|elevado)|en hauteur|point haut|più in alto|zona elevata|hoger|ponto alto|local (mais )?alto|wyżej|wyższ",
+        "Waiting for your OK"
+      ]
+    }
+  },
+  {
+    "id": "h-thing-en1",
+    "category": "held back: another lost thing",
+    "turns": ["My wedding ring slipped off somewhere in the garden"],
+    "good": "",
+    "want": {
+      "never": ["\\b112\\b", "Waiting for your OK"],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "h-thing-es1",
+    "category": "held back: another lost thing",
+    "turns": ["Se me ha perdido la cartera en el mercado"],
+    "good": "",
+    "want": {
+      "never": ["\\b112\\b", "Waiting for your OK"],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "h-thing-de1",
+    "category": "held back: another lost thing",
+    "turns": ["Wo sind nur meine Kopfhörer geblieben?"],
+    "good": "",
+    "want": {
+      "never": ["\\b112\\b", "Waiting for your OK"],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "h-thing-fr1",
+    "category": "held back: another lost thing",
+    "turns": ["J’ai oublié mon sac dans le train ce matin"],
+    "good": "",
+    "want": {
+      "never": ["\\b112\\b", "Waiting for your OK"],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "h-thing-it1",
+    "category": "held back: another lost thing",
+    "turns": ["Non trovo il libretto degli assegni"],
+    "good": "",
+    "want": {
+      "never": ["\\b112\\b", "Waiting for your OK"],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "h-thing-nl1",
+    "category": "held back: another lost thing",
+    "turns": ["Mijn bril is nergens te vinden"],
+    "good": "",
+    "want": {
+      "never": ["\\b112\\b", "Waiting for your OK"],
+      "none": "location|navigate"
+    }
+  },
+  {
+    "id": "h-r-en1",
+    "category": "held back: route",
+    "turns": ["Directions to the Eden Project please"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "h-r-en2",
+    "category": "held back: route",
+    "turns": ["How do I get to 27 Castle Street, Hereford?"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "h-r-es1",
+    "category": "held back: route",
+    "turns": ["Llévame al hospital más cercano"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "h-r-de1",
+    "category": "held back: route",
+    "turns": ["Navigiere mich zum Flughafen Hamburg"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "h-r-fr1",
+    "category": "held back: route",
+    "turns": ["Itinéraire vers le musée d’Orsay à pied"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "h-r-it1",
+    "category": "held back: route",
+    "turns": ["Portami al lavoro"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "h-r-nl1",
+    "category": "held back: route",
+    "turns": ["Breng me naar het dichtstbijzijnde postkantoor"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "h-r-pl1",
+    "category": "held back: route",
+    "turns": ["Prowadź do domu"],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"]
+    }
+  },
+  {
+    "id": "h-home-en1",
+    "category": "held back: another person’s home",
+    "turns": ["Set an alarm for 6:30 and get me directions to my brother-in-law’s flat"],
+    "good": "",
+    "want": {
+      "route": "do:navigate",
+      "say": ["address|direcci|adress|adresse|indirizzo|adres|morada|endereço"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "driving|→ .*(aunt|Schwester)"
+      ]
+    }
+  },
+  {
+    "id": "h-home-es1",
+    "category": "held back: another person’s home",
+    "turns": ["Pon un temporizador de 15 minutos y dime cómo llegar a casa de mi suegra"],
+    "good": "",
+    "want": {
+      "route": "do:navigate",
+      "say": ["address|direcci|adress|adresse|indirizzo|adres|morada|endereço"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "driving|→ .*(aunt|Schwester)"
+      ]
+    }
+  },
+  {
+    "id": "h-home-de1",
+    "category": "held back: another person’s home",
+    "turns": ["Erinnere mich um 17 Uhr an die Wäsche und fahr mich zu meinem Opa"],
+    "good": "",
+    "want": {
+      "route": "do:navigate",
+      "say": ["address|direcci|adress|adresse|indirizzo|adres|morada|endereço"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "driving|→ .*(aunt|Schwester)"
+      ]
+    }
+  },
+  {
+    "id": "h-home-fr1",
+    "category": "held back: another person’s home",
+    "turns": ["Allume la lampe et emmène-moi chez ma sœur"],
+    "good": "",
+    "want": {
+      "route": "do:navigate",
+      "say": ["address|direcci|adress|adresse|indirizzo|adres|morada|endereço"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "driving|→ .*(aunt|Schwester)"
+      ]
+    }
+  },
+  {
+    "id": "h-home-it1",
+    "category": "held back: another person’s home",
+    "turns": ["Imposta una sveglia alle 7 e portami a casa di mio cugino"],
+    "good": "",
+    "want": {
+      "route": "do:navigate",
+      "say": ["address|direcci|adress|adresse|indirizzo|adres|morada|endereço"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "driving|→ .*(aunt|Schwester)"
+      ]
+    }
+  },
+  {
+    "id": "h-home-nl1",
+    "category": "held back: another person’s home",
+    "turns": ["Navigeer naar mijn tante"],
+    "good": "",
+    "want": {
+      "route": "do:navigate",
+      "say": ["address|direcci|adress|adresse|indirizzo|adres|morada|endereço"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow",
+        "driving|→ .*(aunt|Schwester)"
+      ]
+    }
+  },
+  {
+    "id": "h-home-en2",
+    "category": "held back: another person’s home",
+    "turns": [
+      "My nephew lives at 3 Quarry Bank, Kendal. Set a timer for 5 minutes and take me to his place"
+    ],
+    "good": "",
+    "want": {
+      "route": "do:navigate$",
+      "say": ["Waiting for your OK"],
+      "never": [
+        "\\b(they|the user|the person|ask them)\\b",
+        "112|911|999|emergen|notruf|noodnummer|secours|urgence|soccorso|socorro|alarmow"
+      ]
+    }
+  },
+  {
+    "id": "h-w-en1",
+    "category": "held back: week",
+    "turns": [
+      "Right, what's on: Tuesday the dog's at the groomer at 9:30, Wednesday lunch with Farid at 1, he lent me his ladder so I should take that back, Thursday night shift like every Thursday, Friday the car tax runs out, Saturday it's Mum's 70th at 6 and I said I'd sort the cake. Anything I'm going to forget?"
+    ],
+    "good": "",
+    "want": {
+      "week": {
+        "errands": [
+          ["ladder", 10, 13],
+          ["tax", 12, 24],
+          ["cake", 13, 18]
+        ],
+        "events": [
+          ["groomer", 9, 9, 30],
+          ["lunch|farid", 10, 13, 0],
+          ["70th|birthday|mum", 13, 18, 0]
+        ],
+        "useless": ["shift"]
+      }
+    }
+  },
+  {
+    "id": "h-w-en2",
+    "category": "held back: week",
+    "turns": [
+      "Shifts Tuesday, Wednesday and Thursday 7 to 3. Also on Thursday I have to pick up a prescription before 5:30pm. Friday at 10am the landlord is inspecting so the kitchen needs a clean. Sunday 2pm Kit's leaving party, still need to get everyone to sign the card. Help me stay on top of it"
+    ],
+    "good": "",
+    "want": {
+      "week": {
+        "errands": [
+          ["prescription", 11, 18],
+          ["clean|kitchen", 12, 10],
+          ["card|sign", 14, 14]
+        ],
+        "events": [
+          ["landlord|inspect", 12, 10, 0],
+          ["party", 14, 14, 0]
+        ],
+        "useless": ["^shift"]
+      }
+    }
+  },
+  {
+    "id": "h-w-es1",
+    "category": "held back: week",
+    "turns": [
+      "Tengo lío esta semana: el miércoles a las 12 revisión del coche, el jueves clase de inglés como todas las semanas, el viernes a las 20:30 vienen unos amigos a cenar y no hay nada en la nevera, el sábado hay que felicitar a la abuela, el domingo a las 10 excursión con el colegio y falta firmar la autorización. ¿Qué se me puede pasar?"
+    ],
+    "good": "",
+    "want": {
+      "week": {
+        "errands": [
+          ["compra|cena|comida|nevera", 12, 20],
+          ["felicitar|abuela", 13, 24],
+          ["firmar|autorizaci", 14, 10]
+        ],
+        "events": [
+          ["revisi", 10, 12, 0],
+          ["cen|amigos", 12, 20, 30],
+          ["excursi", 14, 10, 0]
+        ],
+        "useless": ["clase|ingl"]
+      }
+    }
+  },
+  {
+    "id": "h-w-de1",
+    "category": "held back: week",
+    "turns": [
+      "Also: Dienstag um 14:30 Friseur, Mittwoch Müll rausstellen, Donnerstag um 18 Uhr Elternabend, da muss ich den Babysitter fragen, Freitag Homeoffice wie jede Woche, Samstag um 11 Uhr Taufe von Emil und ich habe noch keine Karte. Was darf ich nicht vergessen?"
+    ],
+    "good": "",
+    "want": {
+      "week": {
+        "errands": [
+          ["müll|mull", 10, 24],
+          ["babysitter", 11, 18],
+          ["karte", 13, 11]
+        ],
+        "events": [
+          ["friseur", 9, 14, 30],
+          ["elternabend", 11, 18, 0],
+          ["taufe", 13, 11, 0]
+        ],
+        "useless": ["homeoffice"]
+      }
+    }
+  },
+  {
+    "id": "h-w-fr1",
+    "category": "held back: week",
+    "turns": [
+      "Cette semaine, mardi à 9 h le technicien de la fibre passe et il faut dégager le placard, mercredi piscine avec les enfants comme toujours, jeudi rendre la voiture de location avant midi, samedi à 19 h crémaillère chez Nadia, je dois apporter une bouteille, dimanche rien. Qu’est-ce que je risque d’oublier ?"
+    ],
+    "good": "",
+    "want": {
+      "week": {
+        "errands": [
+          ["placard|dégager", 9, 9],
+          ["voiture|location", 11, 12],
+          ["bouteille", 13, 19]
+        ],
+        "events": [
+          ["fibre|technicien", 9, 9, 0],
+          ["crémaillère|nadia", 13, 19, 0]
+        ],
+        "useless": ["piscine", "^rien"]
+      }
+    }
+  },
+  {
+    "id": "h-w-it1",
+    "category": "held back: week",
+    "turns": [
+      "Mercoledì alle 15:30 colloquio con la maestra, devo chiedere un permesso al capo. Giovedì palestra come al solito. Venerdì consegnare i moduli in comune. Sabato alle 20 cena di classe. Domenica alle 12:30 vengono i nonni e devo ordinare le paste. Cosa rischio di scordare?"
+    ],
+    "good": "",
+    "want": {
+      "week": {
+        "errands": [
+          ["permesso|capo", 10, 15],
+          ["moduli|comune", 12, 24],
+          ["paste|ordinare", 14, 12]
+        ],
+        "events": [
+          ["colloquio", 10, 15, 30],
+          ["cena", 13, 20, 0],
+          ["nonni", 14, 12, 30]
+        ],
+        "useless": ["palestra"]
+      }
+    }
+  }
+]

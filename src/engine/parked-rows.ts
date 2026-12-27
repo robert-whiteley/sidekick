@@ -44,11 +44,12 @@ export function parkedRows(
 export function parkedUnknownRows(why: string): string {
   return (
     `Where my car is: nothing on this phone says. ${why.trim()}\n` +
-    'Say that in one sentence, then give a few numbered ways to find a parked car whose place was not kept, the likeliest first: ' +
-    'the parking ticket, a payment message or a photo from when they parked (it shows the level, zone or street); ' +
-    'the last places they remember before and after parking, walked back in order; ' +
-    'the lock button on the car key near where it may be (the lights flash, the horn sounds); ' +
-    "the car maker's or the car park's app, when they use one; the car park's staff or help point. " +
-    'End with how to keep it next time: they can say "remember I parked on …".\n'
+    'Say that in one sentence, then give these ways to find it as a numbered list in the language of the message, speaking to the person as "you", the likeliest for their case first:\n' +
+    'Look at your parking ticket, the payment message or any photo you took when you parked: it may show the level, zone or street.\n' +
+    'Think of the last places you were before and after parking, and walk back through them in order.\n' +
+    'Press the lock button on the key near where it may be: the lights flash or the horn sounds.\n' +
+    "Open the car maker's or the car park's app, when you use one.\n" +
+    "Ask the car park's staff or at its help point.\n" +
+    'End with: next time you can tell me "remember I parked on …".\n'
   );
 }
