@@ -6,6 +6,7 @@
  */
 import { extForMime, extOf, type FileType } from '@/files/kinds';
 import type { Sheet } from '@/files/sheet';
+import { type DockedGist, dockedGist } from './docked-logic';
 import {
   combinePrompt,
   lookupPassages,
@@ -374,6 +375,21 @@ export function fileMatchesPart(a: Attachment, question: string): string {
 ${found.text}
 
 `;
+}
+
+/**
+ * A little of the attached file, to read a question against (docked-logic.ts): null for one with
+ * no words yet (a photo, a recording still being read, a page not opened), which keeps every
+ * question as before.
+ */
+export function fileGist(a: Attachment, question: string): DockedGist | null {
+  const text =
+    a.kind === 'video'
+      ? videoText(a)
+      : a.kind === 'sheet'
+        ? [a.summary, a.text].filter(Boolean).join('\n\n')
+        : (a.text ?? '');
+  return a.error ? null : dockedGist(a.name, text, question);
 }
 
 /** A video as text: what its still pictures show, then what is said. */
