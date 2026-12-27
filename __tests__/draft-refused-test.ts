@@ -3,10 +3,11 @@
  * anything is sorted, so it never starts another draft and is never answered in words. The words
  * here are made up; the model's letters are given.
  */
+import { CALLER_SYSTEM } from '@/engine/caller-pick-logic';
 import { decideRequest } from '@/engine/decide';
 import { draftWord, parseDraftWord } from '@/engine/draft-word';
 import { ASKED_SYSTEM, DRAFT_ABOUT_SYSTEM, DRAFT_REPLY_SYSTEM } from '@/engine/decide-logic';
-import { TOLD_SYSTEM } from '@/engine/care-logic';
+import { TOLD_SYSTEM, TRANSLATE_SYSTEM } from '@/engine/care-logic';
 import { SITUATION_SYSTEM } from '@/engine/situation-logic';
 import { SEND_NOW_SYSTEM } from '@/engine/readback-logic';
 
@@ -15,13 +16,17 @@ let mockAbout = 'A';
 let mockSorter = 'message';
 let mockSituation = 'other';
 const mockAsk = jest.fn(async (_p: string, system: string) => {
+  // No request here is about callers' names.
+  if (system === CALLER_SYSTEM) return { text: 'E' };
   if (system === SEND_NOW_SYSTEM) return { text: mockWord };
   // A refusal is asked with the plain question; its worked cases are for changes.
   if (system === DRAFT_ABOUT_SYSTEM) return { text: mockAbout };
   if (system === DRAFT_REPLY_SYSTEM) return { text: mockWord === 'B' ? 'B' : mockAbout };
   if (system === SITUATION_SYSTEM) return { text: mockSituation };
   if (/^You sort/.test(system)) return { text: mockSorter };
-  return { text: system === TOLD_SYSTEM || system === ASKED_SYSTEM ? 'A' : 'B' };
+  // Each request here asks for its tool, a translation too.
+  const asksForIt = [TOLD_SYSTEM, ASKED_SYSTEM, TRANSLATE_SYSTEM].includes(system);
+  return { text: asksForIt ? 'A' : 'B' };
 });
 jest.mock('@/engine/llm', () => ({
   askLlm: (p: string, _i: null, _t: unknown, o: { system: string }) => mockAsk(p, o.system),
