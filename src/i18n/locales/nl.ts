@@ -1141,6 +1141,12 @@ const table: Record<string, string> = {
   'From your memory · {label}': 'Uit je geheugen · {label}',
   'Front camera': 'Camera voorkant',
   'Getting ready, sends by itself': 'Wordt voorbereid, verstuurt vanzelf',
+  'Getting ready…': 'Wordt voorbereid…',
+  'Getting ready, about {n} s…': 'Wordt voorbereid, nog ongeveer {n} s…',
+  'Thinking…': 'Denkt na…',
+  'Loading the model…': 'Model wordt geladen…',
+  'Loading model…': 'Model wordt geladen…',
+  'Testing {chip} (first run only)…': '{chip} wordt getest (alleen de eerste keer)…',
   'How can I help?': 'Waarmee kan ik helpen?',
   'I couldn’t make the file.': 'Ik kon het bestand niet maken.',
   'I couldn’t read that to answer. Try sending it again.':

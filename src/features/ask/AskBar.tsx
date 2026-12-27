@@ -193,6 +193,7 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
         <View style={[styles.field, { backgroundColor: c.surface }]}>
           {/* Enter sends (a short question from a page); long text still wraps. */}
           <TextInput
+            testID="ask-box"
             ref={input}
             style={[styles.input, { color: c.text }, grow.style]}
             onContentSizeChange={grow.onContentSizeChange}
@@ -214,6 +215,7 @@ export function AskBar({ bridge = chatBridge }: { bridge?: ChatBridge }) {
             feedback="dim"
             hitSlop={0}
             onPress={() => send()}
+            testID="ask-send"
             style={[styles.send, { backgroundColor: theme.accent }]}
             accessibilityRole="button"
             accessibilityLabel={t('Send')}

@@ -1119,6 +1119,12 @@ const table: Record<string, string> = {
   'From your memory · {label}': 'あなたの記憶から · {label}',
   'Front camera': '前面カメラ',
   'Getting ready, sends by itself': '準備中。自動で送信されます',
+  'Getting ready…': '準備中…',
+  'Getting ready, about {n} s…': '準備中、あと約{n}秒…',
+  'Thinking…': '考え中…',
+  'Loading the model…': 'モデルを読み込み中…',
+  'Loading model…': 'モデルを読み込み中…',
+  'Testing {chip} (first run only)…': '{chip}をテスト中（初回のみ）…',
   'How can I help?': 'どうしましたか?',
   'I couldn’t make the file.': 'ファイルを作成できませんでした。',
   'I couldn’t read that to answer. Try sending it again.':
