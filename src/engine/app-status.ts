@@ -27,7 +27,7 @@ import {
   versionLines,
 } from './app-status-logic';
 import { isDownloaded } from './downloads';
-import { inventoryLines, inventorySummary } from './inventory-logic';
+import { inventoryLines, inventorySummary, downloadsRows } from './inventory-logic';
 import { readInventory } from './inventory';
 import { pageSettingLines } from './app-settings';
 import { noticeEntry } from './shown';
@@ -154,6 +154,13 @@ async function versionPart(): Promise<string> {
 export async function downloadsSummary(): Promise<string | undefined> {
   return readInventory()
     .then(inventorySummary)
+    .catch(() => undefined);
+}
+
+/** The phone_info tool's downloads part (inventory-logic.ts downloadsRows); undefined when not readable. */
+export async function downloadsData(): Promise<string | undefined> {
+  return readInventory()
+    .then(downloadsRows)
     .catch(() => undefined);
 }
 

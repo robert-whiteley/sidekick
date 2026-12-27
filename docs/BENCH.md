@@ -3,6 +3,32 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Days to plan or a way to travel, downloads or the space alone (`plan`, 27 Dec 2026, branch fix/plan-and-space)
+
+Two faults seen on the emulator. Local CPU runs, nine languages; the held-back requests were
+written before any change and scored once. Routing for all; for "both" also the figures in the answer.
+
+| Set                               | open, main | open, branch | held back, main | held back, branch |
+| --------------------------------- | ---------- | ------------ | --------------- | ----------------- |
+| days in a place to plan: answered | 0/14       | 13/14        | 4/12            | 12/12             |
+| travel or a booking: links        | 13/13      | 13/13        | 11/12           | 11/12             |
+| downloads and space: both told    | 0/11       | 10/11        | 0/10            | 9/10              |
+| the space alone: the space part   | 9/10       | 9/10         | 10/10           | 10/10             |
+
+- The bench's own score said 10/10 for the held-back "both". Read by hand, one answer (Spanish)
+  opened with a scam warning from the second look before the figures. Fixed after the score: the
+  app's own downloads carry no such note.
+- The space rows given to every storage question made plain space questions recite the downloads
+  (tried first, dropped); hence a part of its own and one letter after a fill of `storage`.
+- Left: a Spanish "organise me a trip of … days" keeps the links; two Polish storage questions
+  and a Dutch train question are sorted to other tools, as on main. Of the 25 plans, one in
+  Dutch and one in Japanese asked a question back first, and one in English gave steps for making a
+  plan (the sorter answered it directly, as on main).
+- One short pass more for a request sorted to `trip`, and for one filled as `storage`.
+- Counted benches on d13b639 (main's code of 27 Dec, 16:44 UTC, merged): decide 260/297, held out
+  48/59, care words 54/56, as main; fill 538/601; multi 47/53; expect 152/183. The decide score is red
+  only for its timing check (52% over the baseline on one runner).
+
 ## How-to answers, 27 Dec 2026 (branch fix/help-steps)
 
 Of 24 how-to answers read on main, 8 named a button that is not there or denied a feature the app has.
@@ -87,6 +113,11 @@ the request to the call. WRONG is anything done that was not asked.
 
 The three wrong ones held back turned listening on; none touched the ringer. Listening was then
 added to the picks read again, and that set is seen since.
+
+Questions about a call that came, or about something just heard, turned the setting on (snooze bench,
+27 Dec). Branch fix/caller-question reads an "on" once more: run 52153379809, held back WRONG 1; 3/5,
+4/5, 4/6 (its second held-back set), seen WRONG 3; 17/21, 13/21, 26/34 with eight such questions added,
+all eight right. The off path is unchanged.
 
 Counted benches on f19e2f5 (main ae84c00 in brackets): decide 260/297 (258), held out 48/59 (49);
 fill 537/601 (537); multi 47/53 (47); expect 156/183; support 33/33, held back 10/10. What is worse:
@@ -2324,6 +2355,26 @@ alone, no more false wakes. The owner check over 1.5 s windows of a line that ca
 heard and then turned away as not the owner's voice), no impostor or near-miss accepted. The
 phone's own noise suppressor on the mic input (`NoiseSuppressor`, log `mic noise suppressor: on`)
 can only be measured on the phone.
+
+## Wake word heard, question lost (27 Dec 2026, branch fix/wake-question-lost)
+
+On the Pixel 5 a laptop voice said "Hey Sidekick" and a question; the log had `wake word heard` and
+then no line until the reply window closed, four times. Could the wake-word spotter hear a voice
+that the voice detector (VAD) does not? `bench/voice/wake_level.py` runs the app's two models and
+settings on files: 24 asks (6 made voices, 4 sentences) for each speech level (-30 to -65 dBFS) and
+noise level (-75 and -65 dBFS), through five kinds of sound. 288 clips a row, one run.
+
+| Sound                                    | Spotter fired, a line came | Spotter fired, no line at all | Spotter fired, only lines before it | Spotter silent |
+| ---------------------------------------- | -------------------------- | ----------------------------- | ----------------------------------- | -------------- |
+| a mild room                              | 159                        | 0                             | 0                                   | 129            |
+| a small speaker's band (400 Hz to 4 kHz) | 110                        | 0                             | 0                                   | 178            |
+| a long echo, little direct sound         | 0                          | 0                             | 0                                   | 288            |
+| a noise suppressor (a stand-in)          | 143                        | 0                             | 1                                   | 144            |
+| 45 s of the room's noise first           | 189                        | 0                             | 0                                   | 99             |
+
+So the phone's log was not reproduced: as the level falls the spotter goes deaf first, and whenever
+it fired the detector made a line. A quiet voice alone does not explain it. Not covered: the
+phone's own sound processing, the Windows voices, and anything that stops the audio on the phone.
 
 ## Short replies and the owner's voice (7 Dec 2026, branch claude/quiet-hours-owner-voice)
 
@@ -7372,3 +7423,61 @@ prompts both benches ask in their first round are byte for byte main's.
 
 Time: a question about the file waits for one more short pass. A general one no longer waits for the
 file to be read, but is sorted twice. Not measured on a phone.
+
+## Facts that can have changed (27 Dec 2026, branch fix/facts-looked-up, PR 713)
+
+With Online on, a question the sorter sends to a plain answer carries a line that lets the model
+ask for a search. It asked only whether the model was unsure, so facts it was sure of came from
+memory, years old. The line now names the kinds of fact that go out of date, and those that do
+not (`LOOKUP_NOW_HINT`). When the search finds nothing or cannot run, the note no longer invites
+an answer from memory for such a fact. The search words are kept to 14, not 8: a question written
+out lost its last words ("standings").
+
+`changing`: questions in nine languages, half about facts that change, half settled, through the
+whole path with a web in which every search comes back empty. On a laptop-class CPU, the
+held-back set scored once a side, on a1f2510c, before the last change of wording (below):
+
+| Held back (26 + 26)                      | main    | this branch |
+| ---------------------------------------- | ------- | ----------- |
+| changing: looked up                      | 23/26   | 25/26       |
+| of those, no fact stated from memory     | 23/23   | 25/25       |
+| settled: answered with no lookup         | 22/26   | 23/26       |
+| median time, changing / settled, seconds | 3.4/1.6 | 3.2/1.8     |
+
+Worked-on set (24 + 24): looked up 20/24 on main, 23/24 here; settled with no lookup 20/24 and
+21/24 (the same on the runner and after merging main).
+
+The last change: the line made many settled answers one word long, some of them newly wrong. 60
+other settled questions in nine languages, the answer pass alone, scored by code:
+
+| 60 settled questions | main's line | without "in full sentences" | with it (kept) |
+| -------------------- | ----------- | --------------------------- | -------------- |
+| right                | 38          | 39                          | 39             |
+| wrong                | 18          | 16                          | 15             |
+| asked for a search   | 4           | 5                           | 6              |
+| under 16 characters  | 1           | 20                          | 5              |
+
+It asks for a search as often as before: 69/72 changing, 9/72 settled (main's line 51/72, 9/72).
+
+Counted on the runner at a1f2510c (the sorter's and the care prompts are unchanged):
+
+| Counted                  | main        | this branch               |
+| ------------------------ | ----------- | ------------------------- |
+| decide                   | 257-260/297 | 260/297, care words 54/56 |
+| support, read as support | -           | 33/33, held back 10/10    |
+| lookup, Online on (102)  | 40/14/48    | 39/15/48                  |
+| lookup, `current` (22)   | 12/0/10     | 9/0/13                    |
+
+Lookup is correct/wrong/not sure on the live web. Counted again on the final wording (b926b469):
+lookup 38/15/49, `current` 10/0/12; `changing` 23/24 looked up, no fact stated 23/23, settled with no
+lookup 21/24. In both runs every question scored differently from main had the same search words and
+other Wikipedia pages came back, but for one. That one is this branch's: the capital of the largest
+US state, answered from memory (Austin) where main says Juneau, 10 times of 10 each; the last
+wording does not change it.
+
+Cost: the longer line is about 0.85 s more to read on a Pixel 5 (estimate), for a plain answer with
+Online on. Not measured on a phone.
+
+Known limits: a company's head or a team's manager is still answered from memory at times; a settled
+fact sent to a search that finds nothing is often left unanswered; the "found nothing" reply is
+often in English to a question in another language (main too).

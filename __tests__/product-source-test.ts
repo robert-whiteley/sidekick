@@ -244,7 +244,7 @@ describe('the two failures seen on a phone', () => {
       'whats the most Panadol in a day',
       'MEDICINE Panadol',
       (p) =>
-        p.includes('reply with only the word LOOKUP')
+        /reply with only the word LOOKUP/i.test(p)
           ? 'LOOKUP'
           : 'An adult may take at most 4 grams in 24 hours [1].',
       { product: false, mayLookup: true },

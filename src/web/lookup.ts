@@ -43,6 +43,7 @@ import {
   FULL_READS,
   holdBack,
   LOOKUP_HINT,
+  LOOKUP_NOW_HINT,
   LOOKUP_OFF_HINT,
   LOOKUP_OFF_REPLY,
   requestsLookup,
@@ -1046,9 +1047,11 @@ export async function askWithLookup<T extends Asked>(
     // unsure of a fact answered LOOKUP and was asked again (phone, 21 Dec: a lookup with Online
     // off had its first word at about 13 s). Asked once, told Online is off.
     if (!(opts.sorted && !canLook)) {
-      const first = await ask(build(safe + LOOKUP_HINT), holdBack(onText, CONTROL_WORDS), {
-        undoable: true,
-      });
+      const first = await ask(
+        build(safe + (deps.enabled() ? LOOKUP_NOW_HINT : LOOKUP_HINT)),
+        holdBack(onText, CONTROL_WORDS),
+        { undoable: true },
+      );
       if (!requestsLookup(first.text)) return clean(first);
       deps.undoLast?.();
       // Not sure, or a medicine or food by name: by that name first, a search only if it has none.
