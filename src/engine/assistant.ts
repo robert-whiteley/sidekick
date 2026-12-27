@@ -80,7 +80,7 @@ import { getSettings, onSettingsChange } from './settings';
 import { forgetShown, recordReply, shown } from './shown-state';
 import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/memory/chat-state';
 import { currentOs, IPHONE, onIphone, platformText } from './platform-text';
-import { currentLanguage, t } from '@/i18n';
+import { currentLanguage, t, tx } from '@/i18n';
 import type { Shown } from '@/features/ask/chat-logic';
 import { englishName } from '@/i18n/language-logic';
 import {
@@ -137,7 +137,7 @@ import { withDistances } from '@/memory/photo-dates';
 import { photoTextOrNull } from './photo-ocr';
 import { cutOffAnswer } from './cut-off';
 import { cameraPickAnswersChatPhoto, followsChatPhoto } from './chat-photo-follow';
-import { gettingReady as gettingReadyLine, memoryStatus } from './progress';
+import { gettingReady as gettingReadyLine, memoryStatus, THINKING } from './progress';
 import { parkedAnswerData } from './parked-data';
 import { parseLocationQuestion } from './location-logic';
 import { forgottenNote } from '@/integrations/forget-logic';
@@ -203,7 +203,8 @@ import {
   decideRequest,
   languageRead,
   nameIn,
-  premiseOf,
+  claimOf,
+  claimVerdict,
   sorterWaitMs,
   privateHome,
   seeksPrivateHome,
@@ -2592,6 +2593,13 @@ async function answerRequest(
             sorter: null,
           };
         });
+    // Stopped, or given up on, while it was sorted: a pick that came through all the same is not
+    // run and not looked up (emulator, 23 Dec: "I stopped" was on the screen as the lookup began).
+    if (answerStopped()) {
+      draft.card?.end();
+      console.log('[ask] stopped while it was sorted');
+      return { text: '', usedPhoto: null, sources: [], ms: Date.now() - requestAt, ttftMs: 0 };
+    }
     const { ms, reply, several, cold, sorter } = sorted;
     let follow = sorted.follow;
     let home = !!sorted.home;
@@ -2667,7 +2675,7 @@ async function answerRequest(
       wasRead ||= !!final.looked;
     };
     // Ready now: the line that said so gives way to the answer's own steps.
-    if (gettingReady || waitAtStart != null) status('Thinking…');
+    if (gettingReady || waitAtStart != null) status(THINKING);
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
     console.log(
       `[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)})${cold ? ' short prompt' : ''} in ${ms} ms${sorterLabel(sorter)}`,
@@ -3375,7 +3383,7 @@ async function answerRequest(
   // The model loads while the text is read (when it was unloaded: both took seconds, one after the other).
   const modelReady = SidekickNative.llmIsLoaded()
     ? null
-    : (status('Loading the model…'), ensureLlm().catch(() => {})); // a failure is reported by the question itself
+    : (status(tx('Loading the model…')), ensureLlm().catch(() => {})); // a failure is reported by the question itself
   const [ocrText, codes] = await Promise.all([
     photoTextOrNull(image),
     photoNow ? scanCodes(photoNow) : Promise.resolve([]),
@@ -3470,13 +3478,16 @@ async function answerRequest(
     !!opts?.voiceAnswer,
     opts?.fileShape ? `\n${opts.fileShape}` : '',
   );
-  // What the question takes for granted, checked by the model as plain yes-or-no questions while
-  // a lookup waits on the network, and named in the answer's prompt for the answer to check
-  // against the sources found (premise-logic.ts; "…, the capital of …" naming the wrong city was
-  // answered from the false part: phone comparison, 21 Dec, T35). Not in front of a plain answer
+  // What the question states on its way to what it asks, written as a statement while a lookup
+  // waits on the network and checked against the sources' own sentences; only what they show to
+  // be wrong is named in the answer's prompt (premise-logic.ts; "…, the capital of …" naming the
+  // wrong city was answered from the false part: phone comparison, 21 Dec, T35; the model's own
+  // verdict was wrong both ways: phone, 22 Dec). Not in front of a plain answer
   // (the pass budget: latency-passes-test.ts), nor for a question about the app, the owner's
   // memory, day or people, a photo, a file, a reply to the last exchange, a part of a longer
-  // request, a routine, a long message, or one given a care note other than a warning.
+  // request, a routine, a long message, or one given a care note that is more than a warning or a
+  // note that shapes the answer. A plain answer with such a note may still be turned into a lookup
+  // by the model (mayLookup below), and that lookup had no check (phone, 22 Dec).
   const premiseWanted =
     !image &&
     !chosenImage &&
@@ -3491,7 +3502,7 @@ async function answerRequest(
     !opts?.part &&
     !continuesChat &&
     !isLongInput(question) &&
-    (!careKind || careKind === 'warn');
+    (!careKind || careKind === 'warn' || shapesOnly(careKind));
   // A tool that acts was picked and did nothing (its card taken back, no call, or only a read):
   // no answer in words may say it was done. The answer is held until it has been read for such a
   // claim (done-claim.ts settledAnswer), as the note above alone left a third of them in.
@@ -3536,7 +3547,12 @@ async function answerRequest(
       follows: continuesChat,
       // The sorter chose a lookup, answered on the phone with Online off (offlineFirst).
       sorted: lookupOnPhone,
-      premise: premiseWanted ? () => premiseOf(question) : undefined,
+      premise: premiseWanted
+        ? {
+            claim: () => claimOf(question),
+            verdict: (claim, evidence) => claimVerdict(claim, evidence),
+          }
+        : undefined,
       // Only a question answered from what the model knows: not one about the app, a tool's
       // data, the owner's memory or day, a file or a photo, nor a reply to the chat's last
       // exchange (the chat holds what it needs, a lookup's sources included).
