@@ -15,6 +15,7 @@
 import { readUntil } from '@/memory/followup-logic';
 import { marksIn, plainText } from '@/memory/moment-words';
 import {
+  ALARM_CANT_REPEAT_SO,
   ASK_EVENT_CLOCK,
   ASK_MOVE_TO,
   ASK_ALARM_DAYS,
@@ -31,6 +32,7 @@ import {
   ASK_WHICH,
   ASK_WHO,
   askEventTime,
+  CANT_REPEAT_SO,
   PLACE_ARGS,
   STAND_IN,
   TARGET_ARGS,
@@ -79,9 +81,11 @@ export function askedField(tool: string, ask: string): string | null {
     case ASK_EVENT_CLOCK:
       return 'clock';
     case ASK_REPEAT:
+    case CANT_REPEAT_SO:
     case ASK_REPEAT_DAY:
       return 'repeat';
     case ASK_ALARM_DAYS:
+    case ALARM_CANT_REPEAT_SO:
       return tool === 'alarm' ? 'days' : null;
     case ASK_REMINDER_STOP:
     case ASK_ROUTINE_STOP:

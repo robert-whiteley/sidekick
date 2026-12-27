@@ -384,7 +384,7 @@ export function hoursInDigits(text: string): string {
 }
 
 /** What is left open, for askBeforeCall. */
-export type Unsure = 'time' | 'repeat' | 'day' | 'until' | 'alarm_end' | 'alarm_day';
+export type Unsure = 'time' | 'repeat' | 'rhythm' | 'day' | 'until' | 'alarm_end' | 'alarm_day';
 
 /** The clock in a when's words as this file writes it, or '' when they have none. */
 const clockIn = (when: string, now: Date): string => {
@@ -494,7 +494,8 @@ export async function settledRepeat(
       if (said === 'every' || (await habit()) !== 'once') return unsure('repeat');
       parts = { ...parts, often: 'once' };
     }
-    if (parts.often === 'other') return unsure('repeat');
+    // Said to be one the app cannot keep only when both readings leave some out; else asked.
+    if (parts.often === 'other') return unsure((await spacing()) === 'skips' ? 'rhythm' : 'repeat');
     if (parts.often === 'once') {
       if (written || en) return unsure('repeat');
       // The argument step wrote a repeat that the check then took out: a third reading settles it.

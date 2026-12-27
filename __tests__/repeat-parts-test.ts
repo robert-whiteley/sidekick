@@ -10,6 +10,8 @@ import {
   settledRepeat,
   SPACING_SYSTEM,
 } from '@/engine/repeat-parts-logic';
+import { askedField } from '@/engine/asked-back';
+import { ALARM_CANT_REPEAT_SO, askBeforeCall, CANT_REPEAT_SO } from '@/engine/clarify-logic';
 import { parseRepeatEnd } from '@/engine/repeat-end-logic';
 import { namesWeeks } from '@/memory/moment-words';
 
@@ -87,6 +89,19 @@ describe('a wrong day or time is never set', () => {
       (await settle('reminder', q, args, 'Friday; 0; clock', 'every other Friday')).unsure,
     ).toBe('repeat');
     expect((await settle('reminder', q, args, 'no idea')).unsure).toBe('repeat');
+  });
+
+  test('a rhythm both readings say the app cannot keep is told, and what it can do', async () => {
+    const q = 'Erinnere mich alle drei Wochen am Montag um 9 Uhr an den Filter';
+    const args = { what: 'Filter', when: 'Monday at 09:00', repeat: 'weekly' };
+    const r = await settle('reminder', q, args, 'other; 0; clock', 'every three weeks on Monday');
+    expect(r.unsure).toBe('rhythm');
+    expect(askBeforeCall('reminder', r, q, { chatEmpty: true, now: NOW })).toEqual({ ask: CANT_REPEAT_SO }); // prettier-ignore
+    const alarm = { ...r, time: '09:00' };
+    expect(askBeforeCall('alarm', alarm, q, { chatEmpty: true, now: NOW })).toEqual({ ask: ALARM_CANT_REPEAT_SO }); // prettier-ignore
+    // The reply is put with what was said before, as for any question about the repeat.
+    expect(askedField('reminder', CANT_REPEAT_SO)).toBe('repeat');
+    expect(askedField('alarm', ALARM_CANT_REPEAT_SO)).toBe('days');
   });
 
   test('a plural day alone in the English is looked at once more', async () => {

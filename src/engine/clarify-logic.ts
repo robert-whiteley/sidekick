@@ -438,6 +438,11 @@ export const ASK_REMIND_TIME = 'What time should I remind you?';
 export const ASK_ROUTINE_TIME = 'What time should I do it?';
 export const ASK_REPEAT =
   'How often should it repeat? I can do just once, every day, every weekday, one day a week, every month or every year.';
+/** A rhythm the app cannot keep (every other week, the first Monday): said, and what it can do. */
+export const CANT_REPEAT_SO =
+  'I can’t repeat something that way, so I haven’t set it. I can do just once, every day, every weekday, one day a week, every month or every year. Which would you like?';
+export const ALARM_CANT_REPEAT_SO =
+  'An alarm in the Clock app can’t repeat that way, so I haven’t set one. It can ring on days of the week. Which days should it ring on?';
 export const ASK_REPEAT_DAY =
   'Which day should it repeat on? I can do one day a week, every weekday, or a day of the month.';
 export const ASK_ALARM_DAYS = 'Which days should the alarm ring on?';
@@ -455,6 +460,8 @@ function askUnsure(tool: string, unsure: unknown): string | null {
       return ASK_REMIND_WHEN;
     case 'repeat':
       return tool === 'alarm' ? ASK_ALARM_DAYS : ASK_REPEAT;
+    case 'rhythm':
+      return tool === 'alarm' ? ALARM_CANT_REPEAT_SO : CANT_REPEAT_SO;
     case 'day':
       return tool === 'alarm' ? ASK_ALARM_DAYS : ASK_REPEAT_DAY;
     case 'until':
