@@ -158,7 +158,16 @@ import {
   TROUBLE_SYSTEM,
   troublePrompt,
 } from './care-logic';
-import { parsePremise, PREMISE_SYSTEM, PREMISE_TOKENS, premisePrompt } from './premise-logic';
+import {
+  CLAIM_SYSTEM,
+  CLAIM_TOKENS,
+  claimPrompt,
+  parseClaim,
+  parseVerdict,
+  VERDICT_SYSTEM,
+  VERDICT_TOKENS,
+  verdictPrompt,
+} from './premise-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
 import { REPEAT_END_SYSTEM } from './repeat-end-logic';
 import { HABIT_SYSTEM, REPEAT_PARTS_SYSTEM, SPACING_SYSTEM } from './repeat-parts-logic';
@@ -166,9 +175,17 @@ import { consentAgreed } from '@/memory/consent';
 import { EVERY_DAY_SYSTEM, SAID_DAY_SYSTEM } from './said-day';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { TOOL_RISK } from './approval-logic';
+import { FROM_SYSTEM } from './notification-scope-logic';
+import {
+  ACCESS_SYSTEM,
+  STOP_SYSTEM,
+  STRAY_SYSTEM,
+  TELLS,
+  WHOSE_SYSTEM,
+} from './setting-fill-logic';
 
 /** One short side pass of the decision: its reply's text. */
-type SideAsk = (
+export type SideAsk = (
   prompt: string,
   opts: NonNullable<Parameters<typeof askLlm>[3]>,
 ) => Promise<{ text: string }>;
@@ -196,8 +213,10 @@ export const CHECK_PROMPTS: readonly string[] = [
   DOSE_SYSTEM,
   // Beside every card.
   TOLD_SYSTEM,
-  // In front of every lookup's answer (premiseOf), not in the decision.
-  PREMISE_SYSTEM,
+  // Beside every lookup's search (claimOf), and before its answer when the question states
+  // something the sources speak of (claimVerdict); not in the decision.
+  CLAIM_SYSTEM,
+  VERDICT_SYSTEM,
   // Asked of every request that shares words with a saved fact.
   FORGET_FACT_SYSTEM,
   KEPT_SYSTEM,
@@ -238,6 +257,12 @@ export const CHECK_PROMPTS: readonly string[] = [
   DRAFT_REPLY_SYSTEM,
   SIGHT_SYSTEM,
   CALENDAR_ENTRY_SYSTEM,
+  // On the way to the card of a clear or snooze, and of some settings (tools.ts).
+  FROM_SYSTEM,
+  WHOSE_SYSTEM,
+  STRAY_SYSTEM,
+  ACCESS_SYSTEM,
+  STOP_SYSTEM,
 ];
 
 /**
@@ -677,21 +702,35 @@ export async function doseAsked(question: string, ask: SideAsk = direct) {
 }
 
 /**
- * What [question] takes for granted, checked by the model as plain yes-or-no questions
- * (premise-logic.ts PREMISE_SYSTEM): the checks and a verdict, or null (nothing taken as given,
- * or no check read). Asked before an answer from what the model knows, its sources or a reading.
+ * The statement [question] makes on its way to what it asks (premise-logic.ts CLAIM_SYSTEM), or
+ * null when it states nothing. Asked inside a lookup, while the search waits on the network.
  */
-export async function premiseOf(question: string, ask: SideAsk = direct) {
-  const { text } = await ask(premisePrompt(question), {
-    system: PREMISE_SYSTEM,
+export async function claimOf(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(claimPrompt(question), {
+    system: CLAIM_SYSTEM,
     pass: 'premise',
-    maxTokens: PREMISE_TOKENS,
+    maxTokens: CLAIM_TOKENS,
     scratch: true,
-    // Not kept read in memory (LlmEngine MAX_BASES: the sorter's, the look's and the chat's stay
-    // there): kept on disk, so it is loaded, not read afresh.
+    // Kept on disk and read ahead with the other checks' prompts (CHECK_PROMPTS): its first use
+    // on the phone read all of the old prompt in front of the answer (22 Dec: prepare 4031 ms).
     diskSystem: true,
   });
-  return parsePremise(text);
+  return parseClaim(text, question);
+}
+
+/**
+ * What [evidence] (sentences of the lookup's sources) shows about [claim], from the text alone
+ * (VERDICT_SYSTEM): right, wrong, unsaid, or null when the reply was none of them.
+ */
+export async function claimVerdict(claim: string, evidence: string, ask: SideAsk = direct) {
+  const { text } = await ask(verdictPrompt(evidence, claim), {
+    system: VERDICT_SYSTEM,
+    pass: 'premise',
+    maxTokens: VERDICT_TOKENS,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseVerdict(text);
 }
 
 /**
@@ -1666,7 +1705,7 @@ export async function decideRequest(
     const tool = await deletedKind(question, side).catch(() => null);
     keptDeleted = tool === 'app_setting';
     if (tool && tool !== 'delete_event' && now.some((t) => t.name === tool)) {
-      r.decision = { kind: 'do', tool };
+      r.decision = { kind: 'do', tool, ...(keptDeleted ? { erase: true } : {}) };
       r.reply = `${r.reply} > ${tool}`;
     }
   }
@@ -1974,7 +2013,7 @@ export async function decideRequest(
               ).catch(() => null)
             : null;
       if (other && (fits === true || fits === null)) {
-        r.decision = next;
+        r.decision = next.kind === 'do' && TELLS.has(next.tool) ? { ...next, moved: true } : next;
         r.reply = `${r.reply} > cannot > ${again.reply}`;
       } else {
         // Handed over by its limit and not about that: the first tool's "I can't" is no answer
@@ -2126,7 +2165,7 @@ export async function decideRequest(
       !isLongInput(question) &&
       now.some((t) => t.name === 'help')
     ) {
-      r.decision = { kind: 'do', tool: 'help' };
+      r.decision = { kind: 'do', tool: 'help', moved: true };
       r.reply = `${r.reply} > help`;
     } else if (difficulty && !isLongInput(question)) {
       r.decision = { ...r.decision, care: 'advice' };
