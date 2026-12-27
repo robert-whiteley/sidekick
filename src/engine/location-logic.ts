@@ -474,7 +474,14 @@ export function motionText(fixes: Fix[], t: number): string | null {
   return `about ${kmh} km/h${heading}`;
 }
 
-/** Whether every word of `name` is a whole word of `text` (case and accents ignored). */
+/** Scripts written with no spaces between words: kana, Chinese characters, Thai. */
+const NO_SPACES = /[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff]/;
+
+/**
+ * Whether every word of `name` is a whole word of `text` (case and accents ignored); in a script
+ * with no spaces, whether it stands in the text. Read by whole words, a Japanese city was "not
+ * said", and its forecast was the phone's own town's.
+ */
 export function wordsIn(name: string, text: string): boolean {
   const words = (x: string) =>
     x
@@ -485,7 +492,10 @@ export function wordsIn(name: string, text: string): boolean {
       .filter(Boolean);
   const have = new Set(words(text));
   const want = words(name);
-  return want.length > 0 && want.every((w) => have.has(w));
+  const all = words(text).join(' ');
+  return (
+    want.length > 0 && want.every((w) => have.has(w) || (NO_SPACES.test(w) && all.includes(w)))
+  );
 }
 
 // --- A place the person named ---

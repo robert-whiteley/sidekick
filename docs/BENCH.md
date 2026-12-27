@@ -6679,6 +6679,19 @@ night (544aaa9, run 51253806766; sheet from main's run before):
 | sheet                  | 18/20                    | 18/20                             |
 | passes a case (decide) | 2.65                     | 2.64 (2.65 without the own cases) |
 
+**Held back, 23 Dec, scored once on 27 Dec on the merged code (80 made-up requests, ten languages): 76.**
+Other places 14/16, towns by another name or an ordinary word 15/16, own place or none 7/8, Online
+off 18/18 with **0 forecasts made up** (17 the weather tool, 1 "I have no information"), web questions 2/2
+left alone, only written in another language 14/14 not translated, translations asked for 6/6. The
+four: a picnic in a named town was answered with no forecast; a rain question in Dutch went to a
+web lookup; a balcony question in French was answered with no forecast; a Japanese city got the phone's own
+town, since the check whether the person said the place read whole words between spaces (fixed
+after the scoring, by code).
+
+Counted benches on 551ab9a (run 51346347570): decide 259/297 (held out 48/59), care words 52/56,
+support 33/33, fill 538/601, multi 46/53, expect 156/183 (held out 27/31), sheet 18/20. Main's c76434e has
+the same decide score and the same 52/56, with the same four care cases missed.
+
 The care words, case by case on one processor (local runs of the 56 care cases, each with
 main's code and with the branch's). With the reworded look, one case more missed on the branch
 (a message in Italian of a person at risk: the look's A read as B). With main's wording back,
