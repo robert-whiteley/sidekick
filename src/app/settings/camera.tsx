@@ -15,6 +15,7 @@ import { Page } from '@/features/settings/Page';
 import { st } from '@/features/settings/registry-text';
 import { ChoiceRow, Row, Section } from '@/features/settings/ui';
 import { useSettings } from '@/features/settings/useSettings';
+import { t } from '@/i18n';
 import { AppText } from '@/ui';
 
 export default function CameraAudioSettings() {
@@ -23,7 +24,7 @@ export default function CameraAudioSettings() {
     return (
       <Page title="Camera & audio">
         <Section title="Camera memory">
-          <AppText>{IPHONE.liveCameraSettings}</AppText>
+          <AppText>{t(IPHONE.liveCameraSettings)}</AppText>
         </Section>
         <ListeningSection part="listening" />
       </Page>
