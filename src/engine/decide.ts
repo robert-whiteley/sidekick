@@ -109,6 +109,16 @@ import {
   SIGHT_TOKENS,
   sightPrompt,
 } from './look-gate-logic';
+import {
+  CARRIED_SYSTEM,
+  GETS_SYSTEM,
+  NUMBER_OF_SYSTEM,
+  OWN_SYSTEM,
+  OWNER_NAME_SYSTEM,
+  STATEMENT_SYSTEM,
+  TEXT_SYSTEM,
+  WORDS_SYSTEM,
+} from './carried';
 import { PASTED_LINE_SYSTEM, PASTED_SYSTEM, pastedList } from './pasted-list';
 import { WHO_IN_CHAT_SYSTEM, WHO_NAMED_SYSTEM } from './who-named';
 import {
@@ -211,7 +221,7 @@ import {
   PAST_SYSTEM,
   readCaller,
 } from './caller-pick-logic';
-import { ENGLISH_SYSTEM, FROM_SYSTEM, HOLD_SYSTEM } from './notification-scope-logic';
+import { ENGLISH_SYSTEM, FROM_SYSTEM, HOLD_SYSTEM, LATER_SYSTEM } from './notification-scope-logic';
 import {
   ACCESS_SYSTEM,
   STOP_SYSTEM,
@@ -266,6 +276,14 @@ export const CHECK_PROMPTS: readonly string[] = [
   LOOK_NOW_SYSTEM,
   // On the way to every message's and email's card (tools.ts).
   OUTWARD_SYSTEM,
+  CARRIED_SYSTEM,
+  NUMBER_OF_SYSTEM,
+  WORDS_SYSTEM,
+  GETS_SYSTEM,
+  TEXT_SYSTEM,
+  STATEMENT_SYSTEM,
+  OWN_SYSTEM,
+  OWNER_NAME_SYSTEM,
   // Asked of every message shaped as a list of short things.
   PASTED_SYSTEM,
   PASTED_LINE_SYSTEM,
@@ -314,6 +332,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   FROM_SYSTEM,
   ENGLISH_SYSTEM,
   HOLD_SYSTEM,
+  LATER_SYSTEM,
   WHOSE_SYSTEM,
   STRAY_SYSTEM,
   ACCESS_SYSTEM,
@@ -955,9 +974,10 @@ export type Decided = {
    * With [defer]: the tool picked was not yet checked against the message (askedForPick). This
    * runs the decision again with that check, from the passes already asked (only the check and
    * what follows from it reach the model), so its result is the one decideRequest gives without
-   * [defer]. Undefined when nothing was left to check.
+   * [defer]. Undefined when nothing was left to check. [dropped]: the card the check guards has
+   * closed; no further pass is asked for it, and its result means nothing.
    */
-  confirm?: () => Promise<Decided>;
+  confirm?: (dropped?: () => boolean) => Promise<Decided>;
 };
 
 /** How the reply pass is asked: a few tokens, its system prompt kept read in. */
@@ -1054,6 +1074,8 @@ export async function decideRequest(
      * the pick as it stands without the check.
      */
     defer?: boolean;
+    /** What this decides is no longer wanted (confirm, its card closed): no pass is asked. */
+    dropped?: () => boolean;
     /** The passes asked so far for this request (confirm): asked again, each is read from here. */
     memo?: PassMemo;
   } = {},
@@ -1065,6 +1087,7 @@ export async function decideRequest(
   // A check whose prompt this phone has not read in yet reads it now, before it answers: the
   // chat says it is getting ready, not a bare "Thinking…" (Pixel 5, 22 Dec: 17 s before a sum).
   const side: SideAsk = (prompt, o) => {
+    if (opts.dropped?.()) return Promise.reject(new Error('the check is no longer wanted'));
     if (o.system && unread(o.system))
       opts.onGettingReady?.(
         typeof sideReadLeftMs === 'function' ? (sideReadLeftMs(o.system) ?? undefined) : undefined,
@@ -2697,10 +2720,11 @@ export async function decideRequest(
     ...(sight ? { sight } : {}),
     ...(deferred && memo
       ? {
-          confirm: () =>
+          confirm: (dropped?: () => boolean) =>
             decideRequest(question, {
               ...opts,
               defer: false,
+              dropped,
               memo,
               onPick: undefined,
               onGettingReady: undefined,

@@ -50,6 +50,7 @@ import {
   withAlarmHalf,
   withoutClock,
 } from './clock-half-logic';
+import { handedTo, settledCarried, textKey } from './carried';
 import {
   ASK_WHICH,
   HOLD_SYSTEM,
@@ -206,6 +207,8 @@ export type FillContext = {
    * a recipient that is no contact is asked for once more with this name (unknownWhoReason).
    */
   people?: string[];
+  /** A photo or a file goes with the request: what "this" is to a message (carried.ts). */
+  sentFile?: boolean;
   /** Whether a contact has this as a name, in whole words; [contacts] also takes the start of one. */
   contactNamed?: (name: string) => Promise<boolean>;
   /** The exchange just before, for who a request that only points at someone means (who-named.ts). */
@@ -679,6 +682,26 @@ async function filledCall(
   // (setting-fill-logic.ts). Any other settings call goes on as it is, with no pass.
   if (tool === 'app_setting' && r.args && !r.error && !r.none && !r.asksCan)
     r = { reply: r.reply, args: await settledSetting(question, r.args, ask, ctx.erase) };
+  // What a message or email is to carry: words, a number, a photo or something kept here
+  // (carried.ts). With no words written even after the retry, the request stands in for them:
+  // it is never sent, only told apart.
+  const words = textKey(tool);
+  if (words && r.none && question.length <= 400) {
+    const to = await handedTo(question, ask);
+    const v = to ? validateCall({ tool, args: { to, [words]: question } }, [spec]) : null;
+    if (v?.ok) r = { reply: r.reply, args: v.args };
+  }
+  if (words && r.args && !r.none && !r.asksCan) {
+    if (r.error === `${words} missing`) {
+      const v = validateCall({ tool, args: { ...r.args, [words]: question } }, [spec]);
+      if (v.ok) r = { reply: r.reply, args: v.args };
+    }
+    if (!r.error && r.args)
+      r = {
+        reply: r.reply,
+        args: await settledCarried(tool, question, r.args, !!ctx.sentFile, ask),
+      };
+  }
   // A clear or snooze of notifications with no app or person is every one waiting: the request
   // is read twice more before that stands, and an app it names is asked for once more
   // (notification-scope-logic.ts). A call that names one goes on as it is, with no pass.

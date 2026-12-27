@@ -1836,6 +1836,15 @@ const table: Record<string, string> = {
   'Sends {when}': 'Wird gesendet: {when}',
   'no day or time, so I won’t remind you':
     'kein Tag und keine Uhrzeit, also erinnere ich dich nicht',
+  'This version of Sidekick can’t see your call history.':
+    'Diese Version von Sidekick kann deine Anrufliste nicht sehen.',
+  'With notification access, under Settings → Connections → Notifications, I can read out missed-call notifications. Your Phone app has the full list.':
+    'Mit Benachrichtigungszugriff (Einstellungen → Verbindungen → Benachrichtigungen) kann ich Benachrichtigungen über verpasste Anrufe vorlesen. Die vollständige Liste steht in deiner Telefon-App.',
+  'I see no notification from your phone app that answers this. Your Phone app has the full list.':
+    'Ich sehe keine Benachrichtigung deiner Telefon-App, die das beantwortet. Die vollständige Liste steht in deiner Telefon-App.',
+  'Your phone app’s notifications show:': 'Die Benachrichtigungen deiner Telefon-App zeigen:',
+  'This version of Sidekick can’t see your call history, so I can’t tell who rang last. Tell me who to call.':
+    'Diese Version von Sidekick kann deine Anrufliste nicht sehen, deshalb weiß ich nicht, wer zuletzt angerufen hat. Sag mir, wen ich anrufen soll.',
 };
 
 export default table;
