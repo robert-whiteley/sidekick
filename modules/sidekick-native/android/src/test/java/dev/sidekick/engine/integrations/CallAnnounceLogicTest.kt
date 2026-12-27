@@ -81,4 +81,11 @@ class CallAnnounceLogicTest {
     assertEquals("+ 4 4 2 0 7", CallAnnounceLogic.spoken("+44 (20) 7"))
     assertEquals("Flat 3 Plumbing", CallAnnounceLogic.spoken("Flat 3 Plumbing"))
   }
+
+  @Test
+  fun anotherLanguagesVoiceSaysTheNameAlone() {
+    assertEquals("Test Caller", CallAnnounceLogic.nameAlone(" Test Caller "))
+    assertEquals("5 5 5 0 1 0 0", CallAnnounceLogic.nameAlone("555-0100"))
+    assertEquals(null, CallAnnounceLogic.nameAlone("  "))
+  }
 }
