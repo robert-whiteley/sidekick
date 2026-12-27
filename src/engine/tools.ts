@@ -67,7 +67,6 @@ import { FROM_SYSTEM, type Notifying, whichNotifications } from './notification-
 import { ACCESS_SYSTEM, STOP_SYSTEM, STRAY_SYSTEM, WHOSE_SYSTEM } from './setting-fill-logic';
 import {
   type Control,
-  PANEL_NAMES,
   type PanelKind,
   RINGER_MODES,
   type RingerMode,
@@ -114,10 +113,10 @@ import { settledArgs, SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { type ReminderSet, remindersToSet, textToRead } from './reminder-set';
 import { parseReminderRequest, parseWhen, readUntil } from '@/memory/followup-logic';
 import {
-  cannotEndNote,
   phoneSettingByCode,
   settingEnd,
   settingEndRead,
+  wontGoBackNote,
 } from '@/integrations/setting-end';
 import { currencyCode } from '@/web/currency-logic';
 import type { WebSource } from '@/web/lookup-logic';
@@ -1890,8 +1889,7 @@ async function endNote(
 ): Promise<string | undefined> {
   const c = await settingControlAsked(a, question, now, ask).catch(() => null);
   if (c?.type !== 'panel' && c?.type !== 'bluetooth') return undefined;
-  const what = c.type === 'panel' ? PANEL_NAMES[c.kind] : 'Bluetooth';
-  return cannotEndNote(what, c.until ?? null).trim() || undefined;
+  return wontGoBackNote(c.until ?? null) || undefined;
 }
 
 function settingControlNow(a: Record<string, unknown>, question = '', now = new Date()): Control {

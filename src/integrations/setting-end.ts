@@ -6,6 +6,7 @@
  * itself; Wi-Fi, Bluetooth, airplane mode and the other switches are the user's to flip, so for
  * those the reply says so and offers a reminder.
  */
+import { t } from '@/i18n';
 import { parseWhen } from '@/memory/followup-logic';
 import { mayNameTime, momentsIn, namesHours } from '@/memory/moment-words';
 
@@ -391,3 +392,15 @@ export function cannotEndNote(what: string, at: number | null): string {
     ? ` I can’t switch ${what} back at ${endClock(at)} myself (Android doesn’t let apps do that). Say “remind me at ${endClock(at)} to switch ${what} back” and I’ll nudge you.`
     : '';
 }
+
+/**
+ * The same on the card of a switch the person flips themselves, in their language and with no name
+ * in it: the card already says which switch. Empty when no end was read.
+ */
+export const wontGoBackNote = (at: number | null): string =>
+  at
+    ? t(
+        'It won’t go back by itself at {time}. Switch it back yourself, or ask me for a reminder.',
+        { time: endClock(at) },
+      )
+    : '';

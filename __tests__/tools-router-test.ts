@@ -845,7 +845,7 @@ describe('running a tool', () => {
       'phone_setting',
       { setting: 'wifi', on: false },
       expect.objectContaining({
-        note: expect.stringMatching(/can’t switch Wi-Fi back.*remind me at/),
+        note: expect.stringMatching(/won’t go back by itself at \d\d:\d\d.*reminder/),
       }),
       undefined,
       [],

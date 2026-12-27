@@ -128,7 +128,7 @@ object NotificationHub {
    * listener that may not see it; null on an older phone. Looked up by name: they are in the
    * phone's language.
    */
-  private fun hiddenText(): String? =
+  internal fun hiddenText(): String? =
     try {
       val res = android.content.res.Resources.getSystem()
       val id = res.getIdentifier("redacted_notification_message", "string", "android")
