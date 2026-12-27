@@ -160,6 +160,7 @@ import { answerGiven, noteCutAnswer } from '@/engine/last-answer';
 import { StreamingSpeaker } from '@/engine/speaker';
 import { Conversation } from '@/engine/conversation';
 import { IPHONE, platformText } from '@/engine/platform-text';
+import { noteQuestion, quietNow } from '@/engine/quiet-time';
 import { embedWhenIdle } from '@/memory/embed-idle';
 import { indexPhotosWhenIdle } from '@/memory/gallery';
 import { syncSourcesIfDue } from '@/memory/sources';
@@ -1385,6 +1386,8 @@ export function AskScreen({
       { remove: clearBargeWait },
     ];
     /** Whether the tick moved anything (heard lines, imports, vectors). */
+    // Photos and notes are read only in a quiet spell: one in hand can't be stopped (quiet-time.ts).
+    const notQuiet = () => busyRef.current || !quietNow();
     const tick = async (): Promise<boolean> => {
       if (busyRef.current) return true;
       let moved = 0;
@@ -1393,7 +1396,7 @@ export function AskScreen({
         // Enabled data sources (notifications, folders, calendar, contacts) when due.
         moved += await syncSourcesIfDue();
         // New memories get vectors in batches, sooner while charging.
-        moved += await embedWhenIdle(() => busyRef.current);
+        moved += await embedWhenIdle(notQuiet);
         // Idle: read one saved photo's text into memory (only if the model is already loaded).
         // Else, charging and idle: caption one stored camera frame (a question or opening the app
         // stops it).
@@ -1407,7 +1410,7 @@ export function AskScreen({
         if (!busyRef.current) await translateHeardIfIdle();
         if (!busyRef.current) await updateConversationNotes();
         // Phone search (only what the user allowed): a few photos read on the charger.
-        if (!busyRef.current) await indexPhotosWhenIdle(() => busyRef.current);
+        if (!notQuiet()) await indexPhotosWhenIdle(notQuiet);
         void driveBackupIfDue();
       } catch (e) {
         console.log(`[memory] ingest failed: ${errorLabel(e)}`);
@@ -1426,7 +1429,9 @@ export function AskScreen({
     };
     // Opening the app pauses frame captions for a while, so the phone is quick when picked up.
     const appState = AppState.addEventListener('change', (st) => {
-      if (st === 'active') noteUserActive();
+      if (st !== 'active') return;
+      noteUserActive();
+      noteQuestion();
     });
     // The listeners are in: what the mic heard since the app's screen opened (a wake word and
     // question said during start-up) is handed over now, in order.

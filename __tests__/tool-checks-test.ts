@@ -164,7 +164,10 @@ describe('convert and date', () => {
     expect(spec.desc).toMatch(/cooking/);
   });
   it('works out the days until Christmas', async () => {
-    expect(await runTool('date', { ask: 'days_until', date: 'Christmas' }, 'q', ctx, NOW)).toEqual({
+    // Read as what was asked (calendar-fit.ts): said as worked out.
+    const asked = { ...ctx, ask: async () => 'A' };
+    const call = { ask: 'days_until', date: 'Christmas' };
+    expect(await runTool('date', call, 'q', asked, NOW)).toEqual({
       kind: 'reply',
       text: '25 days until Friday 25 December 2026.',
     });

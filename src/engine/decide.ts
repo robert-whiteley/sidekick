@@ -216,6 +216,7 @@ import {
   TRANSLATE_SYSTEM,
   translatePrompt,
 } from './care-logic';
+import { CALENDAR_FIT_SYSTEM } from './calendar-fit';
 import { QUERY_KEPT_SYSTEM, QUERY_WORD_KEPT_SYSTEM } from '@/web/lookup-logic';
 import {
   CLAIM_SYSTEM,
@@ -365,6 +366,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   SEEN_SYSTEM,
   SEEN_OWN_SYSTEM,
   CALENDAR_ENTRY_SYSTEM,
+  // A sum about dates, before it is said as the answer (tools.ts).
+  CALENDAR_FIT_SYSTEM,
   // The calendar asked for events: free time or what is on (fill-call.ts, through tools.ts).
   FREE_SYSTEM,
   PART_SYSTEM,

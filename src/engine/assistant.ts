@@ -1975,6 +1975,8 @@ async function answerRequest(
   // Rows a tool read for this question (what Sidekick did, the places around here): in this
   // answer's prompt only, and the model answers from them.
   let toolData = opts?.rows?.data ?? '';
+  /** A line worked out for this question that may not be what it asks (calendar-fit.ts). */
+  let worked = '';
   let toolWeb: WebSource[] = opts?.rows?.web ?? [];
   // The forecast is asked for as the ground of advice (decide.ts `advice`).
   let forAdvice = false;
@@ -2130,6 +2132,7 @@ async function answerRequest(
           lookWanted = { ...lookWanted, earlier: true };
         lastPhotoWanted = !!o.lastPhoto && !photoNow;
         toolData = o.data ?? '';
+        worked = o.worked ?? '';
         toolWeb = o.web ?? [];
         toolWithMemory = !!o.withMemory;
         toolOwn = !!o.own;
@@ -3855,7 +3858,7 @@ async function answerRequest(
     question,
     !!image,
     (webPart) =>
-      `${aboutPart}${toolData}${agenda}${person}${webPart}${filePart}${notes}${nothingKept}${seenText}${recallPart}${answerNotes(question, opts?.whole)}${careNoteAt(careKind, 'last', question, { need: careNeed, os: currentOs() })}${questionLine}`,
+      `${aboutPart}${toolData}${agenda}${person}${webPart}${filePart}${notes}${nothingKept}${seenText}${recallPart}${answerNotes(question, opts?.whole)}${careNoteAt(careKind, 'last', question, { need: careNeed, os: currentOs() })}${worked}${questionLine}`,
     // With a photo the model may ask for closer looks at parts of it (closer-look.ts): each is
     // another turn of the same chat.
     async (prompt, t, o) =>

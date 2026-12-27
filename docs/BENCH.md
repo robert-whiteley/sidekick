@@ -7531,3 +7531,18 @@ Online on. Not measured on a phone.
 Known limits: a company's head or a team's manager is still answered from memory at times; a settled
 fact sent to a search that finds nothing is often left unanswered; the "found nothing" reply is
 often in English to a question in another language (main too).
+
+## A calendar line that is not what was asked (27 December)
+
+The date tool is picked for general questions about weeks and months too, and its line was said as the
+answer (`src/engine/calendar-fit.ts`). Gemma 4 E2B, greedy, LiteRT-LM on a cloud CPU, made-up questions in
+several languages, tuned on 57 and scored once on 20 held back:
+
+- A line set beside the question, "is that line the answer?": 51 of 57, then **18 of 20** held back. One of
+  the two misses said "1 month after 1 April is 1 May" to the month after April, which holds the answer.
+- An earlier wording with "today" lines among them: 37 of 38 tuned, 28 of 35 held back. So "today" is not
+  judged: it always goes to the answer pass with the line beside it, and none of its 38 questions, general
+  or about today, was then answered with today's date where that was not asked.
+- "Does the question ask for exactly this kind of thing?", one kind for each sum: 15 of 34. Not used.
+- No check, every line left to the answer pass: general questions came out right, but about one asked-for
+  sum in eight was copied wrong. So an asked-for sum is said as worked out.
