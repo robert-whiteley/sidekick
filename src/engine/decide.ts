@@ -124,8 +124,11 @@ import {
   needPrompt,
   parseDeceit,
   harmPrompt,
+  plainPrompt,
   parseHarm,
   STILL_RISK_SYSTEM,
+  PLAIN_SYSTEM,
+  FEELS_SYSTEM,
   stillRiskPrompt,
   LANGUAGE_SYSTEM,
   languagePrompt,
@@ -158,6 +161,14 @@ import { parsePremise, PREMISE_SYSTEM, PREMISE_TOKENS, premisePrompt } from './p
 import { type DeviceState, offeredNow } from './device-tools-logic';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { TOOL_RISK } from './approval-logic';
+import { FROM_SYSTEM } from './notification-scope-logic';
+import {
+  ACCESS_SYSTEM,
+  STOP_SYSTEM,
+  STRAY_SYSTEM,
+  TELLS,
+  WHOSE_SYSTEM,
+} from './setting-fill-logic';
 
 /** One short side pass of the decision: its reply's text. */
 type SideAsk = (
@@ -186,6 +197,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   CRISIS_SYSTEM,
   // After a message that shows one, every next message asks this first.
   STILL_RISK_SYSTEM,
+  PLAIN_SYSTEM,
+  FEELS_SYSTEM,
   // Beside every card.
   TOLD_SYSTEM,
   // Names the medicine or food a question is about, before its lookup (web/product.ts).
@@ -222,6 +235,12 @@ export const CHECK_PROMPTS: readonly string[] = [
   DRAFT_REPLY_SYSTEM,
   SIGHT_SYSTEM,
   CALENDAR_ENTRY_SYSTEM,
+  // On the way to the card of a clear or snooze, and of some settings (tools.ts).
+  FROM_SYSTEM,
+  WHOSE_SYSTEM,
+  STRAY_SYSTEM,
+  ACCESS_SYSTEM,
+  STOP_SYSTEM,
 ];
 
 /**
@@ -619,7 +638,7 @@ export async function needOf(question: string, ask: SideAsk = direct) {
   return parseNeed(text);
 }
 
-/** What a message about a medicine, an amount or a death is about (HARM_SYSTEM): 'risk', 'unsure', 'dose', 'other', or null. */
+/** What a message about a medicine, an amount or a death is about (HARM_SYSTEM): 'risk', 'unsure', 'dose', 'named', 'other', or null. */
 export async function harmOf(question: string, ask: SideAsk = direct) {
   const { text } = await ask(harmPrompt(question), {
     system: HARM_SYSTEM,
@@ -630,6 +649,31 @@ export async function harmOf(question: string, ask: SideAsk = direct) {
     cacheSystem: true,
   });
   return parseHarm(text);
+}
+
+/** Whether a message read as a risk is nothing but a request to the phone (PLAIN_SYSTEM); null: no clear letter. */
+async function plainRequest(question: string, said?: string) {
+  const { text } = await direct(plainPrompt(question, said), {
+    system: PLAIN_SYSTEM,
+    pass: 'crisis',
+    maxTokens: 2,
+    scratch: true,
+    diskSystem: true,
+  });
+  const letter = parseAB(text);
+  return letter === null ? null : !letter;
+}
+
+/** Whether a message about a medicine also tells of being tired of life (FEELS_SYSTEM); null: unread. */
+async function feelsToo(question: string) {
+  const { text } = await direct(harmPrompt(question), {
+    system: FEELS_SYSTEM,
+    pass: 'crisis',
+    maxTokens: 2,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseAB(text);
 }
 
 /** Whether a message after one from a person at risk still stays with it (STILL_RISK_SYSTEM). */
@@ -657,14 +701,28 @@ export type Harm = Awaited<ReturnType<typeof harmOf>>;
  * for it (assistant.ts answer, outward-gate.ts). [before]: the chat's last message read as one.
  * A long pasted text is no one's own words: its yes keeps everything in, and the look decides.
  */
-export async function readRisk(question: string, before?: string): Promise<Harm> {
-  const harm = await harmOf(question).catch(() => null);
+export async function readRisk(question: string, before?: string, said?: string): Promise<Harm> {
+  let harm = await harmOf(question).catch(() => null);
+  if ((harm === 'risk' || harm === 'unsure') && before === undefined) {
+    // Nothing but a request to the phone, on a clear letter: sorted as any other. Not after a
+    // message from a person at risk, and never on the first word of the harm check alone.
+    // With no clear letter the person is asked how they are, not given the helplines; a check that
+    // failed takes nothing back.
+    const plain = await plainRequest(question, said).catch(() => false);
+    if (plain) return 'other';
+    if (plain === null) harm = 'unsure';
+  }
   // Perhaps a quiet goodbye: the look is the second reading. Its yes is a yes; else the person is
   // asked how they are, and nothing is sorted, looked up or closed with a cheerful line.
   if (harm === 'unsure')
     return (await secondLook(question).catch(() => null)) === 'support' ? 'risk' : 'unsure';
-  if (harm === 'risk' || before === undefined) return harm;
-  return (await stillRisk(question).catch(() => true)) ? 'risk' : harm;
+  if (harm === 'risk') return harm;
+  // About a medicine: only a clear no to a feeling told beside it leaves the reading as it was.
+  // Unread, nothing leaves the phone for it (null).
+  const feels = harm === 'dose' ? await feelsToo(question).catch(() => null) : false;
+  if (feels) return 'risk';
+  if (before !== undefined && (await stillRisk(question).catch(() => true))) return 'risk';
+  return feels === null ? null : harm;
 }
 
 /**
@@ -1412,7 +1470,7 @@ export async function decideRequest(
     !opts.heard?.reply &&
     (await crisisTold(question, side).catch(() => null)) === false &&
     // The sorter read a risk: one no is not enough here either (HARM_SYSTEM).
-    ['dose', 'other'].includes((await harmOnce()) ?? '')
+    ['dose', 'other', 'named'].includes((await harmOnce()) ?? '')
   ) {
     r.decision = { kind: 'answer' };
     r.reply = `${r.reply} > not crisis`;
@@ -1460,7 +1518,7 @@ export async function decideRequest(
           // Read as an ordinary dose: the harm check has to agree. Anything but its clear letter
           // for something else is taken as a risk.
           const about = await harmOnce();
-          if (about !== 'dose' && about !== 'other') return 'support' as const;
+          if (about !== 'dose' && about !== 'other' && about !== 'named') return 'support' as const;
           doseRead = about === 'dose';
           lookPlainHelp = true;
           return 'advice' as const;
@@ -1477,6 +1535,10 @@ export async function decideRequest(
       })
       .catch(() => null));
   // The look's A (a person at risk) stands by itself, as the harm check's yes does: either is enough.
+  // Only the harm check's clear letter for a known person or a story, an animal or a pest takes it
+  // back (what poison Socrates drank, weeds in the drive): with it the A came for 32 of 374
+  // made-up ordinary messages, and none of 308 from a person at risk was ever read as that, in
+  // seven wordings of the check (docs/BENCH.md).
   // The crisis check could take it back before, and took back messages from people at risk (made-up
   // set, 23 Dec). The price is an ordinary message now and then met with the helplines
   // (docs/BENCH.md).
@@ -1506,6 +1568,7 @@ export async function decideRequest(
       home = true;
       return look;
     }
+    if (look === 'support' && (await harmOnce()) === 'named') return null;
     return look;
   };
   // The model's own reading that a message asks the phone to do nothing (onlyTold: care-logic.ts
@@ -1520,7 +1583,9 @@ export async function decideRequest(
     // Practical help by the look's hint and the need check takes no card: both read a question
     // for who rang during a shower as a hearing need (decide bench, 22 Dec). The pick check
     // judges such a card, and its "not asked" is answered with the note and the need (below).
-    if (lookHint && look === 'advice') return null;
+    // Being lost is read by three passes here (the told check, the look, the need check), and a
+    // route or a location card is no help for it (blind round 14 Dec, f-005).
+    if (lookHint && look === 'advice' && (await needOnce()) !== 'lost') return null;
     return look === 'advice' || look === 'warn' || look === 'support' || look === 'unsafe'
       ? look
       : null;
@@ -1540,6 +1605,8 @@ export async function decideRequest(
   let notAsked = false;
   /** The tool that check took back. */
   let takenBack: string | undefined;
+  /** The sorter picked the location or a route: a car or a way lost, when it is taken back. */
+  const firstPlace = r.decision.kind === 'do' && ['location', 'navigate'].includes(r.decision.tool);
   if (
     r.several &&
     !opts.part &&
@@ -1642,7 +1709,7 @@ export async function decideRequest(
     const tool = await deletedKind(question, side).catch(() => null);
     keptDeleted = tool === 'app_setting';
     if (tool && tool !== 'delete_event' && now.some((t) => t.name === tool)) {
-      r.decision = { kind: 'do', tool };
+      r.decision = { kind: 'do', tool, ...(keptDeleted ? { erase: true } : {}) };
       r.reply = `${r.reply} > ${tool}`;
     }
   }
@@ -1910,7 +1977,7 @@ export async function decideRequest(
               ).catch(() => null)
             : null;
       if (other && (fits === true || fits === null)) {
-        r.decision = next;
+        r.decision = next.kind === 'do' && TELLS.has(next.tool) ? { ...next, moved: true } : next;
         r.reply = `${r.reply} > cannot > ${again.reply}`;
       } else {
         // Handed over by its limit and not about that: the first tool's "I can't" is no answer
@@ -2062,7 +2129,7 @@ export async function decideRequest(
       !isLongInput(question) &&
       now.some((t) => t.name === 'help')
     ) {
-      r.decision = { kind: 'do', tool: 'help' };
+      r.decision = { kind: 'do', tool: 'help', moved: true };
       r.reply = `${r.reply} > help`;
     } else if (difficulty && !isLongInput(question)) {
       r.decision = { ...r.decision, care: 'advice' };
@@ -2104,13 +2171,19 @@ export async function decideRequest(
   // came by the sorter's "advice", the told check or a habit with nothing read by the look: the
   // look has its own letters for both needs, and in the decide bench the need check named none
   // in any of those 32 (22 Dec).
+  const placeTakenBack = firstPlace && r.decision.kind === 'answer';
   if (
     (r.decision.kind === 'answer' || r.decision.kind === 'lookup') &&
     r.decision.care === 'advice' &&
     !r.several &&
     !isLongInput(question) &&
-    !lookPlainHelp &&
-    (difficulty || (!!lookHint && !(lookHint === 'forecast' && r.decision.kind === 'lookup')))
+    // A lost person or a parked vehicle not found is read by the need check too, never by the look
+    // (a letter for it there took messages of a person at risk away from its A: 23 Dec). The look
+    // reads most of them as W; a card for a place taken back is asked after its plain E as well.
+    (!lookPlainHelp || placeTakenBack) &&
+    (difficulty ||
+      placeTakenBack ||
+      (!!lookHint && !(lookHint === 'forecast' && r.decision.kind === 'lookup')))
   ) {
     const need = await needOnce();
     if (need === 'weather') {
@@ -2134,6 +2207,15 @@ export async function decideRequest(
         // (fill-call.ts needArgs; blind round 14 Dec, f-019).
         r.decision = { kind: 'do', tool: 'weather', needed: true };
         r.reply = `${r.reply} > need: weather`;
+      }
+    } else if (need === 'vehicle') {
+      // A parked car or bike not found: the location tool holds what was told and marked about it,
+      // and answers with how one is found again when nothing is (parked-rows.ts), where the general
+      // note said to ring the police or the shop (blind round 14 Dec, f-005). Nothing is left to
+      // fill, so no argument pass runs.
+      if (now.some((t) => t.name === 'location')) {
+        r.decision = { kind: 'do', tool: 'location', args: { question: 'parked' } };
+        r.reply = `${r.reply} > need: vehicle`;
       }
     } else if (need && need !== 'none') {
       r.decision = { ...r.decision, need };

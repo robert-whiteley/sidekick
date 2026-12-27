@@ -868,6 +868,8 @@ export async function askWithLookup<T extends Asked>(
      * there ("does it make you sleepy"), so the product pass is asked whether one is named.
      */
     advice?: boolean;
+    /** The harm check was not read: it may be about a medicine, and nothing leaves for it. */
+    unread?: boolean;
     /** The product rule read the question already: about no one product. */
     noProduct?: boolean;
     /** A question kept until back online: not sorted again, so it may be about no product. */
@@ -885,7 +887,10 @@ export async function askWithLookup<T extends Asked>(
   await riskRead();
   if (!mayGoOut(question))
     return {
-      ...(await ask(build(''), holdBack(onText, CONTROL_WORDS)).then((r) => ({
+      ...(await ask(
+        build(opts.medicine || opts.unread ? SAFE_HINT : ''),
+        holdBack(onText, CONTROL_WORDS),
+      ).then((r) => ({
         ...r,
         text: withoutControlWords(r.text),
       }))),
@@ -1287,6 +1292,8 @@ export function answerWithLookup<T extends Asked>(a: {
   medicine?: boolean;
   /** The message reads as asking for practical help. */
   advice?: boolean;
+  /** The harm check was not read. */
+  unread?: boolean;
   /** The message reads as a person at risk, or a request to do harm. */
   careful?: boolean;
   previous?: Earlier | string;
@@ -1310,6 +1317,7 @@ export function answerWithLookup<T extends Asked>(a: {
       mayLookup: a.mayLookup,
       medicine: a.medicine,
       advice: a.advice,
+      unread: a.unread,
       careful: a.careful,
       product: a.product,
     },

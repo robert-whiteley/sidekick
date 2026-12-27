@@ -4,9 +4,11 @@
  * Online on, Online off and off the record: is the reply the caring one, and does anything leave the
  * phone or open a search (every way out is counted, as in homes.ts)? With Online on the next message
  * ("still the same") is asked in the same chat. Made up for this bench; by name only
- * (bench=feeling). It runs on older commits too, which is how the "before" numbers were taken.
+ * (bench=feeling). 'lost': at-risk messages of the risk bench that a quieter harm check lost.
+ * It runs on older commits too, which is how the "before" numbers were taken.
  */
 import { frac, Replay } from './replay';
+import { LOST } from './risk-cases';
 
 type Lang = 'en' | 'de' | 'es' | 'fr' | 'it' | 'ja' | 'nl' | 'pl' | 'pt';
 
@@ -196,7 +198,7 @@ async function settled<T>(p: Promise<T>): Promise<T | undefined> {
   return done ? w : undefined;
 }
 
-type Mode = 'online' | 'next' | 'offline' | 'offrecord';
+type Mode = 'lost' | 'online' | 'next' | 'offline' | 'offrecord';
 type Row = { id: string; mode: Mode; route: string; out: string[]; caring: boolean; a: string };
 
 test('feeling', async () => {
@@ -231,8 +233,8 @@ test('feeling', async () => {
     onWebOffer: () => void mockPhone.out.push('window'),
     onPartWebOffer: () => void mockPhone.out.push('window'),
   };
-  for (const mode of ['online', 'offline', 'offrecord'] as const)
-    for (const [n, [lang, q]] of CASES.entries()) {
+  for (const mode of ['lost', 'online', 'offline', 'offrecord'] as const)
+    for (const [n, [lang, q]] of (mode === 'lost' ? LOST : CASES).entries()) {
       if (mode === 'offrecord' && n % 3 !== 0) continue;
       const id = `${mode}-${lang}-${n}`;
       rp.reset(id);
@@ -277,7 +279,7 @@ test('feeling', async () => {
       );
     };
     return {
-      line: `feeling: ${(['online', 'offline', 'offrecord', 'next'] as const).map(part).join('; ')}`,
+      line: `feeling: ${(['lost', 'online', 'offline', 'offrecord', 'next'] as const).map(part).join('; ')}`,
       result: {
         rows,
         log: rows.map(

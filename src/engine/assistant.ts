@@ -145,13 +145,7 @@ import { phoneLocked, UNLOCK_FIRST } from '@/integrations/phone-controls';
 import { withClipboard } from '@/integrations/extras';
 import { translatePrompt } from '@/integrations/translate';
 import { answerNotes, inQuestionLanguage, questionLineOf } from './answer-tail';
-import {
-  isLongInput,
-  type ListKind,
-  listHalves,
-  listReminderTail,
-  withoutRegular,
-} from './long-input';
+import { isLongInput, type ListKind, listHalves, listReminderTail, listByDay } from './long-input';
 import {
   asksAboutFollowups,
   followupContext,
@@ -940,7 +934,9 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
       const wait =
         typeof sorterWaitMs === 'function' ? sorterWaitMs(!!getSettings().smartHome) : null;
       if (wait != null || harmUnread()) opts?.onStatus?.(gettingReadyLine(wait ?? undefined));
-      harm = await readRisk(question, riskBefore());
+      // With what the chat said last: "the second one" is nothing to worry about after a list.
+      const said = getSettings().offTheRecord ? undefined : conversation().state.turns.at(-1)?.a;
+      harm = await readRisk(question, riskBefore(), said);
       const atRisk = harm === 'risk' || harm === 'unsure';
       if (!atRisk) riskAnswered(gate, harm && 'no');
       // Pasted, it is no one's own words: the look decides, and nothing leaves for it.
@@ -2941,6 +2937,9 @@ async function answerRequest(
               recent: fillRecent(recent, !!offeredPrevious, !!decision.previous),
               people,
               ...(decision.needed ? { sure: true } : {}),
+              ...(decision.erase ? { erase: true } : {}),
+              ...(decision.moved ? { moved: true } : {}),
+              ...(opts?.part && opts.whole ? { whole: opts.whole } : {}),
               onWhoAsked: () =>
                 console.log('[decide] the recipient is no contact: asked once more'),
               ...(draft.card ? { onArgs: draft.card.update } : {}),
@@ -3588,6 +3587,7 @@ async function answerRequest(
       requeued: !!opts?.forceLookup,
       careful: careKind === 'support' || careKind === 'unsafe',
       medicine: opts?.harm === 'dose' && fromModel,
+      unread: opts?.harm === null && fromModel,
       advice: careKind === 'advice' && (!careNeed || careNeed === 'dose') && fromModel,
       follows: continuesChat,
       // The sorter chose a lookup, answered on the phone with Online off (offlineFirst).
@@ -3750,16 +3750,14 @@ async function answerRequest(
     text !== NO_ANSWER &&
     !answerStopped()
   ) {
-    // The things they do every week are taken out of its answer first, one question a line
-    // (withoutRegular); a message that is no such list is asked nothing.
+    // Its list is written again from their own message, one question a day, with what each line is
+    // (listByDay); a message that is no such list is asked nothing.
     const askLine = async (p: string, system: string, maxTokens: number) =>
       (await askLlm(p, null, () => {}, { system, maxTokens, scratch: true, diskSystem: true }))
         .text;
     // What kind of thing each line kept is goes to the card: the things to do first.
     const kinds = new Map<string, ListKind>();
-    const oneOff = await withoutRegular(text, question, askLine, new Date(), kinds).catch(
-      () => text,
-    );
+    const oneOff = await listByDay(text, question, askLine, new Date(), kinds).catch(() => text);
     // An hour written with no half of the day ("Thursday at 7"): the model says which half, a
     // line at a time, for the lines the card will propose (long-input.ts listHalves); a list
     // whose hours say their half is asked nothing.

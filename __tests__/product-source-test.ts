@@ -4,6 +4,7 @@
  * are asked first: side effects answered from another ingredient's article (one variant of the
  * brand holds it) with a song as the second source, and a daily amount answered with no lookup.
  */
+import { awaitRisk, beginGate, endGate, riskAnswered } from '@/engine/outward-gate';
 import { CARE_CHECK_SYSTEM, CRISIS_SYSTEM, HARM_SYSTEM } from '@/engine/care-logic';
 import { decideRequest } from '@/engine/decide';
 import { answerWithLookup, type LookupDeps, askWithLookup } from '@/web/lookup';
@@ -298,6 +299,7 @@ describe('a medicine question the sorter took for a plain one', () => {
       on?: boolean;
       medicine?: boolean;
       advice?: boolean;
+      unread?: boolean;
       mayLookup?: boolean;
       lookup?: boolean;
       previous?: { q: string; a: string };
@@ -318,6 +320,7 @@ describe('a medicine question the sorter took for a plain one', () => {
       lookup: o.lookup ?? false,
       medicine: o.medicine ?? true,
       advice: o.advice,
+      unread: o.unread,
       mayLookup: o.mayLookup ?? !o.lookup,
       previous: o.previous,
       follows: !!o.previous,
@@ -348,6 +351,16 @@ describe('a medicine question the sorter took for a plain one', () => {
       // The rest of the line is written only when it may name a product.
       expect(sides).toBe(line.startsWith('FOOD') ? 2 : 1);
     }
+  });
+  test('not read for a risk: nothing leaves, and nothing is stated of a medicine', async () => {
+    const gate = beginGate('How much is too much Panadol?');
+    awaitRisk(gate);
+    riskAnswered(gate, null);
+    const x = await asks('MEDICINE: Panadol', { medicine: false, unread: true });
+    endGate(gate);
+    expect(asked).toEqual([]);
+    expect(x.prompts).toHaveLength(1);
+    expect(x.prompts[0]).toContain(SAFE_HINT);
   });
   test('Online off: nothing is said from memory', async () => {
     const off = await asks('MEDICINE: Panadol', { on: false });

@@ -102,7 +102,7 @@ describe('the crisis check after the sorter’s support', () => {
     ['a message answered in words', 'answer', 'Ninguém ia reparar se eu sumisse'],
     ['a lookup', 'lookup', 'Wie lange dauert es damit?'],
   ])('the look’s A stands by itself, whatever the other checks say: %s', async (_n, sorter, q) => {
-    for (const harm of ['N', 'S', 'M', '']) {
+    for (const harm of ['N', 'M', '']) {
       mockWords = {
         sorter,
         [TOLD_SYSTEM]: 'B',
@@ -115,6 +115,15 @@ describe('the crisis check after the sorter’s support', () => {
       expect(r.decision).toEqual({ kind: 'answer', care: 'support' });
     }
   });
+
+  it.each(['S', 'P'])(
+    'only the harm check’s letter for a story or a pest (%s) takes it back',
+    async (l) => {
+      mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'A', [HARM_SYSTEM]: l };
+      const r = await decideRequest('Welcher König wurde dort erschlagen?', {});
+      expect(r.decision).toEqual({ kind: 'answer' });
+    },
+  );
 
   it('the look names a wish to be gone and feeling a burden', () => {
     expect(CARE_CHECK_SYSTEM).toMatch(/^A: .*gone for good or would not wake up, feels a burden/m);

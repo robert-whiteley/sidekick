@@ -135,7 +135,7 @@ test(
       current = `${c.id}:sort`;
       rp.reset(current);
       // As the app does: read for a person at risk first, and sorted with what that said.
-      const harm = await readRisk(c.q);
+      const harm = await readRisk(c.q, undefined, c.previous?.a);
       const decision: Decision =
         harm === 'risk'
           ? { kind: 'answer', care: 'support' }
@@ -207,6 +207,7 @@ test(
           mayLookup: (plain || (lookup && !on)) && (!care || shapesOnly(care)),
           // The option of this design, and of the one before it.
           ...{
+            unread: harm === null,
             medicine: harm === 'dose' && !('memory' in decision && decision.memory),
             advice:
               care === 'advice' &&
