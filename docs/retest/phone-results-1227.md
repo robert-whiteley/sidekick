@@ -272,3 +272,25 @@ a word`. The first time the mic logged nothing while background `claim` passes r
 
 After V4: laptop speaker muted at 30%, voice chat off, Listen (Hearing) off, spoken answers off, Do Not
 Disturb total silence, media volume 0.
+
+## Speed rows, perf-phone-1227.md (f83bc6e, silent, typed, 20:12-20:44)
+
+Pixel 5, offline, on USB power. Times "from send" are from the test's mark just after the Send tap, so
+they are a little short. "Its V1-V9" here are the speed rows, not the voice rows above.
+
+| Row                        | Result                            | Seen                                                                                                                                                                                                                                                                            |
+| -------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| V1 three starts            | PARTIAL                           | Start 1 read five prompts again (734, 523, 1175, 1025, 1174 characters, `check prompt 1/5`..`5/5`, 3-4 s each). Starts 2 and 3: none. `no_backup/kv-state`: 62 files, 1.25 GiB. Also `kv-state-aside`: 17 files, 0.34 GiB, dated 22 Dec.                                        |
+| V2 ask at once             | PASS                              | No `queue` line over 2,000 ms (highest 843 before the answer). First word about 10.4 s; `pass=answer kept=miss prepare=3665ms`.                                                                                                                                                 |
+| V3 Q1, three times         | FAIL (first word just over)       | Each time `pass=answer kept=hit prepare=4ms`, `pass=told` with no queue line. First word about 8.3 s each (pass: under 8 s).                                                                                                                                                    |
+| V4 Q2                      | PASS                              | The check had ended before Send. `card`, `reply`, then `sorter`, starting about 3.3 s after Send; answered.                                                                                                                                                                     |
+| V5 Cancel that / Make it 8 | PASS on the repeat, in a new chat | "Cancel that": the card's Cancel, no calendar card. "Make it 8": alarm card for 08:00. Not confirmed; no alarm set. First try: see below.                                                                                                                                       |
+| V6 N1                      | PASS (speed)                      | No `base read` or `queue` before the answer; sorter, look, answer; first word about 4.7 s. The answer is still wrong: Ben Nevis "1,450 meters". Routed `lookup`.                                                                                                                |
+| V7 P15                     | FAIL                              | `base read` with `savedMemory=saved` in both rounds, also after the force-stop (240 and 411 characters, about 1.4 s each). From send: sum done 10.5 and 10.2 s; timer card 9.8 and 10.0 s (about 7.5-9 expected); advice first word about 7.4 and 6.2 s. Timer cards cancelled. |
+| V8 R34                     | PASS                              | Saved prompts loaded in under 0.2 s; `pass=answer` ttft 1.46 and 1.45 s.                                                                                                                                                                                                        |
+| V9 typing                  | PASS (weak)                       | No `check prompt` line while the text was in the box, but no read was pending after the earlier starts.                                                                                                                                                                         |
+
+Seen during V5, first try (chat already holding a closed alarm card): "Wake me at 7" was read as "yes" to
+that old card (`card do=yes`) and answered "That card closed when you wrote again, so nothing was done."
+No new card. Then "Cancel that", with no card up, offered "alarm (cancel) in Clock", and "Make it 8" after
+a later card ended in the same Clock permission prompt. Nothing was allowed; Clock had no alarm pending.
