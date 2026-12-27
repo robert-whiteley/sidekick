@@ -239,3 +239,36 @@ try 10: 3232 ms of audio in 3278 ms, 0 ms of it zeros, all listened to; loudest 
 Earlier today's R24 tries (e0f2c32) lost the question at a higher laptop level (70%) than these first four.
 The new line shows why tries 1 and 2 failed here (quiet sound scored under the threshold); it does not show
 why the earlier ones did.
+
+### V1-V4: voice chat (f83bc6e, 19:53-20:10)
+
+This replaces the "moved to the emulator" note above: V1-V4 were run on this phone after the later order.
+Every other spoken row, including those still marked "waiting: needs sound" in the tables above, is
+**skipped: sound, not essential**. Voice: "Microsoft David", rate -2; laptop speaker 60%.
+
+| Row                    | Result         | Seen                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ---------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| V1 first word          | FAIL           | `line heard to first word`, ten first questions: 7.0, 12.0, 6.7, 9.6, 6.7, 7.1, 8.5, 10.0, 30.1 s (one question was not heard, below). Target about 3 s.                                                                                                                                                                                                                                                                                                                           |
+| V2 ten heard questions | PASS as worded | More than ten lines were answered and none got "Didn't catch that".                                                                                                                                                                                                                                                                                                                                                                                                                |
+| V3 the screen          | PASS           | One status line ("Voice chat: listening" with Mute), no timer line, no Stop text button, no toast. The round button stopped it.                                                                                                                                                                                                                                                                                                                                                    |
+| V4 talk over           | PARTIAL        | Talked over twice: the voice stopped within 60 ms of `barge-in (owner's voice)` and the new line was answered next. A line said while it was thinking was queued and answered. `platform echo canceller on`; no line from its own voice was seen. But "what were you saying?" (heard as "Were you saying?", "What you saying?") repeated the newest answer, and no cut mark was seen on the talked-over one (the rain answer had finished generating; it was only being read out). |
+
+Also seen during V1-V4:
+
+- "What do bees make?" was not taken as speech, twice: the second time `64 ms of speech ended, too short to be
+a word`. The first time the mic logged nothing while background `claim` passes ran (cause not shown).
+- "How many minutes are in an hour?" was heard as "Minutes are in an hour.", made a draft reminder card
+  (`do:reminder`), took 30 s, and answered "Minutes are in an hour. Nothing was set, sent or changed."
+- "Which month comes after May?" was answered "Today is Sunday 27 December 2026."
+- "What is the capital of Japan?" was also cut a second time as "The capital of Japan." and answered twice.
+- With two more lines queued, the first two answers started being read and stopped within 60 ms; only the
+  last was read out. No barge-in was logged for them.
+- "Tell me about the history of Rome." asked to go online (Online lookup is off).
+- The voice chat ended by itself after silence ("Voice chat ended: I heard nothing.").
+- Test method: with voice chat on screen `uiautomator dump` sometimes left an older view; screenshots were
+  used from then on.
+- One BACK key was sent with `adb shell input`, not through `scripts/phone-input.sh` (a slip in the test; it
+  closed the Context sheet and left the app at the home screen).
+
+After V4: laptop speaker muted at 30%, voice chat off, Listen (Hearing) off, spoken answers off, Do Not
+Disturb total silence, media volume 0.
