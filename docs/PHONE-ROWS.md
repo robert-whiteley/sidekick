@@ -49,6 +49,11 @@ up. `rows.py covers` prints which case answers which row.
 - `fix-english-only-medium` 4 to 7: two people and their consent.
 - `feat-caller-name` 11: a WhatsApp call.
 
+## Checked on the phone
+
+- Export everything, backup and restore (`fix-export-all-data` X1 to X3, `qol-export-delete`). The `export` group
+  is left out of the full run: its own steps are not right yet, so it proves nothing.
+
 ## The phone session, shortest order
 
 About 15 hours of Pixel time in all, and 38 minutes of it before a release. These are estimates,
