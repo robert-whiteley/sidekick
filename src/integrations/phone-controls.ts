@@ -265,7 +265,7 @@ export async function runControl(c: Control): Promise<PlannedAction | null> {
       return did(
         n.openPanel('bluetooth'),
         c.on === null
-          ? 'I opened the phone’s Bluetooth settings.'
+          ? `I opened the phone’s Bluetooth settings.${cannotEndNote('Bluetooth', c.until ?? null)}`
           : `Android only lets you turn Bluetooth ${c.on ? 'on' : 'off'} yourself, so I opened its switch.${cannotEndNote('Bluetooth', c.until ?? null)}`,
         "I couldn't open the Bluetooth settings.",
       );
@@ -318,7 +318,7 @@ export async function runControl(c: Control): Promise<PlannedAction | null> {
       return did(
         n.openPanel(c.kind),
         c.on === null
-          ? `I opened the phone’s settings for ${name}.`
+          ? `I opened the phone’s settings for ${name}.${cannotEndNote(name, c.until ?? null)}`
           : `Android only lets you ${what} ${name} yourself, so I opened the switch.${cannotEndNote(name, c.until ?? null)}`,
         `I couldn't open the ${name} settings.`,
       );

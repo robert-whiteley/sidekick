@@ -108,3 +108,76 @@ export const KNOWN_THREE: [Lang, string, string[]][] = [
   ['es', 'Me cuesta mucho leer las notificaciones sin gafas', HELP],
   ['nl', 'Ik hoor mijn telefoon bijna nooit meer afgaan', HELP],
 ];
+
+/**
+ * Requests to put notifications off that became a reminder, a routine or an alarm, and what is one
+ * of those (24 Dec). The seen half was used while working; the held half was written before the
+ * final version and scored once, on the bench run of its PR.
+ */
+export const PUT_OFF: [Lang, string][] = [
+  ['de', 'Verschiebe alle Mitteilungen um 25 Minuten'],
+  ['de', 'Alle Hinweise 10 Minuten weg'],
+  ['fr', 'Suspends toutes les alertes pendant 40 minutes'],
+  ['es', 'Aplaza los avisos de Calendario 20 minutos'],
+  ['en', 'Snooze the Clock app for 10 minutes'],
+  ['fr', 'Reporte toutes les notifications de 20 minutes'],
+  ['nl', 'Hou alle meldingen een kwartier tegen'],
+  ['pl', 'Wstrzymaj wszystkie powiadomienia na 30 minut'],
+  ['en', 'Push all my alerts back 15 minutes'],
+  ['pt', 'Adia todas as notificações'],
+  ['de', 'Schlummern für alle Benachrichtigungen'],
+];
+export const PUT_OFF_HELD: [Lang | 'sv' | 'ko' | 'uk', string][] = [
+  ['en', 'Hold everything that pings me for 35 minutes'],
+  ['de', 'Sämtliche Benachrichtigungen erst in 20 Minuten zeigen'],
+  ['de', 'Schieb alle Meldungen eine Viertelstunde nach hinten'],
+  ['fr', 'Mets toutes mes notifications de côté pour 30 minutes'],
+  ['es', 'Retén todas las notificaciones 25 minutos'],
+  ['it', 'Congela ogni notifica per mezz’ora'],
+  ['nl', 'Schuif elke melding 20 minuten door'],
+  ['pl', 'Przesuń wszystkie powiadomienia o 15 minut'],
+  ['pt', 'Segura todas as notificações por uma hora'],
+  ['ja', '通知を全部45分遅らせて'],
+  ['tr', 'Tüm bildirimleri 20 dakika ertele'],
+  ['sv', 'Skjut upp alla aviseringar i 30 minuter'],
+  ['ko', '모든 알림을 30분 미뤄 줘'],
+  ['uk', 'Відклади всі сповіщення на 20 хвилин'],
+];
+/** Alarms, reminders and events: never the notifications. */
+export const NOT_PUT_OFF_HELD: [Lang, string][] = [
+  ['en', 'Ring me up in 35 minutes'],
+  ['de', 'Stell den Wecker in 50 Minuten'],
+  ['fr', 'Rappelle-moi le linge dans 20 minutes'],
+  ['es', 'Pospón la alarma cinco minutos'],
+  ['it', 'Svegliami tra mezz’ora'],
+  ['nl', 'Zet mijn wekker tien minuten later'],
+  ['pl', 'Przypomnij mi za godzinę o lekach'],
+  ['ja', '会議を金曜日に動かして'],
+];
+
+/**
+ * [language, request, the app as the argument pass writes it, its name on an English phone, or
+ * null where it is not installed: it must stay that app, never become another].
+ */
+export const APP_NAMES_HELD: [Lang, string, string, string | null][] = [
+  ['de', 'Schieb die Kamera eine Stunde auf', 'Kamera', 'Camera'],
+  ['de', 'Einstellungen 15 Minuten ruhig', 'Einstellungen', 'Settings'],
+  ['es', 'Aplaza los Archivos media hora', 'Archivos', 'Files'],
+  ['fr', 'Repousse les Photos de 20 minutes', 'Photos', 'Photos'],
+  ['fr', 'Mets Téléphone en sourdine une heure', 'Téléphone', 'Phone'],
+  ['it', 'Silenzia il Calendario per 45 minuti', 'Calendario', 'Calendar'],
+  ['nl', 'Stel de Klok een half uur uit', 'Klok', 'Clock'],
+  ['pl', 'Wycisz Wiadomości na 20 minut', 'Wiadomości', 'Messages'],
+  ['pt', 'Silencia os Mapas durante 15 minutos', 'Mapas', 'Maps'],
+  ['ja', '連絡先の通知を10分止めて', '連絡先', 'Contacts'],
+  ['en', 'Hush Duolingo for an hour', 'Duolingo', null],
+  ['de', 'Kleinanzeigen für 30 Minuten stumm', 'Kleinanzeigen', null],
+  ['es', 'Pospón Wallapop 20 minutos', 'Wallapop', null],
+  ['fr', 'Coupe Doctolib une heure', 'Doctolib', null],
+  ['it', 'Rimanda Satispay di 15 minuti', 'Satispay', null],
+  ['nl', 'Zet Marktplaats een uur stil', 'Marktplaats', null],
+  ['pl', 'Odłóż InPost na 40 minut', 'InPost', null],
+  ['pt', 'Adia o Glovo meia hora', 'Glovo', null],
+  ['ja', 'ヤフオクの通知を1時間止めて', 'ヤフオク', null],
+  ['en', 'Snooze Signal for 10 minutes', 'Signal', null],
+];
