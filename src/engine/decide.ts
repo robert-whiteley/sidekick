@@ -108,6 +108,7 @@ import {
   SIGHT_TOKENS,
   sightPrompt,
 } from './look-gate-logic';
+import { PASTED_LINE_SYSTEM, PASTED_SYSTEM, pastedList } from './pasted-list';
 import { WHO_IN_CHAT_SYSTEM, WHO_NAMED_SYSTEM } from './who-named';
 import {
   parseSituation,
@@ -247,6 +248,9 @@ export const CHECK_PROMPTS: readonly string[] = [
   CARD_SYSTEM,
   // On the way to every message's and email's card (tools.ts).
   OUTWARD_SYSTEM,
+  // Asked of every message shaped as a list of short things.
+  PASTED_SYSTEM,
+  PASTED_LINE_SYSTEM,
   WHO_NAMED_SYSTEM,
   WHO_IN_CHAT_SYSTEM,
   TROUBLE_SYSTEM,
@@ -1387,6 +1391,41 @@ export async function decideRequest(
         several: !!again?.several,
       };
     }
+  }
+  // A message that is only a list of short things (pasted-list.ts): there is no request in it to
+  // sort, so a shopping list was answered with a talk about balanced meals (re-r12). Its shape is
+  // read by code, and for that shape alone the model says whether it is a list of things; then
+  // each thing is offered for the to-do list, on the card that waits for a tap. Not for a reply
+  // to the last exchange, a message about something open or sent with it, nor one the sorter read
+  // as a person at risk or harm.
+  if (
+    !follow &&
+    !opts.part &&
+    !opts.card &&
+    !draftOpen &&
+    !about &&
+    !opts.photo &&
+    !opts.file &&
+    !opts.heard &&
+    r.decision.kind !== 'ignore' &&
+    !(r.decision.kind === 'answer' && r.decision.care) &&
+    now.some((t) => t.name === 'todo_list')
+  ) {
+    const things = await pastedList(question, async (prompt, system, maxTokens) => {
+      const o = { system, pass: 'asked', maxTokens, scratch: true, diskSystem: true } as const;
+      return (await side(prompt, o)).text;
+    }).catch(() => null);
+    if (things)
+      return {
+        // A line each, as the list tool reads several things (reminders-logic.ts splitListItems).
+        decision: { kind: 'do', tool: 'todo_list', args: { do: 'add', title: things.join('\n') } },
+        ms: Date.now() - t0,
+        reply: `${first}${r.reply} > list: add`,
+        follow,
+        several: false,
+        cold,
+        sorter,
+      };
   }
   // The pick's draft card: put up now, unless the request names a saved fact, when it waits
   // for the one question below (a forget request sorted to the calendar must not draw its card).
