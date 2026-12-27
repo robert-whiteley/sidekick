@@ -1294,10 +1294,14 @@ flow_data_roundtrip() {
   . "$HERE/emu-rows/run.sh"
   why() { note "data_roundtrip: $1"; fail=1; }
   A shell appops set "$PKG" SCHEDULE_EXACT_ALARM allow 2>/dev/null
+  # Root to look inside the app's folder (the release build has no run-as). The connection starts
+  # afresh with it, which ends the app's log: it is taken up again.
+  A root >/dev/null 2>&1 && sleep 5
+  A logcat -T 1 -v time ReactNativeJS:V AndroidRuntime:E SidekickFiles:W '*:S' >>"$LOGS/app.log" 2>&1 &
+  A logcat -T 1 -v time '*:W' >>"$LOGS/logcat.log" 2>&1 &
+  sleep 2
   rt_prints roundtrip before || return 1
   sed 's/^/  before: /' "$LOGS/rt-before.txt" | cut -c1-260
-  # Root to look inside the app's folder (the release build has no run-as).
-  A root >/dev/null 2>&1 && sleep 4
   n=$(rt_left | wc -l)
   note "files before: $n, alarms: $(A shell dumpsys alarm | grep -c "$PKG")"
   [ "$n" -gt 5500 ] || why 'the made-up files are not there'

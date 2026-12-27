@@ -178,8 +178,8 @@ const table: Record<string, string> = {
   'Next version': '次のバージョン',
   'No encrypted backups in Google Drive yet. Backups made before a passphrase was set can’t be restored in the app.':
     'Google ドライブに暗号化バックアップはまだありません。パスフレーズ設定前のバックアップはアプリ内で復元できません。',
-  'Not in it: the AI models (they download again), video, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
-    '含まれないもの: AI モデル（再ダウンロードされます）、動画、ログイン情報、位置情報の履歴と名前を付けた場所（記憶には作成した場所が残ります）、スマホ内検索用に選んだフォルダ（復元後に選び直してください）。',
+  'Not in it: the AI models (they download again), video, pictures you edited, receipt sheets, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
+    '含まれないもの: AI モデル（再ダウンロードされます）、動画、編集した画像、レシートの表、ログイン情報、位置情報の履歴と名前を付けた場所（記憶には作成した場所が残ります）、スマホ内検索用に選んだフォルダ（復元後に選び直してください）。',
   'Not now': '今はしない',
   'Not on iPhone yet.': 'iPhone ではまだ使えません。',
   Note: 'メモ',

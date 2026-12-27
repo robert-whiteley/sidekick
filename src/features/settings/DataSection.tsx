@@ -52,6 +52,8 @@ export function DataSection({ onChanged }: { onChanged: () => void }) {
         onPress={() => void exportAll()}
       />
       <ExportProgress />
+      {/* Right under its button: at the foot of the section it was off the screen. */}
+      {msg && !exporting ? <AppText accessibilityLiveRegion="polite">{msg}</AppText> : null}
       <AppText variant="bodySmall" tone="muted">
         {t('The export is not encrypted. Voiceprints, passwords, keys and sign-ins are not in it.')}
       </AppText>
@@ -85,11 +87,6 @@ export function DataSection({ onChanged }: { onChanged: () => void }) {
         title={st('delete_everything').label}
         onPress={() => void askToDelete({ kind: 'everything' }, deleteAllData)}
       />
-      {msg && !exporting ? (
-        <AppText variant="bodySmall" tone="muted" accessibilityLiveRegion="polite">
-          {msg}
-        </AppText>
-      ) : null}
     </Section>
   );
 }
