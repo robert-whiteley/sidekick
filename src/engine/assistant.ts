@@ -80,7 +80,7 @@ import { getSettings, onSettingsChange } from './settings';
 import { forgetShown, recordReply, shown } from './shown-state';
 import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/memory/chat-state';
 import { currentOs, IPHONE, onIphone, platformText } from './platform-text';
-import { currentLanguage, t } from '@/i18n';
+import { currentLanguage, t, tx } from '@/i18n';
 import type { Shown } from '@/features/ask/chat-logic';
 import { englishName } from '@/i18n/language-logic';
 import {
@@ -137,7 +137,7 @@ import { withDistances } from '@/memory/photo-dates';
 import { photoTextOrNull } from './photo-ocr';
 import { cutOffAnswer } from './cut-off';
 import { cameraPickAnswersChatPhoto, followsChatPhoto } from './chat-photo-follow';
-import { gettingReady as gettingReadyLine, memoryStatus } from './progress';
+import { gettingReady as gettingReadyLine, memoryStatus, THINKING } from './progress';
 import { parkedAnswerData } from './parked-data';
 import { parseLocationQuestion } from './location-logic';
 import { forgottenNote } from '@/integrations/forget-logic';
@@ -2593,6 +2593,13 @@ async function answerRequest(
             sorter: null,
           };
         });
+    // Stopped, or given up on, while it was sorted: a pick that came through all the same is not
+    // run and not looked up (emulator, 23 Dec: "I stopped" was on the screen as the lookup began).
+    if (answerStopped()) {
+      draft.card?.end();
+      console.log('[ask] stopped while it was sorted');
+      return { text: '', usedPhoto: null, sources: [], ms: Date.now() - requestAt, ttftMs: 0 };
+    }
     const { ms, reply, several, cold, sorter } = sorted;
     let follow = sorted.follow;
     let home = !!sorted.home;
@@ -2668,7 +2675,7 @@ async function answerRequest(
       wasRead ||= !!final.looked;
     };
     // Ready now: the line that said so gives way to the answer's own steps.
-    if (gettingReady || waitAtStart != null) status('Thinking…');
+    if (gettingReady || waitAtStart != null) status(THINKING);
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
     console.log(
       `[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)})${cold ? ' short prompt' : ''} in ${ms} ms${sorterLabel(sorter)}`,
@@ -3368,7 +3375,7 @@ async function answerRequest(
   // The model loads while the text is read (when it was unloaded: both took seconds, one after the other).
   const modelReady = SidekickNative.llmIsLoaded()
     ? null
-    : (status('Loading the model…'), ensureLlm().catch(() => {})); // a failure is reported by the question itself
+    : (status(tx('Loading the model…')), ensureLlm().catch(() => {})); // a failure is reported by the question itself
   const [ocrText, codes] = await Promise.all([
     photoTextOrNull(image),
     photoNow ? scanCodes(photoNow) : Promise.resolve([]),
