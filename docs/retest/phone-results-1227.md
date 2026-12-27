@@ -191,3 +191,51 @@ many files.
 
 The partial folder is left on the phone (`Download/export1227mm`). Backup, "Delete everything" and restore
 wait for a newer build.
+
+## Spoken rows with sound
+
+27 December, 19:44 onwards. The owner approved sound in the laptop session. Build: run 52153733910
+(fix/wake-question-lost, f83bc6e), installed over #685's build with data kept. Listen on, "Instructions
+only" on, spoken answers off, Do Not Disturb off, media volume 0. An owner voice is enrolled and matches
+the "Microsoft David" voice. Laptop text-to-speech at full voice volume; laptop speaker 30% (tries 1-4),
+60% (tries 5-10). "breath": "Hey Sidekick, what's the capital of Peru?"; "pause": the same with 1 s after
+"Hey Sidekick.".
+
+### R24: PASS with the owner's voice
+
+| Try | Voice, form, level                | Wake                                | Question asked                                                                       | Answer                                               | Times                                |
+| --- | --------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------- | ------------------------------------ |
+| 1   | Hazel, breath, 30%                | yes                                 | no: not taken as speech                                                              | -                                                    |                                      |
+| 2   | Hazel, pause, 30%                 | yes                                 | no: not taken as speech (32 ms)                                                      | -                                                    |                                      |
+| 3   | David, breath, 30%                | read from the line (spotter missed) | yes                                                                                  | Lima                                                 | question ready 1947 ms, ttft 1550 ms |
+| 4   | David, pause, 30%                 | read from the line (spotter missed) | **no**: `reply window: 96 ms of speech ended, too short to be a word (under 150 ms)` | -                                                    |                                      |
+| 5   | Hazel, breath, 60%                | yes                                 | no: not the owner's voice (window 0.14), `Instructions only`                         | -                                                    |                                      |
+| 6   | Hazel, pause, 60%                 | yes                                 | no: not the owner's voice (window 0.22)                                              | -                                                    |                                      |
+| 7   | David, breath, 60%                | yes                                 | yes                                                                                  | answered                                             | question ready 1196 ms, ttft 1526 ms |
+| 8   | David, pause, 60%                 | yes                                 | yes                                                                                  | answered                                             | question ready 1238 ms, ttft 2768 ms |
+| 9   | David, breath + "And Chile?", 60% | yes                                 | both                                                                                 | "Lima is the capital of Peru.", then "It is chilly." | ready 919 / 1416 ms                  |
+| 10  | the same                          | yes                                 | both                                                                                 | the same                                             | ready 907 / 1360 ms                  |
+
+Tries 9 and 10: `reply window after an answer: opened (Listen on)`; the follow-up needed no wake word.
+"And Chile?" was written down as "and chilly." both times (it may be how the voice says it).
+Tries 5 and 6 are what the app should do once an owner voice is known. Spoken tries 3 and 4 before this
+with David's rate -2 did not play (a fault in the test script) and are not counted.
+
+`after the wake word:` line of every try (none is written when the wake word is read from the line):
+
+```
+try 1: 8032 ms of audio in 8058 ms, 0 ms of it zeros, all listened to; loudest -45 dBFS (wake word -47); speech check's highest 0.40; detector in speech 0 ms; 0 line(s)
+try 2: 8032 ms of audio in 8060 ms, 0 ms of it zeros, all listened to; loudest -49 dBFS (wake word -48); speech check's highest 0.52; detector in speech 0 ms; 0 line(s)
+try 3: no line
+try 4: no line
+try 5: 8000 ms of audio in 8048 ms, 0 ms of it zeros, all listened to; loudest -37 dBFS (wake word -37); speech check's highest 0.99; detector in speech 2176 ms; 1 line(s)
+try 6: 12-27 19:48:57.738 I/SidekickMic( 3673): wake handover: the line began 1698 ms after the wake word was heard; its audio starts 1500 ms before its speech
+try 7: 3200 ms of audio in 3678 ms, 0 ms of it zeros, all listened to; loudest -37 dBFS (wake word -33); speech check's highest 0.97; detector in speech 2464 ms; 1 line(s)
+try 8: 12-27 19:50:06.472 I/SidekickMic( 3673): wake handover: the line began 1698 ms after the wake word was heard; its audio starts 1500 ms before its speech
+try 9: 3200 ms of audio in 3241 ms, 0 ms of it zeros, all listened to; loudest -45 dBFS (wake word -41); speech check's highest 0.89; detector in speech 2112 ms; 1 line(s)
+try 10: 3232 ms of audio in 3278 ms, 0 ms of it zeros, all listened to; loudest -45 dBFS (wake word -41); speech check's highest 0.88; detector in speech 2176 ms; 1 line(s)
+```
+
+Earlier today's R24 tries (e0f2c32) lost the question at a higher laptop level (70%) than these first four.
+The new line shows why tries 1 and 2 failed here (quiet sound scored under the threshold); it does not show
+why the earlier ones did.
