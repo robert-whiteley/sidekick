@@ -118,6 +118,7 @@ import { contactInPlace } from './care-logic';
 import { tripText } from './trip-logic';
 import { PHONE_HELP, PHONE_HELP_ONLY, PHONE_HELP_OPENED, STEPS_SYSTEM } from './steps-logic';
 import { linksText } from './links-logic';
+import { mayFind, stoppedReply } from './query-check';
 import { isOn } from '@/integrations/prefs';
 import {
   nameInDoubt,
@@ -1231,13 +1232,17 @@ async function toolOutcome(
       // A leg of a journey as links (trip-logic.ts); "there" with no place named asks where.
       const to = str(a.to);
       if (STAND_IN.test(to.trim())) return { kind: 'reply', text: 'Where do you want to go?' };
+      if (to.trim() && !(await mayFind(to))) return { kind: 'reply', text: await stoppedReply(to) };
       return computed(
         tripText({ to, from: str(a.from), by: str(a.by), when: str(a.when) }, now),
         'Where do you want to go?',
       );
     }
     case 'links': {
-      // One errand's links (links-logic.ts); nothing to look for asks what.
+      // One errand's links (links-logic.ts); nothing to look for asks what. A link is an offer to
+      // search: its words are read first, as a search's are.
+      if (str(a.query).trim() && !(await mayFind(str(a.query))))
+        return { kind: 'reply', text: await stoppedReply(str(a.query)) };
       return computed(
         linksText(
           { kind: str(a.kind), query: str(a.query), near: str(a.near), when: str(a.when) },

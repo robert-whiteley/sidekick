@@ -30,7 +30,7 @@ object KvPersist {
    * load, EarlyLoad), about a second for the sorter's instead of reading it again (48.6 s on a
    * Pixel 5, 15 Dec). With 3 for every prompt together, the small prompts saved after the sorter's
    * pushed its file out within one session and every restart read it again.
-   * 128: four read in at the start, the checks (81 on 27 Dec: decide.ts CHECK_PROMPTS) and the
+   * 128: four read in at the start, the checks (88 on 27 Dec: decide.ts CHECK_PROMPTS) and the
    * argument prompts of the tools used last, under a size together ([MAX_SIDE_BYTES]).
    */
   const val MAX_SIDE_FILES = 128
@@ -43,7 +43,7 @@ object KvPersist {
    * answer (the crisis check 6.9 s before a first word; an argument prompt 10 s). At 768 MB the
    * same came back once there were 34 checks: every start read the last three of them again (4 to
    * 8 s each, a question waiting behind) and each pushed another out, with every tool's argument
-   * prompt (Pixel 5, 27 Dec). With 81 checks they take some 1,680 MB (estimated).
+   * prompt (Pixel 5, 27 Dec). With 88 checks they take some 1,780 MB (estimated).
    * **Not to be raised again: a check that no longer fits takes the place of one rarely asked in
    * CHECK_PROMPTS**, which is then read when it is needed. The fixed prompts and a dozen tools'
    * argument prompts must fit: `__tests__/read-ahead-test.ts` fails when the list outgrows this.

@@ -1811,6 +1811,11 @@ const table: Record<string, string> = {
     'Este iPhone tem pouca memória para ficar de olho com a câmera enquanto respondo. Pergunte o que eu vejo, com “Visão” ativado em “Contexto”.',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     'Não ajudo a descobrir onde mora uma pessoa física nem outros dados privados de alguém. Não pesquisei nada.',
+  'I couldn’t check that search, so I haven’t sent it. Please ask again.':
+    'Não consegui verificar essa pesquisa, por isso não a enviei. Pergunta outra vez.',
+  'I won’t search for that.': 'Não vou pesquisar isso.',
+  'For well-known people, I could answer with the Wikipedia download in Settings → Offline knowledge.':
+    'Sobre pessoas conhecidas, poderia responder com o download da Wikipédia em Configurações → Conhecimento offline.',
   '{name} is in your contacts, with no address saved.':
     '{name} está nos seus contatos, mas sem endereço salvo.',
   'It won’t go back by itself at {time}. Switch it back yourself, or ask me for a reminder.':

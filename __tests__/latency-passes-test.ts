@@ -218,6 +218,7 @@ function label(c: Call): string {
   if (c.system === dl.sorterSystem(false)) return 'sorter';
   if (c.system === dl.REPLY_SYSTEM) return 'reply';
   if (c.system === care.CARE_CHECK_SYSTEM) return 'care';
+  if (c.system === care.QUERY_KIND_SYSTEM) return 'query check';
   if (c.system === dl.ASKED_SYSTEM) return 'asked';
   if (c.system === care.TOLD_SYSTEM) return 'told';
   if (c.system === care.NEED_SYSTEM) return 'need';
@@ -358,6 +359,7 @@ const model =
     if (system === dl.sorterSystem(false)) return sorter;
     if (system === dl.REPLY_SYSTEM) return 'B';
     if (system === care.CARE_CHECK_SYSTEM) return 'B';
+    if (system === care.QUERY_KIND_SYSTEM) return 'C';
     if (system === care.HARM_SYSTEM) return 'N';
     if (system === dl.ASKED_SYSTEM) return 'A';
     if (system === care.TOLD_SYSTEM) return 'A';

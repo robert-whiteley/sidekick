@@ -26,6 +26,7 @@ import {
   type PackId,
   rankAcross,
   rareTerms,
+  inPack,
 } from './knowledge-packs-logic';
 import {
   type Found,
@@ -101,6 +102,9 @@ export const anyPackInstalled = () =>
   KNOWLEDGE_PACKS.some((p) => isLookupPack(p) && isPackInstalled(p));
 
 /** Any places pack on the phone: "cafes near me" can be answered with no signal. */
+export const encyclopediaInstalled = () =>
+  KNOWLEDGE_PACKS.some((p) => p.kind === 'wikipedia' && isPackInstalled(p));
+
 export const placesInstalled = () =>
   KNOWLEDGE_PACKS.some((p) => p.kind === 'places' && isPackInstalled(p));
 
@@ -291,6 +295,26 @@ export async function searchPacks(words: string, word?: string): Promise<WebSour
   // Counts only, never the words.
   console.log(`[packs] ${out.length} sources from the packs`);
   return out;
+}
+
+/**
+ * Whether an installed Wikipedia pack has an article on a person called [name] (inPack). Reads
+ * only the phone's own files; false when none can be read.
+ */
+export function inEncyclopedia(name: string): boolean {
+  for (const pack of KNOWLEDGE_PACKS) {
+    if (pack.kind !== 'wikipedia' || !isPackInstalled(pack)) continue;
+    const w = openPack(pack);
+    if (!w) continue;
+    try {
+      const rows = (sql: string, args: (string | number)[]) =>
+        (w.db.executeSync(sql, args).rows ?? []) as Record<string, unknown>[];
+      if (inPack(rows, name, w.cjk)) return true;
+    } catch (e) {
+      console.log(`[packs] name lookup failed: ${errorLabel(e)}`);
+    }
+  }
+  return false;
 }
 
 /**
