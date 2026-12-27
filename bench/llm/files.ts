@@ -7,6 +7,7 @@
  *               community, pinned to a commit: FunctionGemma 270M and Qwen3 0.6B
  *   FILES=stt   the app's speech-to-text for the interpreter bench's languages: Parakeet v2
  *               (English), v3 (European languages), Parakeet ja and Dolphin small (Arabic)
+ *   FILES=stt-eu  only v3, the European languages (model-benches.yml bench=hearing)
  *   FILES=tts   bench only, for the made-up audio (gen_audio.py): Kokoro and Piper voices
  */
 import { writeFileSync } from 'fs';
@@ -78,11 +79,14 @@ const SETS: Record<string, ModelFile[]> = {
     ...PARAKEET_JA_FILES,
     ...DOLPHIN_FILES,
   ],
+  'stt-eu': [MODEL_FILES.speechToTextMulti],
   tts: TTS,
 };
 
 test('files', () => {
   const set = SETS[process.env.FILES ?? ''];
   if (!set) throw new Error(`FILES must be one of ${Object.keys(SETS).join(', ')}`);
-  writeFileSync(process.env.MANIFEST ?? 'manifest.json', JSON.stringify(set, null, 1));
+  // A model folder is fetched file by file, as in the app.
+  const files = set.flatMap((f) => f.parts ?? [f]);
+  writeFileSync(process.env.MANIFEST ?? 'manifest.json', JSON.stringify(files, null, 1));
 });
