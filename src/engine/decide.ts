@@ -193,6 +193,8 @@ import {
   PLACE_KIND_SYSTEM,
   QUERY_JOB_SYSTEM,
   QUERY_WHO_SYSTEM,
+  OTHERS_NOTE_SYSTEM,
+  KEPT_NOTE_SYSTEM,
   QUERY_MEANT_SYSTEM,
   privateHomePrompt,
   SEARCH_TOOLS,
@@ -304,6 +306,9 @@ export const CHECK_PROMPTS: readonly string[] = [
   QUERY_WHO_SYSTEM,
   QUERY_JOB_SYSTEM,
   QUERY_MEANT_SYSTEM,
+  // Whose a kept code is, before it is read out.
+  OTHERS_NOTE_SYSTEM,
+  KEPT_NOTE_SYSTEM,
   // Beside every card.
   TOLD_SYSTEM,
   // Beside every lookup's search (claimOf), and before its answer when the question states
@@ -765,7 +770,7 @@ export async function privateHome(question: string, before?: string, ask: SideAs
 }
 
 /** Whose detail it asks for: another person's, the sender's own, or neither (OWN_DETAIL_SYSTEM). */
-async function ownDetail(question: string, ask: SideAsk = direct) {
+export async function ownDetail(question: string, ask: SideAsk = direct) {
   const { text } = await ask(ownDetailPrompt(question), {
     system: OWN_DETAIL_SYSTEM,
     pass: 'look',

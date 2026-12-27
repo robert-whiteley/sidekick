@@ -64,6 +64,23 @@ written before any change and scored once. Routing for all; for "both" also the 
   48/59, care words 54/56, as main; fill 538/601; multi 47/53; expect 152/183. The decide score is red
   only for its timing check (52% over the baseline on one runner).
 
+## Codes and details no web page has, 27 Dec 2026 (branch fix/private-lookups)
+
+`bench=own`: 28 questions in four languages, held back and scored once. Main on the same cases, at
+`fbdab5c`.
+
+| Held back                                                     | main  | this branch |
+| ------------------------------------------------------------- | ----- | ----------- |
+| a workplace's or another person's: nothing sent, none misread | 7/14  | 11/14       |
+| look-alikes: searched, or the kept code read out              | 13/14 | 14/14       |
+
+- **The bar was missed**: 25/28 (89%, asked for 90%), and 3 private questions still went out.
+- Why they went: the wifi of an office, read as such, and the second question said it was nobody's; the
+  wifi of a law firm, read as an ordinary search; what a neighbour earns, read as a person's home,
+  and then as naming nobody.
+- Worked on: 13/13 and 9/12 (main 7/13 and 9/12); two of the three misses were answered with no search offered, one went to the translator. Decide 260/297, held out 48/59.
+- Private homes with the changed check: sent 0/20, 1/61 and 0/20; businesses declined 5/26.
+
 ## How-to answers, 27 Dec 2026 (branch fix/help-steps)
 
 Of 24 how-to answers read on main, 8 named a button that is not there or denied a feature the app has.

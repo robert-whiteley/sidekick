@@ -1786,6 +1786,9 @@ const table: Record<string, string> = {
     '個人の自宅の場所や、その人のほかの個人情報を探すお手伝いはできません。検索もしていません。',
   'I couldn’t check that search, so I haven’t sent it. Please ask again.':
     'その検索を確認できなかったため、送信していません。もう一度お尋ねください。',
+  'That isn’t saved on this phone, and it isn’t something the web would have, so I haven’t searched for it.':
+    'この端末には保存されていません。インターネットにあるような情報でもないので、検索していません。',
+  'Saved on this phone: “{note}”': 'この端末に保存されています：「{note}」',
   'I won’t search for that.': 'その検索はしません。',
   'For well-known people, I could answer with the Wikipedia download in Settings → Offline knowledge.':
     '有名な人については、設定 → オフラインの知識 で Wikipedia をダウンロードすれば答えられます。',

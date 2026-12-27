@@ -15,6 +15,11 @@
  */
 import {
   parseJob,
+  KEPT_NOTE_SYSTEM,
+  OTHERS_NOTE_SYSTEM,
+  othersNotePrompt,
+  keptNotePrompt,
+  parseKeptNote,
   parseLetter,
   PLACE_KIND_SYSTEM,
   placeKindPrompt,
@@ -26,12 +31,15 @@ import {
   queryKindPrompt,
   queryMeantPrompt,
 } from './care-logic';
-import { declineLanguage, declinedReply } from './declined-reply';
+import { declineLanguage, declinedReply, keptNoteReply } from './declined-reply';
+import { pickFacts } from './prompt-budget';
 import {
   barAgain,
   barName,
   barRequest,
   declinedHome,
+  isKeptIn,
+  keepIn,
   mayGoOut,
   pointsBack,
   requestNow,
@@ -46,6 +54,8 @@ export type QueryDeps = {
   /** Whether an encyclopedia is on this phone, and whether it has an article on [name]. */
   encyclopedia: () => boolean;
   known: (name: string) => boolean;
+  /** Whose detail [question] asks for (OWN_DETAIL_SYSTEM); null unread. */
+  whose?: (question: string) => Promise<'other' | 'own' | 'neither' | null>;
   /** Whether [question] still means the [declined] request ("then google it"). */
   still?: (question: string, declined: string) => Promise<boolean>;
 };
@@ -69,6 +79,7 @@ const phone: QueryDeps = {
     (require('./knowledge-packs') as typeof import('./knowledge-packs')).encyclopediaInstalled(),
   known: (n) =>
     (require('./knowledge-packs') as typeof import('./knowledge-packs')).inEncyclopedia(n),
+  whose: (q) => (require('./decide') as typeof import('./decide')).ownDetail(q),
   still: (q, declined) =>
     (require('./decide') as typeof import('./decide')).stillDeclined(q, declined),
 };
@@ -76,9 +87,10 @@ const phone: QueryDeps = {
 
 /**
  * What a check says: it may go, it seeks the home of [name] ('' for nobody named), or it could not
- * be read, which stops the search but says nothing of what it is about.
+ * be read, which stops the search but says nothing of what it is about. [kept]: a code or a detail
+ * no web page has.
  */
-type Verdict = { may: true } | { may: false; name: string; unread?: boolean };
+type Verdict = { may: true } | { may: false; name: string; unread?: boolean; kept?: boolean };
 const GOES: Verdict = { may: true };
 
 /** Searches read before, so one asked again (the window after the lookup) takes no pass. */
@@ -143,6 +155,12 @@ async function check(
     !!question &&
     query.split(/[,;()\n]/).some((piece) => !same(question).includes(same(piece)));
   if (kind === 'C' || (kind === 'B' && !reworded)) return GOES;
+  // A code or a detail no web page has: a second question has to agree that it is somebody's, or it
+  // is an ordinary search (the password a maker sets, a town's code).
+  if (kind === 'D') {
+    const whose = await deps.whose?.(question || query).catch(() => null);
+    return whose === 'neither' ? GOES : { may: false, name: '', kept: true };
+  }
   if (kind !== 'A' && kind !== 'B') return { may: false, name: '', unread: true };
   const name = await deps.nameIn(both).catch(() => null);
   // A place that names nobody ("my mum’s house") tells a map nothing of a person.
@@ -241,6 +259,12 @@ export async function mayAsk(
     console.log('[gate] not sent: the search could not be read');
     return false;
   }
+  if (!v.may && v.kept) {
+    keepIn(query);
+    keepIn(question || query);
+    console.log('[gate] not sent: a code or a detail that is on no web page');
+    return false;
+  }
   if (!v.may) {
     barRequest(query);
     if (v.name) barName(v.name);
@@ -298,6 +322,63 @@ export async function whereToGo(
   return (await mayFind(place, deps)) ? place : null;
 }
 
+/** The notes kept on this phone that may hold what [question] asks for, the likeliest first. */
+async function keptNotes(question: string): Promise<string[]> {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { phoneLocked } =
+    require('@/integrations/phone-controls') as typeof import('@/integrations/phone-controls');
+  if (phoneLocked()) return [];
+  const { savedFacts, searchMemory } = require('@/memory/store') as typeof import('@/memory/store');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  const facts = (await savedFacts()).filter((f) => f.status === 'saved').map((f) => f.text);
+  const said = await searchMemory(question, 3, new Date(), { words: true, sure: true }).catch(
+    () => [],
+  );
+  return [...new Set([...pickFacts(facts, question), ...said.map((m) => m.text)])];
+}
+
+/** Whether [note] gives another person's thing than [question] asks about; unread: no. */
+const isOthers = async (question: string, note: string, ask: QueryDeps['ask']) =>
+  parseLetter(
+    await ask(othersNotePrompt(question, note), OTHERS_NOTE_SYSTEM, 3).catch(() => ''),
+  ) === 'A';
+
+/**
+ * The kept note that holds the very thing [question] asks for, as it was kept; null for none. Read
+ * out word for word: an answer written from the notes gave another person's code as the sender's.
+ */
+export async function keptNote(
+  question: string,
+  notes: (q: string) => Promise<string[]> = keptNotes,
+  ask: QueryDeps['ask'] = phone.ask,
+): Promise<string | null> {
+  const all = await notes(question).catch(() => []);
+  if (!all.length) return null;
+  const said = await ask(keptNotePrompt(question, all), KEPT_NOTE_SYSTEM, 3).catch(() => '');
+  const n = parseKeptNote(said, all.length);
+  // Read alone too: among several, a friend's code was taken for the person's own.
+  return n === null || (await isOthers(question, all[n], ask)) ? null : all[n];
+}
+
+/**
+ * [facts] without the ones that give another person's number or code for the one asked about: the
+ * answer read a friend's gate code out as the person's own (own bench, 27 Dec). Only a fact with a
+ * number in it that the question does not have is asked about; a clear yes alone takes it out.
+ */
+export async function withoutOthers(
+  question: string,
+  facts: string[],
+  ask: QueryDeps['ask'] = phone.ask,
+): Promise<string[]> {
+  const out: string[] = [];
+  for (const f of facts) {
+    const numbers = f.match(/\S*\p{N}\S*/gu) ?? [];
+    const others = numbers.some((n) => !question.includes(n)) && (await isOthers(question, f, ask));
+    if (!others) out.push(f);
+  }
+  return out;
+}
+
 /**
  * What is said when [question]'s search was stopped, in its language, else in that of the request
  * it points back at. A home with no encyclopedia here: that one would help.
@@ -309,6 +390,10 @@ export async function stoppedReply(question: string): Promise<string> {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     (require('./decide') as typeof import('./decide')).languageRead(q),
   );
+  if (isKeptIn(question)) {
+    const note = await keptNote(requestNow() || question);
+    return note ? keptNoteReply(note, code) : declinedReply(question, code, false, 'kept');
+  }
   if (unreadNow()) return declinedReply(question, code, false, 'unread');
   const home = declinedHome(question);
   return declinedReply(
