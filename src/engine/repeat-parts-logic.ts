@@ -32,7 +32,7 @@ import { namesEvery, nextOccurrence, parseRepeat, type Repeat } from '@/memory/r
 
 import { settledClock } from './clock-half-logic';
 import { clockWords, hoursByMarks, timeAnswered } from './spoken-when';
-import { endLookedFor, parseRepeatEnd, REPEAT_END_SYSTEM, REPEAT_END_TOKENS, repeatEndPrompt, withEnd, wordsLeftOut } from './repeat-end-logic'; // prettier-ignore
+import { endLookedFor, isThing, parseRepeatEnd, REPEAT_END_SYSTEM, REPEAT_END_TOKENS, repeatEndPrompt, withEnd, wordsLeftOut } from './repeat-end-logic'; // prettier-ignore
 
 type Args = Record<string, unknown>;
 type Ask = (prompt: string, system: string, maxTokens: number) => Promise<string>;
@@ -157,6 +157,8 @@ export const SPACING_SYSTEM =
 
 export const SPACING_TOKENS = 20;
 
+const ORDINALS = 'first|second|third|(?:four|fif|six|seven|eigh|nin|ten|eleven|twelf|(?:thir|four|fif|six|seven|eigh|nine)teen|twentie|thirtie)th|(?:twenty|thirty)[- ](?:first|second|third|(?:four|fif|six|seven|eigh|nin)th)'; // prettier-ignore
+
 /** The words of a rhythm that leaves none out; any other word in the reply is one that may. */
 const PLAIN = new RegExp(
   `^(?:every|each|on|in|at|the|of|and|to|from|through|until|daily|weekly|monthly|yearly|(?:day|night|evening|morning|afternoon|noon|midday|week|month|year|weekday|workday|weekend|${DAYS.join('|')})s?|${MONTHS.join('|')}|\\d{1,2}(?:st|nd|rd|th)?)$`,
@@ -172,7 +174,11 @@ export function parseSpacing(reply: string): 'every' | 'habit' | 'skips' | 'once
   const words = said.split(/[\s,]+/).filter(Boolean);
   if (!words.length) return null;
   const again = /\b(?:every|each|daily|weekly|monthly|yearly|(?:mon|tues|wednes|thurs|fri|satur|sun|week|work)days|(?:weekend|morning|evening|night|afternoon)s)\b/; // prettier-ignore
-  const dated = said.replace(/\blast day\b(?= of)/, '1st');
+  // The day of the month, in words too: "the first of every month" leaves no month out.
+  const dated = said.replace(
+    new RegExp(`\\b(?:last|${ORDINALS})(?: day)?(?= of (?:every|each|the) month\\b)`),
+    '1st',
+  );
   // "every 2nd day", "every 3 weeks": a number that counts, not a day of the month.
   if (new RegExp(`\\d+(?:st|nd|rd|th)? (?!of\\b|${MONTHS.join('|')})`, 'i').test(dated)) return 'skips'; // prettier-ignore
   if (dated.split(/[\s,]+/).every((w) => PLAIN.test(w))) {
@@ -245,8 +251,9 @@ function writtenRule(tool: string, args: Args): Rule | null {
   if (tool === 'alarm') return ruleOfDays(parseDays(str('days')));
   const said = parseRepeat(str('when'));
   if (tool === 'reminder') {
-    if (!str('repeat')) return null;
-    const own = ruleOf(str('repeat'));
+    // Its rule in the start's words alone ("every morning at 7", no repeat) is one it wrote too.
+    if (!str('repeat') && !said) return null;
+    const own = ruleOf(str('repeat') || said!.repeat);
     if (own.often === 'week') own.days = parseDays(str('when'));
     if (own.often === 'month' && said) own.date = ruleOf(said.repeat).date;
     return own;
@@ -310,6 +317,9 @@ function digitClock(
   }
   return { at: [...at.keys()], plain, half: [...at.values()].every(Boolean) && at.size > 0 };
 }
+
+/** Whether [text] has the number [n] in digits. */
+const namesNumber = (text: string, n: number) => new RegExp(`(?<!\\d)0?${n}(?!\\d)`).test(plainText(text)); // prettier-ignore
 
 const minutesOf = (at: number) => {
   const d = new Date(at);
@@ -448,6 +458,8 @@ export async function settledRepeat(
   const unsure = (what: Unsure, more: Args = {}): Args => ({ ...args, ...more, unsure: what });
 
   const written = writtenRule(tool, args);
+  // Written in the start's words alone, a rule is looked at once more (habit, below).
+  const loose = tool === 'reminder' && !str('repeat');
   let until = str('until');
   // The Clock app's alarms have no end: one that is said is told, never dropped.
   const every = !!written || !!parseRepeat(question) || namesEvery(question);
@@ -456,6 +468,8 @@ export async function settledRepeat(
     until = parseRepeatEnd(reply, question) ?? '';
     if (until) return unsure('alarm_end');
   }
+  // How often is read without the end: "for 3 days" was said again as every three days.
+  const going = without(question, until).replace(/\s+/g, ' ').trim();
   const start = hoursInDigits(without(question, until));
   const en = parseRepeat(start);
   const rest = en && en.repeat === 'weekdays' ? without(start, en.words) : start;
@@ -474,21 +488,25 @@ export async function settledRepeat(
     rule = { ...enRule!, days: enRule!.often === 'week' ? named : [] };
   } else if (every || !english || named.length > 1) {
     parts = parseRepeatParts(
-      await get(REPEAT_PARTS_SYSTEM, repeatPartsPrompt(question), REPEAT_PARTS_TOKENS),
+      await get(REPEAT_PARTS_SYSTEM, repeatPartsPrompt(going), REPEAT_PARTS_TOKENS),
     );
     if (!parts) return unsure('repeat');
     const habit = async () => {
-      const one = /^\W*(every|once)\b/i.exec(await get(HABIT_SYSTEM, habitPrompt(question), 4));
+      const one = /^\W*(every|once)\b/i.exec(await get(HABIT_SYSTEM, habitPrompt(going), 4));
       return one ? (one[1].toLowerCase() as 'every' | 'once') : null;
     };
     const spacing = async () => {
-      const said = parseSpacing(await get(SPACING_SYSTEM, spacingPrompt(question), SPACING_TOKENS));
+      const said = parseSpacing(await get(SPACING_SYSTEM, spacingPrompt(going), SPACING_TOKENS));
       return said === 'habit' ? habit() : said;
     };
     // A repeat only the passes see: the argument step wrote none, and the request has no weekday
     // and no word for days or weeks. "I must be up at half past six" was read as every day by both
     // (Portuguese, held-out set, 23 Dec). Once when two looks say so; asked otherwise.
-    const unseen = !written && !enRule && !namesDays(rest) && !namesWeeks(rest) && !named.length && !partWeekdays(rest).joined.length; // prettier-ignore
+    // A part of the day named, or the day of the month in digits, is seen: the looks below settle it.
+    const dayInDigits =
+      parts.often === 'month' && parts.date !== null && namesNumber(start, parts.date);
+    const seen = dayInDigits || marks.some((m) => m.kind === 'period');
+    const unseen = !seen && !written && !enRule && !namesDays(rest) && !namesWeeks(rest) && !named.length && !partWeekdays(rest).joined.length; // prettier-ignore
     if (unseen && parts.often !== 'once') {
       const said = await spacing();
       if (said === 'every' || (await habit()) !== 'once') return unsure('repeat');
@@ -517,7 +535,7 @@ export async function settledRepeat(
       if (parts.often === 'week' && !english && namesWeeks(rest)) return unsure('repeat');
       if ((await spacing()) !== 'every') return unsure('repeat');
       // A weekday named and no repeat written: one Friday or each one is looked at once more.
-      if (!written && !enRule && (await habit()) !== 'every') return unsure('repeat');
+      if ((!written || loose) && !enRule && (await habit()) !== 'every') return unsure('repeat');
       rule = { often: parts.often, days: [], date: null };
       if (parts.often === 'week') {
         const ref = days.length ? days : (written?.days ?? []);
@@ -525,9 +543,7 @@ export async function settledRepeat(
         rule.days = parts.days;
       } else if (parts.often === 'month') {
         if (days.length) return unsure('repeat');
-        const digit = new RegExp(`(?<!\\d)0?${parts.date}(?!\\d)`).test(start);
-        if (parts.date !== (other?.date ?? null) && !(parts.date !== null && digit))
-          return unsure('day');
+        if (parts.date !== (other?.date ?? null) && !dayInDigits) return unsure('day');
         rule.date = parts.date;
       } else if (parts.often === 'workdays' && same(days, [1, 5])) {
         // "De lunes a viernes": the two ends of the working week, with two readings that say so.
@@ -537,6 +553,11 @@ export async function settledRepeat(
       }
     }
   }
+  // The day it repeats on, said once, is its start and not its end ("ogni lunedì": "lunedì").
+  const isStart = (words: string) => {
+    const daysOf = (s: string) => marksIn(s).flatMap((m) => (m.kind === 'weekday' ? [m.weekday] : [])); // prettier-ignore
+    return rule?.often === 'week' && daysOf(words).length > 0 && !daysOf(without(question, words)).length; // prettier-ignore
+  };
   // The end was looked for only when the argument step wrote a repeat and left words out; a
   // sentence copied whole into the thing leaves none out.
   if (rule && !until && tool !== 'alarm' && !endLookedFor(tool, question, args)) {
@@ -544,6 +565,7 @@ export async function settledRepeat(
     if (!fits || spanIn(what) || marksIn(what).length) {
       const reply = await get(REPEAT_END_SYSTEM, repeatEndPrompt(question), REPEAT_END_TOKENS);
       until = parseRepeatEnd(reply, question) ?? '';
+      if (until && (isThing(args, until) || isStart(until))) until = '';
       // With an end, its words are left out of the start, which is read again without them.
       if (until) return settledRepeat(tool, question, withEnd(args, until), now, ask, o);
     }
@@ -579,6 +601,11 @@ export async function settledRepeat(
   // A clock in digits that the argument step left out is the one to settle.
   let reread = false;
   let at: number | null = filled ?? (digits.at.length === 1 ? digits.at[0] : null);
+  // The one number of a request that says a clock ("jeden Abend um 8"), which no reader took for
+  // one: the clock's own parts read it below, or it is asked for.
+  const numbers = plainText(bare).match(/\d+/g) ?? [];
+  if (at === null && rule && parts?.clock && numbers.length === 1 && +numbers[0] <= 23)
+    at = +numbers[0] * 60;
   if (digits.at.length === 1 && digits.plain) {
     // The digits said are the clock, whatever was written.
     if (at === null || at % 720 !== digits.at[0] % 720) reread = true;

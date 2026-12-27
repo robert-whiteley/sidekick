@@ -102,8 +102,14 @@ export async function settledEnd(
     () => '',
   );
   const until = parseRepeatEnd(reply, question);
-  return until ? withEnd(args, until) : args;
+  return until && !isThing(args, until) ? withEnd(args, until) : args;
 }
+
+/** Whether [until] is the whole of what is to be done ("ogni sera chiudere la porta"), so no end. */
+export const isThing = (args: Args, until: string): boolean =>
+  ['what', 'instruction'].some(
+    (k) => wordsOf(String(args[k] ?? '')).length > 0 && !wordsOf(String(withEnd(args, until)[k])).length, // prettier-ignore
+  );
 
 /** [args] with the end [until], its words taken out of what is to be done. */
 export function withEnd(args: Args, until: string): Args {

@@ -12,7 +12,7 @@ import {
 } from '@/engine/repeat-parts-logic';
 import { askedField } from '@/engine/asked-back';
 import { ALARM_CANT_REPEAT_SO, askBeforeCall, CANT_REPEAT_SO } from '@/engine/clarify-logic';
-import { parseRepeatEnd } from '@/engine/repeat-end-logic';
+import { isThing, parseRepeatEnd, REPEAT_END_SYSTEM } from '@/engine/repeat-end-logic';
 import { namesWeeks } from '@/memory/moment-words';
 
 // Tuesday 22 December 2026, 19:25.
@@ -150,6 +150,59 @@ describe('a wrong day or time is never set', () => {
     const ask = jest.fn(async () => 'for 3 days');
     const r = await settledRepeat('alarm', q, { do: 'set', time: '06:00', days: 'every day' }, NOW, ask); // prettier-ignore
     expect(r.unsure).toBe('alarm_end');
+  });
+});
+
+describe('a plain repeat is not asked about', () => {
+  // Each look answers by its system prompt; anything else gets "none".
+  const looks = (o: { parts: string; spacing: string; habit?: string; end?: string }) => {
+    const asked: string[] = [];
+    const ask = async (p: string, system: string) => {
+      asked.push(p);
+      return system === REPEAT_PARTS_SYSTEM ? o.parts : system === SPACING_SYSTEM ? o.spacing : system === HABIT_SYSTEM ? (o.habit ?? 'once') : system === REPEAT_END_SYSTEM ? (o.end ?? 'none') : 'none'; // prettier-ignore
+    };
+    return { ask, asked };
+  };
+
+  test('a rule written in the start alone, with every look agreeing', async () => {
+    const q = 'Ricordami ogni mattina alle 7:00 di annaffiare';
+    const args = { what: 'annaffiare', when: 'every morning at 7' };
+    const l = { parts: 'day; morning; clock', spacing: 'every morning' };
+    const ok = await settledRepeat('reminder', q, args, NOW, looks({ ...l, habit: 'every' }).ask);
+    expect(ok).toMatchObject({ repeat: 'daily', when: 'at 7:00am' });
+    expect(ok.unsure).toBeUndefined();
+    expect((await settledRepeat('reminder', q, args, NOW, looks(l).ask)).unsure).toBe('repeat');
+  });
+
+  test('a day of the month in digits, and one said in words, leave none out', async () => {
+    const q = 'El 14 de cada mes a las 10:00 avísame de revisar la caldera';
+    const args = { what: 'revisar la caldera', when: 'El 14 de cada mes a las 10:00' };
+    const l = looks({ parts: 'month 14; 0; clock', spacing: 'on the 14th of every month', habit: 'every' }); // prettier-ignore
+    const r = await settledRepeat('reminder', q, args, NOW, l.ask);
+    expect(r).toMatchObject({ repeat: 'monthly', when: 'on the 14th of every month at 10:00am' });
+    for (const x of ['on the first of every month', 'the twenty-second day of each month'])
+      expect([x, parseSpacing(x)]).toEqual([x, 'every']);
+    expect(parseSpacing('every first Saturday of the month')).toBe('skips');
+  });
+
+  test('neither the thing nor the day it repeats on is its end', async () => {
+    const q = 'Ricordami ogni giovedì alle 10:00 di spolverare';
+    const args = { what: 'spolverare', when: 'giovedì alle 10', repeat: 'weekly' };
+    const l = { parts: 'Thursday; 0; clock', spacing: 'every Thursday' };
+    for (const end of ['giovedì', 'spolverare']) {
+      const r = await settledRepeat('reminder', q, args, NOW, looks({ ...l, end }).ask);
+      expect([end, r.until, r.unsure]).toEqual([end, undefined, undefined]);
+    }
+    expect(isThing({ what: 'read until whenever' }, 'until whenever')).toBe(false);
+  });
+
+  test('how often is read without the end', async () => {
+    const q = 'Przypominaj mi codziennie o 9:00 przez 4 dni o syropie';
+    const args = { what: 'syrop', when: '9:00', repeat: 'daily', until: 'przez 4 dni' };
+    const l = looks({ parts: 'day; 0; clock', spacing: 'every day' });
+    const r = await settledRepeat('reminder', q, args, NOW, l.ask);
+    expect(r.until).toBe('26 December 2026');
+    expect(l.asked.some((p) => p.includes('przez'))).toBe(false);
   });
 });
 
