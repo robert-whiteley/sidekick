@@ -955,9 +955,10 @@ export type Decided = {
    * With [defer]: the tool picked was not yet checked against the message (askedForPick). This
    * runs the decision again with that check, from the passes already asked (only the check and
    * what follows from it reach the model), so its result is the one decideRequest gives without
-   * [defer]. Undefined when nothing was left to check.
+   * [defer]. Undefined when nothing was left to check. [dropped]: the card the check guards has
+   * closed; no further pass is asked for it, and its result means nothing.
    */
-  confirm?: () => Promise<Decided>;
+  confirm?: (dropped?: () => boolean) => Promise<Decided>;
 };
 
 /** How the reply pass is asked: a few tokens, its system prompt kept read in. */
@@ -1054,6 +1055,8 @@ export async function decideRequest(
      * the pick as it stands without the check.
      */
     defer?: boolean;
+    /** What this decides is no longer wanted (confirm, its card closed): no pass is asked. */
+    dropped?: () => boolean;
     /** The passes asked so far for this request (confirm): asked again, each is read from here. */
     memo?: PassMemo;
   } = {},
@@ -1065,6 +1068,7 @@ export async function decideRequest(
   // A check whose prompt this phone has not read in yet reads it now, before it answers: the
   // chat says it is getting ready, not a bare "Thinking…" (Pixel 5, 22 Dec: 17 s before a sum).
   const side: SideAsk = (prompt, o) => {
+    if (opts.dropped?.()) return Promise.reject(new Error('the check is no longer wanted'));
     if (o.system && unread(o.system))
       opts.onGettingReady?.(
         typeof sideReadLeftMs === 'function' ? (sideReadLeftMs(o.system) ?? undefined) : undefined,
@@ -2697,10 +2701,11 @@ export async function decideRequest(
     ...(sight ? { sight } : {}),
     ...(deferred && memo
       ? {
-          confirm: () =>
+          confirm: (dropped?: () => boolean) =>
             decideRequest(question, {
               ...opts,
               defer: false,
+              dropped,
               memo,
               onPick: undefined,
               onGettingReady: undefined,
