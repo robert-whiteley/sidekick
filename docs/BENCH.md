@@ -38,6 +38,32 @@ there. Nothing was built for these. What a person meets: mostly words, the help 
 tool; two offered a wrong setting. One of those, online search off for "no more pictures with the
 answers", is fixed here.
 
+## Days to plan or a way to travel, downloads or the space alone (`plan`, 27 Dec 2026, branch fix/plan-and-space)
+
+Two faults seen on the emulator. Local CPU runs, nine languages; the held-back requests were
+written before any change and scored once. Routing for all; for "both" also the figures in the answer.
+
+| Set                               | open, main | open, branch | held back, main | held back, branch |
+| --------------------------------- | ---------- | ------------ | --------------- | ----------------- |
+| days in a place to plan: answered | 0/14       | 13/14        | 4/12            | 12/12             |
+| travel or a booking: links        | 13/13      | 13/13        | 11/12           | 11/12             |
+| downloads and space: both told    | 0/11       | 10/11        | 0/10            | 9/10              |
+| the space alone: the space part   | 9/10       | 9/10         | 10/10           | 10/10             |
+
+- The bench's own score said 10/10 for the held-back "both". Read by hand, one answer (Spanish)
+  opened with a scam warning from the second look before the figures. Fixed after the score: the
+  app's own downloads carry no such note.
+- The space rows given to every storage question made plain space questions recite the downloads
+  (tried first, dropped); hence a part of its own and one letter after a fill of `storage`.
+- Left: a Spanish "organise me a trip of … days" keeps the links; two Polish storage questions
+  and a Dutch train question are sorted to other tools, as on main. Of the 25 plans, one in
+  Dutch and one in Japanese asked a question back first, and one in English gave steps for making a
+  plan (the sorter answered it directly, as on main).
+- One short pass more for a request sorted to `trip`, and for one filled as `storage`.
+- Counted benches on d13b639 (main's code of 27 Dec, 16:44 UTC, merged): decide 260/297, held out
+  48/59, care words 54/56, as main; fill 538/601; multi 47/53; expect 152/183. The decide score is red
+  only for its timing check (52% over the baseline on one runner).
+
 ## How-to answers, 27 Dec 2026 (branch fix/help-steps)
 
 Of 24 how-to answers read on main, 8 named a button that is not there or denied a feature the app has.

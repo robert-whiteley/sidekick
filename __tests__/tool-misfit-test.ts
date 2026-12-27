@@ -155,7 +155,15 @@ describe('the phone’s own state that needs no permission runs with no card', (
   });
 
   test("the phone's own readings run; other apps' data and an unknown kind ask", () => {
-    for (const what of ['battery', 'storage', 'memory', 'connections', 'sound', 'device'])
+    for (const what of [
+      'battery',
+      'storage',
+      'downloads',
+      'memory',
+      'connections',
+      'sound',
+      'device',
+    ])
       expect(gateFor(riskOf('phone_info', { what }), asks)).toBe('run');
     for (const what of ['apps', 'screen_time', 'clipboard', 'steps', 'other'])
       expect(gateFor(riskOf('phone_info', { what }), asks)).toBe('ask');
