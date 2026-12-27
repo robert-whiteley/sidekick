@@ -82,7 +82,7 @@ jest.mock('@/engine/llm', () => ({
   askLlm: (p: string, i: string | null, t: (x: string) => void, o?: unknown) =>
     mockAskLlm(p, i, t, o),
   askLlmInBackground: jest.fn(async () => ({ text: '' })),
-  answerStopped: () => false,
+  answerStopped: () => mockStopped,
   backgroundPreemptions: () => 0,
   ensureLlm: async () => {},
   llmLoadCount: () => 1,
@@ -92,6 +92,7 @@ jest.mock('@/engine/llm', () => ({
   prepareKept: jest.fn(),
 }));
 jest.mock('@/engine/location', () => ({ answerLocation: (...a: unknown[]) => mockLocation(...a) }));
+let mockStopped = false;
 let mockSearchOn = false;
 let mockArgs: Record<string, unknown> = {};
 const mockFill = jest.fn();
@@ -506,4 +507,29 @@ describe('a request for one thing', () => {
     expect(ctx.chatText).toContain('Noor Haddad');
     expect(ctx.chatEmpty).toBe(false);
   });
+});
+
+// Emulator, 23 Dec 2026: "I stopped" was shown while the request was still being sorted, and the
+// lookup it was sorted as ran on after it.
+it('stopped while it was sorted: the tool it was sorted as does not run', async () => {
+  mockRunTool.mockClear();
+  mockDecide.mockImplementationOnce(async () => {
+    mockStopped = true;
+    return {
+      decision: { kind: 'do', tool: 'weather' },
+      ms: 1,
+      reply: 'weather',
+      follow: false,
+      several: false,
+      cold: false,
+      sorter: 'kept',
+    };
+  });
+  try {
+    const r = await answer('What is the weather in Lund?', null, () => {});
+    expect(r.text).toBe('');
+    expect(mockRunTool).not.toHaveBeenCalled();
+  } finally {
+    mockStopped = false;
+  }
 });
