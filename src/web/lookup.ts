@@ -1,6 +1,13 @@
 import { getNetworkStateAsync } from 'expo-network';
 
-import { askLlmAside, askLlmSide, cancelLlm, ensureLlm, undoLastTurn } from '@/engine/llm';
+import {
+  answerStopped,
+  askLlmAside,
+  askLlmSide,
+  cancelLlm,
+  ensureLlm,
+  undoLastTurn,
+} from '@/engine/llm';
 import { isDictionarySource } from '@/engine/knowledge-packs-logic';
 import { onlineAllowed } from '@/engine/online-access';
 import { mayGoOut } from '@/engine/outward-gate';
@@ -59,6 +66,8 @@ import {
   MODEL_QUERY_MAX_TOKENS,
   type ModelQuery,
   modelQueryPrompt,
+  modelQueryRequest,
+  modelQuerySystem,
   normaliseSearxUrl,
   parseDuckDuckGo,
   parseDuckDuckGoMore,
@@ -512,15 +521,25 @@ async function currentPage(
 export async function queryFromModel(
   question: string,
   knownNames: string[],
-  write: (prompt: string) => Promise<string>,
+  write: (prompt: string, system?: string) => Promise<string>,
   cancel: () => void,
   budgetMs = MODEL_QUERY_BUDGET_MS,
   previous?: Earlier | string,
   today?: Date,
   withWord = false,
+  /**
+   * The instructions are a fixed prompt the phone keeps read in ([write] gets it as its second
+   * argument) and only the request is read; false: one prompt with everything (a pass with no
+   * system prompt of its own: the browser link's).
+   */
+  kept = false,
 ): Promise<ModelQuery | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const gen = write(modelQueryPrompt(question, previous, today, withWord)).then(
+  const gen = (
+    kept
+      ? write(modelQueryRequest(question, previous, today), modelQuerySystem(withWord))
+      : write(modelQueryPrompt(question, previous, today, withWord))
+  ).then(
     (t) => ({ t }),
     () => null,
   );
@@ -543,7 +562,9 @@ const writeAside = (prompt: string) => askLlmAside(prompt, MODEL_QUERY_MAX_TOKEN
  * follow-up pass after the last answer made the idle-only writer fail, so a follow-up was
  * searched by the rules with its question alone), with a short system prompt to read.
  */
-const writeForAnswer = (prompt: string) => askLlmSide(prompt, QUERY_SYSTEM, MODEL_QUERY_MAX_TOKENS);
+// The fixed instructions are kept on disk (diskSystem): loaded, not read with every lookup.
+const writeForAnswer = (prompt: string, system?: string) =>
+  askLlmSide(prompt, system ?? QUERY_SYSTEM, MODEL_QUERY_MAX_TOKENS, !!system);
 export const QUERY_SYSTEM =
   'You write web searches for a phone assistant. Reply with one line only.';
 
@@ -611,6 +632,8 @@ export type LookupDeps = {
   read?: (url: string) => Promise<unknown>;
   /** Drops the chat's last turn (a LOOKUP or SEARCH reply asked with undoable). */
   undoLast?: () => void;
+  /** The answer was stopped (or given up on): nothing more is searched or read for it. */
+  stopped?: () => boolean;
 };
 
 /**
@@ -625,8 +648,8 @@ export async function writeQueryWith(
   write: (prompt: string, system: string, maxTokens: number) => Promise<string>,
 ): Promise<ModelQuery | null> {
   const text = await write(
-    modelQueryPrompt(question, previous, today),
-    QUERY_SYSTEM,
+    modelQueryRequest(question, previous, today),
+    modelQuerySystem(),
     MODEL_QUERY_MAX_TOKENS,
   ).catch(() => '');
   return text ? parseModelQuery(text, names) : null;
@@ -681,6 +704,7 @@ const defaultDeps: LookupDeps = {
       previous,
       new Date(),
       withWord,
+      true,
     );
   },
   packs: {
@@ -696,6 +720,7 @@ const defaultDeps: LookupDeps = {
   undoLast: () => {
     undoLastTurn();
   },
+  stopped: () => answerStopped(),
 };
 
 /**
@@ -902,6 +927,7 @@ export async function askWithLookup<T extends Asked>(
   /** The premise check, started once the search words are written (the model is free then). */
   let premise: Promise<string | null> | undefined;
   const lookup = async (words?: string): Promise<WebSource[]> => {
+    if (deps.stopped?.()) return [];
     const reachable = deps.enabled() && (await deps.online());
     if (!reachable && !local) {
       offline = true;
@@ -920,6 +946,7 @@ export async function askWithLookup<T extends Asked>(
       : await deps
           .writeQuery(question, names, previous, ...(deps.packs?.hasDictionary() ? [true] : []))
           .catch(() => null);
+    if (deps.stopped?.()) return [];
     if (!words) wordsByModel = !!fromModel;
     // The model is free while the search and the page reads wait on the network: the premise
     // check runs then, not in front of the answer.
@@ -968,6 +995,12 @@ export async function askWithLookup<T extends Asked>(
       MAX_SOURCES + web.filter((s) => s.current).length,
     );
     const searchMs = Date.now() - t0 - tWords;
+    if (deps.stopped?.()) return [];
+    // What is happening while the pages are fetched and read: how many were found. Their names
+    // are not shown here: a page may still be set aside before the answer (a rule about which
+    // source may answer for a product), and a name shown would then be one the answer never used.
+    if (found.length && deps.read)
+      onStatus?.(`Found ${found.length} ${found.length === 1 ? 'page' : 'pages'}…`);
     const read = found.length && deps.read ? await readPages(found, question, q, deps.read) : found;
     onStatus?.(
       read.length

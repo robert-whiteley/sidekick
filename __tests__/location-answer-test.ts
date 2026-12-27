@@ -214,4 +214,7 @@ it('a place the model made up for "near me" means where the phone is; a named un
   });
   expect(wordsIn('São Paulo', 'sunrise in sao paulo tomorrow')).toBe(true);
   expect(wordsIn('here', 'was there an earthquake')).toBe(false);
+  // No spaces between words: 京都 stands in the request, 東京 does not.
+  expect(wordsIn('京都', '今夜の京都は寒いですか?')).toBe(true);
+  expect(wordsIn('東京', '今夜の京都は寒いですか?')).toBe(false);
 });

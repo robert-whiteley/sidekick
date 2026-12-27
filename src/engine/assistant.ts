@@ -22,6 +22,7 @@ import {
   beginReadBack,
   draftSummary,
   drafts,
+  holdWaitingDraft,
   planLens,
 } from '@/engine/actions';
 import { readBackOn } from './hands-free';
@@ -80,7 +81,7 @@ import { getSettings, onSettingsChange } from './settings';
 import { forgetShown, recordReply, shown } from './shown-state';
 import { clearChatState, loadChatState, saveChatStart, saveChatState } from '@/memory/chat-state';
 import { currentOs, IPHONE, onIphone, platformText } from './platform-text';
-import { currentLanguage, t } from '@/i18n';
+import { currentLanguage, t, tx } from '@/i18n';
 import type { Shown } from '@/features/ask/chat-logic';
 import { englishName } from '@/i18n/language-logic';
 import {
@@ -137,7 +138,7 @@ import { withDistances } from '@/memory/photo-dates';
 import { photoTextOrNull } from './photo-ocr';
 import { cutOffAnswer } from './cut-off';
 import { cameraPickAnswersChatPhoto, followsChatPhoto } from './chat-photo-follow';
-import { gettingReady as gettingReadyLine, memoryStatus } from './progress';
+import { gettingReady as gettingReadyLine, memoryStatus, THINKING } from './progress';
 import { parkedAnswerData } from './parked-data';
 import { parseLocationQuestion } from './location-logic';
 import { forgottenNote } from '@/integrations/forget-logic';
@@ -875,6 +876,10 @@ function offerOnline(question: string): string {
 export async function answer(...args: Parameters<typeof answerRequest>): Promise<AnswerResult> {
   const [question, photoNow, , opts] = args;
   if (opts?.routed) return answerRequest(...args);
+  // The person spoke while an event counted down: it waits for their OK from here on. Not a part
+  // of a longer request, whose earlier part may have made the event a moment ago.
+  if (!opts?.routine && !opts?.part && !opts?.agentStep && !opts?.inTask && !opts?.callerSaves)
+    holdWaitingDraft();
   // The chat comes first: a task step running now ends before this starts (chat-priority.ts), and
   // the wait says so when it is more than a second. A step of a request is never made to wait.
   // A step of a task (a part run as a request of its own) holds a step slot: it never waits for
@@ -2140,7 +2145,10 @@ async function answerRequest(
     toolData = (await parkedAnswerData(new Date()).catch(() => null)) ?? toolData;
   }
   if (opts?.routed && !opts.fileShape) {
-    const loc = await answerLocation(question, { offRecord }).catch(() => null);
+    const loc = await answerLocation(question, {
+      offRecord,
+      ...(opts.asked ? { asked: opts.asked } : {}),
+    }).catch(() => null);
     // Where the car is: what I told it (facts, notes) and the location track are read together,
     // the newest wins, whichever way the question got here (parked-data.ts).
     const parkedData = loc?.parked ? await parkedAnswerData(new Date()).catch(() => null) : null;
@@ -2435,7 +2443,7 @@ async function answerRequest(
       }
     }
     // The draft waiting in the chat, as it is read back: the sorter is told one waits, and the
-    // draft's own pass reads a reply against these words (decide.ts draftReply).
+    // message is read against these words after the sorter's pick (decide.ts situationOf).
     const openDraft = drafts.latestOpen();
     const draftOpen = !!openDraft;
     // A confirmation card waiting for the user's OK ("Delete 1 reminder…?"): the sorter reads its
@@ -2596,6 +2604,13 @@ async function answerRequest(
             sorter: null,
           };
         });
+    // Stopped, or given up on, while it was sorted: a pick that came through all the same is not
+    // run and not looked up (emulator, 23 Dec: "I stopped" was on the screen as the lookup began).
+    if (answerStopped()) {
+      draft.card?.end();
+      console.log('[ask] stopped while it was sorted');
+      return { text: '', usedPhoto: null, sources: [], ms: Date.now() - requestAt, ttftMs: 0 };
+    }
     const { ms, reply, several, cold, sorter } = sorted;
     let follow = sorted.follow;
     let home = !!sorted.home;
@@ -2671,7 +2686,7 @@ async function answerRequest(
       wasRead ||= !!final.looked;
     };
     // Ready now: the line that said so gives way to the answer's own steps.
-    if (gettingReady || waitAtStart != null) status('Thinking…');
+    if (gettingReady || waitAtStart != null) status(THINKING);
     const mem = decision.kind === 'answer' && decision.memory ? ' memory' : '';
     console.log(
       `[decide] ${decisionLabel(decision)}${mem} (${logWord(reply)})${cold ? ' short prompt' : ''} in ${ms} ms${sorterLabel(sorter)}`,
@@ -2885,6 +2900,9 @@ async function answerRequest(
               recent: fillRecent(recent, !!offeredPrevious, !!decision.previous),
               people,
               ...(decision.needed ? { sure: true } : {}),
+              ...(!photoNow && !opts?.attached && !chatPicture(offRecord)
+                ? { noPicture: true }
+                : {}),
               ...(decision.erase ? { erase: true } : {}),
               ...(decision.moved ? { moved: true } : {}),
               ...(opts?.part && opts.whole ? { whole: opts.whole } : {}),
@@ -2970,6 +2988,7 @@ async function answerRequest(
           const outcome = await runTool(fill.tool, fill.args, question, {
             routine: opts?.routine,
             offRecord,
+            ...(decision.kind === 'do' && decision.care === 'reading' ? { trouble: true } : {}),
             // A search opens only once the check beside its card has read the request.
             ...(checking && SEARCH_TOOLS.has(fill.tool)
               ? { cleared: () => checking.then(() => !vetoed) }
@@ -3302,7 +3321,9 @@ async function answerRequest(
           ? IPHONE.takePhotoFirst
           : liveNow()
             ? 'The live camera has no picture yet. Try again in a moment.'
-            : 'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Live on there, then ask again.',
+            : t(
+                'The live camera is off, so I can’t see anything right now. Tap the camera button to take a photo, or switch Seeing on in Context (top right), then ask again.',
+              ),
       ),
       // iPhone: no live camera (ADR 0006): the chat opens its camera, the shutter sends the question.
       openCamera: (onIphone() && !liveNow()) || undefined,
@@ -3373,7 +3394,7 @@ async function answerRequest(
   // The model loads while the text is read (when it was unloaded: both took seconds, one after the other).
   const modelReady = SidekickNative.llmIsLoaded()
     ? null
-    : (status('Loading the model…'), ensureLlm().catch(() => {})); // a failure is reported by the question itself
+    : (status(tx('Loading the model…')), ensureLlm().catch(() => {})); // a failure is reported by the question itself
   const [ocrText, codes] = await Promise.all([
     photoTextOrNull(image),
     photoNow ? scanCodes(photoNow) : Promise.resolve([]),
@@ -3398,7 +3419,9 @@ async function answerRequest(
               ? bundlePrompt({ mode: 'live', at: [], frames: 1, lines: [] }, Date.now())
               : '')) +
     (other?.line ?? '') +
-    ((lookNow || photoNow) && image ? VIEW_ANSWER_LINE : '') +
+    // Not with the feed's last picture: its open questions ("what was in front of me?") got a "No."
+    // in front of a right answer (recent-view-logic.ts viewLine).
+    ((lookNow || photoNow) && image && !kept?.feed ? VIEW_ANSWER_LINE : '') +
     (image ? PHOTO_CLUES_LINE : '');
   // A question about the app: the guide and the app's state now, written into the answer by
   // the model. The chat so far is in the model's context, so "what more?" carries on.

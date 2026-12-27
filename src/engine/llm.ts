@@ -1,5 +1,6 @@
 import { AppState, Platform } from 'react-native';
 
+import { t } from '@/i18n';
 import SidekickNative from '../../modules/sidekick-native';
 import {
   type BackgroundKind,
@@ -629,6 +630,43 @@ function noteChatRead(start: ChatStart) {
     chatRead = start;
 }
 
+/** Longest one prompt may take to read in before it counts as hung (99 s on an emulator). */
+export const READ_MAX_MS = 5 * 60_000;
+/** When the prompt being read in now began (0: none is), and when the model last did something. */
+let promptReadSince = 0;
+let lastLifeAt = 0;
+
+/** Runs [read], which reads a prompt in: the model is at work until it ends. */
+async function whileReading<T>(read: () => Promise<T>): Promise<T> {
+  promptReadSince = Date.now();
+  try {
+    return await read();
+  } finally {
+    promptReadSince = 0;
+    lastLifeAt = Date.now();
+  }
+}
+
+/** A prompt is being read in now, and not for so long that it must be hung. */
+export const readingPromptIn = (now: number): boolean =>
+  promptReadSince > 0 && now - promptReadSince < READ_MAX_MS;
+
+/**
+ * When the model last showed it was working: now while it reads a prompt in, else when a read or
+ * a pass last ended (or a read that hangs began). The chat gives up on an answer when nothing has
+ * happened for a while (answer-watch.ts), and a question asked right after set-up waits for reads
+ * that can take longer than that on a slow phone.
+ */
+export const lastSignOfLife = (now: number): number =>
+  readingPromptIn(now) ? now : Math.max(lastLifeAt, promptReadSince);
+
+/** Whether a pass with [opts] first reads all of its kept prompt in itself. */
+const readsOwnPrompt = (opts?: GenerateOptions): boolean =>
+  !!opts?.scratch &&
+  !!opts.system &&
+  ((!!opts.cacheSystem && sidePromptState(opts.system) === 'none') ||
+    (!!opts.diskSystem && checkPromptUnread(opts.system)));
+
 /** Whether the request being answered only waits for the person's tap on a card (approvals.ts). */
 let waitingOnTap: () => boolean = () => false;
 /** Prompt reads waiting for their turn ([readTurn]): woken when a card starts to wait. */
@@ -684,9 +722,19 @@ async function readInBackground(steps: Step[]) {
     const [step] = left.splice(i, 1);
     if (step.when && !(await step.when())) continue;
     if (load !== loads || !loaded || !SidekickNative.llmIsLoaded()) return;
+    let early = false;
     await queue
-      .run(true, step.run)
+      .run(true, async () => {
+        // Asked again as it starts: a step queued behind a running read while nobody asked went
+        // in between two passes of a question that came meanwhile, and held it for all of itself.
+        if (foreground.busy && !waitingOnTap()) {
+          early = true;
+          return;
+        }
+        await whileReading(step.run);
+      })
       .catch((e) => console.log(`[llm] prepare failed: ${errorLabel(e)}`));
+    if (early) left.unshift(step);
   }
 }
 
@@ -769,7 +817,7 @@ async function load(onStatus?: (s: string) => void): Promise<LlmLoadResult> {
   const raw = SidekickNative.kvGet(SAVED_KEY);
   const saved = parseChoice(raw, soc, cands);
   if (saved) {
-    onStatus?.('Loading model…');
+    onStatus?.(t('Loading model…'));
     const speeds = saved.tried.map((t) => `${t.backend} ${t.read}/${t.write}`).join(' ');
     console.log(`[llm] saved choice ${saved.backend} (read/s write/s: ${speeds})`);
     return SidekickNative.llmLoad(orderBySaved(cands, saved.backend));
@@ -778,7 +826,7 @@ async function load(onStatus?: (s: string) => void): Promise<LlmLoadResult> {
   const results: Measurement[] = [];
   for (const c of cands) {
     if (!SidekickNative.fileExists(c.modelPath)) continue;
-    onStatus?.(`Testing ${c.backend.toUpperCase()} (first run only)…`);
+    onStatus?.(t('Testing {chip} (first run only)…', { chip: c.backend.toUpperCase() }));
     try {
       await SidekickNative.llmLoad([c]);
       const stats = await SidekickNative.llmGenerate('calibrate', CALIBRATION_PROMPT, null, {
@@ -798,7 +846,7 @@ async function load(onStatus?: (s: string) => void): Promise<LlmLoadResult> {
   SidekickNative.kvSet(SAVED_KEY, JSON.stringify(choiceFrom(results, best, soc, Date.now())));
   const tried = results.map((r) => r.candidate.backend).join(' ');
   console.log(`[llm] chosen ${best.candidate.backend} of ${tried}`);
-  onStatus?.('Loading model…');
+  onStatus?.(t('Loading model…'));
   return SidekickNative.llmLoad(orderBySaved(cands, best.candidate.backend));
 }
 
@@ -906,7 +954,8 @@ export async function askLlm(
     if (pass?.kind && !backgroundPassAllowed(pass.kind)) throw new BackgroundDeferred();
     const t0 = Date.now();
     try {
-      const r = await generateOrReload(prompt, imagePath, onText, opts);
+      const ask = () => generateOrReload(prompt, imagePath, onText, opts);
+      const r = await (!background && readsOwnPrompt(opts) ? whileReading(ask) : ask());
       r.stats = { ...r.stats, queuedMs };
       // Counted before the queue lets the next job in, so that job's check sees this one.
       if (pass) {
@@ -922,6 +971,8 @@ export async function askLlm(
     } catch (e) {
       if (pass) backgroundPassRan(pass.kind ?? 'other', t0, Date.now(), undefined, false);
       throw e;
+    } finally {
+      lastLifeAt = Date.now();
     }
   });
 }
@@ -1090,8 +1141,15 @@ export async function askLlmSide(
   prompt: string,
   system: string,
   maxTokens: number,
+  /** The system prompt is one of the fixed prompts kept on disk (decide.ts CHECK_PROMPTS). */
+  diskSystem = false,
 ): Promise<string> {
-  const { text } = await askLlm(prompt, null, () => {}, { system, maxTokens, scratch: true });
+  const { text } = await askLlm(prompt, null, () => {}, {
+    system,
+    maxTokens,
+    scratch: true,
+    ...(diskSystem ? { diskSystem } : {}),
+  });
   return text;
 }
 

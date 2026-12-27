@@ -55,7 +55,8 @@ export function readIncomingWanted(
 export function newIncoming(threads: MessageThread[], since: number): MessageThread[] {
   const latest = new Map<string, MessageThread>();
   for (const t of threads) {
-    if (t.at <= since) continue;
+    // The phone's own words in place of a text are no one's message to read out.
+    if (t.at <= since || t.hidden) continue;
     const k = `${t.pkg}:${t.conversation || t.sender}`;
     const cur = latest.get(k);
     if (!cur || t.at > cur.at) latest.set(k, t);
