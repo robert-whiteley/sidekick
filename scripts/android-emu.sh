@@ -2171,11 +2171,6 @@ flow_lookup_memory_window() {
     'Who won the last Formula 1 race?' 'How much is a return ticket from York to Hull?' \
     'What was the result of the latest election in Japan?' 'How much is a return ticket from Leeds to Hull?'; do
     i=$((i + 1))
-    # An empty chat has no New chat in its menu: the menu is closed again, or it hides the question box.
-    if tap '^More$' >/dev/null; then
-      if wait_for '^New chat$' 10; then tap '^New chat$' >/dev/null; else A shell input keyevent KEYCODE_BACK; fi
-    fi
-    sleep 3
     w=$(grep -ac 'search window opened' "$LOGS/app.log")
     ask "$q" || return 1
     end=$((SECONDS + 60))
