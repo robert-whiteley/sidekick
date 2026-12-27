@@ -6975,3 +6975,32 @@ pass was asked for 38 of 68 lookups. Not measured on a phone.
 Known limits: a note may be ignored when the source does not name what is true (the city called a
 capital: `f-toronto`, `gf-casablanca`), and a source that names the right author can be read as
 "unsaid" (`gf-quovadis`).
+
+## A pasted list (27 Dec 2026, branch fix/pasted-list)
+
+A message that is only a list of things ("milk", "eggs", "bread", a line each) was sorted as a
+question and answered with a talk about them (phone rows, re-r12). Now code reads the shape and the
+model says in one word what the message is, then what its first and last lines are
+(`src/engine/pasted-list.ts`). Benches `pasted` and `pasted-held`: made-up messages from the
+decision to the things on the card, asked with the app's model on a computer, one run each.
+
+| Set                                                  | Right   | Lists offered | Look-alikes taken for a list |
+| ---------------------------------------------------- | ------- | ------------- | ---------------------------- |
+| held back (36, six languages; scored once, ca2edbf9) | 36/36   | 16/16         | 0 of 20                      |
+| seen while building (113), with main's #670 merged   | 110/113 | 48/51         | 0 of 62                      |
+
+The held-back set was written before the first score. It was scored before main's #670 was merged in
+and not again. Of the three wrong ones in the seen set, two kept a title ("À acheter") as a thing on
+the card and one list of jobs was answered as before.
+
+Tried on the first 83 seen messages: one letter for "a list" or "anything else" took 22 of 46
+look-alikes for a list; one word for the kind of message took 3, all with a request in the first
+line. On all 113, the first and last lines read with the lines beside them let 2 through in three
+runs of three; read alone, none.
+
+Decide, with #670 merged and before #697 and #702: 260/297 (held out 48/59; main 257 to 260). The
+new check was asked in 7 of 1,763 cases and took one, which asks for its things to be put on the
+list. A pasted list costs three short passes more than the sorter; not timed on a phone.
+
+Known limits: things typed on one line with only spaces between them are not seen as a list, nor is a
+list with a question mark in it, nor one sent as a reply to the last exchange.
