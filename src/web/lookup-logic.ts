@@ -609,7 +609,12 @@ export type Earlier = { q: string; a?: string };
 /** How much of the earlier answer the search words see. */
 const EARLIER_ANSWER_CHARS = 200;
 export const MODEL_QUERY_MAX_TOKENS = 28;
-const MODEL_QUERY_WORDS = 8;
+/**
+ * Words kept of the model's search line. It is asked for 8 at most and sometimes writes the
+ * question out instead; cut at 8, that lost its last words, often the very thing asked for ("…at
+ * the top of the" without "standings"; the league's table in German: lookup bench, 27 Dec).
+ */
+const MODEL_QUERY_WORDS = 14;
 
 /**
  * The model's search plan: the words, and where to look. news: it read the question as one about
@@ -698,7 +703,7 @@ export function parseModelQuery(
 
 /**
  * Gemma's reply as search words: first line, no quotes, labels or markdown, known names taken
- * out, at most 8 words. Null when nothing usable is left (then the rule-based query is used).
+ * out, at most MODEL_QUERY_WORDS words. Null when nothing usable is left (then the rule-based query is used).
  */
 export function cleanModelQuery(text: string, knownNames: string[]): string | null {
   const line =
