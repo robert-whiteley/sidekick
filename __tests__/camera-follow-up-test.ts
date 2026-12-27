@@ -141,6 +141,7 @@ jest.mock('@/engine/multi', () => ({
 jest.mock('@/engine/actions', () => ({
   answerReadBack: async () => null,
   autoSend: jest.fn(),
+  holdWaitingDraft: jest.fn(),
   beginReadBack: jest.fn(),
   draftSummary: () => '',
   drafts: { latestOpen: () => null },
@@ -341,6 +342,10 @@ describe('the owner’s sequence: ask, stop the feed, correct with a hint', () =
     mockRunTool.mockResolvedValue({ kind: 'answer', look: true });
     await answer(hint, null, () => {});
     expect(lastImage()).toMatch(/recent-view\/feed-/);
+    // Said to be what was there: "What was in front of me?" got "No. I cannot determine what was in
+    // front of you based on the image alone" from the right picture (Pixel 5, 22 Dec).
+    expect(lastPrompt()).toContain('It is what was in front of me then');
+    expect(lastPrompt()).not.toContain('begin with Yes or No');
   });
 
   it('a feed older than its last seconds is not what it looks at', async () => {
@@ -404,9 +409,8 @@ describe('a photo taken in the app, with Remember photos off', () => {
 });
 
 describe('what is kept (recent-view-logic)', () => {
-  const { keptView, feedTail, pickViewImage, VIEW_MAX, VIEW_LIFE_MS } = jest.requireActual(
-    '@/engine/recent-view-logic',
-  );
+  const { keptView, feedTail, pickViewImage, viewLine, VIEW_MAX, VIEW_LIFE_MS } =
+    jest.requireActual('@/engine/recent-view-logic');
   const f = (at: number, role = 'feed') => ({ at, path: `/v/${role}-${at}.jpg`, role });
 
   it('only a few, only for a while, and never past the retention setting', () => {
@@ -426,6 +430,32 @@ describe('what is kept (recent-view-logic)', () => {
     expect(pickViewImage([f(1), f(2, 'answer'), f(3)])?.at).toBe(2);
     expect(pickViewImage([f(1), f(3)])?.at).toBe(3);
     expect(pickViewImage([])).toBeNull();
+  });
+
+  it('of the feed’s tail the clearest is looked at, not the one taken as the phone was lowered', () => {
+    const now = 100_000;
+    const q = (ago: number, sharp: number, dark = 0.4) => ({ ...f(now - ago), sharp, dark });
+    const frames = [
+      q(6000, 90),
+      q(4000, 300),
+      q(3000, 120),
+      q(2000, 900, 0.95),
+      q(1000, 5),
+      q(0, 6),
+    ];
+    const tail = feedTail(frames, now);
+    expect(tail).toHaveLength(4);
+    expect(tail.map((x: { sharp: number }) => x.sharp)).toEqual([90, 300, 120, 900]);
+    expect(pickViewImage(tail)?.sharp).toBe(300);
+    // An answered picture still wins, however clear the others are.
+    expect(pickViewImage([f(1, 'answer'), q(0, 300)])?.role).toBe('answer');
+  });
+
+  it('a last view that is dark or blurred is said to be, and never a clear or unmeasured one', () => {
+    expect(viewLine({ ...f(1), sharp: 200, dark: 0.95 })).toMatch(/too dark to tell/);
+    expect(viewLine({ ...f(1), sharp: 5, dark: 0.4 })).toMatch(/too blurred to tell/);
+    expect(viewLine({ ...f(1), sharp: 200, dark: 0.4 })).not.toContain('to tell');
+    expect(viewLine(f(1))).not.toContain('to tell');
   });
 });
 
