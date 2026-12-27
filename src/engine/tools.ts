@@ -112,7 +112,12 @@ import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { settledArgs, SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { type ReminderSet, remindersToSet, textToRead } from './reminder-set';
 import { parseReminderRequest, parseWhen, readUntil } from '@/memory/followup-logic';
-import { phoneSettingByCode, settingEnd, settingEndRead } from '@/integrations/setting-end';
+import {
+  phoneSettingByCode,
+  settingEnd,
+  settingEndRead,
+  wontGoBackNote,
+} from '@/integrations/setting-end';
 import { currencyCode } from '@/web/currency-logic';
 import type { WebSource } from '@/web/lookup-logic';
 import {
@@ -145,6 +150,9 @@ import {
   numberNamed,
   TEXT_SYSTEM,
   NUMBER_OF_SYSTEM,
+  OWN_SYSTEM,
+  OWNER_NAME_SYSTEM,
+  STATEMENT_SYSTEM,
   WORDS_SYSTEM,
 } from './carried';
 import { pendingQuestions } from './pending-question';
@@ -326,6 +334,9 @@ const defaultAsk = async (
         system === WORDS_SYSTEM ||
         system === GETS_SYSTEM ||
         system === TEXT_SYSTEM ||
+        system === STATEMENT_SYSTEM ||
+        system === OWN_SYSTEM ||
+        system === OWNER_NAME_SYSTEM ||
         system === THINGS_SYSTEM ||
         system === CLOCK_PARTS_SYSTEM ||
         system === CLOCK_CHECK_SYSTEM ||
@@ -659,7 +670,15 @@ export async function runTool(
   const gate =
     home && !STAND_IN.test(home)
       ? ({ ok: true, request: null } as const)
-      : await gateTool(name, a, ctx, toolByName(name)?.risk, sets);
+      : await gateTool(
+          name,
+          a,
+          name === 'phone_setting' && !ctx.routine
+            ? { ...ctx, note: await endNote(a, question, now, ctx.ask ?? defaultAsk) }
+            : ctx,
+          toolByName(name)?.risk,
+          sets,
+        );
   if (!gate.ok) return { kind: 'reply', text: gate.text };
   // Tapped before the request was read: a declined one does not go out (assistant.ts).
   if (ctx.cleared && !(await ctx.cleared())) return null;
@@ -923,6 +942,8 @@ async function toolOutcome(
         {
           contacts: findContacts,
           kept: keptToSend,
+          facts: async () =>
+            (await savedFacts()).filter((f) => f.status === 'saved').map((f) => f.text),
           told: async (who) =>
             factsWithDetailFor(
               (await savedFacts()).filter((f) => f.status === 'saved').map((f) => f.text),
@@ -1923,6 +1944,22 @@ export async function settingControlAsked(
   if (askedEnd?.key !== key)
     askedEnd = { key, end: settingEndRead(question, now, ask).catch(() => null) };
   return withSettingEnd(c, await askedEnd.end, now);
+}
+
+/**
+ * For a switch only the person can flip (Wi-Fi, Bluetooth), asked for a while: that it will not
+ * go back by itself, on the card. The phone's panel covers the chat, so the same words in the
+ * reply were not seen (emulator, 23 Dec: the hour was dropped without a word).
+ */
+async function endNote(
+  a: Record<string, unknown>,
+  question: string,
+  now: Date,
+  ask: (prompt: string, system: string, maxTokens: number) => Promise<string>,
+): Promise<string | undefined> {
+  const c = await settingControlAsked(a, question, now, ask).catch(() => null);
+  if (c?.type !== 'panel' && c?.type !== 'bluetooth') return undefined;
+  return wontGoBackNote(c.until ?? null) || undefined;
 }
 
 function settingControlNow(a: Record<string, unknown>, question = '', now = new Date()): Control {

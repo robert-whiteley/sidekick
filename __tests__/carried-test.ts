@@ -6,30 +6,41 @@ import {
   CARRIED_SYSTEM,
   GETS_SYSTEM,
   handedTo,
+  NO_OWN,
   NO_WORDS,
   NOT_HELD,
   numberNamed,
+  OWN_SYSTEM,
   parseCarried,
+  parseRoles,
   parseWords,
   settledCarried,
+  STATEMENT_SYSTEM,
   TEXT_SYSTEM,
   NUMBER_OF_SYSTEM,
+  OWNER_NAME_SYSTEM,
   WORDS_SYSTEM,
 } from '../src/engine/carried';
 
 /** The model, by the system prompt it is asked with. */
 const model =
-  (letter: string, whose = '', words = '', pick = '{"items":[]}', text = 'A') =>
+  (letter: string, whose = '', words = '', pick = '{"items":[]}', text = 'A', says = 'N') =>
   async (_p: string, system: string) =>
     system === CARRIED_SYSTEM
       ? letter
       : system === NUMBER_OF_SYSTEM
-        ? whose
-        : system === WORDS_SYSTEM
-          ? words
-          : system === TEXT_SYSTEM
-            ? text
-            : pick;
+        ? whose.startsWith('{')
+          ? whose
+          : JSON.stringify({ gets: 'Cy', whose })
+        : system === OWNER_NAME_SYSTEM
+          ? ''
+          : system === WORDS_SYSTEM
+            ? words
+            : system === TEXT_SYSTEM
+              ? text
+              : system === STATEMENT_SYSTEM
+                ? says
+                : pick;
 
 const people = [
   { name: 'Ada Voss', phones: ['07700 900101'], emails: [] },
@@ -218,11 +229,11 @@ it('words about a photo that is not here are words', async () => {
 
 it('a person is never sent their own number: who gets it is read again, or asked', async () => {
   const q = 'Cy wants Ada’s number, drop it to him';
-  const ask = (gets: string) => async (p: string, system: string) =>
-    system === GETS_SYSTEM ? gets : model('B', 'Ada')(p, system);
+  const ask = (gets: string) => model('B', JSON.stringify({ gets, whose: 'Ada' }));
   const again = await settledCarried('message', q, { to: 'Ada', text: q }, false, ask('Cy'));
   expect(again).toMatchObject({ to: 'Cy', with_contact: 'Ada' });
-  for (const none of ['none', 'Ada']) {
+  // Nobody, the same person, or a name the request does not hold: asked.
+  for (const none of ['', 'Ada', 'Ada Voss', 'Zoe']) {
     const a = await settledCarried('message', q, { to: 'Ada Voss', text: q }, false, ask(none));
     expect(await carriedText('message', q, a, read, ask(none))).toEqual({ reply: ASK_WHO_GETS });
   }
@@ -231,4 +242,57 @@ it('a person is never sent their own number: who gets it is read again, or asked
   const found = { ...read, contacts: async () => [people[0]] };
   expect(await carriedText('message', q, first, found, ask('Cy'))).toEqual({ reply: ASK_WHO_GETS });
   expect(askedField('message', ASK_WHO_GETS)).toBe('to');
+});
+
+it('the sender’s own number: the saved one, asked which of several, or said not to be saved', async () => {
+  const q = 'Pass Cy my number';
+  const base = model('B', JSON.stringify({ gets: 'Cy', whose: 'me' }));
+  const ask = async (p: string, system: string) =>
+    system === OWN_SYSTEM ? (/Saved: "My/.test(p) ? 'Y' : 'N') : base(p, system);
+  const a = await settledCarried('message', q, { to: 'Cy', text: q }, false, ask);
+  expect(a).toMatchObject({ to: 'Cy', carries: 'own' });
+  const other = 'Ada is on 07700 900101';
+  const send = (facts: string[], more = {}) =>
+    carriedText('message', q, { ...a, ...more }, { ...read, facts: async () => facts }, ask);
+  expect(await send(['My number is 07700 900109', other])).toEqual({ text: '07700 900109' });
+  expect(await send(['My cat is 12', other])).toEqual({ reply: NO_OWN });
+  expect(await carriedText('message', q, a, read, ask)).toEqual({ reply: NO_OWN });
+  const two = ['My number is 07700 900109', 'My work number is +44 20 7946 0110'];
+  expect(await send(two)).toMatchObject({ numbers: ['07700 900109', '+44 20 7946 0110'] });
+  expect(await send(two, { with_number: '0110' })).toEqual({ text: '+44 20 7946 0110' });
+});
+
+it('reads both people, and only the word for the sender as the sender', () => {
+  expect(parseRoles('```json\n{"gets":"Cy","whose":"Me"}\n```')).toMatchObject({ own: true });
+  expect(parseRoles('{"gets":"Cy","whose":"Mẹ"}')).toMatchObject({ own: false, whose: 'Mẹ' });
+  expect(parseRoles('Cy')).toEqual({ gets: '', whose: '', own: false });
+});
+
+it('words that already say something are never replaced by the thing they mention', async () => {
+  const q = 'Sag Cy, meine Nummer ist neu';
+  const args = { to: 'Cy', text: 'meine Nummer ist neu' };
+  const { a, r } = await run(q, args, model('A', '', '', '', 'B', 'S'));
+  expect(r).toEqual({ text: args.text });
+  expect(a).not.toHaveProperty('carries');
+  // Not what the request says: the argument step's own words are still doubted.
+  const made = await run('Drop Cy my camping list', { to: 'Cy', text: 'Here you go' }, model('A', '', '', '{"items":[1]}', 'E', 'S')); // prettier-ignore
+  expect(made.r).toEqual({ text: 'rope\nstove' });
+});
+
+it('two readings that name different people ask; two names read as one are told apart', async () => {
+  const q = 'WhatsApp Cy Ada’s number';
+  const reads = (roles: object, alone: string) => async (p: string, system: string) =>
+    system === OWNER_NAME_SYSTEM ? alone : model('B', JSON.stringify(roles))(p, system);
+  const swapped = reads({ gets: 'Ada', whose: 'Cy' }, 'Ada');
+  const a = await settledCarried('message', q, { to: 'Ada', text: q }, false, swapped);
+  expect(await carriedText('message', q, a, read, swapped)).toEqual({ reply: ASK_WHO_GETS });
+  const joined = reads({ gets: 'Cy Ada', whose: 'Cy Ada' }, 'Cy Ada');
+  const b = await settledCarried('message', q, { to: 'Cy Ada', text: q }, false, joined);
+  expect(b).toMatchObject({ to: 'Cy', with_contact: 'Ada' });
+  // A full name with nobody who gets it: asked, never sent to its own owner.
+  const full = 'Send Ada Voss’s number';
+  const one = reads({ gets: 'Ada Voss', whose: 'Ada Voss' }, 'Ada Voss');
+  const c = await settledCarried('message', full, { to: 'Ada Voss', text: full }, false, one);
+  const found = { ...read, contacts: async () => [people[0]] };
+  expect(await carriedText('message', full, c, found, one)).toEqual({ reply: ASK_WHO_GETS });
 });

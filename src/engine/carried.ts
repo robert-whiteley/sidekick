@@ -31,6 +31,9 @@ type Asked = 'Letter' | 'Name' | 'Words';
 export const carriedPrompt = (question: string, asked: Asked = 'Letter') =>
   `Request: ${JSON.stringify(question.slice(0, 400))}\n${asked}:`;
 
+export const rolesPrompt = (question: string) =>
+  `Request: ${JSON.stringify(question.slice(0, 400))}\nJSON:`;
+
 export const textPrompt = (text: string) => `Text: ${JSON.stringify(text.slice(0, 200))}\nLetter:`;
 
 /** The reply without the prompt's own label, which the model often writes again ("Letter: B"). */
@@ -76,13 +79,53 @@ export function parseCarried(reply: string): Carried | null {
   return m ? LETTERS[m[1]] : null;
 }
 
+const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+
 const quoted = (reply: string) =>
   unlabelled(reply)
     .split('\n')[0]
     .trim()
     .replace(/^["'«「“\s]+|["'»」”.\s]+$/gu, '');
 
+/**
+ * Who gets a number and whose it is, read together: apart, each reading named the same person now
+ * and then ("my number" was read as the number of the person who gets it, in every language tried).
+ */
 export const NUMBER_OF_SYSTEM =
+  'Someone, the sender, asks to send a phone number or email address to a person. Reply with JSON only: "gets", the name of the person who gets it, and "whose", the name of the person whose number or address it is, each as written in a contact list. Two names side by side are two people: one gets it, the other is whose it is. When it is the sender’s own number or address (my, mine), "whose" is "me". "gets" and "whose" are never the same person.\n\n' +
+  [
+    ['Give Dana the number of Oskar Lind', 'Dana', 'Oskar Lind'],
+    ['Give Dana my mobile number', 'Dana', 'me'],
+    ['Email Dana Oskar’s contact', 'Dana', 'Oskar'],
+    ['Dana wants Oskar’s email, send it', 'Dana', 'Oskar'],
+    ['Oskar is trying to reach Dana, let him have her number', 'Oskar', 'Dana'],
+    ['Dana hat meine Nummer nicht, gib sie ihr', 'Dana', 'me'],
+    ['Dana sucht die Nummer von Oskar, leite sie weiter', 'Dana', 'Oskar'],
+    ['Passe mon e-mail à Dana', 'Dana', 'me'],
+    ['Pásale a Dana mi teléfono', 'Dana', 'me'],
+    ['Oskar vuole chiamare Dana, dagli il numero', 'Oskar', 'Dana'],
+    ['Przekaż Danie numer Oskara', 'Dana', 'Oskar'],
+    ['ダナに山本さんの番号を送って', 'ダナ', '山本'],
+    ['ダナに私のメールアドレスを教えて', 'ダナ', 'me'],
+  ]
+    .map(([q, gets, whose]) => `${rolesPrompt(q)} ${JSON.stringify({ gets, whose })}`)
+    .join('\n\n');
+
+/** The two people of a reply to [NUMBER_OF_SYSTEM]; a part it does not give is ''. */
+export function parseRoles(reply: string): { gets: string; whose: string; own: boolean } {
+  let o: { gets?: unknown; whose?: unknown } | null = null;
+  try {
+    o = JSON.parse(/\{[^{}]*\}/.exec(reply)?.[0] ?? 'null');
+  } catch {
+    // Unread: nobody.
+  }
+  const whose = str(o?.whose);
+  // Letter for letter: with its accents dropped, a name in another language could be "me".
+  return { gets: str(o?.gets), whose, own: whose.toLowerCase() === 'me' };
+}
+
+/** Whose it is, read alone: a second reading that must name the same person as the first. */
+export const OWNER_NAME_SYSTEM =
   'Someone asks to send a person’s phone number or email address to someone else. Reply with only the name of the person whose number or address it is, as the name is written in a contact list, never the person who gets it.\n\n' +
   [
     ['Give Dana the number of Oskar Lind', 'Oskar Lind'],
@@ -95,6 +138,7 @@ export const NUMBER_OF_SYSTEM =
     .join('\n\n');
 
 export const WHOSE_TOKENS = 16;
+export const ROLES_TOKENS = 40;
 
 export const WORDS_SYSTEM =
   'Someone asks to send a message. Copy from the request only the words the other person is to read, without the instruction and without who gets it. A word for the photo or file itself ("this photo") is part of the instruction. If it gives no such words, reply none.\n\n' +
@@ -154,6 +198,38 @@ export const TEXT_SYSTEM =
     ['もうすぐ着くよ', 'A'],
     ['notatka o podróży', 'E'],
     ['bring the tent', 'A'],
+  ]
+    .map(([t, x]) => `${textPrompt(t)} ${x}`)
+    .join('\n\n');
+
+/**
+ * Whether words of the request already say something by themselves. Asked before the reading above
+ * may put a saved thing in their place: "my address has changed" was sent as the address itself.
+ */
+export const STATEMENT_SYSTEM =
+  'Read a few words. Say with one letter what they are.\n' +
+  'S: a statement, a question, a wish or a request: it says that something is so, happened or is to be done, however short\n' +
+  'N: only the name of a thing, with nothing said about it\n\n' +
+  [
+    ['my keys', 'N'],
+    ['my keys are gone', 'S'],
+    ['the recipe for the soup', 'N'],
+    ['the recipe was great', 'S'],
+    ['Oskar’s email', 'N'],
+    ['Oskar gave me his email', 'S'],
+    ['meine Telefonnummer', 'N'],
+    ['meine Telefonnummer stimmt nicht mehr', 'S'],
+    ['ce dessin', 'N'],
+    ['ton dessin est magnifique', 'S'],
+    ['la dirección del hotel', 'N'],
+    ['no encuentro la dirección', 'S'],
+    ['le chiavi di Oskar', 'N'],
+    ['ho trovato le chiavi', 'S'],
+    ['de foto van gisteren', 'N'],
+    ['numer Oskara', 'N'],
+    ['zmieniłem numer', 'S'],
+    ['買い物メモ', 'N'],
+    ['住所が変わりました', 'S'],
   ]
     .map(([t, x]) => `${textPrompt(t)} ${x}`)
     .join('\n\n');
@@ -220,12 +296,14 @@ export async function handedTo(question: string, ask: Ask): Promise<string | nul
   return readGets(question, ask);
 }
 
+const inRequest = (question: string, name: string) => flat(question).includes(flat(name));
+
 /** The person the request says gets it; null when it names none. */
 async function readGets(question: string, ask: Ask): Promise<string | null> {
   const who = quoted(
     await ask(carriedPrompt(question, 'Name'), GETS_SYSTEM, WHOSE_TOKENS).catch(() => ''),
   );
-  return who && !/^none$/i.test(who) && flat(question).includes(flat(who)) ? who : null;
+  return who && !/^none$/i.test(who) && inRequest(question, who) ? who : null;
 }
 
 /** Whether the name [short] is [full], or the start or surname of it. */
@@ -238,8 +316,6 @@ function isPart(short: string, full: string): boolean {
 /** The argument that holds the words of a [tool] that sends. */
 export const textKey = (tool: string): 'text' | 'body' | null =>
   tool === 'message' ? 'text' : tool === 'email' ? 'body' : null;
-
-const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
 /**
  * [args] of a message or email with what it is to carry settled: `carries` for a number or a thing
@@ -268,6 +344,12 @@ export async function settledCarried(
       : flat(text).length > NAME_CHARS
         ? 'words'
         : parseCarried(await ask(textPrompt(text), TEXT_SYSTEM, CARRIED_TOKENS).catch(() => ''));
+  // Words the request gives, not the argument step's own, that say something by themselves.
+  const says = async (text: string) =>
+    mostlySaid(question, text) &&
+    /^\W*S(?!\p{L})/u.test(
+      unlabelled(await ask(textPrompt(text), STATEMENT_SYSTEM, CARRIED_TOKENS).catch(() => '')),
+    );
   let what = parseCarried(
     await ask(carriedPrompt(question), CARRIED_SYSTEM, CARRIED_TOKENS).catch(() => ''),
   );
@@ -294,7 +376,8 @@ export async function settledCarried(
     const is = said && wordsOf(said).length <= NAME_WORDS ? await read(said) : null;
     // With no photo here, four words or more about one are what the request was read as: words.
     const about = is === 'file' && !sent && wordsOf(said!).length > 3;
-    if (is && is !== 'words' && !about) what = is;
+    // Words the request gives that already say something stay as they are.
+    if (is && is !== 'words' && !about && !(await says(said!))) what = is;
   } else if (
     what === 'held' &&
     said &&
@@ -307,22 +390,33 @@ export async function settledCarried(
   if (what === 'file' && !sent && (!args.attach || args.attach === 'this')) what = 'held';
   switch (what) {
     case 'contact': {
-      const reply = await ask(
-        carriedPrompt(question, 'Name'),
-        NUMBER_OF_SYSTEM,
-        WHOSE_TOKENS,
-      ).catch(() => '');
-      const whose = quoted(reply) || str(named);
-      if (!isPart(whose, str(args.to))) return { ...rest, carries: 'contact', with_contact: whose };
-      // Their own number is never what a person is sent: who gets it is read once more, and
-      // with no other name the app asks (carriedText).
-      const gets = await readGets(question, ask);
-      return {
+      const { gets, whose, own } = parseRoles(
+        await ask(rolesPrompt(question), NUMBER_OF_SYSTEM, ROLES_TOKENS).catch(() => ''),
+      );
+      if (own) return { ...rest, carries: 'own' };
+      const alone = quoted(
+        await ask(carriedPrompt(question, 'Name'), OWNER_NAME_SYSTEM, WHOSE_TOKENS).catch(() => ''),
+      );
+      const contact = (of: string, to: unknown): Args => ({
         ...rest,
         carries: 'contact',
-        with_contact: whose,
-        to: gets && !isPart(whose, gets) ? gets : '',
-      };
+        with_contact: of,
+        to,
+      });
+      const of = whose || alone || str(named);
+      // The two readings name different people: one would get the wrong number, so it is asked.
+      if (whose && alone && !isPart(whose, alone) && !isPart(alone, whose))
+        return contact(alone, '');
+      if (!isPart(of, str(args.to))) return contact(of, args.to);
+      // Their own number is never what a person is sent: the two were read together, and with
+      // no other name for who gets it the app asks (carriedText).
+      if (gets && !isPart(of, gets) && !isPart(gets, of) && inRequest(question, gets))
+        return contact(of, gets);
+      // Two names side by side read as one person: the first gets the number of the second. A
+      // real full name is caught later, as the contact found has both (carriedText).
+      const two = of.split(/\s+/);
+      if (two.length === 2 && inRequest(question, of)) return contact(two[1], two[0]);
+      return contact(of, '');
     }
     case 'held': {
       const { attach: _none, ...plain } = rest;
@@ -354,11 +448,16 @@ export type CarriedReaders = {
   contacts: (name: string) => Promise<{ name: string; phones: string[]; emails: string[] }[]>;
   /** What the person told Sidekick to remember that gives a number for this name or role. */
   told?: (name: string) => Promise<string[]>;
+  /** What the person told Sidekick to remember, as saved: their own number is among it. */
+  facts?: () => Promise<string[]>;
   /** What the app holds that a message can carry, each with a word for what it is. */
   kept: () => Promise<Kept[]>;
 };
 
 export type CarriedText = { text: string } | { reply: string; numbers?: string[] };
+
+export const NO_OWN =
+  'I don’t have your own number or email address saved, so there is nothing to send yet. Tell me “remember my number is …” and ask again.';
 
 export const ASK_WHO_GETS = 'Who should get that number?';
 
@@ -376,6 +475,46 @@ export function numberNamed(details: string[], reply: string): string | null {
   return hits.length === 1 ? hits[0] : null;
 }
 
+export const ownPrompt = (question: string, fact: string) =>
+  `Request: ${JSON.stringify(question.slice(0, 400))}\nSaved: ${JSON.stringify(fact.slice(0, 200))}\nLetter:`;
+
+/** Another person's saved number must never go out as the sender's own: each one is read alone. */
+export const OWN_SYSTEM =
+  'The sender asks to send their own phone number or email address to someone. One line the sender saved is given. Say with one letter whether it gives what is to be sent.\n' +
+  'Y: it gives the sender’s own number or address, of the kind asked for\n' +
+  'N: it is the number or address of somebody else, of a place or a company, a code or a date, or of the other kind\n\n' +
+  [
+    ['Give Dana my mobile number', 'My mobile is 020 7946 0991', 'Y'],
+    ['Give Dana my mobile number', 'Oskar’s mobile is 020 7946 0992', 'N'],
+    ['Give Dana my mobile number', 'My dentist is on 020 7946 0993', 'N'],
+    ['Give Dana my mobile number', 'My email is lind@post', 'N'],
+    ['Passe mon e-mail à Dana', 'My email is lind@post', 'Y'],
+    ['Pásale a Dana mi teléfono', 'Mi número es el 020 7946 0991', 'Y'],
+    ['Pásale a Dana mi teléfono', 'El fontanero: 020 7946 0994', 'N'],
+    ['Dana hat meine Nummer nicht, gib sie ihr', 'Meine Kundennummer ist 7946 0995', 'N'],
+    ['Dana hat meine Nummer nicht, gib sie ihr', 'My phone number is 020 7946 0991', 'Y'],
+  ]
+    .map(([q, f, x]) => `${ownPrompt(q, f)} ${x}`)
+    .join('\n\n');
+
+/** The phone numbers (six digits or more) and email addresses in a saved line. */
+const detailsIn = (text: string): string[] =>
+  (text.match(/[^\s<>()]+@[^\s<>()]+[\p{L}\p{N}]|\+?\d[\d ()-]{4,}\d/gu) ?? []).filter(
+    (d) => d.includes('@') || d.replace(/\D/g, '').length >= 6,
+  );
+
+/** The sender's own numbers or addresses, as saved, of the kind [question] asks for. */
+async function ownDetails(question: string, facts: string[], ask: Ask): Promise<string[]> {
+  const out: string[] = [];
+  for (const fact of facts) {
+    const details = detailsIn(fact);
+    if (!details.length) continue;
+    const said = await ask(ownPrompt(question, fact), OWN_SYSTEM, CARRIED_TOKENS).catch(() => '');
+    if (/^\W*Y(?!\p{L})/u.test(unlabelled(said))) out.push(...details);
+  }
+  return [...new Set(out)];
+}
+
 /** The text a settled call sends, or what the person is told or asked instead of a draft. */
 export async function carriedText(
   tool: string,
@@ -386,6 +525,14 @@ export async function carriedText(
 ): Promise<CarriedText> {
   const text = str(args[textKey(tool) ?? 'text']);
   if (args.carries === 'nothing') return { reply: NO_WORDS };
+  if (args.carries === 'own') {
+    const own = await ownDetails(question, (await read.facts?.().catch(() => [])) ?? [], ask);
+    if (!own.length) return { reply: NO_OWN };
+    const one = own.length === 1 ? own[0] : numberNamed(own, str(args.with_number));
+    return one
+      ? { text: one }
+      : { reply: `You have ${own.length} saved: ${own.join(', ')}. Which one should I send?`, numbers: own }; // prettier-ignore
+  }
   // A contact named by the argument step and no letter read: the number is still what goes.
   if (args.carries === 'contact' || (!args.carries && str(args.with_contact))) {
     let who = str(args.with_contact);
