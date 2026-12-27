@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { AccessibilityInfo } from 'react-native';
 
 import { offerNewChat } from '@/engine/new-chat';
@@ -6,6 +6,9 @@ import { AskScreen } from '@/features/ask/AskScreen';
 
 const mockAnswer = jest.fn();
 const mockStop = jest.fn();
+const mockOver = jest.fn();
+let mockLife: () => number = () => 0;
+let mockReading = false;
 const mockShared = jest.fn();
 const mockListeners: Record<string, (e: Record<string, unknown>) => void> = {};
 
@@ -38,7 +41,9 @@ jest.mock('@/engine/llm', () => ({
   ensureLlm: async () => ({ backend: 'cpu' }),
   cancelLlm: jest.fn(),
   stopAnswer: () => mockStop(),
-  answerOver: jest.fn(),
+  answerOver: () => mockOver(),
+  lastSignOfLife: () => mockLife(),
+  readingPromptIn: () => mockReading,
   holdBackground: jest.fn(),
   releaseBackground: jest.fn(),
   holdSideReads: jest.fn(),
@@ -281,7 +286,7 @@ test('a double tap on Send asks once: no second turn with the same words', async
   await doubleTapSend();
   expect(await screen.findByText('A red car.')).toBeTruthy();
   await act(async () => {});
-  expect(mockAnswer).toHaveBeenCalledTimes(1);
+  expect(mockAnswer.mock.calls.length).toBe(1);
   expect(screen.getAllByText('what colour is it?')).toHaveLength(1);
   expect(screen.getAllByText('A red car.')).toHaveLength(1);
 });
@@ -305,7 +310,7 @@ test('a double tap on Send while answering queues the message once', async () =>
   await act(async () => finish());
   expect(await screen.findByText('A red car.')).toBeTruthy();
   await act(async () => {});
-  expect(mockAnswer).toHaveBeenCalledTimes(2);
+  expect(mockAnswer.mock.calls.length).toBe(2);
   expect(mockAnswer.mock.calls[1][0]).toBe('second question');
   expect(screen.getAllByText('second question')).toHaveLength(1);
 });
@@ -371,5 +376,82 @@ describe('where the chat opens', () => {
     await screen.findByText('Level 2, by the lift.');
     expect(screen.queryByLabelText('Earlier conversation')).toBeNull();
     expect(screen.queryByLabelText('Scroll to the latest message')).toBeNull();
+  });
+});
+
+describe('an answer that takes too long (emulator, 23 Dec 2026)', () => {
+  const pending: { end: (text: string) => void; status: (l: string) => void }[] = [];
+  const ok = (text: string) => ({ text, usedPhoto: null, sources: [], ms: 1, ttftMs: 1 });
+  beforeEach(() => {
+    jest.useFakeTimers();
+    pending.length = 0;
+    mockLife = () => 0;
+    mockReading = false;
+    mockAnswer.mockImplementation(
+      (_q: string, _p: unknown, _t: unknown, o: { onStatus: (l: string) => void }) =>
+        new Promise((resolve) =>
+          pending.push({ end: (text) => resolve(ok(text)), status: o.onStatus }),
+        ),
+    );
+  });
+  afterEach(async () => {
+    // Taken down on the fake clock it ran on.
+    await cleanup();
+    jest.useRealTimers();
+  });
+  const pass = (ms: number) => act(async () => jest.advanceTimersByTimeAsync(ms));
+  const ask = async (text: string) => {
+    await send(text);
+    await pass(10);
+  };
+  const open = async () => {
+    await render(<AskScreen />);
+    await screen.findByText('Level 2, by the lift.');
+    await pass(2000);
+  };
+
+  test('prompts still being read in: it says it is getting ready and waits', async () => {
+    mockLife = () => Date.now();
+    mockReading = true;
+    await open();
+    await ask('longest river in Europe?');
+    await pass(170_000);
+    expect(screen.queryByText(/took too long on this phone/)).toBeNull();
+    expect(screen.getByText(/Getting ready/)).toBeTruthy();
+    mockReading = false;
+    await act(async () => pending[0].end('The Volga.'));
+    await pass(10);
+    expect(screen.getByText('The Volga.')).toBeTruthy();
+  });
+
+  test('given up on: it stays stopped until it has really ended, and only then is the next asked', async () => {
+    await open();
+    await ask('longest river in Europe?');
+    mockStop.mockClear();
+    mockOver.mockClear();
+    await pass(125_000);
+    expect(screen.getByText(/took too long on this phone/)).toBeTruthy();
+    expect(mockStop).toHaveBeenCalled();
+    expect(mockOver).not.toHaveBeenCalled();
+    // The next question waits for the old one to end: it must not wake it up.
+    await ask('and in Asia?');
+    expect(mockAnswer.mock.calls.length).toBe(1);
+    expect(mockOver).not.toHaveBeenCalled();
+    await act(async () => pending[0].end(''));
+    await pass(1500);
+    expect(mockOver).toHaveBeenCalled();
+    expect(mockAnswer.mock.calls.length).toBe(2);
+    await act(async () => pending[1].end('The Yangtze.'));
+    await pass(10);
+    expect(screen.getByText('The Yangtze.')).toBeTruthy();
+  });
+
+  test('one that never ends does not hold the next question for good', async () => {
+    await open();
+    await ask('longest river in Europe?');
+    await pass(125_000);
+    await ask('and in Asia?');
+    await pass(40_000);
+    expect(mockAnswer.mock.calls.length).toBe(2);
   });
 });
