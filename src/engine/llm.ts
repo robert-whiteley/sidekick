@@ -112,6 +112,12 @@ type Step = {
   run: () => Promise<unknown>;
   side: boolean;
   /**
+   * A check's prompt, read ahead for some later request: never while a message is being typed or
+   * answered, nor while a card waits for its tap (the next message comes then). It can't be cut
+   * short, and a question asked meanwhile waited for all of it (Pixel 5, 27 Dec: 7.8 s).
+   */
+  check?: boolean;
+  /**
    * Waited for before the step is queued (false: the step is dropped): a wait inside [run] would
    * hold the model's queue, and with it every question, for as long as it lasts.
    */
@@ -445,15 +451,26 @@ function checksRead(): Set<string> {
   }
 }
 
-function noteCheckRead(system: string) {
+/** The note beside a prompt's own: read a second time, after its saved state was pushed out. */
+const againId = (system: string) => `${promptId(system)}+`;
+
+/**
+ * Whether [system] was read ahead twice and its saved state is gone again: this phone has no room
+ * for it, and reading it at every start only pushes out another (a question waits behind each
+ * read). The pass that needs it reads it.
+ */
+const noRoomFor = (system: string) => checksRead().has(againId(system));
+
+function noteCheckRead(system: string, ahead = false) {
   try {
     const ids = checksRead();
-    if (ids.has(promptId(system))) return;
-    ids.add(promptId(system));
+    const id = ids.has(promptId(system)) && ahead ? againId(system) : promptId(system);
+    if (ids.has(id)) return;
+    ids.add(id);
     // The newest few dozen: prompts of older versions drop out.
     SidekickNative.kvSet(
       CHECKS_READ_KEY,
-      JSON.stringify({ model: checksModel(), ids: [...ids].slice(-48) }),
+      JSON.stringify({ model: checksModel(), ids: [...ids].slice(-128) }),
     );
   } catch {
     // Not noted: it is read or loaded once more at the next start.
@@ -485,20 +502,23 @@ export function checkPromptUnread(system: string): boolean {
 }
 
 /**
- * The check prompts not read in yet, as background reads; after the last one the kept prompts
- * and the chat's start are read in again (each from its saved state): the phone keeps a few
- * prompts in memory, least recently used out, and these reads may have pushed those out.
+ * The check prompts not read in yet, as background reads that keep nothing in memory
+ * (llmReadToDisk). On a build without it they go through the phone's few kept prompts, least
+ * recently used out, so after the last one the kept prompts and the chat's start are read in again.
  */
 function checkSteps(first = false): Step[] {
-  const aside = SidekickNative.llmPrepareAside;
-  if (!savesCheckPrompts() || !aside || !checksSource) return [];
+  const toDisk = SidekickNative.llmReadToDisk;
+  const read = toDisk ?? SidekickNative.llmPrepareAside;
+  if (!savesCheckPrompts() || !read || !checksSource) return [];
   let prompts: string[];
   try {
     // [first]: only the first of them (the crisis check's), read right behind the sorter's
     // prompt: a message from a person at risk asks the sorter and then that check, and its
     // reply waits for nothing else (Pixel 5, 22 Dec: a support reply at 61 s after a start).
-    prompts = (first ? checksSource().slice(0, 1) : checksSource()).filter((p) =>
-      checkPromptUnread(p),
+    // It is read ahead at every start it is not saved, whatever the room.
+    const all = checksSource();
+    prompts = (first ? all.slice(0, 1) : all).filter(
+      (p, i) => checkPromptUnread(p) && (i === 0 || !noRoomFor(p)),
     );
   } catch (e) {
     console.log(`[llm] check prompts unavailable: ${errorLabel(e)}`);
@@ -508,18 +528,19 @@ function checkSteps(first = false): Step[] {
   const load = loads;
   const steps: Step[] = prompts.map((system, i) => ({
     side: true,
+    check: true,
     run: async () => {
       if (!checkPromptUnread(system)) return true;
       const t0 = Date.now();
-      const ok = await aside.call(SidekickNative, system);
-      if (ok && load === loads) noteCheckRead(system);
+      const ok = await read.call(SidekickNative, system);
+      if (ok && load === loads) noteCheckRead(system, true);
       console.log(
         `[llm] check prompt ${i + 1}/${prompts.length} (${system.length} chars) ${ok ? 'read in and saved' : 'skipped'} in ${Date.now() - t0} ms`,
       );
       return ok;
     },
   }));
-  return first ? steps : [...steps, ...keptSteps(), ...chatSteps(chatStartNow)];
+  return first || toDisk ? steps : [...steps, ...keptSteps(), ...chatSteps(chatStartNow)];
 }
 
 /** Reads the kept side prompts in, in the background (a prompt already kept costs nothing). */
@@ -675,11 +696,14 @@ const tapWaiters = new Set<() => void>();
 
 /**
  * How the model's queue learns that a request only waits for a tap (set by the assistant:
- * approvals.ts approvalWaiting). Returns what to call when a card starts to wait.
+ * a card is up and nothing more is asked of the model beside it). Returns what to call when that
+ * may have become so.
  */
 export function setWaitingOnTap(probe: () => boolean): () => void {
   waitingOnTap = probe;
-  return () => [...tapWaiters].forEach((wake) => wake());
+  return () => {
+    if (waitingOnTap()) [...tapWaiters].forEach((wake) => wake());
+  };
 }
 
 /**
@@ -701,6 +725,10 @@ function readTurn(): Promise<void> {
   });
 }
 
+/** Whether [s] waits for a message being typed or answered to be over ([Step.check], [Step.side]). */
+const heldBack = (s: Step): boolean =>
+  s.check ? asking.busy || foreground.busy : s.side && !!SHORT_PROMPT_WHEN_COLD && asking.busy;
+
 /**
  * Runs [steps] one after another as background model jobs, each only once nothing is being
  * answered (the foreground gate) or the request only waits for a tap ([readTurn]), so a question
@@ -715,9 +743,10 @@ async function readInBackground(steps: Step[]) {
   while (left.length) {
     await readTurn();
     if (load !== loads || !loaded || !SidekickNative.llmIsLoaded()) return;
-    const i = left.findIndex((s) => !s.side || !SHORT_PROMPT_WHEN_COLD || !asking.busy);
+    const i = left.findIndex((s) => !heldBack(s));
     if (i < 0) {
       await asking.idle();
+      if (left.every((s) => s.check)) await foreground.idle();
       continue;
     }
     const [step] = left.splice(i, 1);
@@ -728,7 +757,7 @@ async function readInBackground(steps: Step[]) {
       .run(true, async () => {
         // Asked again as it starts: a step queued behind a running read while nobody asked went
         // in between two passes of a question that came meanwhile, and held it for all of itself.
-        if (foreground.busy && !waitingOnTap()) {
+        if ((foreground.busy && !waitingOnTap()) || heldBack(step)) {
           early = true;
           return;
         }

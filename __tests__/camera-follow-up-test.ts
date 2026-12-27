@@ -22,9 +22,15 @@ const mockSplit = jest.fn(async (q: string) => ({ parts: [q], ms: 0, reply: '1' 
 const mockRemember = jest.fn(async (..._a: unknown[]) => 7);
 const mockSaveChat = jest.fn();
 const mockRunTool = jest.fn();
+const mockFill = jest.fn(async (_q: string, tool: string) => ({
+  offered: [tool],
+  tool,
+  args: {} as Record<string, unknown>,
+  ms: 0,
+}));
 const mockLocation = jest.fn();
 const mockOffer = jest.fn((_id: string, _q: string) => 'Tap Approve below to turn it on.');
-const mockRecall = jest.fn(async (_q: string) => ({
+const mockRecall = jest.fn(async (_q: string, _look?: object) => ({
   promptPart: '',
   images: [],
   refs: [],
@@ -126,7 +132,7 @@ jest.mock('@/engine/speech-clip', () => ({
   usedSpeechClip: async () => null,
 }));
 jest.mock('@/engine/tools', () => ({
-  fillTool: async (_q: string, tool: string) => ({ offered: [tool], tool, args: {}, ms: 0 }),
+  fillTool: (q: string, tool: string) => mockFill(q, tool),
   resolveTimeWithModel: async () => null,
   runTool: (...a: unknown[]) => mockRunTool(...a),
 }));
@@ -165,7 +171,9 @@ jest.mock('@/memory/followups', () => ({ addFollowup: jest.fn(), listFollowups: 
 jest.mock('@/memory/frames', () => ({ latestFramePaths: (n: number) => mockFrames.slice(-n) }));
 jest.mock('@/memory/media-files', () => ({ keptFile: (p: string | null) => p }));
 jest.mock('@/memory/people', () => ({ personPromptContext: async () => '' }));
-jest.mock('@/memory/recall', () => ({ recallContext: (q: string) => mockRecall(q) }));
+jest.mock('@/memory/recall', () => ({
+  recallContext: (q: string, look: object) => mockRecall(q, look),
+}));
 jest.mock('@/memory/store', () => ({
   deleteMoment: jest.fn(),
   latestPhoto: async () => mockLastPhoto,
@@ -253,6 +261,29 @@ function stopFeedWithout(files: string[]) {
   files.forEach((p) => mockFiles.add(p));
   stopFeed();
 }
+
+it('a live look has no arguments: what it was about is filled in when its picture is asked for', async () => {
+  mockLive = true;
+  mockFrames = FEED;
+  FEED.forEach((p) => mockFiles.add(p));
+  const first = 'What does the notice on this gate mean?';
+  sortedAs('look_now');
+  mockRunTool.mockResolvedValue({ kind: 'answer', look: { earlier: false } });
+  await answer(first, null, () => {});
+  expect(lastImage()).toBe('/cam/f3.jpg');
+  expect(mockFill.mock.calls.filter(([, tool]) => tool === 'look')).toEqual([]);
+
+  mockFill.mockImplementation(async (_q, tool) => ({
+    offered: [tool],
+    tool,
+    args: { thing: 'notice' },
+    ms: 0,
+  }));
+  mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
+  await answer('Show me the image of it', null, () => {});
+  expect(mockFill).toHaveBeenLastCalledWith(first, 'look');
+  expect(mockRecall.mock.calls.at(-1)![1]).toMatchObject({ thing: 'notice', earlier: true });
+});
 
 describe('the owner’s sequence: ask, stop the feed, correct with a hint', () => {
   it('the follow-up looks at the same picture again with the hint, from the app’s own storage', async () => {

@@ -1,0 +1,121 @@
+/**
+ * A question about what is in front of the open camera is looked at without the look tool's
+ * arguments (look-now-logic.ts, decide.ts); one about the past keeps them. The words are made up.
+ */
+import { decideRequest } from '@/engine/decide';
+import { fillCall } from '@/engine/fill-call';
+import { LOOK_NOW_SYSTEM, lookNowPrompt, namesTime, parseLookNow } from '@/engine/look-now-logic';
+
+let mockSorter = 'look';
+let mockWhen = 'B';
+let mockReply = 'B';
+const mockAsk = jest.fn(async (prompt: string, system: string) => {
+  if (system.includes('say, with one letter, when a message is about')) return { text: mockWhen };
+  if (system.startsWith('You check the choice')) return { text: 'A' };
+  if (/^You (sort|are)/.test(system)) return { text: mockSorter };
+  return { text: prompt.includes('replied') ? mockReply : 'B' };
+});
+jest.mock('@/engine/llm', () => ({
+  askLlm: (p: string, _i: null, _t: unknown, o: { system: string }) => mockAsk(p, o.system),
+  sidePromptCold: () => false,
+  sidePromptState: () => 'kept',
+}));
+
+type Opts = NonNullable<Parameters<typeof decideRequest>[1]>;
+const live: Opts = { device: { cameraOn: true } };
+const asked = () => mockAsk.mock.calls.filter(([, s]) => s === LOOK_NOW_SYSTEM).length;
+const pick = async (question: string, opts: Opts = live, when = 'B', sorter = 'look') => {
+  mockAsk.mockClear();
+  mockWhen = when;
+  mockSorter = sorter;
+  return (await decideRequest(question, opts)).decision;
+};
+
+describe('a look with the camera on', () => {
+  test.each(['Is this jug cracked?', 'Ist dieser Krug kaputt?', 'この瓶は割れてる？'])(
+    'about now (%s): the live look, which has no arguments to fill',
+    async (q) => {
+      expect(await pick(q)).toEqual({ kind: 'do', tool: 'look_now' });
+      expect(asked()).toBe(1);
+      const ask = jest.fn(async () => '');
+      expect(await fillCall(q, 'look_now', { ask })).toMatchObject({ args: {}, ms: 0 });
+      expect(ask).not.toHaveBeenCalled();
+    },
+  );
+  test.each(['A', '', 'C', 'look'])('anything but a clear now (%p) is filled', async (when) => {
+    expect(await pick('Who knocked over the jug?', live, when)).toEqual({ kind: 'do', tool: 'look' }); // prettier-ignore
+  });
+  test.each(['How many jugs were sold this morning?', 'Wie viele Krüge standen gestern hier?'])(
+    'a time in the request (%s): filled without asking',
+    async (q) => {
+      expect(await pick(q)).toEqual({ kind: 'do', tool: 'look' });
+      expect(asked()).toBe(0);
+    },
+  );
+  test('one part of a request, or a reply to the exchange before, is filled', async () => {
+    expect(await pick('Is this jug cracked?', { ...live, part: true })).toMatchObject({ tool: 'look' }); // prettier-ignore
+    mockReply = 'A';
+    const previous = { q: 'Which jugs did I pass?', a: 'Two brown ones.' };
+    expect(await pick('And the blue one?', { ...live, previous })).toMatchObject({ tool: 'look' });
+    mockReply = 'B';
+    expect(asked()).toBe(0);
+  });
+  test('any other pick is not asked about', async () => {
+    expect(await pick('Set a timer for the jug', live, 'B', 'timer')).toMatchObject({ tool: 'timer' }); // prettier-ignore
+    expect(asked()).toBe(0);
+  });
+});
+
+test('with no camera open the pick stays a look at what was kept', async () => {
+  await pick('Is this jug cracked?', {});
+  expect(asked()).toBe(0);
+});
+
+test('only a clear B is now, and a long question is cut', () => {
+  expect(['B', ' B.', '"B"', 'Ｂ'].map(parseLookNow)).toEqual([true, true, true, true]);
+  expect(['', 'A', 'BA', 'both', 'C'].some(parseLookNow)).toBe(false);
+  expect(lookNowPrompt('x'.repeat(900)).length).toBeLessThan(400);
+});
+
+test("a time is known in each of the app's languages", () => {
+  const now = new Date(2026, 10, 28, 10, 0);
+  for (const said of [
+    'yesterday',
+    'gestern',
+    'ayer',
+    'hier',
+    'ieri',
+    '昨日',
+    'gisteren',
+    'wczoraj',
+    'ontem',
+    'vor fünf Minuten',
+    'hace diez minutos',
+    'at 15:00',
+  ])
+    // prettier-ignore
+    expect([said, namesTime(`X ${said} Y?`, now)]).toEqual([said, true]);
+  for (const q of ['Is this jug cracked?', 'Ist dieser Krug kaputt?', 'この瓶は割れてる？'])
+    expect([q, namesTime(q, now)]).toEqual([q, false]);
+});
+
+describe("a look's time copied from the prompt's clock", () => {
+  const now = new Date(2026, 10, 28, 10, 0);
+  const fill = async (question: string, replies: string[]) => {
+    const ask = jest.fn(async () => replies.shift() ?? '');
+    return { g: await fillCall(question, 'look', { now, ask }), asks: ask.mock.calls.length };
+  };
+  const copied = '{"thing":"jug","earlier":true,"when":"Sat Nov 28 2026 10:00"}';
+  test('is left out with no second pass when the request names no time', async () => {
+    const { g, asks } = await fill('Who knocked over the jug?', [copied]);
+    expect(asks).toBe(1);
+    expect(g?.args).toEqual({ thing: 'jug', earlier: true });
+    expect(g?.retry).toBeUndefined();
+  });
+  test('is asked again when the request names one', async () => {
+    const right = '{"thing":"jug","earlier":true,"when":"yesterday"}';
+    const { g, asks } = await fill('Who knocked over the jug yesterday?', [copied, right]);
+    expect(asks).toBe(2);
+    expect(g?.args).toMatchObject({ when: 'yesterday' });
+  });
+});

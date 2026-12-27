@@ -40,6 +40,7 @@ import {
 } from '@/engine/care-logic';
 import type { DeviceState } from '@/engine/device-tools-logic';
 import { askLlm } from '@/engine/llm';
+import { PASTED_LINE_SYSTEM, PASTED_SYSTEM } from '@/engine/pasted-list';
 import { captionsContext } from '@/engine/captions-logic';
 import { SITUATION_SYSTEM } from '@/engine/situation-logic';
 import { viewLine } from '@/memory/photo-text';
@@ -2395,6 +2396,8 @@ function passKind(system: string): string {
     [NEED_SYSTEM, 'need'],
     [HARM_SYSTEM, 'harm'],
     [KEPT_SYSTEM, 'kept'],
+    [PASTED_SYSTEM, 'pasted'],
+    [PASTED_LINE_SYSTEM, 'pasted-line'],
     [DELETE_SYSTEM, 'delete'],
     [CARD_SYSTEM, 'card'],
     [SITUATION_SYSTEM, 'situation'],

@@ -634,7 +634,8 @@ test.each([
   mockAsk.mockRejectedValueOnce(new Error(said)).mockResolvedValueOnce({ text: 'look' });
   const r = await decideRequest('what does the sign say', { device: { cameraOn: true } as never });
   expect(r.decision).toEqual({ kind: 'do', tool: 'look' });
-  expect(mockAsk).toHaveBeenCalledTimes(2);
+  const sorts = mockAsk.mock.calls.filter((c) => (c[3] as { pass?: string }).pass === 'sorter');
+  expect(sorts).toHaveLength(2);
 });
 
 test('another failure of the sorter still fails (the caller answers plainly and logs it)', async () => {
