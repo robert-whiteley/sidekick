@@ -65,6 +65,10 @@ test('read incoming: off by default; headphones or car; newest per chat', () => 
   expect(incomingSpeech(thread({ text: 'x'.repeat(400) })).length).toBeLessThan(340);
 });
 
+test('the phone’s own words for a text it hides are not read aloud', () => {
+  expect(newIncoming([thread({ at: 150, sender: '', conversation: '', hidden: true })], 100)).toEqual([]); // prettier-ignore
+});
+
 test('briefing: due once a day after its time; calendar + digest', () => {
   const now = new Date(2026, 10, 25, 9, 0);
   expect(briefingDue(now, 8 * 60, null)).toBe(true);

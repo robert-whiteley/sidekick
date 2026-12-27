@@ -50,9 +50,19 @@ import {
   withoutClock,
 } from './clock-half-logic';
 import { type Notifying, type ScopeNote, settledNotifications } from './notification-scope-logic';
+import {
+  CALLER_FILLED,
+  CALLER_SYSTEM,
+  CALLER_TOKENS,
+  callerArgs,
+  callerPrompt,
+  mayBeCallerCall,
+  parseCaller,
+} from './caller-pick-logic';
 import { settledSetting, settledWhose, strayDelete } from './setting-fill-logic';
 import { settledWhen } from './spoken-when';
 import { settingNamedIn } from './settings-registry';
+import { withoutSpecWords } from './spec-words';
 import { isWholeInstruction, WHOLE_TEXT_ERROR } from '@/integrations/translate';
 import {
   fillAsk,
@@ -92,6 +102,11 @@ export type ToolPick = {
   reply?: string;
   /** Why the arguments were asked for a second time ([retryLabel]); absent when they were not. */
   retry?: string;
+  /**
+   * Another tool's call, settled by a reading of the request itself (caller-pick-logic.ts): it
+   * takes the pick's place, and the pick's own check is not asked for it (assistant.ts).
+   */
+  settled?: true;
   ms: number;
 };
 
@@ -281,7 +296,27 @@ export async function fillCall(
   ctx: FillContext,
 ): Promise<ToolPick | null> {
   const g = await filledCall(question, tool, ctx);
-  if (!g?.tool || g.error) return g;
+  if (!g) return g;
+  if (CALLER_FILLED.has(tool)) {
+    // The ringer made silent, or a call to nobody the phone knows, may be a request about Sidekick
+    // saying callers' names (caller-pick-logic.ts): read once more before it goes any further.
+    const to = typeof g.args.to === 'string' ? g.args.to.trim() : '';
+    const known = to && ctx.contacts ? (await ctx.contacts(to).catch(() => 1)) > 0 : undefined;
+    const names = mayBeCallerCall(tool, g, known)
+      ? parseCaller(
+          await ctx.ask(callerPrompt(question), CALLER_SYSTEM, CALLER_TOKENS).catch(() => ''),
+        )
+      : null;
+    if (names)
+      return {
+        offered: [...g.offered, 'app_setting'],
+        tool: 'app_setting',
+        args: callerArgs(names),
+        settled: true,
+        ms: g.ms,
+      };
+  }
+  if (!g.tool || g.error) return g;
   // A delete of the phone's own data that ended at an unrelated act (setting-fill-logic.ts).
   const said = await strayDelete(question, g.tool, g.args ?? {}, ctx.ask, ctx.moved);
   return said
@@ -321,7 +356,9 @@ async function filledCall(
       p,
       system,
       fillTokens(tool),
-      ctx.onArgs ? (t) => ctx.onArgs?.(partialArgs(t)) : undefined,
+      ctx.onArgs
+        ? (t) => ctx.onArgs?.(withoutSpecWords(spec, partialArgs(t), question))
+        : undefined,
     ).catch(() => '');
     const call = parseFillReply(reply, tool);
     if (!call) return { reply, error: 'unparsed' };
@@ -329,6 +366,8 @@ async function filledCall(
     // Asking whether it can: the help tool answers. For the help tool itself the call is the answer
     // (its arguments, the setting or the topic, are what the filling is for).
     if (call.tool === 'help' && tool !== 'help') return { reply, args: {}, asksCan: true };
+    // The tool's own words for an argument copied as its value: no value (spec-words.ts).
+    call.args = withoutSpecWords(spec, call.args, question);
     // A setting change filled with no setting while the request names one by its name, as
     // Settings shows it in any of the app's languages: the name settles it (emulator, 21 Dec:
     // "Turn on online lookup" filled twice with no setting, and the request was answered as chat,

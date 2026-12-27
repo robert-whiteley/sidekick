@@ -14,6 +14,8 @@ import {
   moveEventTo,
   planDeleteEvents,
   changeOpenDraft,
+  LEFT_WAITING,
+  saidOfDraft,
   planIntent,
   planTelephony,
   readCalendar,
@@ -52,6 +54,7 @@ import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
 import { asksNextAlarm, fitCall, ROUTE_MARKS } from './tool-fit-logic';
 import { dayNamed, fillCall, type FillContext, type ToolPick } from './fill-call';
+import { CALLER_SYSTEM } from './caller-pick-logic';
 import {
   deceptiveCall,
   OUTWARD_DECLINED,
@@ -123,7 +126,12 @@ import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { settledArgs, SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { type ReminderSet, remindersToSet, textToRead } from './reminder-set';
 import { parseReminderRequest, parseWhen, readUntil } from '@/memory/followup-logic';
-import { phoneSettingByCode, settingEnd, settingEndRead } from '@/integrations/setting-end';
+import {
+  phoneSettingByCode,
+  settingEnd,
+  settingEndRead,
+  wontGoBackNote,
+} from '@/integrations/setting-end';
 import { currencyCode } from '@/web/currency-logic';
 import { onlyTime } from '@/memory/moment-words';
 import { weatherPhrase } from '@/web/weather-logic';
@@ -332,6 +340,7 @@ const defaultAsk = async (
         system === THINGS_SYSTEM ||
         system === CLOCK_PARTS_SYSTEM ||
         system === CLOCK_CHECK_SYSTEM ||
+        system === CALLER_SYSTEM ||
         system === SPOKEN_TIME_SYSTEM ||
         system === RECEIVED_SYSTEM ||
         system === PLACE_NAME_SYSTEM ||
@@ -664,7 +673,15 @@ export async function runTool(
   const gate =
     home && !STAND_IN.test(home)
       ? ({ ok: true, request: null } as const)
-      : await gateTool(name, a, ctx, toolByName(name)?.risk, sets);
+      : await gateTool(
+          name,
+          a,
+          name === 'phone_setting' && !ctx.routine
+            ? { ...ctx, note: await endNote(a, question, now, ctx.ask ?? defaultAsk) }
+            : ctx,
+          toolByName(name)?.risk,
+          sets,
+        );
   if (!gate.ok) return { kind: 'reply', text: gate.text };
   // Tapped before the request was read: a declined one does not go out (assistant.ts).
   if (ctx.cleared && !(await ctx.cleared())) return null;
@@ -1140,16 +1157,20 @@ async function toolOutcome(
           .map((k) => [k, str(d[k]).trim()])
           .filter(([, v]) => v),
       );
+      if (d.do !== 'change' && d.do !== 'send') return intent({ type: 'cancelIt' });
+      if (d.do === 'change' && ctx.routine) return null;
+      // A refusal filled as a send or a change does neither (actions.ts saidOfDraft).
+      const said = await saidOfDraft(question);
+      if (said === 'not') return { kind: 'plan', plan: { kind: 'reply', text: LEFT_WAITING } };
       if (d.do === 'change') {
-        if (ctx.routine) return null;
         // The half of the day goes with a clock said, never alone.
         if (change.time && str(d.ampm).trim()) change.ampm = str(d.ampm).trim();
         // Said as a send, and the draft already says so: it is sent as it is.
         const plan = await changeOpenDraft(change, now, d.sent === true);
         if (plan) return { kind: 'plan', plan };
-        return intent({ type: 'sendIt' });
       }
-      return intent(d.do === 'send' ? { type: 'sendIt' } : { type: 'cancelIt' });
+      if (said !== 'send') return { kind: 'plan', plan: { kind: 'reply', text: LEFT_WAITING } };
+      return intent({ type: 'sendIt' });
     }
     case 'card': {
       // The confirmation card waiting (continue-request.ts): yes is its button, no is Cancel.
@@ -1933,6 +1954,22 @@ export async function settingControlAsked(
   if (askedEnd?.key !== key)
     askedEnd = { key, end: settingEndRead(question, now, ask).catch(() => null) };
   return withSettingEnd(c, await askedEnd.end, now);
+}
+
+/**
+ * For a switch only the person can flip (Wi-Fi, Bluetooth), asked for a while: that it will not
+ * go back by itself, on the card. The phone's panel covers the chat, so the same words in the
+ * reply were not seen (emulator, 23 Dec: the hour was dropped without a word).
+ */
+async function endNote(
+  a: Record<string, unknown>,
+  question: string,
+  now: Date,
+  ask: (prompt: string, system: string, maxTokens: number) => Promise<string>,
+): Promise<string | undefined> {
+  const c = await settingControlAsked(a, question, now, ask).catch(() => null);
+  if (c?.type !== 'panel' && c?.type !== 'bluetooth') return undefined;
+  return wontGoBackNote(c.until ?? null) || undefined;
 }
 
 function settingControlNow(a: Record<string, unknown>, question = '', now = new Date()): Control {
