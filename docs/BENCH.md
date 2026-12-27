@@ -3,6 +3,30 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## A snooze is a snooze, 27 Dec 2026 (branch fix/snooze-ends)
+
+A request to put all notifications off became a reminder, a routine, an alarm or a moved event, and
+one app was swapped for another that is on the phone. `bench=snooze`, run 52122188979 (ab682c4).
+The held-back requests (`PUT_OFF_HELD`, `NOT_PUT_OFF_HELD`, `APP_NAMES_HELD` in
+`bench/llm/snooze-held.ts`) were scored once, there; seen now.
+
+| Set                                                         | held back | seen |
+| ----------------------------------------------------------- | --------- | ---- |
+| put all of them off, 13 languages                           | 12/14     | 7/11 |
+| alarms, reminders and events near it: no notifications tool | 8/8       |      |
+| an app that is not on the phone stays that app              | 10/10     |      |
+| an app named in another language, matched to the phone's    | 8/10      |      |
+
+- The two held misses ask which notifications; nothing is set up. Of the four seen misses, one is a
+  timer ("snooze the Clock app for 10 minutes"), one lists the calendar, one tells the summary and one
+  answers in words. They pass or fail with the state of the chat: asked in a fresh one, two of the
+  four were right.
+- One of the eight near ones ("Ring me up in 35 minutes") is answered in words: no reminder is set.
+- The older sets against #671's run (51345139155): one app 30/33 (29), all of them 12/17 (13), held
+  back 13/28, 17/34 and 9/18 (the same), one app as all 0 (0).
+- Counted benches: decide 257/297 with held out 49/59 (main 259, 48/59), fill 537/601 (537). Care
+  words 54/56, as main. The decide score is red only for its timing check on a slow runner, as main's.
+
 ## A delete changes no setting, and access is read twice, 23 Dec 2026 (branch fix/settings-routing)
 
 On the emulator a request to delete the call history switched Sidekick's access to it off: a change
