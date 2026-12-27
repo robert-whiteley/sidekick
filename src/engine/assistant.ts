@@ -164,6 +164,7 @@ import { repeatLabel } from '@/memory/repeat-logic';
 import { personPromptContext } from '@/memory/people';
 import { queueOnline } from '@/engine/online-queue';
 import { answerAboutLinks, answerPastedTable } from './shared-doc';
+import { type DockedGist, FROM_FILE } from './docked-logic';
 import { type Attachment, pastedTable } from './shared-doc-logic';
 import { urlsIn } from '@/web/link-logic';
 import { askWithLookup, type WebSource } from '@/web/lookup';
@@ -221,6 +222,7 @@ import {
   languageRead,
   nameIn,
   claimOf,
+  aboutDocked,
   claimVerdict,
   sorterWaitMs,
   privateHome,
@@ -419,6 +421,11 @@ export type AnswerResult = {
    * answers about the attached file itself (shared-doc.ts answerShared).
    */
   notTool?: boolean;
+  /**
+   * With [notTool]: the question has nothing to do with the attached file (docked-logic.ts).
+   * [answer] then asks it again as if none were attached; no caller sees this.
+   */
+  elsewhere?: boolean;
   /**
    * With [notTool]: the model asked for a file made from the attachment (save_as): the caller
    * writes its content from the attached file and makes it (attached-file.ts).
@@ -771,6 +778,7 @@ export function forgetConversation() {
   forgetShown();
   prepareChat({ system: answerSystem(), turns: [] });
   lastExchange = undefined;
+  askedOfFile = null;
   lastUsedPicture = false;
   lastLookThing = '';
   lastLookAsked = '';
@@ -959,7 +967,17 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   // After a declined request it is held: read before anything goes out for it (letGo).
   const gate = beginGate(question, !opts?.routine);
   try {
-    const r = await answerRequest(...args);
+    let r = await answerRequest(...args);
+    // Nothing to do with the attached file: sorted and answered as it would be without it (its
+    // follow-ups, a sum, a look-up). The file stays attached.
+    if (r.elsewhere)
+      r = await answerRequest(args[0], args[1], args[2], {
+        ...opts,
+        attached: undefined,
+        fileMatches: undefined,
+        fileGist: undefined,
+      });
+    else if (r.notTool) askedOfFile = { q: question, seq: recordSeq };
     return keptResult(
       await keepToolReply(gate.barred || gate.held ? withNoWayOut(r) : r, question, opts),
       question,
@@ -976,6 +994,13 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
       notices.post({ key: 'online-once', kind: 'info', text: ONLINE_ONCE_LINE, fadeMs: 8000 });
   }
 }
+
+/**
+ * The last question answered from the attached file, and the count of the chat's records then: the
+ * file's answers are not turns of the chat, so while nothing was recorded since, this was the last
+ * thing said ("and who signs it?").
+ */
+let askedOfFile: { q: string; seq: number } | null = null;
 
 /** A declined request's result with every offer to go out taken off it: links, a search, sources. */
 const withNoWayOut = (r: AnswerResult): AnswerResult => ({
@@ -1616,6 +1641,11 @@ async function answerRequest(
      * for a question answered from memory while the file is attached (shared-doc-logic.ts).
      */
     fileMatches?: (question: string) => string;
+    /**
+     * With [attached]: a little of the file to read a question against (shared-doc-logic.ts
+     * fileGist). Without it every question is about the file.
+     */
+    fileGist?: (question: string) => DockedGist | null;
     /** The attached file itself, if it is kept: what "send this" attaches (share.ts). */
     attachedFile?: { path: string; name: string };
     /**
@@ -3215,17 +3245,36 @@ async function answerRequest(
       return supportAnswer();
     if (locked) return done(UNLOCK_FIRST);
     if (opts?.attached) {
-      // The model sorted the request as my own life, not the file ("Where did I park?" with a
-      // story still docked, Pixel): this one is answered as it would be without a file, and the
-      // file stays attached, whatever route a question takes, until it is removed or a new chat
-      // starts. Letting it go lost it for good on one wrong sort: "When is Priya mentioned?"
-      // about a shared video was sorted as memory and the next three questions about the video had
-      // no video (video_files W2 to W5, 8 Dec 2026). Anything else is about the file: a question
-      // about its text can read like a general one (sent to the web: emulator h2h F01, F02).
-      const away = !opts.attachedNow && decision.kind === 'answer' && !!decision.memory;
-      if (!away) {
+      // A question about the file's text can read like a general one to the sorter (sent to the web:
+      // emulator h2h F01, F02) or like one about my own life, so its word alone never takes a
+      // question away from the file. The model reads it beside the file's own words
+      // (docked-logic.ts): nothing to do with the file, it is answered as it would be without one
+      // (Pixel 5, 27 Dec, N2: sixteen general questions answered from a PDF). No clear word: about
+      // the file, but for one sorted as my own life ("Where did I park?" with a story docked),
+      // which gets the file's matches beside the notes. The file stays attached, whatever route a
+      // question takes, until it is removed or a new chat starts: letting it go on one wrong sort
+      // left the next three questions about a video with no video (video_files W2 to W5, 8 Dec).
+      const mine = decision.kind === 'answer' && !!decision.memory;
+      const gist = opts.attachedNow ? null : (opts.fileGist?.(question) ?? null);
+      let about: boolean | null = null;
+      if (gist) {
+        const before =
+          askedOfFile?.seq === recordSeq
+            ? { q: askedOfFile.q, a: FROM_FILE }
+            : last && chatNow.idleFor(Date.now()) < IDLE_COMPACT_MS
+              ? last
+              : undefined;
+        about = await aboutDocked(question, gist, before).catch(() => null);
+        if (answerStopped()) return { text: '', usedPhoto: null, sources: [], ms: 0, ttftMs: 0 };
+      }
+      const fromFile = { text: '', usedPhoto: null, sources: [], ms: 0, ttftMs: 0, notTool: true };
+      if (about === false && !mine) {
+        console.log(`[decide] nothing to do with the attached file: answered without it`);
+        return { ...fromFile, elsewhere: true };
+      }
+      if (opts.attachedNow || !mine || about) {
         console.log(`[decide] about the attached file`);
-        return { text: '', usedPhoto: null, sources: [], ms: 0, ttftMs: 0, notTool: true };
+        return fromFile;
       }
       console.log(
         `[decide] about my own life: answered with the file's matches, the file stays attached`,
