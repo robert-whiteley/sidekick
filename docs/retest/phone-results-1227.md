@@ -362,3 +362,32 @@ made-up one.
 
 - Looked at, then deleted: the partial folder export (4,130 files) and three export zips on the phone, the test screenshot and empty folder, and the two export zips on the laptop. Kept: the encrypted backup (phone and laptop). Also kept on the laptop: the two app-data safety copies taken before installs (unencrypted), and the models and replay videos pulled before "Delete everything".
 - The restore brought back the daily test reminder "Water the test fern" (07:00). Found: typing "Cancel my reminder to water the test fern" drew a "Change your to-do list" card with the whole sentence as its title (tapped Cancel). The To-dos screen offers only Edit on it, no delete; its title had a stray "Every"; "Done" moves it to the next day, and emptying the time field did not end the repeat. It is now a plain to-do with no alarm set (alarm list checked).
+
+### 3. New voice chat build (main 3e3ac255, run 52179317694)
+
+Installed with `adb install -r`, data kept.
+
+**Voice rows Q1-Q9 (fix-voice-chat-queue.md): not run, blocked.** "Delete everything" had removed the app's
+microphone permission. Tapping Voice chat showed Android's "record audio?" prompt, and the input guard
+refused the tap on it (Sidekick not in front). It was not tapped or granted another way. To run them: someone
+allows the microphone for Sidekick Replay on the phone, then Q1-Q9. Sound was on for under 2 minutes and
+nothing was played. The prompt came up again later, during a typed question (cause not shown).
+
+**Time to the first word, typed** (spoken answers off; warm phone, thermal status 1):
+
+| Question                         | Send to first answer token                     | Note                                   |
+| -------------------------------- | ---------------------------------------------- | -------------------------------------- |
+| What's the capital of Peru?      | 29.3 s                                         | photo indexing running                 |
+| How many minutes are in an hour? | 40.3 s                                         | photo indexing running                 |
+| Which month comes after May?     | no answer in text; date tool, `days_until`     | 41 s to its arguments                  |
+| What's the capital of Japan?     | 32.7 s                                         | 3 photos indexed during it             |
+| How many days are in a week?     | **wrong**: "Today is Sunday 27 December 2026." | routed to the date tool, 13.5 s        |
+| What colour is a ripe banana?    | 11.7 s                                         | no indexing: six passes of about 1.7 s |
+
+**FAIL** against the about 6 to 9 s the retest doc expects of a first spoken question (these are typed).
+After the restore the app re-indexes the photos one at a time (about 5 s each, still going 25 minutes
+later), and questions asked meanwhile wait for it, up to about 20 s at one step.
+
+End state: phone on Do Not Disturb total silence, media volume 0, spoken answers, Listen, voice chat and
+seeing off, app left in the background, no Sidekick alarm; laptop muted at 30%; phone lock released. The
+microphone permission is still not granted.
