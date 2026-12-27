@@ -7,6 +7,7 @@ const table: Record<string, string> = {
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'Dat heb ik niet gedaan: er is niets ingesteld, verstuurd of gewijzigd. Probeer het anders te zeggen.',
   'Nothing was set, sent or changed.': 'Er is niets ingesteld, verstuurd of gewijzigd.',
+  'About the answer before:': 'Over het antwoord hiervoor:',
   'Correction: your camera’s memory has pictures, and I didn’t look at them for this answer. Ask what the camera saw and I will.':
     'Correctie: het camerageheugen bevat beelden en ik heb ze voor dit antwoord niet bekeken. Vraag wat de camera heeft gezien, dan kijk ik.',
   'Correction: I didn’t do that. Nothing was set, sent or changed.':
@@ -203,8 +204,8 @@ const table: Record<string, string> = {
   'Next version': 'Volgende versie',
   'No encrypted backups in Google Drive yet. Backups made before a passphrase was set can’t be restored in the app.':
     'Nog geen versleutelde back-ups in Google Drive. Back-ups van voordat er een wachtwoordzin was, kunnen niet in de app worden hersteld.',
-  'Not in it: the AI models (they download again), video, pictures you edited, receipt sheets, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
-    'Zit er niet in: de AI-modellen (die worden opnieuw gedownload), video, foto’s die je bewerkte, bonnenlijsten, aanmeldingen, de locatiegeschiedenis en de plaatsen die je een naam gaf (een herinnering vermeldt nog wel waar die is gemaakt), en de mappen die je koos voor Zoeken op de telefoon (kies ze opnieuw na het herstellen).',
+  'Not in it: the AI models (they download again), video, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
+    'Zit er niet in: de AI-modellen (die worden opnieuw gedownload), video, aanmeldingen, de locatiegeschiedenis en de plaatsen die je een naam gaf (een herinnering vermeldt nog wel waar die is gemaakt), en de mappen die je koos voor Zoeken op de telefoon (kies ze opnieuw na het herstellen).',
   'Not now': 'Niet nu',
   'Not on iPhone yet.': 'Nog niet op iPhone.',
   Note: 'Notitie',

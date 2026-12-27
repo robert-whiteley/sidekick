@@ -6,6 +6,7 @@ const table: Record<string, string> = {
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'Nie zostało to zrobione: nic nie zostało ustawione, wysłane ani zmienione. Spróbuj powiedzieć to inaczej.',
   'Nothing was set, sent or changed.': 'Nic nie zostało ustawione, wysłane ani zmienione.',
+  'About the answer before:': 'Co do poprzedniej odpowiedzi:',
   'Correction: your camera’s memory has pictures, and I didn’t look at them for this answer. Ask what the camera saw and I will.':
     'Sprostowanie: w pamięci kamery są zdjęcia, ale nie zostały sprawdzone przy tej odpowiedzi. Zapytaj, co widziała kamera, a zostaną sprawdzone.',
   'Correction: I didn’t do that. Nothing was set, sent or changed.':
@@ -200,8 +201,8 @@ const table: Record<string, string> = {
   'Next version': 'Następna wersja',
   'No encrypted backups in Google Drive yet. Backups made before a passphrase was set can’t be restored in the app.':
     'Na Dysku Google nie ma jeszcze zaszyfrowanych kopii. Kopii zrobionych przed ustawieniem hasła nie da się przywrócić w aplikacji.',
-  'Not in it: the AI models (they download again), video, pictures you edited, receipt sheets, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
-    'Nie zawiera: modeli AI (pobiorą się ponownie), wideo, edytowanych przez Ciebie obrazów, arkuszy z paragonami, logowań, historii lokalizacji ani nazwanych przez Ciebie miejsc (wspomnienie nadal mówi, gdzie powstało), ani folderów wybranych do wyszukiwania w telefonie (wybierz je ponownie po przywróceniu).',
+  'Not in it: the AI models (they download again), video, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
+    'Nie zawiera: modeli AI (pobiorą się ponownie), wideo, logowań, historii lokalizacji ani nazwanych przez Ciebie miejsc (wspomnienie nadal mówi, gdzie powstało), ani folderów wybranych do wyszukiwania w telefonie (wybierz je ponownie po przywróceniu).',
   'Not now': 'Nie teraz',
   'Not on iPhone yet.': 'Jeszcze nie na iPhonie.',
   Note: 'Notatka',

@@ -322,7 +322,7 @@ describe('deleting', () => {
     await confirmDelete('DELETE');
     expect(deleteRange).toHaveBeenCalledWith(a, b);
     deleteRange.mockClear();
-    expect(await appSettingTool({ do: 'set', setting: 'delete_range' })).toMatch(/how far back/);
+    expect(await appSettingTool({ do: 'set', setting: 'delete_range' })).toMatch(/how far back/i);
     expect(pendingDelete()).toBeNull();
   });
 

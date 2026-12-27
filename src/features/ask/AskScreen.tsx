@@ -155,6 +155,7 @@ import { captionsOn } from '@/engine/captions-state';
 import { READ_BACK_REPLY_MS } from '@/engine/readback-logic';
 import { opensReplyWindow, replyWindowLabel } from '@/engine/reply-window';
 import { getSettings, onSettingsChange, updateSettings } from '@/engine/settings';
+import { LateCorrections } from '@/engine/late-correction';
 import { isSupportReply } from '@/engine/support-reply';
 import { answerGiven, noteCutAnswer } from '@/engine/last-answer';
 import { StreamingSpeaker } from '@/engine/speaker';
@@ -593,6 +594,13 @@ export function AskScreen({
   const shootingRef = useRef(false);
   const scroll = useRef<ScrollViewInstance>(null);
   const speaker = useRef<StreamingSpeaker | null>(null);
+  /** Corrections of answers already spoken, said as well (late-correction.ts). */
+  const lateRef = useRef(new LateCorrections());
+  const sayLateRef = useRef((line: string) => {
+    const late = new StreamingSpeaker(true);
+    speaker.current = late;
+    late.finish(line);
+  });
   /** The answer being read out now, and the finished one waiting behind it (Android). */
   const readingRef = useRef<ReadOut | null>(null);
   const heldRef = useRef<ReadOut | null>(null);
@@ -1375,6 +1383,9 @@ export function AskScreen({
           awaitingVoiceRef.current = false;
           releaseBackground();
         }
+        // A correction that came while the answer was still being spoken (late-correction.ts).
+        const owedLine = lateRef.current.take(t('About the answer before:'));
+        if (owedLine) sayLateRef.current(owedLine);
         // Read back: the countdown starts now, and the mic listens for "yes / no / change it"
         // (with Listen on, its follow-up window hears the answer instead).
         const rb = readBackRef.current;
@@ -2681,6 +2692,23 @@ export function AskScreen({
         STOP_WAIT_MS,
       );
       if (!passesEnded) console.log(`[ask] background passes still ending; asking anyway`);
+      // What was said aloud is put right aloud too; for a Shortcut waiting, in its answer.
+      const correctAloud = (line: string) => {
+        lateRef.current.add(line, {
+          of: replyId,
+          heard: speak,
+          // While an answer is read out, or waits to be (it would take that one's place), it is said
+          // at the voice's end.
+          busy: busyRef.current || !!readingRef.current || !!speaker.current?.held,
+          say: sayLateRef.current,
+        });
+        // Still waiting there: not read yet.
+        if (replyTo && SidekickNative.kvGet(answerKey(replyTo.token)) != null)
+          SidekickNative.kvSet(
+            answerKey(replyTo.token),
+            `${line}\n\n${written}`.slice(0, MAX_ANSWER_CHARS),
+          );
+      };
       // What a bubble shows is kept with its saved exchange (shown-keep.ts), so it is there after
       // the screen is made again or the app was closed. What comes before the answer is saved
       // waits for it.
@@ -2741,12 +2769,15 @@ export function AskScreen({
           }
         },
         // The answer said something was done and no tool did it: the correction goes under it.
-        onCorrected: (text: string) => {
+        onCorrected: (text: string, line: string) => {
           correctedText = text;
           if (shownFinal) setMessages((m) => patchMessage(m, replyId, { text }));
+          correctAloud(line);
         },
-        onPartCorrected: (i: number, text: string) =>
-          setMessages((m) => patchMessage(m, partId(i), { text })),
+        onPartCorrected: (i: number, text: string, line: string) => {
+          setMessages((m) => patchMessage(m, partId(i), { text }));
+          correctAloud(line);
+        },
         onPart: (i: number, of: number, question: string) => {
           inParts = true;
           const id = partId(i);
@@ -3054,7 +3085,7 @@ export function AskScreen({
         setProgress('');
         return;
       }
-      written = r.text;
+      written = correctedText ?? r.text;
       // A file behind a pasted link (a spreadsheet, a recording, a video) carries on as the
       // chat's attachment, like the same file attached.
       if (r.attach && !att) {
@@ -3100,12 +3131,16 @@ export function AskScreen({
         }
       } else
         sp.finish(
-          r.parts
-            ? `${saidBefore}${skippedText(r.parts)}`.trimEnd()
-            : // A self-evident action typed or tapped is not read out; one asked aloud is.
-              r.quiet && !voiced
-              ? ''
-              : (card?.text ?? r.text),
+          lateRef.current.withOwed(
+            r.parts
+              ? `${saidBefore}${skippedText(r.parts)}`.trimEnd()
+              : // A self-evident action typed or tapped is not read out; one asked aloud is.
+                r.quiet && !voiced
+                ? ''
+                : (card?.text ?? r.text),
+            replyId,
+            t('About the answer before:'),
+          ),
         );
       // What is said next is taken as a reply, with no wake word (reply-window.ts): after a
       // spoken answer the voice's end opens the window; with nothing said (answers not spoken,
@@ -3268,6 +3303,11 @@ export function AskScreen({
       }
       // Spoken answers release on onVoiceIdle; nothing spoken (or an error) releases now.
       if (!awaitingVoiceRef.current) releaseBackground();
+      // A correction no answer said on its way (it failed, was stopped or came at its very end).
+      const owedLine = awaitingVoiceRef.current
+        ? null
+        : lateRef.current.take(t('About the answer before:'));
+      if (owedLine) sayLateRef.current(owedLine);
       setPhase('idle');
       setTimeout(() => pumpRef.current(), 0);
     }

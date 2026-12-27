@@ -145,6 +145,8 @@ import { setLanguageForTest } from '@/i18n';
 // eslint-disable-next-line import/first
 import { MIGRATIONS, SCHEMA } from '@/memory/db';
 // eslint-disable-next-line import/first
+import { deleteRange } from '@/memory/store';
+// eslint-disable-next-line import/first
 import { exportedPath, settingsToExport } from '@/memory/export-json';
 // eslint-disable-next-line import/first
 import {
@@ -504,6 +506,21 @@ describe('what the export holds', () => {
       audio: '/app/files/data/audio',
       sheets: '/phone/Documents/sheets',
     });
+  });
+
+  test('a frame kept at full size goes with its smaller copy when its memory is deleted', async () => {
+    mockSqlite.exec(
+      "INSERT INTO moments (id, kind, at, text, photo_path) VALUES (8000, 'frame', 8000, 'A gate', '/app/files/camera/stills/h/8.jpg')",
+    );
+    mockDeleted.length = 0;
+    await deleteRange(8000, 8001);
+    expect(mockDeleted).toEqual(
+      expect.arrayContaining([
+        '/app/files/camera/stills/h/8.jpg',
+        '/app/files/camera/frames/h/8.jpg',
+      ]),
+    );
+    expect(count('moments')).toBeGreaterThan(0);
   });
 
   test('5,500 pictures go into one native call, and nothing is copied into the folder by itself', async () => {

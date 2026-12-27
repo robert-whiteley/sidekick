@@ -7,6 +7,7 @@ const table: Record<string, string> = {
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'Non l’ho fatto: niente è stato impostato, inviato o modificato. Prova a dirlo in un altro modo.',
   'Nothing was set, sent or changed.': 'Niente è stato impostato, inviato o modificato.',
+  'About the answer before:': 'Sulla risposta precedente:',
   'Correction: your camera’s memory has pictures, and I didn’t look at them for this answer. Ask what the camera saw and I will.':
     'Correzione: la memoria della fotocamera contiene immagini e non le ho guardate per questa risposta. Chiedi cosa ha visto la fotocamera e le guarderò.',
   'Correction: I didn’t do that. Nothing was set, sent or changed.':
@@ -202,8 +203,8 @@ const table: Record<string, string> = {
   'Next version': 'Versione successiva',
   'No encrypted backups in Google Drive yet. Backups made before a passphrase was set can’t be restored in the app.':
     'Ancora nessun backup cifrato in Google Drive. I backup fatti prima di impostare la passphrase non si possono ripristinare nell’app.',
-  'Not in it: the AI models (they download again), video, pictures you edited, receipt sheets, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
-    'Non inclusi: i modelli IA (si scaricano di nuovo), il video, le immagini che hai modificato, i fogli delle ricevute, gli accessi agli account, la cronologia delle posizioni e i luoghi a cui hai dato un nome (un ricordo dice ancora dove è stato creato), e le cartelle scelte per la ricerca nel telefono (sceglile di nuovo dopo il ripristino).',
+  'Not in it: the AI models (they download again), video, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
+    'Non inclusi: i modelli IA (si scaricano di nuovo), il video, gli accessi agli account, la cronologia delle posizioni e i luoghi a cui hai dato un nome (un ricordo dice ancora dove è stato creato), e le cartelle scelte per la ricerca nel telefono (sceglile di nuovo dopo il ripristino).',
   'Not now': 'Non ora',
   'Not on iPhone yet.': 'Non ancora su iPhone.',
   Note: 'Nota',

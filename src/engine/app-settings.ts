@@ -795,7 +795,8 @@ const spanLabel = (r: { from: number; to: number }) =>
 /** Delete a stretch of time: the sheet says what goes, deleteRange removes it, files and all. */
 async function deleteRangeTool(a: Record<string, unknown>): Promise<string> {
   const r = rangeFromArgs(a);
-  if (!r) return 'Say how far back, or from when to when.';
+  if (!r)
+    return 'Nothing is deleted yet. How far back should it go? Say a length of time, or from when to when.';
   const label =
     typeof a.minutes === 'number'
       ? a.minutes === 1

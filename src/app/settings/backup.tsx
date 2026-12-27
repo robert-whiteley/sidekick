@@ -219,7 +219,7 @@ export default function BackupSettings() {
         </AppText>
         <AppText variant="bodySmall" tone="muted">
           {t(
-            'Not in it: the AI models (they download again), video, pictures you edited, receipt sheets, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).',
+            'Not in it: the AI models (they download again), video, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).',
           )}
         </AppText>
         {!available ? (

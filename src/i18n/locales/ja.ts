@@ -7,6 +7,7 @@ const table: Record<string, string> = {
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     '実行していません。何も設定、送信、変更していません。別の言い方で試してください。',
   'Nothing was set, sent or changed.': '何も設定、送信、変更していません。',
+  'About the answer before:': '前の回答について：',
   'Correction: your camera’s memory has pictures, and I didn’t look at them for this answer. Ask what the camera saw and I will.':
     '訂正：カメラの記憶には画像がありますが、この回答では確認していません。「カメラに何が映っていたか」と聞いていただければ確認します。',
   'Correction: I didn’t do that. Nothing was set, sent or changed.':
@@ -201,8 +202,8 @@ const table: Record<string, string> = {
   'Next version': '次のバージョン',
   'No encrypted backups in Google Drive yet. Backups made before a passphrase was set can’t be restored in the app.':
     'Google ドライブに暗号化バックアップはまだありません。パスフレーズ設定前のバックアップはアプリ内で復元できません。',
-  'Not in it: the AI models (they download again), video, pictures you edited, receipt sheets, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
-    '含まれないもの: AI モデル（再ダウンロードされます）、動画、編集した画像、レシートの表、ログイン情報、位置情報の履歴と名前を付けた場所（記憶には作成した場所が残ります）、スマホ内検索用に選んだフォルダ（復元後に選び直してください）。',
+  'Not in it: the AI models (they download again), video, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
+    '含まれないもの: AI モデル（再ダウンロードされます）、動画、ログイン情報、位置情報の履歴と名前を付けた場所（記憶には作成した場所が残ります）、スマホ内検索用に選んだフォルダ（復元後に選び直してください）。',
   'Not now': '今はしない',
   'Not on iPhone yet.': 'iPhone ではまだ使えません。',
   Note: 'メモ',

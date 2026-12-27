@@ -7,6 +7,7 @@ const table: Record<string, string> = {
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'Das habe ich nicht getan: Es wurde nichts eingestellt, gesendet oder geändert. Versuch es mit anderen Worten.',
   'Nothing was set, sent or changed.': 'Es wurde nichts eingestellt, gesendet oder geändert.',
+  'About the answer before:': 'Zur Antwort davor:',
   'Correction: your camera’s memory has pictures, and I didn’t look at them for this answer. Ask what the camera saw and I will.':
     'Korrektur: Im Kameraspeicher gibt es Bilder, und ich habe sie für diese Antwort nicht angesehen. Frag, was die Kamera gesehen hat, dann schaue ich nach.',
   'Correction: I didn’t do that. Nothing was set, sent or changed.':
@@ -201,8 +202,8 @@ const table: Record<string, string> = {
   'Next version': 'Nächste Version',
   'No encrypted backups in Google Drive yet. Backups made before a passphrase was set can’t be restored in the app.':
     'Noch keine verschlüsselten Backups in Google Drive. Backups aus der Zeit vor der Passphrase lassen sich in der App nicht wiederherstellen.',
-  'Not in it: the AI models (they download again), video, pictures you edited, receipt sheets, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
-    'Nicht enthalten: die KI-Modelle (sie werden neu geladen), Video, bearbeitete Bilder, Beleg-Tabellen, Anmeldungen, der Standortverlauf und die von dir benannten Orte (eine Erinnerung nennt weiterhin, wo sie entstand) sowie die für die Handysuche gewählten Ordner (wähle sie nach dem Wiederherstellen neu).',
+  'Not in it: the AI models (they download again), video, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
+    'Nicht enthalten: die KI-Modelle (sie werden neu geladen), Video, Anmeldungen, der Standortverlauf und die von dir benannten Orte (eine Erinnerung nennt weiterhin, wo sie entstand) sowie die für die Handysuche gewählten Ordner (wähle sie nach dem Wiederherstellen neu).',
   'Not now': 'Nicht jetzt',
   'Not on iPhone yet.': 'Noch nicht auf dem iPhone.',
   Note: 'Notiz',

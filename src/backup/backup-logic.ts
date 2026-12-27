@@ -9,7 +9,8 @@
  *   meta.json              the few rows of the database's `meta` table that travel
  *   db/<table>.<n>.json    the rows of each table, ROWS_PER_PART to a part
  *   db/files.json          the path of each kept file, relative to the app's files folder
- *   f/<n>                  the n-th of those files (photos, speech audio, camera stills)
+ *   f/<n>                  the n-th of those files (photos, speech audio, camera stills, edited
+ *                          pictures, receipt sheets)
  * A message that was waiting to send comes back as a draft (restoredRow): only a tap sends it.
  * Not in it: the models (they download again), search vectors (made again on the phone, so a
  * different embedder is no problem), the phone's own contacts and photo index, video, sign-ins

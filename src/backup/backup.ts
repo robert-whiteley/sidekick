@@ -90,6 +90,14 @@ export async function watched<T>(
 }
 
 const filesDir = () => SidekickNative.getDeviceInfo().filesDir.replace(/\/+$/, '');
+/** Where receipt sheets are: on an iPhone not in the app's files folder (engine/receipts.ts). */
+const sheetsDir = () =>
+  decodeURI(new Directory(Paths.document, 'sheets').uri)
+    .replace(/^file:\/\//, '')
+    .replace(/\/+$/, '');
+/** Files no row of the database points at: pictures the person edited, and the receipt sheets. */
+const LOOSE_FOLDERS = ['edits', 'sheets'] as const;
+const looseFolder = (name: string) => (name === 'sheets' ? sheetsDir() : `${filesDir()}/${name}`);
 const uri = (path: string) => `file://${encodeURI(path)}`;
 const workDir = () => `${filesDir()}/backup-work`;
 
@@ -201,10 +209,10 @@ async function writeBackup(passphrase: string, onStep: Progress, now: Date): Pro
     onStep('reading');
     const root = filesDir();
     const kept: string[] = [];
+    const keptAt: string[] = [];
     const index = new Map<string, number>();
     let fileBytes = 0;
-    const keep = (path: string): number | null => {
-      const rel = relativePath(path, root);
+    const keep = (path: string, rel = relativePath(path, root)): number | null => {
       if (rel === null) return null;
       const had = index.get(rel);
       if (had !== undefined) return had;
@@ -213,6 +221,7 @@ async function writeBackup(passphrase: string, onStep: Progress, now: Date): Pro
       fileBytes += size;
       index.set(rel, kept.length);
       kept.push(rel);
+      keptAt.push(path);
       return kept.length - 1;
     };
     const names: string[] = [];
@@ -248,6 +257,17 @@ async function writeBackup(passphrase: string, onStep: Progress, now: Date): Pro
       parts[table] = part;
       rows[table] = count;
     }
+    for (const name of LOOSE_FOLDERS) {
+      const walk = (dir: Directory, rel: string) => {
+        if (!dir.exists) return;
+        for (const e of dir.list()) {
+          const at = `${rel}/${decodeURI(e.uri).replace(/\/+$/, '').split('/').pop()}`;
+          if (e instanceof Directory) walk(e, at);
+          else keep(`${looseFolder(name)}${at.slice(name.length)}`, at);
+        }
+      };
+      walk(new Directory(uri(looseFolder(name))), name);
+    }
     if (freeBytes() < fileBytes + textBytes * 2 + SPARE_BYTES) throw new BackupError('no-space');
     const kv: Record<string, string> = {};
     for (const k of KV_BACKED_UP) {
@@ -277,9 +297,9 @@ async function writeBackup(passphrase: string, onStep: Progress, now: Date): Pro
     }
     add('meta.json', JSON.stringify(meta));
     add('db/files.json', JSON.stringify(kept));
-    kept.forEach((rel, n) => {
+    kept.forEach((_, n) => {
       names.push(`f/${n}`);
-      paths.push(`${root}/${rel}`);
+      paths.push(keptAt[n]);
     });
     onStep('sealing');
     const name = backupFileName(now);
@@ -349,8 +369,12 @@ async function restoreFile(path: string, passphrase: string, onStep: Progress): 
     const keptRaw = readJson(`${work}/db/files.json`);
     const kept: unknown[] = Array.isArray(keptRaw) ? keptRaw : [];
     const root = filesDir();
-    const target = (n: number) =>
-      Number.isInteger(n) && n >= 0 && n < kept.length ? restoredPath(kept[n], root) : null;
+    const target = (n: number) => {
+      const rel = Number.isInteger(n) && n >= 0 && n < kept.length ? kept[n] : null;
+      return typeof rel === 'string' && rel.startsWith('sheets/')
+        ? restoredPath(rel.slice('sheets/'.length), sheetsDir())
+        : restoredPath(rel, root);
+    };
     console.log(
       `[backup] opened: ${opened.files} entries in ${Date.now() - t0} ms, data version ${manifest.dataVersion}`,
     );

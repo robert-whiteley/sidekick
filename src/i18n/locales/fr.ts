@@ -7,6 +7,7 @@ const table: Record<string, string> = {
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'Je ne l’ai pas fait : rien n’a été réglé, envoyé ni modifié. Essayez de le dire autrement.',
   'Nothing was set, sent or changed.': 'Rien n’a été réglé, envoyé ni modifié.',
+  'About the answer before:': 'À propos de la réponse précédente :',
   'Correction: your camera’s memory has pictures, and I didn’t look at them for this answer. Ask what the camera saw and I will.':
     'Correction : la mémoire de la caméra contient des images, et je ne les ai pas regardées pour cette réponse. Demandez ce que la caméra a vu et je les regarderai.',
   'Correction: I didn’t do that. Nothing was set, sent or changed.':
@@ -204,8 +205,8 @@ const table: Record<string, string> = {
   'Next version': 'Version suivante',
   'No encrypted backups in Google Drive yet. Backups made before a passphrase was set can’t be restored in the app.':
     'Pas encore de sauvegardes chiffrées dans Google Drive. Les sauvegardes faites avant la phrase secrète ne peuvent pas être restaurées dans l’appli.',
-  'Not in it: the AI models (they download again), video, pictures you edited, receipt sheets, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
-    'Non inclus : les modèles d’IA (ils se retéléchargent), la vidéo, les images que vous avez modifiées, les tableaux de reçus, les connexions aux comptes, l’historique des positions et les lieux que vous avez nommés (un souvenir indique toujours où il a été créé), et les dossiers choisis pour la recherche sur le téléphone (choisissez-les à nouveau après une restauration).',
+  'Not in it: the AI models (they download again), video, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
+    'Non inclus : les modèles d’IA (ils se retéléchargent), la vidéo, les connexions aux comptes, l’historique des positions et les lieux que vous avez nommés (un souvenir indique toujours où il a été créé), et les dossiers choisis pour la recherche sur le téléphone (choisissez-les à nouveau après une restauration).',
   'Not now': 'Pas maintenant',
   'Not on iPhone yet.': 'Pas encore sur iPhone.',
   Note: 'Note',
