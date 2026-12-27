@@ -12,7 +12,9 @@ import {
   DownloadCancelled,
   isDownloaded,
   wifiOnlyDownloads,
+  WrongFileError,
 } from './downloads';
+import { friendlyMessage } from './friendly-error';
 import { wantedSpeechModel } from './language';
 import {
   buildPacks,
@@ -74,7 +76,12 @@ let packList: Pack[] | null = null;
 /** Every language's pack (Android: its model files; iPhone: none, iOS has them built in). */
 export function allPacks(): Pack[] {
   packList ??= buildPacks((l) =>
-    sttFilesFor(l).map((f) => ({ name: f.name, bytes: f.bytes, unpackedCheck: f.unpackedCheck })),
+    sttFilesFor(l).map(({ name, bytes, unpackedCheck, parts }) => ({
+      name,
+      bytes,
+      unpackedCheck,
+      parts,
+    })),
   );
   return packList;
 }
@@ -310,6 +317,16 @@ async function fetchPack(p: Pack, q: Queued) {
         kind: 'info',
         text: `${p.name} wasn't downloaded. There isn't enough room on this phone.`,
         href: '/storage',
+      });
+    } else if (e instanceof WrongFileError) {
+      // Trying again by itself would fetch the same wrong file: the person asks again if they want.
+      saveQueue(readQueue().filter((x) => x.code !== p.code));
+      notices.post({
+        key: `pack:${p.code}`,
+        app: true,
+        kind: 'info',
+        text: `${p.name} wasn't downloaded. ${friendlyMessage(e)}`,
+        href: '/settings/language-packs',
       });
     } else {
       waitWhy.set(p.code, 'Will try again');
