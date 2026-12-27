@@ -294,3 +294,24 @@ Seen during V5, first try (chat already holding a closed alarm card): "Wake me a
 that old card (`card do=yes`) and answered "That card closed when you wrote again, so nothing was done."
 No new card. Then "Cancel that", with no card up, offered "alarm (cancel) in Clock", and "Make it 8" after
 a later card ended in the same Clock permission prompt. Nothing was allowed; Clock had no alarm pending.
+
+## Camera questions, perf-camera-args.md (f83bc6e, silent, typed, 20:45-21:09)
+
+Pixel 5, offline, on USB power, Live (Seeing) on. Real camera: a still wall. Signs and the walk:
+`SK-WALK-01.mp4` replayed (at 0.1x from 38.3 s for the sign). From the sign rows on the screen said "Slowed
+down: the phone is warm" (battery 34 C), so those totals may be longer than on a cool phone.
+
+| Row                         | Result                        | Seen                                                                                                                                                                                                                                                                          |
+| --------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 "What do you see?" x3     | FAIL                          | Only the first was `look_now`: `[stages] sorter 5323 · args 1861 · total 24446`. The 2nd and 3rd were routed `do:look (A)` as follow-ups: args 14.7 and 18.1 s, totals 36.4 and 54.0 s; the 3rd had `earlier=true`, `plan recall`. `args` under 0.5 s was never met.          |
+| 2 the sign, five asks       | FAIL                          | The sign was read right all five times ("PERMIT HOLDERS ONLY", "8AM - 6PM MON - SAT"). `look_now` only for the 1st "What does this sign say?" and "What is this?" (totals 26.3, 26.0 s); the other three wrote arguments (31.8, 32.9, 31.6 s; pass: under 28 s).              |
+| 3 the past                  | PASS (routing)                | All three: `do:look`, `earlier=true`, one arguments pass, `plan recall`. Totals 39, 44, 56 s. Answers: "No signs are visible in the provided images" (wrong: the walk has signs); the dentist sign was read out; the keys were not found (none were in the walk or the test). |
+| 4 "Show me the image of it" | FAIL, twice                   | First: an almost black picture, not the sign. Repeat in a new chat: "I cannot show you an image because I am a text-based assistant." Both: `do:look`, `earlier=false`, `plan recall`; first word about 20 s.                                                                 |
+| 5 C1, still wall            | PASS                          | `camera-meter`: unchanged not encoded 0.12 and 0.10 fps, picture encoder 0.02 fps; 28 `same scene, vector reused` lines.                                                                                                                                                      |
+| 5 C1, carried               | not run                       | Nobody to carry the phone.                                                                                                                                                                                                                                                    |
+| 6 keys put down             | not run                       | Needs a person to place the keys.                                                                                                                                                                                                                                             |
+| 7 by voice                  | skipped: sound, not essential |                                                                                                                                                                                                                                                                               |
+
+Also: after V8 above, the chat showed "William Shakespeare wrote Hamlet. Correction: I didn't do that. Nothing
+was set, sent or changed.", and "Make it shorter" was answered by asking for the text to shorten. V8's PASS
+is for its times only.
