@@ -184,6 +184,14 @@ import { type DeviceState, offeredNow } from './device-tools-logic';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { OWN_NAME_SYSTEM, PLACE_NAME_SYSTEM } from './location-logic';
 import { TOOL_RISK } from './approval-logic';
+import {
+  CALLER_STRAYS,
+  CALLER_SYSTEM,
+  CALLER_TOKENS,
+  callerArgs,
+  callerPrompt,
+  parseCaller,
+} from './caller-pick-logic';
 import { FROM_SYSTEM } from './notification-scope-logic';
 import {
   ACCESS_SYSTEM,
@@ -264,6 +272,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   SEND_NOW_SYSTEM,
   SIGHT_SYSTEM,
   CALENDAR_ENTRY_SYSTEM,
+  // A pick that "say who is calling" strays to (also fill-call.ts, through tools.ts).
+  CALLER_SYSTEM,
   // Of a translate pick, of a forecast asked with Online off, and of a forecast's place (tools.ts).
   TRANSLATE_SYSTEM,
   FORECAST_SYSTEM,
@@ -1779,13 +1789,43 @@ export async function decideRequest(
   // hour against the notifications line as "it cannot" (texts and emails in their own apps), and
   // a question for my routines as not asked (decide bench, 22 Dec). A routine so takes as many
   // passes as before, and what is not one takes fewer than the check's sort again did.
+  let named = false;
   if (!follow && !r.several && r.decision.kind === 'do' && r.decision.tool === 'routine') {
     const tool = await routineKind(question, side).catch(() => null);
+    named = tool === 'app_setting';
     if (tool && now.some((t) => t.name === tool)) {
       if (tool !== 'routine') {
         r.decision = { kind: 'do', tool };
         r.reply = `${r.reply} > ${tool}`;
       }
+      toldAsks = true;
+    }
+  }
+  // "Stop saying who is calling" was sorted to a watch to stop, a message, the call list, in every
+  // language (caller-pick-logic.ts): after such a pick one letter says whether it is Sidekick's
+  // own setting and which way, and that is the whole call.
+  // Not a message already read as about what is going on (situation-logic.ts), a voice to name say.
+  if (
+    !about &&
+    !follow &&
+    !r.several &&
+    r.decision.kind === 'do' &&
+    !r.decision.args &&
+    (named || CALLER_STRAYS.has(r.decision.tool)) &&
+    now.some((t) => t.name === 'app_setting')
+  ) {
+    const to = await side(callerPrompt(question), {
+      system: CALLER_SYSTEM,
+      pass: 'delete',
+      maxTokens: CALLER_TOKENS,
+      scratch: true,
+      diskSystem: true,
+    })
+      .then((x) => parseCaller(x.text))
+      .catch(() => null);
+    if (to) {
+      r.decision = { kind: 'do', tool: 'app_setting', args: callerArgs(to) };
+      r.reply = `${r.reply} > caller name ${to}`;
       toldAsks = true;
     }
   }
