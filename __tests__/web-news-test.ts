@@ -1,7 +1,14 @@
 import gdelt from './fixtures/web/gdelt-artlist.json';
 import eventsMissing from './fixtures/web/wikipedia-current-events-missing.json';
 import events from './fixtures/web/wikipedia-current-events.json';
-import { cleanModelQuery, modelQueryPrompt, parseModelQuery, webContext } from '@/web/lookup-logic';
+import {
+  cleanModelQuery,
+  modelQueryPrompt,
+  modelQueryRequest,
+  modelQuerySystem,
+  parseModelQuery,
+  webContext,
+} from '@/web/lookup-logic';
 import {
   currentEventsTitle,
   currentEventsUrl,
@@ -367,6 +374,54 @@ describe('Gemma writes the search words', () => {
     expect(parseModelQuery(reply, ['Sam'])).toEqual(want);
   });
 
+  test('kept: the instructions are a fixed prompt, and the pass reads only the request', async () => {
+    const day = new Date('2026-11-29T08:00:00Z');
+    const earlier = { q: 'Wie hoog is de Dom van Utrecht?', a: 'Ruim 112 meter.' };
+    for (const withWord of [false, true]) {
+      const system = modelQuerySystem(withWord);
+      const request = modelQueryRequest('En wanneer is hij gebouwd?', earlier, day);
+      // Nothing of the day or the chat is in the fixed prompt: it is the same text every time.
+      expect(system).toBe(modelQuerySystem(withWord));
+      expect(system).not.toMatch(/2026|Utrecht/);
+      expect(system).toContain('NEWS');
+      expect(system).toContain('FACTS');
+      expect(/\bWORD\b/.test(system)).toBe(withWord);
+      // The request: the date, the exchange before, the question; no instructions.
+      expect(request).toBe(
+        'Today: 2026-11-29\nEarlier question: Wie hoog is de Dom van Utrecht?\n' +
+          'Earlier answer: Ruim 112 meter.\nQuestion: En wanneer is hij gebouwd?',
+      );
+      // Every line of the one-prompt form's instructions is still said, in the fixed prompt.
+      const whole = modelQueryPrompt('q', undefined, undefined, withWord);
+      for (const line of whole.split('\n').slice(1, -2)) expect(system).toContain(line);
+    }
+    expect(modelQueryRequest('  Why do cats purr? ')).toBe('Question: Why do cats purr?');
+    expect(modelQuerySystem(true)).not.toBe(modelQuerySystem(false));
+    // The pass gets them apart: the request as its prompt, the fixed text as its system prompt.
+    const got: [string, string | undefined][] = [];
+    const q = await queryFromModel(
+      'Why do cats purr?',
+      [],
+      async (prompt, system) => {
+        got.push([prompt, system]);
+        return 'FACTS why cats purr';
+      },
+      () => {},
+      100,
+      undefined,
+      day,
+      false,
+      true,
+    );
+    expect(q).toEqual({ query: 'why cats purr', news: false });
+    expect(got).toEqual([['Today: 2026-11-29\nQuestion: Why do cats purr?', modelQuerySystem()]]);
+    // A pass with no system prompt of its own (the browser link's) still gets everything in one.
+    got.length = 0;
+    await queryFromModel('q', [], async (prompt, system) => (got.push([prompt, system]), 'x y'), () => {}, 100); // prettier-ignore
+    expect(got[0][1]).toBeUndefined();
+    expect(got[0][0]).toContain('NEWS');
+  });
+
   test('the model says NEWS: the plan carries it', async () => {
     const q = await queryFromModel(
       'q',
@@ -449,6 +504,48 @@ describe('Gemma writes the search words', () => {
       question: 'What happened at COP31?',
     });
     expect(r.webQuery).toBe('COP31 climate talks outcome');
+  });
+
+  test('while pages are fetched and read the line says how many were found, and names none', async () => {
+    const found = [
+      {
+        name: 'Example',
+        title: 'Quillport harbour',
+        url: 'https://example.org/a',
+        text: 'A harbour town.',
+      },
+      {
+        name: 'Example',
+        title: 'Quillport ferry',
+        url: 'https://example.org/b',
+        text: 'A ferry crossing.',
+      },
+    ];
+    const lines: string[] = [];
+    const d = deps({ search: jest.fn(async () => found), read: async () => null });
+    await askWithLookup(
+      'Where does the Quillport ferry go?',
+      false,
+      (w) => w,
+      ask,
+      () => {},
+      d,
+      undefined,
+      (line) => lines.push(line),
+      { force: true },
+    );
+    const at = lines.indexOf('Found 2 pages…');
+    expect(at).toBeGreaterThan(lines.indexOf('Looking it up online…'));
+    expect(lines.indexOf('Reading 2 sources…')).toBeGreaterThan(at);
+    expect(lines.join(' ')).not.toMatch(/Quillport|example\.org/);
+    // One page: the singular. Pages that are not read (no reader): no such line.
+    lines.length = 0;
+    const one = deps({ search: jest.fn(async () => found.slice(0, 1)), read: async () => null });
+    await askWithLookup('q one', false, (w) => w, ask, () => {}, one, undefined, (l) => lines.push(l), { force: true }); // prettier-ignore
+    expect(lines).toContain('Found 1 page…');
+    lines.length = 0;
+    await askWithLookup('q two', false, (w) => w, ask, () => {}, deps({ search: jest.fn(async () => found) }), undefined, (l) => lines.push(l), { force: true }); // prettier-ignore
+    expect(lines.some((l) => l.startsWith('Found'))).toBe(false);
   });
 
   test('Gemma gives nothing: rule-based words', async () => {
