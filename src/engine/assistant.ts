@@ -2170,7 +2170,7 @@ async function answerRequest(
           ...opts,
           asked: undefined,
           advice: undefined,
-          rows: { data: forecastRows(loc.text, loc.card), web: loc.web ?? [] },
+          rows: { data: forecastRows(loc.text), web: loc.web ?? [] },
         });
       loc.text = `${NOT_CHECKED} ${loc.text}`;
     }

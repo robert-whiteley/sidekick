@@ -125,6 +125,7 @@ import { type ReminderSet, remindersToSet, textToRead } from './reminder-set';
 import { parseReminderRequest, parseWhen, readUntil } from '@/memory/followup-logic';
 import { phoneSettingByCode, settingEnd, settingEndRead } from '@/integrations/setting-end';
 import { currencyCode } from '@/web/currency-logic';
+import { onlyTime } from '@/memory/moment-words';
 import { weatherPhrase } from '@/web/weather-logic';
 import { geoPack } from './geo';
 import { foldName, packFindAll, packFindIn, popPeople } from './geo-pack';
@@ -1408,7 +1409,8 @@ async function toolOutcome(
       // town) is asked about in one letter (location-logic.ts PLACE_NAME_SYSTEM): no name, no
       // place, and the forecast is for where the phone is. Not asked for a big town's name or
       // with no place, so the common forecast takes no pass more.
-      let place = str(a.place);
+      // A day written as the place ("zondag") is none.
+      let place = onlyTime(str(a.place)) ? '' : str(a.place);
       if (place.trim()) {
         const pack = geoPack();
         const biggest = pack ? packFindAll(pack, place)[0] : undefined;

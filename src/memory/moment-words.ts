@@ -931,3 +931,11 @@ export function namesDayAhead(text: string, ref: Date): boolean {
     ) || marksIn(text).some((m) => m.kind === 'period')
   );
 }
+
+/** Whether [words] are a day or a part of the day and nothing else, in any language ("zondag"). */
+export const onlyTime = (words: string): boolean => {
+  let rest = plainText(words);
+  for (const m of marksIn(words).sort((x, y) => y.a - x.a))
+    rest = rest.slice(0, m.a) + rest.slice(m.b);
+  return !!words.trim() && !/[\p{L}\p{N}]/u.test(rest);
+};

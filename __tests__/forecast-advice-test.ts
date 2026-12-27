@@ -4,12 +4,12 @@
  * the day the weather tool is given, and the rows the answer is written from. The model is faked
  * by system prompt; every message is made up.
  */
-import { CARE_CHECK_SYSTEM, NEED_SYSTEM } from '@/engine/care-logic';
+import { CARE_CHECK_SYSTEM, FORECAST_SYSTEM, NEED_SYSTEM } from '@/engine/care-logic';
+import { ASKED_SYSTEM } from '@/engine/decide-logic';
 import { forecastRows, NOT_CHECKED } from '@/engine/forecast-advice';
 import { dayNamed } from '@/engine/fill-call';
 import { PendingRequests } from '@/engine/pending-request';
-import { namesDayAhead } from '@/memory/moment-words';
-import { type Forecast, parseWeatherQuestion, weatherCard } from '@/web/weather-logic';
+import { namesDayAhead, onlyTime } from '@/memory/moment-words';
 
 let mockWords: Record<string, string> = {};
 let mockSystems: string[] = [];
@@ -103,26 +103,35 @@ describe('the time a request names', () => {
   });
 });
 
-it('the rows hold the forecast, its hours, and how the advice is written from them', () => {
-  const now = new Date(2026, 11, 22, 10);
-  const f: Forecast = {
-    steps: Array.from({ length: 72 }, (_, h) => ({
-      time: new Date(2026, 11, 22, h).toISOString(),
-      data: {
-        instant: { details: { air_temperature: 6, wind_speed: 2 } },
-        next_1_hours: {
-          summary: { symbol_code: 'rain' },
-          details: { precipitation_amount: 1.2 },
-        },
-      },
-    })),
-  };
-  const card = weatherCard(f, parseWeatherQuestion("what's the weather tomorrow")!, now, {})!;
-  const rows = forecastRows('Tomorrow in Hexham, GB: around 6°C.', card);
+it('the rows hold the forecast and how the advice is written from it', () => {
+  const rows = forecastRows('Tomorrow in Hexham, GB: around 6°C.');
   expect(rows).toContain('Tomorrow in Hexham, GB: around 6°C.');
-  expect(rows).toMatch(/By the hour: 06:00 6°C, rain 1\.2 mm; /);
-  expect(rows).toMatch(/advice they asked for/);
+  expect(rows).toMatch(/First your advice/);
   expect(NOT_CHECKED).toMatch(/haven't checked the forecast/);
+});
+
+it('a day or a part of the day alone is no place, in any language', () => {
+  for (const w of ['zondag', 'Samstag', 'domani', '明日']) expect(onlyTime(w)).toBe(true);
+  for (const w of ['', 'Hexham', 'Sunderland', 'Sonnberg', 'Monday Bay'])
+    expect(onlyTime(w)).toBe(false);
+});
+
+describe('a question for the forecast sent to a web lookup, with Online on', () => {
+  const at = async (look: string, need: string, forecast: string, q: string) => {
+    mockSystems = [];
+    mockWords = { sorter: 'lookup', [ASKED_SYSTEM]: 'A', [CARE_CHECK_SYSTEM]: look, [NEED_SYSTEM]: need, [FORECAST_SYSTEM]: forecast }; // prettier-ignore
+    return (await decideRequest(q, {})).decision;
+  };
+  it('goes to the forecast when both narrow questions agree', async () => {
+    expect(await at('W', 'A', 'A', 'Does the cliff walk suit Friday?')).toEqual(TO_FORECAST);
+    expect(await at('E', 'A', 'A', 'Do the pots need a drink on Friday?')).toEqual(TO_FORECAST);
+  });
+  it('stays a lookup when one does not, or the look read nothing of it', async () => {
+    expect((await at('W', 'E', 'A', 'Is the lido open Friday?')).kind).toBe('lookup');
+    expect((await at('W', 'A', 'B', 'Is the lido open Friday?')).kind).toBe('lookup');
+    expect((await at('B', 'A', 'A', 'Who plays on Friday?')).kind).toBe('lookup');
+    expect(needs()).toBe(0);
+  });
 });
 
 it('a request kept until Online is on stays a request for advice, for that request only', () => {

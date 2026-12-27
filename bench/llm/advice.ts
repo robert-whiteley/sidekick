@@ -19,12 +19,7 @@ import { answerNotes, questionLineOf } from '@/engine/answer-tail';
 import { forecastRows } from '@/engine/forecast-advice';
 import { systemPrompt } from '@/engine/prompts';
 import { READ_ONLY_NOTE } from '@/engine/undo-logic';
-import {
-  describeParts,
-  type Forecast,
-  parseWeatherQuestion,
-  weatherCard,
-} from '@/web/weather-logic';
+import { describeParts, type Forecast, parseWeatherQuestion } from '@/web/weather-logic';
 import { readFileSync } from 'fs';
 
 import { type AdviceCase, HELD, SEEN } from './advice-cases';
@@ -37,8 +32,8 @@ jest.mock('@/engine/llm', () => ({
   sidePromptState: () => 'kept',
 }));
 jest.mock('@op-engineering/op-sqlite', () => ({ open: jest.fn() }));
-jest.mock('@/engine/places', () => ({
-  ...jest.requireActual<object>('@/engine/places'),
+jest.mock('@/engine/region', () => ({
+  ...jest.requireActual<object>('@/engine/region'),
   currentRegion: () => ({ country: 'GB', admin1: null }),
 }));
 
@@ -146,12 +141,8 @@ test('advice', async () => {
         if (read && d.advice && !offline) {
           const f = forecastFor(i);
           const parts = describeParts(f, read, NOW, { place: place || 'Leeds, GB', mph: true });
-          const card = weatherCard(f, read, NOW, {
-            place: place || 'Leeds, GB',
-            note: parts.note,
-          })!;
           said = await rp.ask(id)(
-            `${READ_ONLY_NOTE}${forecastRows(parts.text, card)}${answerNotes(c.q)}${questionLineOf(c.q, NOW, false)}`,
+            `${READ_ONLY_NOTE}${forecastRows(parts.text)}${answerNotes(c.q)}${questionLineOf(c.q, NOW, false)}`,
             systemPrompt('android'),
             400,
           );

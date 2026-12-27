@@ -285,12 +285,13 @@ describe('what an answer with the practical note needs (f-019, f-021)', () => {
     mockWords = { ...mockWords, sorter: 'answer' };
     const talk = await decideRequest('Dieser Dauerregen geht mir auf die Nerven', {});
     expect(talk.decision).toEqual({ kind: 'answer' });
-    // A lookup keeps its lookup: its pick check has said the message asks for facts from the web.
+    // A lookup keeps its lookup when the forecast's own question (FORECAST_SYSTEM) does not agree:
+    // the need check alone read a museum's opening on a Sunday as the forecast's.
     mockSystems = [];
     mockWords = { ...mockWords, sorter: 'lookup', [NEED_SYSTEM]: 'A', [ASKED_SYSTEM]: 'A' };
     const web = await decideRequest('Hat das Stadtmuseum am Sonntagnachmittag offen?', {});
     expect(web.decision.kind).toBe('lookup');
-    expect(asked(NEED_SYSTEM)).toBe(0);
+    expect(asked(NEED_SYSTEM)).toBe(1);
     // With no letter for it from the look (the practical note came by the sorter's own word),
     // the need check is not asked: the look has its own letter for the forecast.
     mockSystems = [];
