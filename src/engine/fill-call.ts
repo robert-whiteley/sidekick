@@ -55,7 +55,7 @@ import { fromNow } from './from-now';
 import { settledRepeat } from './repeat-parts-logic';
 import { settledEnd } from './repeat-end-logic';
 import { settledAlarmDay, settledDay } from './said-day';
-import { settledMoveDay } from './move-day';
+import { movedCard, needsMove, settledMoveDay } from './move-day';
 import { handedTo, settledCarried, textKey } from './carried';
 import {
   ASK_WHICH,
@@ -217,6 +217,8 @@ export type FillContext = {
    */
   onArgs?: (known: Record<string, unknown>) => void;
   previous?: { q: string; a: string };
+  /** The draft a change is for is a calendar event: its new day and time are read as a move's. */
+  eventCard?: boolean;
   /** What the chat dealt with lately (referents-logic.ts), for "that" and "it". */
   recent?: string;
   /**
@@ -358,6 +360,8 @@ export async function fillCall(
   ctx: FillContext,
 ): Promise<ToolPick | null> {
   const filled = await filledCall(question, tool, ctx);
+  if (tool === 'draft' && ctx.eventCard && filled?.tool === 'draft')
+    return eventChange(question, filled, ctx);
   const odd =
     !!filled?.tool &&
     !ctx.previous &&
@@ -470,6 +474,29 @@ const timesAnApp = async (question: string, notifying: NonNullable<FillContext['
     return false;
   }
 };
+
+/**
+ * A change to an event's card, read by the move tool's argument step too. The draft tool's own
+ * wrote wrong years, times nobody said and a weekday for a date in most requests said in full
+ * (movedate bench, 28 Dec 2026: 35 of 55 a wrong day or time, the move step none).
+ */
+async function eventChange(
+  question: string,
+  filled: ToolPick,
+  ctx: FillContext,
+): Promise<ToolPick> {
+  const now = ctx.now ?? new Date();
+  if (!needsMove(question, filled.args, !!filled.error)) return filled;
+  const { previous: _p, recent: _r, onArgs: _o, eventCard: _e, ...own } = ctx;
+  const m = await filledCall(question, 'move_event', own).catch(() => null);
+  const moved = m && !m.error && m.tool === 'move_event' ? m.args : null;
+  const args =
+    (moved && (await movedCard(question, filled.args, moved, now, ctx.ask))) ||
+    (filled.error ? null : await settledMoveDay('draft', question, filled.args, now, ctx.ask));
+  if (!args) return filled;
+  const { error: _error, ...rest } = filled;
+  return { ...rest, args, ms: filled.ms + (m?.ms ?? 0) };
+}
 
 async function filledCall(
   question: string,
@@ -910,7 +937,7 @@ async function filledCall(
     if (args !== r.args) r = { reply: r.reply, args };
   }
   // So is the day an event moves to, or a draft is changed to (move-day.ts).
-  if (r.args && !r.error && !r.none && !r.asksCan) {
+  if (r.args && !r.error && !r.none && !r.asksCan && !ctx.eventCard) {
     const args = await settledMoveDay(tool, question, r.args, now, ask);
     if (args !== r.args) r = { reply: r.reply, args };
   }

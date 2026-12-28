@@ -16,9 +16,17 @@ import { dayOfMark, marksIn, plainText, type Mark } from '@/memory/moment-words'
 import { statedDate } from '@/memory/stated-date';
 
 import { onlyTimeOfDay } from './move-time-logic';
-import { draftDay } from './readback-logic';
+import { draftClock, draftDay } from './readback-logic';
 import { impossibleDate, parseSaidDay, WHICH_DAY } from './said-day';
-import { clockWords, dayNamed, dayWords } from './spoken-when';
+import {
+  clockWords,
+  dayNamed,
+  dayWords,
+  parseSpokenTime,
+  SPOKEN_TIME_SYSTEM,
+  SPOKEN_TIME_TOKENS,
+  spokenTimePrompt,
+} from './spoken-when';
 
 type Args = Record<string, unknown>;
 type Ask = (prompt: string, system: string, maxTokens: number) => Promise<string>;
@@ -102,7 +110,8 @@ export async function settledMoveDay(
   if (!value && !(draft && str('time') && !['text', 'subject', 'title', 'place'].some(str)))
     return args;
   const own = draft || !value ? null : parseWhen(value, now);
-  if (!draft && (!own || /^in\b(?! the\b)/i.test(value))) return args;
+  if (!draft && !own) return (await unreadDay(question, value, args, now, ask)) ?? args;
+  if (!draft && /^in\b(?! the\b)/i.test(value)) return args;
   const clock = own && !own.allDay ? clockWords(new Date(own.at).getHours() * 60 + new Date(own.at).getMinutes()) : ''; // prettier-ignore
   const which = (unsure: string): Args => ({ ...args, ...(draft ? { day: '' } : { to: clock }), unsure }); // prettier-ignore
 
@@ -150,4 +159,77 @@ export async function settledMoveDay(
   }
   if (day === undefined || (read !== null && dayStart(read) === day)) return args;
   return { ...args, ...(draft ? { day: isoDay(day) } : { to: `${dayWords(day)} ${clock}`.trim() }) }; // prettier-ignore
+}
+
+/**
+ * A move's new day written in words nothing reads ("overmorrow" for "übermorgen"): the one the pass
+ * says, when the locale data reads the same in the request and no number is left that may be a time.
+ */
+async function unreadDay(
+  question: string,
+  value: string,
+  args: Args,
+  now: Date,
+  ask: Ask,
+): Promise<Args | null> {
+  const days = marksIn(question).flatMap((m) =>
+    m.kind === 'weekday' || m.kind === 'relative' ? [dayOfMark(m, now)] : [],
+  );
+  if (!value || !days.length || /\p{Nd}/u.test(question)) return null;
+  const reply = await ask(moveDayPrompt(question), MOVE_DAY_SYSTEM, MOVE_DAY_TOKENS).catch(() => ''); // prettier-ignore
+  const said = parseSaidDay(reply, now);
+  return typeof said === 'number' && days.includes(said) ? { ...args, to: dayWords(said) } : null;
+}
+
+/** A day the request has words for, as the locale data or the date's own reader has it. */
+const saysDay = (question: string, now = new Date()): boolean =>
+  !!statedDate(question, now) ||
+  marksIn(question).some((m) => m.kind === 'weekday' || m.kind === 'date' || m.kind === 'relative');
+
+/**
+ * Whether a change to an event's card ([args], the draft tool's) is read by the move step too: not a
+ * cancel, not a plain send, and not a new time alone, which the draft tool reads well by itself.
+ */
+export function needsMove(question: string, args: Args, failed: boolean): boolean {
+  if (args.do === 'cancel' || args.do === 'send') return false;
+  if (failed) return true;
+  const has = (k: string) => typeof args[k] === 'string' && !!(args[k] as string).trim();
+  return !has('time') || ['day', 'title', 'place', 'text', 'to'].some(has) || saysDay(question);
+}
+
+/**
+ * The change to an event's card from the move step's reading ([moved]); null when that gave nothing.
+ * A clock time only the draft tool wrote ([args]) stands when the request says it.
+ */
+export async function movedCard(
+  question: string,
+  args: Args,
+  moved: Args,
+  now: Date,
+  ask: Ask,
+): Promise<Args | null> {
+  const str = (a: Args, k: string) => (typeof a[k] === 'string' ? (a[k] as string).trim() : '');
+  const base = { do: 'change', ...(args.sent ? { sent: true } : {}) };
+  if (typeof moved.unsure === 'string') return { ...base, unsure: moved.unsure };
+  const to = str(moved, 'to');
+  const at = to ? parseWhen(to, now) : null;
+  const [title, place] = [str(moved, 'title'), str(moved, 'place')];
+  if (!at && (to || (!title && !place))) return null;
+  const out: Args = { ...base, ...(title ? { title } : {}), ...(place ? { place } : {}) };
+  if (!at) return out;
+  if (at.allDay || !onlyTimeOfDay(to, now)) out.day = isoDay(at.at);
+  const wrote = draftClock(str(args, 'time'), str(args, 'ampm'));
+  const face = wrote && ((wrote.h % 12) * 60 + wrote.m) % 720;
+  const own = {
+    time: str(args, 'time'),
+    ...(str(args, 'ampm') ? { ampm: str(args, 'ampm') } : {}),
+  };
+  if (!at.allDay) {
+    const d = new Date(at.at);
+    const same = face === (d.getHours() % 12) * 60 + d.getMinutes();
+    return { ...out, ...(same ? own : { time: `${d.getHours()}:${two(d.getMinutes())}`, ampm: d.getHours() < 12 ? 'am' : 'pm' }) }; // prettier-ignore
+  }
+  if (face === null) return out;
+  const said = parseSpokenTime(await ask(spokenTimePrompt(question), SPOKEN_TIME_SYSTEM, SPOKEN_TIME_TOKENS).catch(() => '')); // prettier-ignore
+  return said && said.at % 720 === face ? { ...out, ...own } : out;
 }

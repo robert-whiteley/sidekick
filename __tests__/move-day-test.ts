@@ -1,6 +1,6 @@
 /** The new day of a move or a change to a draft, held against the request (src/engine/move-day.ts). */
 import { askBeforeCall } from '@/engine/clarify-logic';
-import { MOVE_DAY_SYSTEM, settledMoveDay } from '@/engine/move-day';
+import { MOVE_DAY_SYSTEM, movedCard, needsMove, settledMoveDay } from '@/engine/move-day';
 import { draftDay } from '@/engine/readback-logic';
 import { WHICH_DAY } from '@/engine/said-day';
 
@@ -91,4 +91,32 @@ it('leaves other tools, a cancel and a new name alone', async () => {
 it('a day written with its date is read as a draft’s day', () => {
   expect(draftDay('Saturday 20 February', NOW)).toBe(new Date(2027, 1, 20).getTime());
   expect(draftDay('30 February', NOW)).toBeNull();
+});
+
+it('an event card’s change is the move step’s day and time; a time nobody said is dropped', async () => {
+  const q = 'Shift the picnic to Saturday 20 February';
+  const to = 'Saturday 20 February 2027';
+  const got = (args: object, moved: object, says = 'none') =>
+    movedCard(q, { do: 'change', ...args }, { event: 'picnic', ...moved }, NOW, async () => says);
+  expect(await got({ day: '2026-02-20', time: '19:00', title: 'Picknick' }, { to })).toEqual({ do: 'change', day: '2027-02-20' }); // prettier-ignore
+  expect(await got({ time: '4:30' }, { to }, 'half past four')).toEqual({ do: 'change', day: '2027-02-20', time: '4:30' }); // prettier-ignore
+  expect(await got({ time: '4:30' }, { to: 'at 4:30pm' })).toEqual({ do: 'change', time: '4:30' });
+  expect(await got({}, { to: `${to} at 9am` })).toEqual({ do: 'change', day: '2027-02-20', time: '9:00', ampm: 'am' }); // prettier-ignore
+  expect(await got({ day: 'friday' }, { to: '', unsure: WHICH_DAY })).toEqual({ do: 'change', unsure: WHICH_DAY }); // prettier-ignore
+  expect(await got({}, { title: 'Fair' })).toEqual({ do: 'change', title: 'Fair' });
+  expect(await got({ day: 'friday' }, {})).toBeNull();
+});
+
+it('a new time alone, a send and a cancel are not read again', () => {
+  expect(needsMove('make it four', { do: 'change', time: '4:00' }, false)).toBe(false);
+  expect(needsMove('Friday at four', { do: 'change', time: '4:00' }, false)).toBe(true);
+  expect(needsMove('add it', { do: 'send' }, false)).toBe(false);
+  expect(needsMove('drop it', { do: 'cancel' }, false)).toBe(false);
+});
+
+it('a day written in words nothing reads is the one the pass and the locale data say', async () => {
+  const args = { event: 'Picknick', to: 'overmorrow' };
+  const q = 'Schieb das Picknick auf übermorgen';
+  expect(await settle('move_event', q, args, 'the day after tomorrow')).toMatchObject({ to: 'Wednesday 30 December 2026' }); // prettier-ignore
+  expect(await settle('move_event', q, args, 'Friday')).toBe(args);
 });

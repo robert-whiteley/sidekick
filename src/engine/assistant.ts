@@ -3029,6 +3029,9 @@ async function answerRequest(
         const f = await fillTool(question, closed.call?.tool ?? 'draft', {
           previous,
           people: personNow(),
+          ...(closed.draft && drafts.get(closed.draft)?.kind === 'event'
+            ? { eventCard: true }
+            : {}),
         }).catch(() => null);
         const got = f && !f.error && f.tool === (closed.call?.tool ?? 'draft') ? f.args : null;
         if (closed.draft) {
@@ -3273,6 +3276,9 @@ async function answerRequest(
         const fill: ToolPick | null = decision.args
           ? { offered: [decision.tool], tool: decision.tool, args: decision.args, ms: 0 }
           : await fillTool(question, decision.tool, {
+              ...(decision.tool === 'draft' && drafts.latestOpen()?.kind === 'event'
+                ? { eventCard: true }
+                : {}),
               // The exchange just before goes with it when the reply pass said the request replies
               // to it (decision.previous), and to a part of a split request or a task's step (the
               // part before it). A request of its own is filled from its own words and the list

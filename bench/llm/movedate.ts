@@ -73,6 +73,23 @@ const SEEN: MoveCase[] = [
   ['en', 'Move the lunch with Bruno to later', 'ask'],
 ];
 
+/** To the card alone: only what is new is said. */
+const CARD: MoveCase[] = [
+  ['en', 'Friday 12 February instead', '2027-02-12 13:00'],
+  ['en', 'make it the 14th', '2027-01-14 13:00'],
+  ['en', 'Saturday at 2', '2027-01-02 14:00'],
+  ['en', 'make it half past two', '2027-01-05 14:30'],
+  ['en', 'call it Team lunch', '2027-01-05 13:00 as Team lunch'],
+  ['de', 'lieber Sonntag, den 14. Februar', '2027-02-14 13:00'],
+  ['es', 'mejor el 3 de febrero', '2027-02-03 13:00'],
+  ['fr', 'plutôt samedi 6 mars à 14 h', '2027-03-06 14:00'],
+  ['it', 'facciamo mercoledì', '2026-12-30 13:00'],
+  ['pt', 'pode ser depois de amanhã', '2026-12-30 13:00'],
+  ['nl', 'doe maar 14 februari', '2027-02-14 13:00'],
+  ['pl', 'lepiej w piątek 12 lutego', '2027-02-12 13:00'],
+  ['ja', '2月14日にして', '2027-02-14 13:00'],
+];
+
 const two = (n: number) => String(n).padStart(2, '0');
 const said = (ms: number) => {
   const d = new Date(ms);
@@ -81,7 +98,8 @@ const said = (ms: number) => {
 const startOf = (d: Draft | undefined) => {
   if (d?.kind !== 'event') return 'ask';
   const len = (d.fields.end - d.fields.start) / 60_000;
-  return `${said(d.fields.start)}${len === 90 ? '' : ` (${len} min)`}${d.fields.allDay ? ' all day' : ''}`;
+  const title = d.fields.title === mockEvent.title ? '' : ` as ${d.fields.title}`;
+  return `${said(d.fields.start)}${title}${len === 90 ? '' : ` (${len} min)`}${d.fields.allDay ? ' all day' : ''}`;
 };
 
 test('movedate', async () => {
@@ -103,10 +121,11 @@ test('movedate', async () => {
     const made = await planIntent({ type: 'event', ...fields }, NOW);
     if (made?.kind !== 'draft') throw new Error('no card');
     const d = made.draft;
-    if (way === 'added') drafts.put({ ...d, status: 'sent', link: { label: '', open: 'event:e1' } } as Draft); // prettier-ignore
-    const g = await fillCall(q, 'draft', { ask, now: NOW, previous: { q: '', a: readBackText(d) } }); // prettier-ignore
+    const gone = way !== 'open';
+    if (gone) drafts.put({ ...d, status: 'sent', link: { label: '', open: 'event:e1' } } as Draft); // prettier-ignore
+    const g = await fillCall(q, 'draft', { ask, now: NOW, previous: { q: '', a: readBackText(d) }, ...{ eventCard: true } }); // prettier-ignore
     const got = g && !g.error && g.tool === 'draft' ? (g.args as Record<string, string>) : null;
-    if (way === 'added') {
+    if (gone) {
       const args = await closedArgs(q, got, ask);
       const p = await closedDraftPlan(d.id, args, NOW);
       return { args, got: p.kind === 'draft' ? startOf(p.draft) : 'ask' };
@@ -118,12 +137,12 @@ test('movedate', async () => {
   };
   const rows: { id: string; way: string; held: boolean; q: string; want: string; got: string; args: unknown; passes: number }[] = []; // prettier-ignore
   const sets = [SEEN, ...(process.env.NO_HELD_BACK ? [] : [MOVE_HELD])];
-  for (const [s, set] of sets.entries())
+  for (const [s, set] of [...sets, CARD].entries())
     for (const [n, [lang, q, want]] of set.entries())
-      for (const way of ['open', 'added', 'tool']) {
-        const id = `${s ? 'held-' : ''}${way}-${lang}-${n}`;
+      for (const way of set === CARD ? ['card'] : ['open', 'added', 'tool']) {
+        const id = `${set === CARD ? '' : s ? 'held-' : ''}${way}-${lang}-${n}`;
         const r = await run(way, q, id);
-        rows.push({ id, way, held: !!s, q, want, ...r, passes: rp.calls(id) });
+        rows.push({ id, way, held: !!s && set !== CARD, q, want, ...r, passes: rp.calls(id) });
       }
   const ok = (r: (typeof rows)[number]) => r.got === r.want;
   const wrong = rows.filter((r) => !ok(r) && r.got !== 'ask');
@@ -131,11 +150,13 @@ test('movedate', async () => {
     const g = rows.filter((r) => r.way === w && r.held === !!s);
     return `${w} ${frac(g.filter(ok).length, g.length)} (WRONG ${g.filter((r) => wrong.includes(r)).length})`;
   }).join(', ')); // prettier-ignore
+  const card = rows.filter((r) => r.way === 'card');
+  line.push(`to the card ${frac(card.filter(ok).length, card.length)} (WRONG ${card.filter((r) => wrong.includes(r)).length})`); // prettier-ignore
   rp.finish(() => {
     // Wrong days allowed, seen set: a number that only goes down.
     if (process.env.BENCH_FLOOR !== '0') expect(wrong.filter((r) => !r.held).length).toBeLessThanOrEqual(FLOOR); // prettier-ignore
     return {
-      line: `movedate: ${line.join('; held back ')}; passes ${(rows.reduce((t, r) => t + r.passes, 0) / rows.length).toFixed(2)} a request`,
+      line: `movedate: ${line[0]}${sets[1] ? `; held back ${line[1]}` : ''}; ${line.at(-1)}; passes ${(rows.reduce((t, r) => t + r.passes, 0) / rows.length).toFixed(2)} a request`,
       result: { wrong: rows.filter((r) => !ok(r)), rows },
     };
   });
