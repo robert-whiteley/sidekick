@@ -1282,8 +1282,16 @@ rt_tap() {
   note "no '$1' in view on the page"
   return 1
 }
+rt_box() { # rt_box <regex>: taps the text box of that name (its label has the same words and takes no text)
+  local c
+  c=$(dump && python3 "$UI" field "$DUMP" "$1") || { note "no box '$1'"; return 1; }
+  # shellcheck disable=SC2086
+  A shell input tap $c
+  sleep 2
+}
 rt_restore() { # rt_restore <passphrase>: on the Backup page, with the file chosen
   rt_tap '^Passphrase of this backup$' || return 1
+  rt_box '^Passphrase of this backup$' || return 1
   A shell input keyevent KEYCODE_MOVE_END
   A shell input keyevent $(printf 'KEYCODE_DEL %.0s' $(seq 1 30))
   type_text "$1"
@@ -1353,7 +1361,7 @@ flow_data_roundtrip() {
   A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/privacy'" >/dev/null 2>&1
   rt_tap '^Delete everything$' || return 1
   wait_for '^Type DELETE to confirm' 30 || return 1
-  tap '^DELETE$|^Type DELETE to confirm'
+  rt_box '^(DELETE|Type DELETE to confirm)$' || return 1
   type_text DELETE
   keyboard_down
   tap '(?-i:^Delete$)' || return 1
