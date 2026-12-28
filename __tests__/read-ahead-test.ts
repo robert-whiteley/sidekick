@@ -50,6 +50,8 @@ const NOT_READ_AHEAD: Record<string, string> = {
   HALF_SYSTEM: 'a long input read in halves: each half is far longer than the prompt',
   // Not kept yet: read afresh at each use, on paths with work of their own in front of the person
   // (a photo, a file, a call, a search of memory). To be kept when one shows up in a phone's log.
+  CALENDAR_ENTRY_SYSTEM:
+    'only when a calendar deletion may also mean a saved fact; gave its place to PRODUCT_SYSTEM',
   CALL_SYSTEM: 'a call’s voice: asked while the call is set up',
   DOC_SYSTEM: 'saving a document: after the text is written',
   LOOK_BACK_SYSTEM: 'only for a request about a photo taken earlier',
@@ -59,6 +61,16 @@ const NOT_READ_AHEAD: Record<string, string> = {
   PLAN_SYSTEM: 'a wide search of memory, with progress shown',
   RECEIPT_SYSTEM: 'reading a receipt photo',
   SET_PHOTOS_SYSTEM: 'a set of photos shared from another app',
+};
+
+/**
+ * Prompts of the tools' own checks that are rarely asked, and that there is no room for
+ * (KvPersist.kt MAX_SIDE_BYTES): read at their first use, which keeps them on the phone.
+ */
+const AT_FIRST_USE: Record<string, string> = {
+  EVERY_DAY_SYSTEM: 'only for a calendar event on a weekday, in a language other than English',
+  OWN_NAME_SYSTEM: 'only for a forecast of a place the offline list does not have by that name',
+  ENGLISH_SYSTEM: 'only for notifications of an app by a name the phone does not show it under',
 };
 
 type Ask = { name: string; at: string; kept: boolean };
@@ -99,11 +111,14 @@ describe('every fixed prompt of a side pass is read ahead, or says why not', () 
     expect(afresh.map((a) => `${a.name} (${a.at}): ask it with diskSystem: true`)).toEqual([]);
   });
 
-  it('the prompts the tools keep on disk for their cards are in the list too', () => {
+  it('the prompts the tools keep on disk for their cards are in the list too, or say why not', () => {
     const kept = /diskSystem:\s*\n?([\s\S]*?),\n\s*\}\)/.exec(source('engine/tools.ts'))![1];
     const names = [...kept.matchAll(/system === ([A-Z_]+_SYSTEM)\b/g)].map((m) => m[1]);
     expect(names.length).toBeGreaterThan(3);
-    expect(names.filter((n) => !listed.has(n))).toEqual([]);
+    expect(names.filter((n) => !listed.has(n) && !(n in AT_FIRST_USE))).toEqual([]);
+    expect(Object.keys(AT_FIRST_USE).filter((n) => listed.has(n) || !names.includes(n))).toEqual(
+      [],
+    );
   });
 
   it('the phone has room for the saved state of every one, and a dozen tools’ beside them', () => {

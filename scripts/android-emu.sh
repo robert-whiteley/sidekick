@@ -1258,13 +1258,45 @@ rt_prints() { # rt_prints <roundtrip|prints> <name>: the fingerprints, in $LOGS/
   grep -aoE '\{"step":"prints?".*' "$LOGS/app.log" | awk -v skip="$n" '/"step":"prints"/ {k++; if (k > skip) print; next} k == skip' >"$LOGS/rt-$2.txt"
   grep -q '"step":"prints","ok":true' "$LOGS/rt-$2.txt" || { tail -1 "$LOGS/rt-$2.txt"; return 1; }
 }
+# rt_tap <regex>: scrolls the page until it stands well inside the screen, then taps it. What is just off
+# the screen is in the dump as well, at its edge, where a tap lands in the chat box at the foot.
+rt_tap() {
+  local w h x y was='' i
+  read -r w h < <(A shell wm size | tr -d '\r' | tail -1 | sed 's/.*: *//; s/x/ /')
+  for i in $(seq 1 25); do
+    y=''
+    read -r x y < <(where "$1")
+    # In view, or as far as the page goes.
+    if [ -n "$y" ] && { { [ "$y" -gt $((h / 7)) ] && [ "$y" -lt $((h * 7 / 10)) ]; } || { [ "$x $y" = "$was" ] && [ "$y" -lt $((h * 87 / 100)) ]; }; }; then
+      A shell input tap "$x" "$y"
+      return 0
+    fi
+    was="$x $y"
+    if [ -n "$y" ] && [ "$y" -le $((h / 7)) ]; then
+      A shell input swipe $((w / 2)) $((h * 4 / 10)) $((w / 2)) $((h * 6 / 10)) 400
+    else
+      A shell input swipe $((w / 2)) $((h * 6 / 10)) $((w / 2)) $((h * 4 / 10)) 400
+    fi
+    sleep 1.5
+  done
+  note "no '$1' in view on the page"
+  return 1
+}
+rt_box() { # rt_box <regex>: taps the text box of that name (its label has the same words and takes no text)
+  local c
+  c=$(dump && python3 "$UI" field "$DUMP" "$1") || { note "no box '$1'"; return 1; }
+  # shellcheck disable=SC2086
+  A shell input tap $c
+  sleep 2
+}
 rt_restore() { # rt_restore <passphrase>: on the Backup page, with the file chosen
-  rows_find '^Passphrase of this backup$' && tap '^Passphrase of this backup$' || return 1
+  rt_tap '^Passphrase of this backup$' || return 1
+  rt_box '^Passphrase of this backup$' || return 1
   A shell input keyevent KEYCODE_MOVE_END
   A shell input keyevent $(printf 'KEYCODE_DEL %.0s' $(seq 1 30))
   type_text "$1"
   keyboard_down
-  rows_find '^Restore this backup$' && tap '^Restore this backup$' || return 1
+  rt_tap '^Restore this backup$' || return 1
   wait_for '^Replace what is on this phone' 30 || return 1
   shot "rt-restore-asks-${1:0:5}"
   # The dialog's own button is the last "Restore" on the screen: the page has a heading of that name.
@@ -1278,7 +1310,7 @@ rt_pick() { # the newest backup file, chosen in the system's file picker
   local p
   A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/backup'" >/dev/null 2>&1
   wait_for '^Backup and restore$' 90 || return 1
-  rows_find '^Restore from a file$' && tap '^Restore from a file$' || return 1
+  rt_tap '^Restore from a file$' || return 1
   sleep 8
   p=$(A shell 'ls -t /sdcard/Documents | grep -i "\.sidekick$" | head -1' | tr -d '\r')
   [ -n "$p" ] || { note 'no backup file in Documents'; return 1; }
@@ -1308,7 +1340,7 @@ flow_data_roundtrip() {
   A shell dumpsys alarm | grep -q "$PKG" || why 'no alarm to look for later'
 
   A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/privacy'" >/dev/null 2>&1
-  rows_find '^Export everything$' && tap '^Export everything$' || return 1
+  rt_tap '^Export everything$' || return 1
   rows_step pick_folder || return 1
   wait_log '\[export\] made: ' 300 || { texts | tr '\n' ' ' | tail -c 900; return 1; }
   grep -a '\[export\]' "$LOGS/app.log" | tail -1 | cut -c1-200
@@ -1327,9 +1359,9 @@ flow_data_roundtrip() {
   rt_prints prints wrong && python3 "$HERE/emu-rows/roundtrip.py" same "$LOGS/rt-before.txt" "$LOGS/rt-wrong.txt" all || why 'a wrong passphrase changed something'
 
   A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/privacy'" >/dev/null 2>&1
-  rows_find '^Delete everything$' && tap '^Delete everything$' || return 1
+  rt_tap '^Delete everything$' || return 1
   wait_for '^Type DELETE to confirm' 30 || return 1
-  tap '^DELETE$|^Type DELETE to confirm'
+  rt_box '^(DELETE|Type DELETE to confirm)$' || return 1
   type_text DELETE
   keyboard_down
   tap '(?-i:^Delete$)' || return 1

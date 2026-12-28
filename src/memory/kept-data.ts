@@ -139,6 +139,8 @@ export const KV_NOT_EXPORTED: Record<string, string> = {
   'onboarding.assistantOffer.v1': SEEN,
   'whatsNew.lastSeenVersion': SEEN,
   'telephony.assistantCard.v1': SEEN,
+  'notifications.codes-cleaned':
+    'a mark that old sign-in codes were taken out of kept notifications',
   'export.running.v1': 'whether an export was being made, to say so if the app was closed',
   'driveBackup.fileId': 'the id of a backup file in Google Drive',
   'driveBackup.fileId.1': 'the id of a backup file in Google Drive',

@@ -1,3 +1,4 @@
+import { DARK_ABOVE } from './frame-index-logic';
 import { Platform } from 'react-native';
 
 import SidekickNative, { type FrameJournalEntry } from '../../modules/sidekick-native';
@@ -240,6 +241,12 @@ export type FrameHit = {
 };
 
 /**
+ * Frames the camera measured as black (a covered lens) are never what a question asked for: one was
+ * nearest to "sign" and was shown as the picture of it (Pixel 5, 27 Dec).
+ */
+const NOT_BLACK = `id NOT IN (SELECT moment_id FROM frame_meta WHERE dark >= ${DARK_ABOVE})`;
+
+/**
  * The stored frames and photos nearest a question vector, with similarities (1 − cosine
  * distance), optionally inside a time window. `k` is large so the confidence gate can measure
  * the crowd.
@@ -259,7 +266,7 @@ export async function nearestSeen(
   const ids = [...dist.keys()];
   const rows = await db.execute(
     `SELECT id, at, photo_path, text, place FROM moments WHERE id IN (${ids.map(() => '?').join(',')})
-     AND kind IN ('frame', 'photo')${win ? ' AND at >= ? AND at < ?' : ''}`,
+     AND kind IN ('frame', 'photo') AND ${NOT_BLACK}${win ? ' AND at >= ? AND at < ?' : ''}`,
     win ? [...ids, win.from, win.to] : ids,
   );
   return rows.rows
@@ -301,7 +308,7 @@ export async function nearestSeenFast(
     const ids = [...dist.keys()];
     const rows = await db.execute(
       `SELECT id, at, photo_path, text, place FROM moments WHERE id IN (${ids.map(() => '?').join(',')})
-       AND kind = 'frame'${win ? ' AND at >= ? AND at < ?' : ''}`,
+       AND kind = 'frame' AND ${NOT_BLACK}${win ? ' AND at >= ? AND at < ?' : ''}`,
       win ? [...ids, win.from, win.to] : ids,
     );
     console.log(

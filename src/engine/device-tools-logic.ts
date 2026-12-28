@@ -221,6 +221,8 @@ export type DeviceState = {
    * camera tool is about that picture (look-gate-logic.ts asks nothing then).
    */
   pictureChat?: boolean;
+  /** The chat's last exchange was answered from the live camera's view of that moment. */
+  viewChat?: boolean;
   /**
    * The camera's memory holds pictures: a request about something seen is looked up in them,
    * whatever it was sorted to (look-gate-logic.ts SEEN_MISSED).
