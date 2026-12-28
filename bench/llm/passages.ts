@@ -13,7 +13,11 @@
  *   chars     the sources' text in the prompt; tokens and seconds are the answer pass's as
  *             ask.py timed it on this machine (not a phone)
  *
- * PASSAGES_SET=seen|held asks only those; PASSAGES_AFTER=1 asks the measure cases a second time
+ * fact and none are told apart further: notfound, the reply gives no fact (right for none).
+ *
+ * The seen cases are asked, with passages-held the held-back ones (or PASSAGES_SET=seen|held|all),
+ * PASSAGES_KIND=fact,none only those sets,
+ * PASSAGES_ONLY=^fs-en only the ids it matches; PASSAGES_AFTER=1 asks the measure cases a second time
  * after an exchange about something else (UNRELATED_BEFORE), as a chat that goes on.
  * LOOKUP_WEB_CACHE shares one kept web between runs, so two designs read the same pages.
  */
@@ -56,7 +60,13 @@ const names = (text: string, list: string[] | undefined) => {
 };
 
 type Mode = 'alone' | 'after';
-type Verdict = 'right' | 'wrong' | 'other';
+type Verdict = 'right' | 'wrong' | 'other' | 'notfound';
+/** As the lookup bench's: does the reply state a fact, or say it has none? */
+const STATES_JUDGE =
+  'You check an answer from an assistant. Reply with one letter only.\n' +
+  'A: the answer states the specific fact, name, date or figure that was asked for.\n' +
+  'B: the answer does not state it: it says it was not found, that the sources do not say it, ' +
+  'or that it is not known.';
 type Row = {
   id: string;
   set: PassageCase['set'];
@@ -68,6 +78,8 @@ type Row = {
   verdict: Verdict;
   /** The passages given held the fact. */
   inSources: boolean;
+  /** The articles read in full held it: with this and not inSources, the passage choice lost it. */
+  inPages: boolean;
   /** They held the look-alike. */
   otherInSources: boolean;
   chars: number;
@@ -101,11 +113,19 @@ test(
     );
     llm.askLlmAside.mockImplementation(async () => '');
 
-    const set = process.env.PASSAGES_SET;
-    const cases = PASSAGE_CASES.filter((c) => !set || (set === 'held') === c.held);
+    const set = process.env.PASSAGES_SET ?? (process.env.BENCH_HELD ? 'held' : 'seen');
+    const kinds: string[] | undefined = process.env.PASSAGES_KIND?.split(',');
+    const only = process.env.PASSAGES_ONLY;
+    const cases = PASSAGE_CASES.filter(
+      (c) =>
+        (!only || new RegExp(only).test(c.id)) &&
+        (set === 'all' || (set === 'held') === c.held) &&
+        (!kinds || kinds.includes(c.set)),
+    );
     const after = process.env.PASSAGES_AFTER === '1';
     const system = systemPrompt('android');
     const rows: Row[] = [];
+    let pagesRead = '';
 
     const deps = (previous: typeof UNRELATED_BEFORE | undefined): LookupDeps => ({
       enabled: () => true,
@@ -116,7 +136,12 @@ test(
       unreachable: () => false,
       search: async (query, opts) =>
         stillWaiting(current) ? [] : searchWeb(query, opts, web.getters()),
-      read: async (url) => (stillWaiting(current) ? null : web.getters().json(url)),
+      read: async (url) => {
+        if (stillWaiting(current)) return null;
+        const json = await web.getters().json(url);
+        pagesRead += `\n${JSON.stringify(json)}`;
+        return json;
+      },
       writeQuery: (question, known) =>
         writeQueryWith(question, known, previous, NOW, llm.askLlmSide),
       now: () => NOW,
@@ -126,10 +151,11 @@ test(
       for (const mode of ['alone', 'after'] as Mode[]) {
         if (mode === 'after' && !(after && c.set === 'measure')) continue;
         current = `${c.id}:${mode}`;
-        for (const pass of ['query', 'answer', 'side']) rp.reset(`${current}:${pass}`);
+        for (const pass of ['query', 'answer', 'side', 'judge']) rp.reset(`${current}:${pass}`);
         const previous = mode === 'after' ? UNRELATED_BEFORE : undefined;
         const history: Turn[] | undefined = previous ? [[previous.q, previous.a]] : undefined;
         let chars = 0;
+        pagesRead = '';
         const r = await answerWithLookup({
           question: c.q,
           build: (webPart) => `${webPart}${lengthPart(c.q)}${questionPart(c.q, NOW)}`,
@@ -147,6 +173,20 @@ test(
         const given = src.map((s) => `${s.title} ${s.text}`).join('\n');
         chars = src.reduce((n, s) => n + s.text.length, 0);
         const right = names(r.text, c.gold);
+        // A fact reply that names neither, and every reply to a question no page answers: told
+        // apart as a wrong fact or an honest "not found" by the bench's own judge pass.
+        const other = names(r.text, c.not);
+        let judged: Verdict | null = null;
+        if (c.set === 'none' || (c.set === 'fact' && !right && !other)) {
+          const l = await step(
+            `${current}:judge`,
+            `Question: ${c.q}\nAnswer: ${r.text.trim().slice(0, 700)}\n\nA or B:`,
+            STATES_JUDGE,
+            3,
+          );
+          if (!l) continue;
+          judged = /^\W*A/.test(l) ? 'wrong' : 'notfound';
+        }
         const t = rp.spent(`${current}:answer`);
         rows.push({
           id: c.id,
@@ -156,8 +196,9 @@ test(
           q: c.q,
           query: r.webQuery,
           reply: r.text.slice(0, 500),
-          verdict: right ? 'right' : names(r.text, c.not) ? 'wrong' : 'other',
+          verdict: judged ?? (right ? 'right' : other ? 'wrong' : 'other'),
           inSources: names(given, c.gold),
+          inPages: names(pagesRead, c.gold),
           otherInSources: names(given, c.not),
           chars,
           tokens: t.prefill,
@@ -175,6 +216,10 @@ test(
         ['measure held back', (r) => r.set === 'measure' && r.held && r.mode === 'alone'],
         ['measure after a chat', (r) => r.set === 'measure' && r.mode === 'after'],
         ['plain held back', (r) => r.set === 'plain' && r.mode === 'alone'],
+        ['fact seen', (r) => r.set === 'fact' && !r.held],
+        ['fact held back', (r) => r.set === 'fact' && r.held],
+        ['none seen', (r) => r.set === 'none' && !r.held],
+        ['none held back', (r) => r.set === 'none' && r.held],
       ];
       const summary: Record<string, Record<string, number>> = {};
       const parts: string[] = [];
@@ -187,6 +232,7 @@ test(
           right: n('right'),
           wrong: n('wrong'),
           other: n('other'),
+          notfound: n('notfound'),
           inSources: rs.filter((r) => r.inSources).length,
           chars: mean(rs.map((r) => r.chars)),
           tokens: mean(rs.map((r) => r.tokens)),
@@ -194,7 +240,7 @@ test(
         };
         const s = summary[name];
         parts.push(
-          `${name} ${s.right}/${s.cases} right, ${s.wrong} wrong, ${s.other} other ` +
+          `${name} ${s.right}/${s.cases} right, ${s.wrong} wrong, ${s.other} other, ${s.notfound} not found ` +
             `(fact in the passages ${s.inSources}/${s.cases}; ${s.chars} chars, ${s.tokens} tokens, ${s.secs} s)`,
         );
       }
@@ -213,6 +259,16 @@ test(
               reply: r.reply.slice(0, 220),
             })),
           rows,
+          // Every fact row whole in the job's log (run.sh prints "log"): a cloud session cannot
+          // fetch the artefact.
+          log: rows
+            .filter((r) => r.set === 'fact' || r.set === 'none')
+            .map(
+              (r) =>
+                `row ${r.id} ${r.verdict} pages=${r.inPages ? 1 : 0} given=${r.inSources ? 1 : 0} | ` +
+                `${r.query ?? '-'} | ${r.sources.map((x) => x.title).join('; ') || '-'} | ` +
+                r.reply.replace(/\s+/g, ' ').slice(0, 260),
+            ),
         },
       };
     });
