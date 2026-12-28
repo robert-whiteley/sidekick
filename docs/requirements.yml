@@ -727,7 +727,7 @@ requirements:
     status: needs-device
     evidence:
       - 'file: bench/llm/decide.ts'
-    device: 'docs/retest/claude-media-seek-timers.md: step 14, a video request'
+    device: 'docs/retest/claude-media-seek-timers.md: step 13, a video request'
   - id: date-months-notice
     req: 'A date some months after today or another date (a notice period, "If I give notice today, what is my last day?") is worked out in code by the date tool, not written by the model'
     source: '2026-12-08'
@@ -3441,7 +3441,7 @@ requirements:
     evidence:
       - 'PR #440'
       - 'file: src/engine/downloads.ts'
-    device: 'docs/retest/feat-phone-2-status.md: "Is my app up to date?"'
+    device: 'docs/NEXT-LOCAL-SESSION.md: R11, what is downloaded and how much storage it uses'
     note: 'Found missing in the 9 Dec requirements pass. Code and tests are on main; waiting for a phone run.'
   - id: vid-skip-unchanged-frames
     req: 'Live video memory is instantly searchable with no catch-up work later: frame rate is limited to what the phone can process, and unchanged frames are skipped so battery and time go to frames that look different'
@@ -3676,7 +3676,7 @@ requirements:
     evidence:
       - 'file: src/engine/llm-recovery.ts'
       - 'test: __tests__/llm-recovery-test.ts'
-    device: 'docs/retest/voice-images-1210.md: 2. no bare "Stopped"'
+    device: 'docs/NEXT-LOCAL-SESSION.md: T27, a model pass cancelled without Stop'
     note: 'Branch claude/voice-images-1210. Code and tests are there; waiting for a phone run.'
   - id: card-reply-not-long-request
     req: 'A long request is never read as the yes or no to a waiting card ("Okay, I didn’t do that." for an unrelated question)'
@@ -3686,7 +3686,7 @@ requirements:
     evidence:
       - 'file: src/engine/decide-logic.ts'
       - 'test: __tests__/two-photos-test.ts'
-    device: 'docs/retest/voice-images-1210.md: 3. each photo described'
+    device: 'docs/NEXT-LOCAL-SESSION.md: T26, a long request while a card waits'
     note: 'Branch claude/voice-images-1210. Code and tests are there; waiting for a phone run.'
   - id: voice-chat-latency
     req: 'Voice chat answers a short turn with the first word in about 3 s on a Pixel 5: the turn ends on the speech pause, the engine is warmed, the voice starts on the first clause'
