@@ -10,6 +10,7 @@ import {
   REPEAT_SYSTEM,
 } from '@/engine/clarify-logic';
 import { askedField, finishAsked } from '@/engine/asked-back';
+import { REPEAT_PARTS_SYSTEM, SPACING_SYSTEM } from '@/engine/repeat-parts-logic';
 import { fillCall } from '@/engine/fill-call';
 import { EVERY_DAY_SYSTEM, parseSaidDay, SAID_DAY_SYSTEM } from '@/engine/said-day';
 import { dayAnswered, settledArgs, SPOKEN_TIME_SYSTEM } from '@/engine/spoken-when';
@@ -33,6 +34,10 @@ async function call(
     if (system === SAID_DAY_SYSTEM) return day;
     if (system === SPOKEN_TIME_SYSTEM) return time;
     if (system === REPEAT_SYSTEM) return repeat;
+    if (system === SPACING_SYSTEM)
+      return repeat === 'yes' ? 'every Saturday at 7' : 'Saturday at 7';
+    if (system === REPEAT_PARTS_SYSTEM)
+      return repeat === 'yes' ? 'Saturday; 0; clock' : 'once; 0; clock';
     if (system === EVERY_DAY_SYSTEM) return repeat === 'yes' ? 'every Monday' : 'on Monday';
     return JSON.stringify({ tool, args });
   };

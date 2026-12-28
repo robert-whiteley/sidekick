@@ -141,6 +141,8 @@ import { parkedAnswerData } from './parked-data';
 import { parkedUnknownRows } from './parked-rows';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
+import { HABIT_SYSTEM, REPEAT_PARTS_SYSTEM, SPACING_SYSTEM } from './repeat-parts-logic';
+import { REPEAT_END_SYSTEM } from './repeat-end-logic';
 import { EVERY_DAY_SYSTEM, SAID_DAY_SYSTEM } from './said-day';
 import { WHO_IN_CHAT_SYSTEM, WHO_NAMED_SYSTEM } from './who-named';
 import { settledArgs, SPOKEN_TIME_SYSTEM } from './spoken-when';
@@ -393,6 +395,10 @@ const defaultAsk = async (
         system === WHO_NAMED_SYSTEM ||
         system === WHO_IN_CHAT_SYSTEM ||
         system === THINGS_SYSTEM ||
+        system === REPEAT_END_SYSTEM ||
+        system === REPEAT_PARTS_SYSTEM ||
+        system === SPACING_SYSTEM ||
+        system === HABIT_SYSTEM ||
         system === CLOCK_PARTS_SYSTEM ||
         system === CLOCK_CHECK_SYSTEM ||
         system === FREE_SYSTEM ||

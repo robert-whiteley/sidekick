@@ -1004,7 +1004,13 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   // task is run again from its Tasks list instead (tasks.ts).
   beginRequest(
     question,
-    !photoNow && !opts?.routine && !opts?.attached && !opts?.callerSaves && !taskContext(),
+    !photoNow &&
+      !opts?.routine &&
+      !opts?.attached &&
+      !opts?.callerSaves &&
+      !opts?.agentStep &&
+      !opts?.inTask &&
+      !taskContext(),
   );
   // A one-off "Just this once" given for this question opens for this request only.
   beginOnlineOnce(opts?.asked ?? question);
@@ -1918,7 +1924,16 @@ async function answerRequest(
       if (said) [text, readBackId] = [said, draftId];
     }
     // A task never sends on a timer: its drafts wait for the user's tap, whatever the setting.
-    if (draftId && !readBackId && !again && !opts?.routine && !taskContext()) autoSend(draftId);
+    if (
+      draftId &&
+      !readBackId &&
+      !again &&
+      !opts?.routine &&
+      !opts?.agentStep &&
+      !opts?.inTask &&
+      !taskContext()
+    )
+      autoSend(draftId);
     if (!opts?.routine && !opts?.agentStep && !opts?.inTask) noteAction(question, text);
     onText(text);
     return {
@@ -2772,6 +2787,10 @@ async function answerRequest(
           ...(opts?.routine
             ? {}
             : {
+                // eslint-disable-next-line @typescript-eslint/no-require-imports
+                reminders: await (require('./reminders-tool') as typeof import('./reminders-tool'))
+                  .openTitles()
+                  .catch(() => []),
                 facts: await savedFacts()
                   .then((f) => f.filter((x) => x.status === 'saved').map((x) => x.text))
                   .catch(() => []),

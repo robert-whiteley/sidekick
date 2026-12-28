@@ -1842,6 +1842,9 @@ const table: Record<string, string> = {
   'every week: {day}': 'ogni settimana: {day}',
   'first {when}': 'la prima volta {when}',
   'Sends {when}': 'Invio: {when}',
+  'Set up this routine?': 'Impostare questa routine?',
+  'until {when}': 'fino a {when}',
+  '(or its last day)': '(o l’ultimo giorno)',
   'no day or time, so I won’t remind you': 'senza giorno né ora, quindi non te lo ricorderò',
   'This version of Sidekick can’t see your call history.':
     'Questa versione di Sidekick non può vedere la cronologia delle chiamate.',
