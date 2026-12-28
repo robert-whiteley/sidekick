@@ -7995,8 +7995,11 @@ of these rows counts as unseen. A plain message with no time in it was never ask
 either: the blind round's own case is not reproduced. The five that went wrong all say a time of their
 own ("I'll be there in 20 minutes"), which came back from the pass in other words than the request's.
 
+The final code was run once more, in CI (run 52254517421, another processor): the 59 reminders asked 11
+(main 44), WRONG 1 (a card with no time, main 2), right 47; the 121 plain messages asked 0, WRONG 0.
+
 Still asked: lengths in words the model reads two ways ("in three quarters of an hour", "over een
-kwartier", "in an hour and a half"; on main the last was a card half an hour early).
+kwartier", "in an hour and a half"; on main the last was a card half an hour early). A number in digits is hardly ever asked about.
 
 ### A time to send in words, copied into the message
 
