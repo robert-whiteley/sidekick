@@ -379,8 +379,9 @@ ${found.text}
 
 /**
  * A little of the attached file, to read a question against (docked-logic.ts): null for one with
- * no words yet (a photo, a recording still being read, a page not opened), which keeps every
- * question as before.
+ * no words yet (a recording still being read, a page not opened), which keeps every question as
+ * before. A photo has none of its own: that it is one is enough to tell a question about it from a
+ * general one, which was answered from the picture (phone, 27 Dec).
  */
 export function fileGist(a: Attachment, question: string): DockedGist | null {
   const text =
@@ -388,7 +389,7 @@ export function fileGist(a: Attachment, question: string): DockedGist | null {
       ? videoText(a)
       : a.kind === 'sheet'
         ? [a.summary, a.text].filter(Boolean).join('\n\n')
-        : (a.text ?? '');
+        : a.text || (a.kind === 'image' ? 'A photo.' : '');
   return a.error ? null : dockedGist(a.name, text, question);
 }
 

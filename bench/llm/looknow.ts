@@ -8,7 +8,14 @@ import { decideRequest } from '@/engine/decide';
 import { decisionLabel } from '@/engine/decide-logic';
 import { askLlm } from '@/engine/llm';
 
-import { HELD2_CASES, HELD_CASES, SEEN_CASES } from './looknow-cases';
+import {
+  BEFORE,
+  CHAT_CASES,
+  CHAT_HELD,
+  HELD2_CASES,
+  HELD_CASES,
+  SEEN_CASES,
+} from './looknow-cases';
 import { frac, Replay } from './replay';
 
 jest.mock('@/engine/llm', () => ({
@@ -17,21 +24,52 @@ jest.mock('@/engine/llm', () => ({
   sidePromptState: () => 'kept',
 }));
 
-const SETS = { seen: SEEN_CASES, held: HELD_CASES, held2: HELD2_CASES };
+type Row = [q: string, about: string, previous?: { q: string; a: string }];
+const chat = (cases: typeof CHAT_CASES): Row[] =>
+  cases.map(([before, q, about]) => [q, about, BEFORE[before]]);
+const ALL: Record<string, Row[]> = {
+  seen: SEEN_CASES,
+  held: HELD_CASES,
+  held2: HELD2_CASES,
+  // Inside a running chat; its held-back set only with HELD_BACK=1 (once, on the final code).
+  chat: chat(CHAT_CASES),
+  ...(process.env.HELD_BACK ? { chatHeld: chat(CHAT_HELD) } : {}),
+};
+// SETS=chat,…: only these.
+const SETS = Object.fromEntries(
+  Object.entries(ALL).filter(([k]) => !process.env.SETS || process.env.SETS.split(',').includes(k)),
+);
 
 it('looknow', async () => {
   const replay = new Replay();
-  const rows: { set: string; q: string; about: string; got: string; reply: string }[] = [];
+  const rows: {
+    set: string;
+    q: string;
+    about: string;
+    got: string;
+    reply: string;
+    before?: string;
+  }[] = [];
   for (const [set, cases] of Object.entries(SETS))
-    for (const [i, [q, about]] of cases.entries()) {
+    for (const [i, [q, about, previous]] of cases.entries()) {
       const ask = replay.ask(`looknow-${set}-${i}`);
       (askLlm as jest.Mock).mockImplementation(
         async (p: string, _i: null, _t: unknown, o: { system: string; maxTokens: number }) => ({
           text: await ask(p, o.system, o.maxTokens),
         }),
       );
-      const d = await decideRequest(q, { device: { cameraOn: true } });
-      rows.push({ set, q, about, got: decisionLabel(d.decision), reply: d.reply });
+      const d = await decideRequest(q, {
+        device: { cameraOn: true },
+        ...(previous ? { previous } : {}),
+      });
+      rows.push({
+        set,
+        q,
+        about,
+        got: decisionLabel(d.decision),
+        reply: d.reply,
+        before: previous?.q,
+      });
     }
   replay.finish(() => {
     const live = (r: { got: string }) => r.got === 'do:look_now';

@@ -100,6 +100,8 @@ export type RecapExtras = {
   seen?: string[];
   done?: string[];
   due?: string[];
+  /** What the app did, from its own record (didLines); [] when the record holds nothing. */
+  did?: string[];
 };
 
 /** Characters of material given to the model (~1,800 tokens): prefill is the wait on a phone. */
@@ -111,6 +113,50 @@ const cut = (t: string, n: number) => {
   const s = t.replace(/\s+/g, ' ').trim();
   return s.length > n ? `${s.slice(0, n - 1)}…` : s;
 };
+
+/** One of the chat's exchanges as it is kept: its text, and what the reply showed (JSON). */
+export type KeptReply = { text: string; shown?: string | null };
+
+/**
+ * Whether a kept exchange asked for something that was not done: its card was cancelled or never
+ * answered ([notDone]: the app's own replies then), or its draft card did not go. A summary of a
+ * day read such an exchange as a thing done ("set several reminders", emulator, 23 Dec, every
+ * card cancelled): what was done comes from the app's record of it, never from the chat's words.
+ */
+export function askedNotDone(r: KeptReply, notDone: readonly string[]): boolean {
+  const answer = r.text.slice(r.text.indexOf('\nA: ') + 4).trim();
+  if (notDone.includes(answer)) return true;
+  try {
+    const draft = (JSON.parse(r.shown || '{}') as { draft?: { status?: string } }).draft;
+    return !!draft && draft.status !== 'sent';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The app's record of a span as the summary reads it: what was carried out, oldest first. A
+ * permission or an approval is an answer to a card, not a thing done.
+ */
+export function didLines(
+  rows: { at: number; tool: string; kind: string; app: string; item: string; status: string }[],
+): string[] {
+  return (
+    [...rows]
+      // Waiting: a message kept to go once the phone is online, told as that.
+      .filter(
+        (r) =>
+          (r.status === 'done' || r.status === 'waiting') &&
+          r.tool !== 'approval' &&
+          r.kind !== 'permission',
+      )
+      .sort((a, b) => a.at - b.at)
+      .map(
+        (r) =>
+          `${r.kind} (${r.app})${r.item ? `: ${r.item}` : ''}${r.status === 'waiting' ? ' (waiting to go)' : ''}`,
+      )
+  );
+}
 
 /** Lines spread evenly over the range (not just the start) until the budget is used. */
 export function sampleLines(lines: RecapLine[], budget: number, stamp: (at: number) => string) {
@@ -181,17 +227,23 @@ export function recapPrompt(
     ['Still to do', extras.due],
   ];
   for (const [k, v] of ex) if (v?.length) add(`${k}: ${v.map((x) => cut(x, 120)).join('; ')}`);
+  // Said only beside something to tell: an empty record is no news of its own.
+  if (extras.did && (parts.length || lines.length || extras.did.length))
+    add(
+      `Done by you, the assistant (the whole record): ${extras.did.map((x) => cut(x, 120)).join('; ') || 'nothing'}`,
+    );
   const sampled = sampleLines(lines, budget - 40, stamp);
   if (sampled.length) {
     add('What was said (oldest first; "Me" is me, "Q/A" are my questions to you):');
     for (const l of sampled) add(l);
   }
-  if (!notes.length && !sampled.length && !ex.some(([, v]) => v?.length)) return null;
+  if (!notes.length && !sampled.length && !ex.some(([, v]) => v?.length) && !extras.did?.length)
+    return null;
   const about = topic ? ` about ${topic}` : '';
   return `This is what my phone remembers ${label}${about}:
 ${parts.join('\n')}
 
-Recap ${label}${about} in a few short points: what happened and was talked about, decisions, and anything still to do. Plain words, no preamble. Only what is above.`;
+Recap ${label}${about} in a few short points: what happened and was talked about, decisions, and anything still to do.${extras.did ? ' Of reminders, alarms, messages, events and the like, only what the record says was done.' : ''} Plain words, no preamble. Only what is above.`;
 }
 
 /** Where a recap with nothing to tell points (an honest limit says what to do next). */

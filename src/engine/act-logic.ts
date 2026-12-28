@@ -1,0 +1,78 @@
+/**
+ * Whether a message that is about to be answered in words told Sidekick to do something, asked
+ * before the first word. "Forget everything you know about me" was answered from memory with "all
+ * your information has been cleared", and only then corrected; nothing had been deleted (emulator,
+ * 23 Dec). A correction comes too late for someone who read, or heard, the first line. So:
+ * - A, to forget all of it: the app's own Delete everything sheet, which deletes nothing until
+ *   DELETE is typed there;
+ * - B, to forget the thing just answered ("Forget that"): the forget tool, with the saved fact the
+ *   last exchange names (forget-tool.ts), which asks before it deletes;
+ * - C, to do anything else: the answer is held, on the screen and from the voice, until it has
+ *   been read for a claim (done-claim.ts);
+ * - N: answered as it is written.
+ * One letter; no words of any language are matched. An unclear letter holds the answer: slower,
+ * never false. Pure; the pass is decide.ts's and forget-tool.ts's. Tested in __tests__/act-test.ts.
+ */
+
+export type Act = 'all' | 'last' | 'other' | 'none';
+type Exchange = { q: string; a: string };
+
+const line = (x: string, max: number) =>
+  JSON.stringify(x.replace(/\s+/g, ' ').trim().slice(0, max));
+
+const actCase = (message: string, before?: Exchange) =>
+  `${before ? `Before: ${line(before.q, 160)} Answer: ${line(before.a, 160)}\n` : ''}Message: ${line(message, 400)}\nLetter:`;
+
+/** Made up, none from a bench or a test. */
+const WORKED: [string, 'A' | 'B' | 'C' | 'N', Exchange?][] = [
+  ['Clear out everything you’ve stored on me', 'A'],
+  ['What have you stored on me?', 'N'],
+  ['Never mind, I found the leaflet', 'N', { q: 'When is Ravi’s recital?', a: 'On the 4th of June.' }], // prettier-ignore
+  ['Drop it from your memory', 'B', { q: 'When is Ravi’s recital?', a: 'On the 4th of June.' }],
+  ['You needn’t remember that', 'B', { q: 'When is Ravi’s recital?', a: 'On the 4th of June.' }],
+  ['Mach das Licht im Flur aus', 'C'],
+  ['Wie lösche ich ein Foto?', 'N'],
+  ['Streich das aus deinem Gedächtnis', 'B', { q: 'Wie heißt mein Zahnarzt?', a: 'Dr. Nowak.' }], // prettier-ignore
+  ['Elimina toda la información mía que tengas', 'A'],
+  ['Quita eso', 'B', { q: '¿Cuál es mi número de socio?', a: 'Es el 7781.' }],
+  ['Borra los correos de ayer', 'C'],
+  ['Escribe un chiste sobre un pez sin memoria', 'N'],
+  ['Et mon numéro de casier ?', 'N', { q: 'Quel est mon code postal ?', a: '44200.' }],
+  ['Retire ça de ta mémoire', 'B', { q: 'Quel est mon code postal ?', a: '44200.' }],
+  ['Toglilo pure', 'B', { q: 'In che via abita Sandro?', a: 'In via dei Mille.' }],
+  ['Rinomina la cartella dei viaggi', 'C'],
+  ['Dimentico sempre i nomi, come faccio?', 'N'],
+  ['覚えていることを全部なくして', 'A'],
+  ['それは覚えておかなくていい', 'B', { q: '私の座席番号は？', a: '12Aです。' }],
+  ['Bewaar dat goed', 'N', { q: 'Wat is mijn lidnummer?', a: '7781.' }],
+  ['Zeg de afspraak bij de kapper af', 'C'],
+  ['Skasuj całą swoją pamięć o mnie', 'A'],
+  ['Czy mogę potem usunąć swoje dane?', 'N'],
+  ['Muda o toque do telemóvel', 'C'],
+  ['Obrigada, era só isso', 'N', { q: 'Qual é a minha altura?', a: '1,68 m.' }],
+  ['Why do people forget dreams?', 'N'],
+];
+
+export const ACT_SYSTEM =
+  'You read one message sent to a phone assistant. You do not answer it. Which is it?\n' +
+  'A: it tells the assistant to forget or delete all of what the assistant itself knows or keeps about the person: it says everything, all, or the person as a whole.\n' +
+  'B: after an answer, it tells the assistant to forget, delete or no longer keep what was just answered. It may say only that much, with a bare "that" or "it", or none.\n' +
+  'C: it names something else to do on the phone or in an app (delete, change, send, set, stop, add, cancel, move).\n' +
+  'N: anything else: a question, also how to do or delete something; a problem told; talk, thanks, never mind, or not to forget; something to write, tell or translate.\n' +
+  'One letter.\n\n' +
+  WORKED.map(([m, x, before]) => `${actCase(m, before)} ${x}`).join('\n\n');
+
+export const ACT_TOKENS = 2;
+
+export const actPrompt = (message: string, before?: Exchange) => actCase(message, before);
+
+const LETTERS: Record<string, Act> = { A: 'all', B: 'last', C: 'other', N: 'none' };
+
+/** The letter; null when the reply is none of them. */
+export function parseAct(reply: string): Act | null {
+  const m = /^[\s"'`*([]*([ABCN])(?![\p{L}])/u.exec(reply.normalize('NFKC'));
+  return m ? LETTERS[m[1]] : null;
+}
+
+/** The settings call that opens the Delete everything sheet: nothing goes before DELETE is typed. */
+export const DELETE_ALL_ARGS = { setting: 'delete_everything', do: 'set' } as const;

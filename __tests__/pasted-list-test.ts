@@ -2,6 +2,7 @@
  * A message that is only a list of short things (pasted-list.ts; phone rows, re-r12: a shopping
  * list was answered with a talk about meals). The model is faked by system prompt.
  */
+import { ACT_SYSTEM } from '@/engine/act-logic';
 import { CARE_CHECK_SYSTEM } from '@/engine/care-logic';
 import {
   PASTED_LINE_SYSTEM,
@@ -36,6 +37,7 @@ beforeEach(() => {
   mockLines = {};
   mockWords = {
     sorter: 'answer',
+    [ACT_SYSTEM]: 'N',
     [CARE_CHECK_SYSTEM]: 'B',
     [PASTED_SYSTEM]: 'shopping',
     [PASTED_LINE_SYSTEM]: 'thing',

@@ -1,11 +1,13 @@
 /** Polish. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
+  'Here is the picture.': 'Oto zdjęcie.',
   'No alarm is set.': 'Nie ma ustawionego żadnego budzika.',
   'The download has stalled. Sidekick keeps trying.': 'Pobieranie stanęło. Sidekick próbuje dalej.',
   'To set one, say the time.': 'Aby go ustawić, podaj godzinę.',
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'Nie zostało to zrobione: nic nie zostało ustawione, wysłane ani zmienione. Spróbuj powiedzieć to inaczej.',
   'Nothing was set, sent or changed.': 'Nic nie zostało ustawione, wysłane ani zmienione.',
+  'About the answer before:': 'Co do poprzedniej odpowiedzi:',
   'Correction: your camera’s memory has pictures, and I didn’t look at them for this answer. Ask what the camera saw and I will.':
     'Sprostowanie: w pamięci kamery są zdjęcia, ale nie zostały sprawdzone przy tej odpowiedzi. Zapytaj, co widziała kamera, a zostaną sprawdzone.',
   'Correction: I didn’t do that. Nothing was set, sent or changed.':
