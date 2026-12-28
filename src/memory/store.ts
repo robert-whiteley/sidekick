@@ -21,6 +21,7 @@ import {
   type OwnerLine,
 } from './consent';
 import { EMBED_DIMS, getDb, vecParam } from './db';
+import { embedPhoto, photoInHand } from './embedder-turn';
 import { deleteActivity } from './activity';
 import { containsExact, likeOf, needlesOf } from './forget-scope-logic';
 import { type ExportPhoto, writeExport } from './export-json';
@@ -37,6 +38,8 @@ import {
   fuseRankings,
   imageHits,
   PHOTO_EMBED_BATCH,
+  QUESTION_CATCH_UP,
+  TEXT_EMBED_BATCH,
   mentionedName,
   timeWindow,
   askedPart,
@@ -1296,7 +1299,7 @@ async function embedPendingPhotos(
     try {
       if (SidekickNative.fileExists(path)) {
         const t0 = Date.now();
-        const [v] = await SidekickNative.embedImages(modelPath(EMBEDDER_FILE), [path], EMBED_DIMS);
+        const v = await embedPhoto(path);
         // vec0 tables ignore OR REPLACE: delete first so re-embedding works.
         await db.execute('DELETE FROM photos_vec WHERE id = ?', [id]);
         await db.execute('INSERT INTO photos_vec (id, embedding) VALUES (?, ?)', [id, vecParam(v)]);
@@ -1319,14 +1322,14 @@ async function embedPendingPhotos(
  */
 export async function embedPending(
   limit = 64,
-  opts: { photos?: boolean; isBusy?: () => boolean } = {},
+  opts: { photos?: boolean; isBusy?: () => boolean; noWait?: boolean } = {},
 ): Promise<number> {
   // One run at a time: overlapping runs picked the same rows and embedded each photo 2-3 times,
   // queueing on the embedder (slow questions, battery drain). Idle-time callers skip when a run
   // is going; a question's text-only catch-up waits for it (photo runs yield to questions).
   // Phone storage full: vectors wait (search still works on what is stored).
   if (!mayGrowMemory()) return 0;
-  return (await embedOnce(opts.photos !== false, limit, opts)) ?? 0;
+  return (await embedOnce(opts.noWait || opts.photos !== false, limit, opts)) ?? 0;
 }
 
 const embedOnce = oneRunAtATime(
@@ -1339,16 +1342,30 @@ async function embedPendingNow(
   opts: { photos?: boolean; isBusy?: () => boolean },
 ): Promise<number> {
   const photosToo = opts.photos ?? true;
-  if (photosToo) await readPendingPhotoText().catch(() => 0);
+  const isBusy = opts.isBusy ?? (() => false);
+  if (photosToo) await readPendingPhotoText(8, isBusy).catch(() => 0);
   if (!isDownloaded(EMBEDDER_FILE)) return 0;
   await reembedIfModelChanged();
   const photos = photosToo ? await embedPendingPhotos(PHOTO_EMBED_BATCH, opts.isBusy) : 0;
+  // A few at a time, newest first, with a look in between whether a question came: 64 in one call
+  // held the model for about 20 s, and the question waited for it (Pixel 5, 27 Dec, after a restore).
+  let texts = 0;
+  while (texts < limit && !isBusy()) {
+    const n = await embedTexts(Math.min(TEXT_EMBED_BATCH, limit - texts));
+    texts += n;
+    if (n < TEXT_EMBED_BATCH) break;
+  }
+  return photos + texts;
+}
+
+/** Gives the newest [limit] notes without a vector theirs; returns how many. */
+async function embedTexts(limit: number): Promise<number> {
   const db = await getDb();
   const r = await db.execute(
-    "SELECT id, text, place FROM moments WHERE embedded = 0 AND text != '' ORDER BY id LIMIT ?",
+    "SELECT id, text, place FROM moments WHERE embedded = 0 AND text != '' ORDER BY id DESC LIMIT ?",
     [limit],
   );
-  if (!r.rows.length) return photos;
+  if (!r.rows.length) return 0;
   const t0 = Date.now();
   const vecs = await embedFitting(
     (texts) => SidekickNative.embed(modelPath(EMBEDDER_FILE), texts, EMBED_DIMS),
@@ -1368,7 +1385,7 @@ async function embedPendingNow(
     }
   });
   console.log(`[embed] ${r.rows.length} items, ${Date.now() - t0} ms`);
-  return photos + r.rows.length;
+  return r.rows.length;
 }
 
 /** How many memories still need a vector (0 if the embedder isn't downloaded). */
@@ -1412,13 +1429,15 @@ export async function searchMemory(
   // only the nearest: a wider look is made only for those.
   const sure = new Set<number>();
   // words: exact words only (FTS5), without loading the memory-search model (see assistant.ts).
-  if (!opts.words && isDownloaded(EMBEDDER_FILE)) {
+  // Nor while a photo has that model: its seconds can't be cut short, and most questions need no note.
+  if (!opts.words && !photoInHand() && isDownloaded(EMBEDDER_FILE)) {
     try {
       // The embedder is loaded for the question anyway: first catch up on memories still waiting
       // for an idle-time batch, so every memory is searchable by meaning, not only by words.
-      // Capped: at ~0.34 s per memory on a Pixel 5, 16 adds at most ~5 s; idle time does the rest.
+      // Capped: at ~0.34 s per memory on a Pixel 5, the newest 4 add at most ~1.4 s; idle time does
+      // the rest, and until then they are found by their words.
       // Text only: a photo vector takes 10-80 s, so photos are left to idle time.
-      await embedPending(16, { photos: false });
+      await embedPending(QUESTION_CATCH_UP, { photos: false, noWait: true });
       const [qv] = await SidekickNative.embed(
         modelPath(EMBEDDER_FILE),
         [embedQuery(question)],

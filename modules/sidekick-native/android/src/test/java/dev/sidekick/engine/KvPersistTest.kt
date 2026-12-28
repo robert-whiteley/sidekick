@@ -107,6 +107,37 @@ class KvPersistTest {
     }
   }
 
+  /** Pixel 5, 27 Dec: the fixed prompts filled the room, and each tool's state pushed out the last one's. */
+  @Test
+  fun theToolsUsedLastStayWhenTheFixedPromptsFillTheRoom() {
+    val dir = java.nio.file.Files.createTempDirectory("kv").toFile()
+    try {
+      var clock = 1_000_000L
+      fun use(name: String, size: Long): Boolean {
+        clock += 60_000
+        val f = KvPersist.file(dir, name)
+        val had = f.isFile
+        if (!had) java.io.RandomAccessFile(f, "rw").use { it.setLength(size) }
+        KvPersist.touch(f, clock)
+        KvPersist.prune(dir, keep = f, maxSideBytes = 1_600, first = (1..20).map { KvPersist.file(dir, "check$it").name })
+        return had
+      }
+      for (n in 1..20) use("check$n", 80)
+      use("old tool", 60)
+      use("timer", 30)
+      use("sum", 30)
+      // The next start reads the check that made way for them again.
+      use("check20", 80)
+      // Both are there at the next use, and the one used long ago is not.
+      assertTrue(use("timer", 30) && use("sum", 30))
+      assertEquals(false, KvPersist.file(dir, "old tool").isFile)
+      // One of those named last made the room; the first of them stay.
+      assertTrue((1..18).all { KvPersist.file(dir, "check$it").isFile })
+    } finally {
+      dir.deleteRecursively()
+    }
+  }
+
   @Test
   fun theRoomForSavedStatesFollowsTheFreeSpace() {
     val mb = 1024L * 1024

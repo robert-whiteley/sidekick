@@ -138,8 +138,11 @@ function clockIsTold(args: Args, question: string): boolean {
  */
 function saidClock(question: string, now: Date): { min: number; sure: boolean } | null {
   const read = momentsIn(question, now).filter((m) => m.clock);
-  if (read.length !== 1 || marksIn(question).filter((m) => m.kind === 'clock').length !== 1) return null; // prettier-ignore
-  const { clock, half } = read[0];
+  const marks = marksIn(question).flatMap((m) => (m.kind === 'clock' ? [m] : []));
+  // None read beside a date that does not exist: the clock time is there all the same.
+  if (read.length > 1 || marks.length !== 1) return null;
+  const clock = read[0]?.clock ?? marks[0].clock;
+  const half = read[0]?.half ?? clock.half;
   if (!clock) return null;
   const h = half === 'pm' ? (clock.h % 12) + 12 : half === 'am' ? clock.h % 12 : clock.h;
   return { min: h * 60 + clock.m, sure: !!half || clock.h > 12 || clock.h === 0 };
@@ -220,8 +223,7 @@ export async function settledDay(
   now: Date,
   ask: Ask,
 ): Promise<Args> {
-  if ((tool !== 'reminder' && tool !== 'event') || args.unsure) return args;
-  if (question.length > MAX_CHARS) return args;
+  if ((tool !== 'reminder' && tool !== 'event') || question.length > MAX_CHARS) return args;
   const when = String(args.when ?? '').trim();
   const own = readWhen(when, now);
   const wrote = !!own && !own.allDay;
@@ -232,6 +234,14 @@ export async function settledDay(
   // clock time is kept for the day the person gives.
   const impossible = impossibleDate(question, now);
   if (impossible) return { ...args, when: clock, unsure: impossible };
+  if (args.unsure === 'time') {
+    // Its time is asked for: the day kept beside it has to be the one named all the same.
+    const { unsure: _time, ...rest } = args;
+    const day = await settledDay(tool, question, rest, now, ask);
+    return day.unsure ? day : { ...day, unsure: 'time' };
+  }
+  // How often is asked about already.
+  if (args.unsure) return args;
   // A reminder's repeat has its own reading; so has a choice among several days.
   if (tool === 'reminder' && (args.repeat || parseRepeat(when) || parseRepeat(question))) return args; // prettier-ignore
   if (namesSeveralDays(question, now)) return args;
@@ -315,11 +325,13 @@ export async function settledAlarmDay(
   ask: Ask,
 ): Promise<Args> {
   const time = /^(\d{1,2}):(\d{2})$/.exec(String(args.time ?? ''));
-  if (!time || args.unsure || (args.do && args.do !== 'set')) return args;
+  const days = parseDays(String(args.days ?? ''));
+  // Its days written, and read as no repeat (repeat-parts-logic.ts): settled here by a third.
+  const open = args.unsure === 'alarm_day' || ((args.unsure === 'repeat' || args.unsure === 'day') && days.length === 1); // prettier-ignore
+  if (!time || (args.unsure && !open) || (args.do && args.do !== 'set')) return args;
   if (question.length > MAX_CHARS || parseRepeat(question)) return args;
   const impossible = impossibleDate(question, now);
   if (impossible) return { ...args, unsure: impossible };
-  const days = parseDays(String(args.days ?? ''));
   if (days.length > 1 || namesSeveralDays(question, now)) return args;
   let out = args;
   if (args.days && !days.length) {
@@ -330,7 +342,7 @@ export async function settledAlarmDay(
   if (days.length) {
     const once = parseRepeats(await ask(repeatPrompt(question), REPEAT_SYSTEM, REPEAT_TOKENS).catch(() => '')); // prettier-ignore
     if (once !== false) return args;
-    const { days: _days, ...rest } = args;
+    const { days: _days, unsure: _open, ...rest } = args;
     out = rest;
   }
   let named = statedDate(question, now)?.day?.getTime() ?? dayNamed(question, undefined, now);
