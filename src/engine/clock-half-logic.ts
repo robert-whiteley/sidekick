@@ -300,7 +300,8 @@ const FACE = 12 * 60;
  * - they are the same time on the clock face;
  * - both have the same half beside the same hour and only its side differs: the language settles
  *   that, so the parts' sum stands (with minutes beside the half, the half must be the same);
- * - the argument pass has that hour (or the one before it) and dropped the minutes the parts have.
+ * - the argument pass has that hour (or the one before it) and dropped the minutes the parts have,
+ *   or wrote a half in their place.
  * Which half of the day is the argument pass's, as before.
  */
 export function clockFromParts(time: string, parts: ClockParts | null): string | null {
@@ -313,7 +314,10 @@ export function clockFromParts(time: string, parts: ClockParts | null): string |
   // Minutes beside a half ("five to half ten"): the half itself must be the one written.
   const halfToo = m === 30 && parts.half;
   const same = (written - (parts.at - parts.beside)) % FACE === 0;
-  if (!near || !(m === 0 || (halfToo && (!parts.beside || same)))) return null;
+  // A half written for minutes beside that very hour ("quarter to six" as 6:30): the check's
+  // reading that it is minutes must agree with the parts (settledClock).
+  const minutes = m === 30 && !parts.half && parts.at % 30 !== 0 && h % 12 === parts.hour % 12;
+  if (!near || !(m === 0 || minutes || (halfToo && (!parts.beside || same)))) return null;
   // The same half of the day as the hour written, or the hour as the parts name it past 12.
   const at = parts.hour > 12 ? parts.at : (parts.at % FACE) + (h >= 12 ? FACE : 0);
   return `${two(Math.floor(at / 60))}:${two(at % 60)}`;
