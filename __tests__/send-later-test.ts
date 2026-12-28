@@ -178,3 +178,58 @@ it('a day alone after the name stays the message’s', async () => {
   const args = await copied('Text Ana tomorrow is fine for me', 'Ana', 'tomorrow is fine for me', 'tomorrow', ''); // prettier-ignore
   expect(args).toEqual({ to: 'Ana', text: 'tomorrow is fine for me' });
 });
+
+describe('a person with two names, the call with the first alone', () => {
+  const time = 'tomorrow at quarter past six';
+  const book = (names: string[]) => async (n: string) =>
+    names.some((x) => n.toLowerCase().split(/\s+/).every((w) => x.toLowerCase().split(' ').includes(w))); // prettier-ignore
+  const run = async (q: string, args: object, contacts: string[], when = time) => {
+    const has = book(contacts);
+    const r = await fillCall(q, 'message', {
+      now,
+      contacts: async (n) => ((await has(n)) ? 1 : 0),
+      contactNamed: has,
+      ask: async (prompt, system) => {
+        if (system === SEND_WHEN_SYSTEM) return when;
+        return JSON.stringify({ tool: 'message', args: when === 'now' || prompt.includes(time) ? args : { ...args, text: 'The boiler is fixed' } }); // prettier-ignore
+      },
+    });
+    return r?.args ?? {};
+  };
+  const q = `Text Ana Ruiz ${time} that the boiler is fixed`;
+  const mixed = { to: 'Ana', text: `Ruiz ${time} that the boiler is fixed` };
+
+  it('the name is made whole and the time is when to send it', async () => {
+    const args = await run(q, mixed, ['Ana Ruiz']);
+    expect(args).toMatchObject({ to: 'Ana Ruiz', text: 'The boiler is fixed' });
+    expect(parseWhen(String(args.at), now)).toMatchObject({ allDay: false });
+    expect(question('message', args, q)).toBeNull();
+  });
+
+  it('with no such contact it is asked when, never sent now', async () => {
+    const args = await run(q, mixed, ['Ana']);
+    expect(question('message', args, q)).toEqual({ ask: ASK_SEND_WHEN });
+  });
+
+  it('a word after the name that is no name stays in the message', async () => {
+    const args = await run('Text Ana Dinner is ready', { to: 'Ana', text: 'Dinner is ready' }, ['Ana Ruiz'], 'now'); // prettier-ignore
+    expect(args).toEqual({ to: 'Ana', text: 'Dinner is ready' });
+  });
+
+  it('the person’s name said again in the message is not taken for a surname', async () => {
+    const args = await run('Text Ana Ana Ruiz was here', { to: 'Ana', text: 'Ana Ruiz was here' }, ['Ana Ruiz'], 'now'); // prettier-ignore
+    expect(args).toEqual({ to: 'Ana', text: 'Ana Ruiz was here' });
+  });
+});
+
+it('a clock time neither the call nor the message holds is asked for, whatever the pass says', async () => {
+  const q = 'Text Ana at 14:32 that the boiler is fixed';
+  const { args } = await filled(q, { to: 'Ana', text: 'the boiler is fixed' }, { when: 'now' });
+  expect(question('message', args, q)).toEqual({ ask: ASK_SEND_WHEN });
+});
+
+it('a time at the head of a message written without spaces is asked about', async () => {
+  const q = 'アナに14時32分に直ったと送って';
+  const { args } = await filled(q, { to: 'アナ', text: '14時32分に直った' }, { when: '14時32分' });
+  expect(question('message', args, q)).toEqual({ ask: ASK_SEND_WHEN });
+});

@@ -278,6 +278,37 @@ function without(text: string, words: string): string {
   return wordsOf(left).length ? left : text;
 }
 
+/**
+ * [args] of a message or email with the person's whole name, as far as the request says it and a
+ * contact has it ([named]): with only the first of two names in the call, the second went into the
+ * message with the time to send after it, and neither was read (emulator sl-2, 28 Dec). The rest
+ * of the name is taken off the head of the message.
+ */
+export async function wholeName(
+  question: string,
+  args: Args,
+  key: 'text' | 'body',
+  named: (name: string) => Promise<boolean>,
+): Promise<Args> {
+  const to = String(args.to ?? '').trim();
+  const plain = plainText(question);
+  const at = to ? plain.indexOf(plainText(to)) : -1;
+  if (at < 0 || plain.length !== question.length || UNSPACED.test(to)) return args;
+  let end = at + plainText(to).length;
+  const more: string[] = [];
+  while (more.length < 3) {
+    const next = /^ ([\p{L}\p{M}\p{N}'-]+)/u.exec(plain.slice(end));
+    if (!next || [...wordsOf(to), ...more].includes(next[1])) break;
+    if (!(await named(question.slice(at, end + next[0].length)))) break;
+    more.push(next[1]);
+    end += next[0].length;
+  }
+  if (!more.length) return args;
+  const text = String(args[key] ?? '');
+  const rest = plainText(text).startsWith(`${more.join(' ')} `) ? text.trimStart().slice(more.join(' ').length).trimStart() : text; // prettier-ignore
+  return { ...args, to: question.slice(at, end), ...(rest === text ? {} : { [key]: rest }) };
+}
+
 /** [args] of a message or email with the time to send it, or marked `unsure: 'send'` to be asked. */
 export async function settledSend(
   tool: string,
@@ -314,8 +345,13 @@ export async function settledSend(
     question,
     now,
   );
-  // Written as a time to send, and none by this reading: the message's own when it has it too.
-  if (!said) return !at ? args : inText ? rest : open;
+  // Written as a time to send, and none by this reading: the message's own when it has it too. A
+  // time that neither the call nor the message holds is lost, whatever this reading says: asked.
+  if (!said) {
+    if (at) return inText ? rest : open;
+    const lost = !inText && marksIn(question).some((m) => m.kind === 'clock');
+    return lost ? open : args;
+  }
   const place = said.words ? placeOf(said.words, question, now) : placeNear(said.other ?? '', question, now); // prettier-ignore
   const there = place ? plainText(question).slice(place.a, place.b) : '';
   const words = said.words ? there : '';
@@ -331,10 +367,22 @@ export async function settledSend(
   // Right after the person's name it is when to send; elsewhere at the message's head it is asked.
   const before = place ? wordsOf(plainText(question).slice(0, place.a)).at(-1) : undefined;
   const named = !!before && before === wordsOf(String(args.to ?? '')).at(-1);
-  const copied = both && its !== false && !UNSPACED.test(there) && (named || !wordsOf(plain.slice(0, plain.indexOf(words))).length); // prettier-ignore
-  if (its && !copied) return at ? open : args;
+  // After the name it is so however the step worded its copy ("please text Ana at six tomorrow").
+  const copied = its !== false && !UNSPACED.test(there) && (named ? inner : both && !wordsOf(plain.slice(0, plain.indexOf(words))).length); // prettier-ignore
+  // This reading has a clock time for when to send it, and the message begins with that time, or
+  // with a word or two before it that follow the person's name in the request (the rest of the
+  // name, for all the call says): two readings that differ are asked about, never sent now.
+  const head = plain.slice(0, plain.indexOf(there.slice(core.a, core.b)));
+  const lead = wordsOf(head).filter((w) => !wordsOf(there).includes(w));
+  const who = wordsOf(String(args.to ?? '')).at(-1);
+  const next = place ? wordsOf(plainText(question).slice(0, place.a)).slice(-1 - lead.length) : [];
+  // Words copied with the person's name among them, or said in others, are no such reading.
+  const near = both && !wordsOf(there).includes(who ?? '') && (!lead.length || (lead.length < 3 && next[0] === who && lead.every((w, i) => w === next[i + 1]))); // prettier-ignore
+  if (its && !copied && !near) return at ? open : args;
   if (its === null && !copied) return open;
   const read = await readSendWhen({ ...said, words }, question, now, ask, half);
+  // A day with no hour stays the message's own ("Text Karl tomorrow is fine").
+  if (its && !copied) return at || !read || !parseWhen(read, now)?.allDay ? open : args;
   if (copied && !named) return its && read && parseWhen(read, now)?.allDay ? args : open;
   // A day with no hour after the name is as likely the message's ("Text Karl tomorrow is fine").
   if (copied && its && (!read || parseWhen(read, now)?.allDay)) return read && !at ? args : open;
@@ -354,5 +402,9 @@ export async function settledSend(
     const clean = again && !mayNameTime(again) && plainText(after).includes(plainText(again));
     left = (clean ? again : after) || left;
   }
-  return { ...rest, ...(left === text ? {} : { [key]: left }), at: read };
+  // Words the request says after the time are the message, also where none were found before
+  // (carried.ts found the instruction again, with the person's name and the time in it).
+  const { carries, ...found } = rest;
+  const has = copied && left !== text && carries === 'nothing';
+  return { ...(has ? found : rest), ...(left === text ? {} : { [key]: left }), at: read };
 }

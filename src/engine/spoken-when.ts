@@ -74,8 +74,8 @@ export const SPOKEN_TIME_SYSTEM =
 
 export const SPOKEN_TIME_TOKENS = 16;
 
-/** A time said in English: minutes on the clock face, whether it is a bare half, the words. */
-type Said = { at: number; half: boolean; words: string };
+/** A time said in English: minutes on the clock face, whether it is a bare half, the words, and the hour a bare half names. */
+type Said = { at: number; half: boolean; words: string; named?: number };
 
 const NUMBER = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(' '); // prettier-ignore
 const TENS: Record<string, number> = { thirty: 30, forty: 40, fifty: 50, quarter: 15, noon: 12, midday: 12, midnight: 0 }; // prettier-ignore
@@ -101,7 +101,11 @@ export function parseSpokenTime(reply: string): Said | null | undefined {
     hour === null || hour > 24 || Number.isNaN(minutes) ? undefined : { at: (hour * 60 + minutes + 2 * FACE) % FACE, half, words }; // prettier-ignore
   // "Half eleven" alone: which side is the parts' language to say.
   let m = /^half (?:(before|to|past) )?([a-z\d]+)$/.exec(t);
-  if (m) return at(numberOf(m[2]), !m[1] || m[1] === 'past' ? 30 : -30, true);
+  if (m) {
+    const hour = numberOf(m[2]);
+    const said = at(hour, !m[1] || m[1] === 'past' ? 30 : -30, true);
+    return said && { ...said, named: hour! % 12 };
+  }
   m = /^([a-z\d -]+?)(?: minutes?)? (before|to|past|after) (?:half (before|to|past) )?([a-z\d]+)$/.exec(t); // prettier-ignore
   if (m) {
     const n = numberOf(m[1]);
@@ -316,7 +320,8 @@ export async function settledWhen(
   // a half its own way ("half past nine" for "halb neun"), so a half stands on the hour named,
   // on the side the parts' language counts it, and on a third reading that it is a half.
   const bareHalf = parts.half && !parts.beside;
-  const sameHalf = !!said?.half && bareHalf && [face, (face + 60) % FACE, (face + FACE - 60) % FACE].includes(said.at); // prettier-ignore
+  // Another hour named is another time: "half before five" with parts for six was set for 5:30.
+  const sameHalf = !!said?.half && bareHalf && (said.at === face || said.named === parts.hour % 12);
   const agree = said?.at === face || sameHalf || (filled !== null && filled % FACE === face);
   if (!agree) return open();
   // Minutes both readings give are settled; a half, or an hour alone (minutes dropped by both),

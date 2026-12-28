@@ -50,7 +50,7 @@ import {
   withAlarmHalf,
   withoutClock,
 } from './clock-half-logic';
-import { settledSend } from './send-when';
+import { settledSend, wholeName } from './send-when';
 import { fromNow } from './from-now';
 import { settledRepeat } from './repeat-parts-logic';
 import { settledEnd } from './repeat-end-logic';
@@ -771,6 +771,9 @@ async function filledCall(
     const v = to ? validateCall({ tool, args: { to, [words]: question } }, [spec]) : null;
     if (v?.ok) r = { reply: r.reply, args: v.args };
   }
+  const has = ctx.contactNamed;
+  if (words && has && r.args && !r.none && !r.asksCan)
+    r = { ...r, args: await wholeName(question, r.args, words, has) };
   if (words && r.args && !r.none && !r.asksCan) {
     if (r.error === `${words} missing`) {
       const v = validateCall({ tool, args: { ...r.args, [words]: question } }, [spec]);

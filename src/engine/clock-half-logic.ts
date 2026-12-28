@@ -346,6 +346,8 @@ export async function settledClock(
     if (!kind || kind.whole !== (parts.at % 60 === 0)) return null;
     if (bareHalf && kind.kind !== 'half') return null;
     if (parts.at % 30 !== 0 && !parts.half && kind.kind === 'half') return null;
+    // Minutes beside the half that only the parts have ("half, 9 before" for "halb zehn", 28 Dec).
+    if (at !== time && parts.half && parts.beside && kind.kind === 'half') return null;
     // A half on the other side by that reading's language: right only as first written.
     if (parts.half && kind.before !== parts.before) {
       const other = parts.at + (kind.before ? -60 : 60);
