@@ -108,6 +108,8 @@ import { notEnglish } from './language-logic';
 import {
   ASK_REMINDER_STOP,
   ASK_ROUTINE_STOP,
+  ASK_SEND_WHEN,
+  FILES_GO_NOW,
   ASK_WHO,
   askBeforeCall,
   askEventTime,
@@ -139,6 +141,7 @@ import { phoneRows } from './phone-rows';
 import { NO_PHONE_ROWS } from './phone-rows-logic';
 import { parkedAnswerData } from './parked-data';
 import { parkedUnknownRows } from './parked-rows';
+import { SEND_WHEN_SYSTEM } from './send-when';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { HABIT_SYSTEM, REPEAT_PARTS_SYSTEM, SPACING_SYSTEM } from './repeat-parts-logic';
@@ -400,6 +403,7 @@ const defaultAsk = async (
         system === WHO_NAMED_SYSTEM ||
         system === WHO_IN_CHAT_SYSTEM ||
         system === THINGS_SYSTEM ||
+        system === SEND_WHEN_SYSTEM ||
         system === REPEAT_END_SYSTEM ||
         system === REPEAT_PARTS_SYSTEM ||
         system === SPACING_SYSTEM ||
@@ -1033,12 +1037,12 @@ async function toolOutcome(
       // "Text Sam at 6pm …": the draft waits in the outbox until then.
       const at = str(a.at) ? parseWhen(str(a.at), now) : null;
       if (str(a.at) && (!at || at.at <= now.getTime()))
-        return { kind: 'reply', text: 'When should it go? Say a time later today or after.' };
+        return { kind: 'reply', text: ASK_SEND_WHEN, asks: { tool: name, args: a } };
       // Photos and files: only what the model's word stands for (share.ts resolveAttach); the
       // card then shows each one, and nothing is counted down or read back (actions.ts).
       let attachments: ShareItem[] | undefined;
       if (isAttachChoice(a.attach) || a.attach === GATHERED) {
-        if (at) return { kind: 'reply', text: "I can't schedule a photo or file to send later." };
+        if (at) return { kind: 'reply', text: FILES_GO_NOW };
         const got = await resolveAttach(a.attach, ctx.attach ?? {});
         if ('refusal' in got) return { kind: 'reply', text: got.refusal, done: false };
         attachments = got.items;

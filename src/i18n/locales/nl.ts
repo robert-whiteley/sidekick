@@ -1844,6 +1844,9 @@ const table: Record<string, string> = {
     'Ik help niet om uit te zoeken waar een privépersoon woont, of om andere privégegevens van iemand te vinden. Ik heb er niet naar gezocht.',
   'I couldn’t check that search, so I haven’t sent it. Please ask again.':
     'Ik kon die zoekopdracht niet controleren en heb hem daarom niet verstuurd. Vraag het nog eens.',
+  'That isn’t saved on this phone, and it isn’t something the web would have, so I haven’t searched for it.':
+    'Dat is niet opgeslagen op deze telefoon en het staat ook niet op internet, dus ik heb er niet naar gezocht.',
+  'Saved on this phone: “{note}”': 'Opgeslagen op deze telefoon: “{note}”',
   'I won’t search for that.': 'Daar zoek ik niet naar.',
   'For well-known people, I could answer with the Wikipedia download in Settings → Offline knowledge.':
     'Over bekende mensen zou ik kunnen antwoorden met de Wikipedia-download in Instellingen → Offline kennis.',

@@ -138,6 +138,13 @@ decided for itself whether it may go online, and none asked how the request had 
    street the model made out of a person's name does not, nor the street of someone's home. Asked
    where the phone itself is, nothing of the declined person goes out: answered as usual.
    A private person with a famous person's full name still goes out.
+7. **What no web page has is not searched for** (27 December): the code of a door, a gate or an
+   alarm, a wifi password of a workplace or another person, what a private person earns. The check of
+   the words that go out has a letter for it, so an ordinary search takes no pass more, and
+   `OWN_DETAIL_SYSTEM` has to agree. The app says it isn't saved, or reads the kept note out word for
+   word. A saved fact with a number in it that shares a word with the question is first read for
+   whose it is (`OTHERS_NOTE_SYSTEM`): a friend's gate code was told as the person's own. A saved
+   password with no digit in it is not checked for that.
 
 ## Tests and benches
 
