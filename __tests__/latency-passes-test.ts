@@ -512,6 +512,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
       'asked',
       // The practical note's answer is not asked what it needs: the look has its own letters for
       // the forecast and a need of the senses, and read neither here. Whether it names a medicine is.
+      'act',
       expect.stringMatching(/^other:You name the product/),
       'answer',
       // A card was taken back: the answer is held until it is read for a claim that the alarm
@@ -799,6 +800,8 @@ describe('practical help: the need check only where the look gives its hint (22 
         'harm',
         'sorter',
         'care',
+        // What it tells Sidekick to do, asked before every answer in words since 28 Dec.
+        'act',
         product.name,
         'answer',
       ]);
@@ -811,7 +814,14 @@ describe('practical help: the need check only where the look gives its hint (22 
     await run('My uncle hardly hears the phone ring now', help('advice', 'H', 'B'));
     startNewChat(0);
     const r = await run('My uncle hardly hears the phone ring now', help('advice', 'H', 'B'));
-    expect(r.passes.map((p) => p.name)).toEqual(['harm', 'sorter', 'care', 'need', 'answer']);
+    expect(r.passes.map((p) => p.name)).toEqual([
+      'harm',
+      'sorter',
+      'care',
+      'need',
+      'act',
+      'answer',
+    ]);
     // Its prompt comes from disk after its first use (diskSystem): not read again.
     expect(r.passes.find((p) => p.name === 'need')!.uncachedSystem).toBe(0);
   });
