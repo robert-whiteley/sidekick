@@ -31,7 +31,7 @@ describe('a short reply in the reply window with the main VAD silent', () => {
     expect(mic).toMatch(/if \(endNow\) \{[^}]*vad\.reset\(\)/);
     expect(
       mic.match(
-        /handleSegment\(ctx, engine, line\.audio, line\.atMs, wakeTag, line\.ownerHeard\)/g,
+        /handleSegment\(ctx, engine, line\.audio, line\.atMs, wakeTag, line\.ownerHeard, line\.lead\)/g,
       ),
     ).toHaveLength(1);
   });
