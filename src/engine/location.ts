@@ -56,7 +56,7 @@ import { platformText } from './platform-text';
 import { onlineAllowed } from './online-access';
 import { getSettings } from './settings';
 import { record } from './activity';
-import { countryWords } from '@/memory/phone-words';
+import { countryNames } from '@/memory/phone-words';
 import { parseTimeRange } from '@/memory/time-range';
 import { deletePlace, fixesBetween, namePlace, pruneTrack } from '@/memory/places-store';
 import {
@@ -486,25 +486,24 @@ async function alertLine(pos: LatLon): Promise<string | null> {
  * A country said after a place's name ("Perth, Australia", "Perth, AU"): its code, by the
  * platform's own names for the countries in each of the app's languages. Null for anything else.
  */
-let countryNames: Map<string, string> | undefined;
+let countryCodes: Map<string, string> | undefined;
 export function countryOf(words: string): string | null {
   const g = geoPack();
   const w = foldName(words);
   if (!g || !w) return null;
-  if (!countryNames) {
-    countryNames = new Map();
+  if (!countryCodes) {
+    countryCodes = new Map();
     const codes = g.countries.filter(Boolean);
-    for (const code of codes) countryNames.set(code.toLowerCase(), code);
-    // From the phone's own locale data: its JavaScript engine has no names for countries. A phone
-    // that gives none reads only the codes.
+    for (const code of codes) countryCodes.set(code.toLowerCase(), code);
+    // A phone without the names: only the codes are read.
     for (const lang of LANGUAGES) {
-      const names = countryWords(lang.code);
+      const names = countryNames(lang.code);
       for (const code of codes)
         for (const n of names[code] ?? [])
-          if (n !== code && !countryNames.has(foldName(n))) countryNames.set(foldName(n), code);
+          if (!countryCodes.has(foldName(n))) countryCodes.set(foldName(n), code);
     }
   }
-  return countryNames.get(w) ?? null;
+  return countryCodes.get(w) ?? null;
 }
 
 /** The place a person named, by its whole name in the offline list (location-logic.ts placeFor). */

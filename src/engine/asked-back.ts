@@ -173,6 +173,10 @@ export async function finishAsked(
     const args = got && dayAnswered(w.args, got);
     return args ? { args, question: `${w.question}\n${reply}` } : null;
   }
+  if (w.field === 'day') {
+    const args = got && dayAnswered(w.args, got);
+    return args ? { args, question: `${w.question}\n${reply}` } : null;
+  }
   // A last day alone ("31 March") may be filled as the start: the reply itself is the end then.
   const alone = w.field === 'until' && readUntil(reply, new Date()) !== null ? reply : undefined;
   const value = got?.[w.field] || alone;

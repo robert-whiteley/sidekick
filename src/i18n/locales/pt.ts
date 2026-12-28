@@ -1,5 +1,6 @@
 /** Portuguese (Brazil). English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
+  'Here is the picture.': 'Aqui está a imagem.',
   'No alarm is set.': 'Não há nenhum alarme definido.',
   'The download has stalled. Sidekick keeps trying.':
     'O download parou. O Sidekick continua a tentar.',

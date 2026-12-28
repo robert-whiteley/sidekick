@@ -438,6 +438,9 @@ export function mayListThings(args: Record<string, unknown>, question: string): 
   );
 }
 
+/** An event whose day or time could not be read, or was read two ways. */
+export const askEventTime = (title: string) => `When should "${title}" be? Say a day and time.`;
+export const ASK_EVENT_CLOCK = 'What time does it start?';
 export const ASK_REMIND_TIME = 'What time should I remind you?';
 export const ASK_ROUTINE_TIME = 'What time should I do it?';
 export const ASK_REPEAT =
@@ -479,9 +482,6 @@ function askUnsure(tool: string, unsure: unknown): string | null {
   }
 }
 
-/** An event whose day or time could not be read, or was read two ways. */
-export const askEventTime = (title: string) => `When should "${title}" be? Say a day and time.`;
-export const ASK_EVENT_CLOCK = 'What time does it start?';
 export const ASK_REMIND_WHEN = 'When should I remind you? Say a day or a time.';
 
 /** How the error for a reminder's day left unchosen among several begins (dayNotChosen). */

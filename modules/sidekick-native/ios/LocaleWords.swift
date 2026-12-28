@@ -51,6 +51,7 @@ enum LocaleWords {
         "month": [said(0, .month), said(-1, .month)],
         "year": [said(0, .year), said(-1, .year)],
       ],
+      "nextWeek": said(1, .weekOfMonth),
       "periods": periods,
       "units": [
         "hour": unit(.hour, 3600),
@@ -88,14 +89,14 @@ enum LocaleWords {
   /// The currencies in use, by ISO code, as a JSON list.
   static func currencies() -> String? { text(Locale.commonISOCurrencyCodes) }
 
-  /// The countries' names in the language, by ISO code, as a JSON object.
+  /// Every country's name in a language, by ISO code, as a JSON object.
   static func countries(_ tag: String) -> String? {
     let locale = Locale(identifier: tag)
-    var all: [String: [String]] = [:]
+    var names: [String: [String]] = [:]
     for code in Locale.isoRegionCodes {
-      if let name = locale.localizedString(forRegionCode: code) { all[code] = [name] }
+      if let name = locale.localizedString(forRegionCode: code) { names[code] = [name] }
     }
-    return text(all)
+    return text(names)
   }
 
   /// A number's unit without the number.

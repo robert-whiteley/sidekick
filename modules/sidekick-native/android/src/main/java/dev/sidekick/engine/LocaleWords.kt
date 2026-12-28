@@ -52,18 +52,21 @@ object LocaleWords {
       }
       .getOrNull()
 
-  /** The countries' names in the language, long and short, by ISO code, as a JSON object. */
+  /** Every country's name and short name in a language, by ISO code, as a JSON object. */
   fun countries(tag: String): String? =
     runCatching {
         val locale = ULocale.forLanguageTag(tag)
-        val names =
-          listOf(DisplayContext.LENGTH_FULL, DisplayContext.LENGTH_SHORT).map {
-            LocaleDisplayNames.getInstance(locale, it)
-          }
-        val all = JSONObject()
-        for (code in java.util.Locale.getISOCountries())
-          all.put(code, JSONArray(names.mapNotNull { it.regionDisplayName(code) }.distinct()))
-        all.toString()
+        val long = LocaleDisplayNames.getInstance(locale, DisplayContext.LENGTH_FULL)
+        val short = LocaleDisplayNames.getInstance(locale, DisplayContext.LENGTH_SHORT)
+        val names = JSONObject()
+        for (code in ULocale.getISOCountries())
+          names.put(
+            code,
+            JSONArray(
+              listOfNotNull(long.regionDisplayName(code), short.regionDisplayName(code)).distinct()
+            ),
+          )
+        names.toString()
       }
       .getOrNull()
 
@@ -108,6 +111,7 @@ object LocaleWords {
           .put("month", gone(AbsoluteUnit.MONTH))
           .put("year", gone(AbsoluteUnit.YEAR)),
       )
+      .put("nextWeek", said(Direction.NEXT, AbsoluteUnit.WEEK))
       .put("periods", JSONArray(periods))
       .put(
         "units",

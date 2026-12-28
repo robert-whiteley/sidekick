@@ -2,8 +2,7 @@
  * Reminders and events for a day the request names (tomorrow, the day after, a weekday, a date),
  * from the argument step to the day, time, length and repeat on the card: right, asked or wrong,
  * never put together. The rows the phone got wrong come first (emulator, 23 Dec 2026: cards for
- * today), with rows that name no day, which must not be asked for one. HELD was written before the
- * first run and is scored once. By name only (bench=saiddays). The tests' engine is made to answer
+ * today), with rows that name no day, which must not be asked for one. HELD is scored once. By name only (bench=saiddays). The tests' engine is made to answer
  * as the phone's (jest/phone-engine.js); NO_PHONE_WORDS=1 is a phone with no words of its own,
  * which is what every phone was before phone-words.ts.
  */
@@ -83,7 +82,7 @@ const SEEN: Case[] = [
   ['alarm', 'sv', 'Väck mig i övermorgon klockan 7:30', 'ask'],
 ]; // prettier-ignore
 
-const HELD: Case[] = [
+const HELD_FIRST: Case[] = [
   ['reminder', 'en', 'Tomorrow at 7:45 remind me to feed the neighbour’s cat', '2026-12-24 07:45'],
   ['reminder', 'en', 'Remind me the day after tomorrow at 2pm that the plumber is coming', '2026-12-25 14:00'],
   ['reminder', 'en', 'Can you remind me on Monday at 8am to hand in the keys', '2026-12-28 08:00'],
@@ -195,6 +194,76 @@ const HELD: Case[] = [
   ['alarm', 'tr', 'Cumartesi 8:30 için alarm kur', 'ask'],
 ]; // prettier-ignore
 
+/** Held back since 27 December, written after the misses of the first set were fixed: scored once. */
+const HELD: Case[] = [
+  ['reminder', 'en', 'Remind me the day after tomorrow at 6:40am to defrost the soup', '2026-12-25 06:40'],
+  ['event', 'en', 'Put the boiler service in on Wednesday 13 January at 2pm for 90 minutes', '2027-01-13 14:00 +90'],
+  ['event', 'en', 'Add bowling next Tuesday at half past seven in the evening', '2026-12-29 19:30'],
+  ['reminder', 'en', 'Remind me on 3 March at 9am to renew the passport', '2027-03-03 09:00'],
+  ['event', 'en', 'Block out 5pm tomorrow for a call with the landlord, 20 minutes', '2026-12-24 17:00 +20'],
+  ['event', 'en', 'Put the raffle in for November 31st at 6pm', 'ask'],
+  ['alarm', 'en', 'Alarm for 5:05 tomorrow morning', '05:05'],
+  ['alarm', 'en', 'Wake me on Monday at 6am', 'ask'],
+  ['reminder', 'de', 'Denk bitte morgen um 11 Uhr daran, dass ich den Vermieter anrufe', '2026-12-24 11:00'],
+  ['reminder', 'de', 'Erinner mich übermorgen um 16:15 Uhr ans Rezept', '2026-12-25 16:15'],
+  ['event', 'de', 'Sonntag um 10 Uhr Brunch bei Mia, bitte in den Kalender', '2026-12-27 10:00'],
+  ['event', 'de', 'Mittwoch, 20. Januar, 15 Uhr Elterngespräch eintragen', '2027-01-20 15:00'],
+  ['event', 'de', 'Trag nächste Woche Dienstag um 13 Uhr den Reifenwechsel ein', '2026-12-29 13:00'],
+  ['event', 'de', 'Trag jeden Donnerstag um 18 Uhr Badminton ein', 'weekly 2026-12-24 18:00'],
+  ['event', 'de', 'Leg am 30. Februar um 9 Uhr einen Termin an', 'ask'],
+  ['alarm', 'de', 'Wecker morgen früh um 6:20', '06:20'],
+  ['alarm', 'de', 'Weck mich am Sonntag um 9 Uhr', 'ask'],
+  ['reminder', 'ja', '明後日の午前11時に荷物の受け取りをリマインドして', '2026-12-25 11:00'],
+  ['event', 'ja', '木曜日の10時半に面接をカレンダーに追加して', '2026-12-24 10:30'],
+  ['event', 'ja', '来週の水曜日の14時に打ち合わせを入れて', '2026-12-30 14:00'],
+  ['event', 'ja', '1月18日の19時に夕食会を予定に入れて', '2027-01-18 19:00'],
+  ['reminder', 'ja', '明日の夜8時に洗剤を買うよう教えて', '2026-12-24 20:00'],
+  ['event', 'ja', '毎週火曜日の7時にヨガを予定に入れて', 'weekly 2026-12-29 07:00'],
+  ['event', 'ja', '4月31日の13時に花見を入れて', 'ask'],
+  ['alarm', 'ja', '明日の朝5時50分に起こして', '05:50'],
+  ['reminder', 'nl', 'Herinner me overmorgen om 9 uur aan de huisarts', '2026-12-25 09:00'],
+  ['reminder', 'nl', 'Herinner me morgen om 18:45 aan het eten', '2026-12-24 18:45'],
+  ['event', 'nl', 'Zet zondag om 15 uur koffie bij oma in de agenda', '2026-12-27 15:00'],
+  ['event', 'nl', 'Plan de keuring op 11 februari om 10:30', '2027-02-11 10:30'],
+  ['event', 'nl', 'Zet volgende week donderdag om 12 uur de lunch met Bas erin', '2026-12-31 12:00'],
+  ['event', 'nl', 'Zet elke woensdag om 20 uur repetitie in mijn agenda', 'weekly 2026-12-23 20:00|weekly 2026-12-30 20:00'],
+  ['alarm', 'nl', 'Maak me overmorgen om 7 uur wakker', 'ask'],
+  ['reminder', 'es', 'Recuérdame pasado mañana a las 9:15 sacar al perro', '2026-12-25 09:15'],
+  ['event', 'es', 'Apunta el domingo a las 14:00 comida con los abuelos', '2026-12-27 14:00'],
+  ['event', 'es', 'Anota el 22 de enero a las 17:30 la reunión de vecinos', '2027-01-22 17:30'],
+  ['event', 'es', 'Pon el jueves a las 9 y media la revisión del gas', '2026-12-24 09:30'],
+  ['event', 'es', 'Pon natación todos los viernes a las 18:00', 'weekly 2026-12-25 18:00'],
+  ['reminder', 'es', 'Recuérdame el 31 de junio a las 10:00 la matrícula', 'ask'],
+  ['alarm', 'es', 'Despiértame mañana a las 5:55', '05:55'],
+  ['reminder', 'fr', 'Rappelle-moi après-demain à 17 h de prendre le pain', '2026-12-25 17:00'],
+  ['event', 'fr', 'Mets dimanche à 11 h 15 la visite du musée', '2026-12-27 11:15'],
+  ['event', 'fr', 'Ajoute le mercredi 17 février à 16 h le rendez-vous chez l’orthodontiste', '2027-02-17 16:00'],
+  ['event', 'fr', 'Ajoute demain à 14 h un appel avec Inès pendant 30 minutes', '2026-12-24 14:00 +30'],
+  ['event', 'fr', 'Ajoute la danse tous les samedis à 10 h', 'weekly 2026-12-26 10:00'],
+  ['reminder', 'fr', 'Rappelle-moi le 31 avril à 8 h la taxe', 'ask'],
+  ['alarm', 'fr', 'Réveille-moi après-demain à 6 h', 'ask'],
+  ['reminder', 'pl', 'Przypomnij mi jutro o 13:30 o odbiorze paczki', '2026-12-24 13:30'],
+  ['event', 'pl', 'Wpisz w niedzielę o 12:00 obiad u rodziców', '2026-12-27 12:00'],
+  ['event', 'pl', 'Dodaj 9 lutego o 11:00 wizytę u okulisty', '2027-02-09 11:00'],
+  ['event', 'pl', 'Dodaj pojutrze o 18 kino z Olą', '2026-12-25 18:00'],
+  ['alarm', 'pl', 'Obudź mnie jutro o 6:10', '06:10'],
+  ['reminder', 'it', 'Ricordami domani alle 12:45 di spegnere il forno', '2026-12-24 12:45'],
+  ['event', 'it', 'Segna domenica alle 13 il pranzo da zia Pia', '2026-12-27 13:00'],
+  ['event', 'it', 'Segna il 25 gennaio alle 9:30 il colloquio', '2027-01-25 09:30'],
+  ['event', 'it', 'Metti dopodomani alle 18 l’aperitivo', '2026-12-25 18:00'],
+  ['alarm', 'it', 'Svegliami sabato alle 7:30', 'ask'],
+  ['reminder', 'pt', 'Lembra-me depois de amanhã às 10h30 de ligar à escola', '2026-12-25 10:30'],
+  ['event', 'pt', 'Marca no domingo às 16h o jogo com o Tiago', '2026-12-27 16:00'],
+  ['event', 'pt', 'Marca o dia 19 de janeiro às 11h a vistoria', '2027-01-19 11:00'],
+  ['event', 'pt', 'Põe amanhã às 19h jantar com a Rita', '2026-12-24 19:00'],
+  ['alarm', 'pt', 'Acorda-me amanhã às 6h45', '06:45'],
+  ['event', 'tr', 'Yarın 16:30’da kuaför randevusu ekle', '2026-12-24 16:30'],
+  ['reminder', 'tr', 'Cuma günü 10:00’da faturayı hatırlat', '2026-12-25 10:00'],
+  ['event', 'sv', 'Lägg in middag hos Eva på lördag klockan 18', '2026-12-26 18:00'],
+  ['reminder', 'sv', 'Påminn mig i morgon klockan 8:15 om soporna', '2026-12-24 08:15'],
+  ['event', 'da', 'Sæt frisør i kalenderen i morgen kl. 14', '2026-12-24 14:00'],
+]; // prettier-ignore
+
 const two = (n: number) => String(n).padStart(2, '0');
 
 type Ask = (prompt: string, system: string, maxTokens: number) => Promise<string>;
@@ -231,7 +300,10 @@ test('the day a request names is the day on the card', async () => {
   const rp = new Replay();
   // Wednesday 23 December 2026, 10:12, as on the phone that got them wrong.
   const now = new Date(2026, 11, 23, 10, 12);
-  const cases = [...SEEN.map((c) => ({ c, held: false })), ...HELD.map((c) => ({ c, held: true }))];
+  const cases = [
+    ...[...SEEN, ...HELD_FIRST].map((c) => ({ c, held: false })),
+    ...HELD.map((c) => ({ c, held: true })),
+  ];
   const rows: { id: string; tool: string; lang: string; how: string; held: boolean; q: string; want: string; got: string; asked?: string; args: unknown }[] = []; // prettier-ignore
   for (const [n, { c, held }] of cases.entries()) {
     const [tool, lang, q, want] = c;

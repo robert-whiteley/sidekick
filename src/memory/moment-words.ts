@@ -59,6 +59,8 @@ type Vocabulary = {
   /** The words for days and for weeks, as written after a number. */
   days: string[];
   weeks: string[];
+  /** How each language says next week. */
+  nextWeeks: string[];
   /**
    * Words for hours that a language also says the clock with: the same for one hour and for
    * several, in a language with no hour mark of its own ("uur").
@@ -172,6 +174,8 @@ function vocabularyOf(locale: string, v: Vocabulary) {
   }
   // Today, tomorrow, the day after: a reply in numbers ("in 2 days") is no word for a day.
   const words = localeWords(locale);
+  const nextWeek = tidy(words.nextWeek);
+  if (nextWeek && !/\d/.test(nextWeek)) v.nextWeeks.push(nextWeek);
   words.days.forEach((said, n) => {
     const word = tidy(said);
     if (word && !/\d/.test(word)) add(v.relative, word, n);
@@ -276,6 +280,7 @@ export function vocabulary(extra?: string[]): Vocabulary {
     minutes: [],
     days: [],
     weeks: [],
+    nextWeeks: [],
     clockHours: [],
     past: [],
   };
@@ -819,7 +824,8 @@ export const dayWordIn = (locale: string, back: 0 | 1): string | null =>
 /** Whether [text] has a language's word for weeks, by the locale data's name of the unit. */
 export function namesWeeks(text: string): boolean {
   const t = plainText(text);
-  return vocabulary().weeks.some((w) => found(t, w, true).length > 0);
+  const v = vocabulary();
+  return [...v.weeks, ...v.nextWeeks].some((w) => found(t, w, true).length > 0);
 }
 
 /**

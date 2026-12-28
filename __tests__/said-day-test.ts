@@ -26,12 +26,13 @@ async function call(
   args: object,
   day = 'none',
   repeat = 'no',
+  time = 'none',
 ) {
   const asked: string[] = [];
   const ask = async (_p: string, system: string) => {
     asked.push(system);
     if (system === SAID_DAY_SYSTEM) return day;
-    if (system === SPOKEN_TIME_SYSTEM) return 'none';
+    if (system === SPOKEN_TIME_SYSTEM) return time;
     if (system === REPEAT_SYSTEM) return repeat;
     if (system === SPACING_SYSTEM)
       return repeat === 'yes' ? 'every Saturday at 7' : 'Saturday at 7';
@@ -165,6 +166,30 @@ describe('a date with its weekday, and a date that cannot be', () => {
 it('a clock time that was lost is asked for, with the day kept', async () => {
   const r = await call('event', 'Friseur huomenna 14', { title: 'Friseur', when: 'tomorrow' }, 'tomorrow'); // prettier-ignore
   expect([r.ask, r.args.when]).toEqual([ASK_EVENT_CLOCK, 'tomorrow']);
+});
+
+it('a date with its month wins over the weekday the model wrote', async () => {
+  const r = await call('event', 'Am Samstag, 6. März, 19 Uhr Konzert in den Kalender', { title: 'Konzert', when: 'Saturday at 7pm' }, 'Saturday'); // prettier-ignore
+  expect([r.ask, r.day]).toEqual([null, '6.3. 19:00']);
+});
+
+it('next week’s weekday is not this week’s', async () => {
+  const at = async (day: string) => {
+    const r = await call('event', '来週の木曜日の14時に面談を入れて', { title: '面談', when: 'Thursday at 2pm' }, day); // prettier-ignore
+    return r.ask ?? r.day;
+  };
+  expect(await at('next Thursday')).toBe('31.12. 14:00');
+  expect(await at('Thursday')).toBe('When should "面談" be? Say a day and time.');
+});
+
+it('a half beside an hour in digits is not dropped', async () => {
+  const at = async (q: string, when: string, time: string) => {
+    const r = await call('event', q, { title: 'x', when }, 'Thursday', 'no', time);
+    return r.ask ?? r.day;
+  };
+  expect(await at('木曜日の9時半に面談を入れて', 'Thursday at 9am', 'half past nine')).toBe(ASK_EVENT_CLOCK); // prettier-ignore
+  expect(await at('木曜日の9時半に面談を入れて', 'Thursday at 9:30am', 'half past nine')).toBe('24.12. 9:30'); // prettier-ignore
+  expect(await at('Zet donderdag om half 9 de kapper erin', 'Thursday at 8:30am', 'half past nine')).toBe('24.12. 8:30'); // prettier-ignore
 });
 
 it('a start in words nobody reads is not today', async () => {

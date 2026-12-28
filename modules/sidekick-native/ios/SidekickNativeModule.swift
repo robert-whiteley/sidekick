@@ -63,7 +63,7 @@ public class SidekickNativeModule: Module {
     Function("localeWords") { (tag: String) -> String? in LocaleWords.json(tag) }
     Function("measureWords") { (tag: String) -> String? in LocaleWords.measures(tag) }
     Function("currencyCodes") { () -> String? in LocaleWords.currencies() }
-    Function("countryWords") { (tag: String) -> String? in LocaleWords.countries(tag) }
+    Function("countryNames") { (tag: String) -> String? in LocaleWords.countries(tag) }
 
     // The phone's 24-hour time setting: its hour pattern has no am/pm mark.
     Function("uses24HourClock") { () -> Bool in

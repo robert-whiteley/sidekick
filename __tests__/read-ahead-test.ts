@@ -74,6 +74,7 @@ const FOR_ROOM: Record<string, string> = {
   OFFLINE_SYSTEM: 'only for a request with the app’s word for going online',
   REPEAT_END_SYSTEM: 'only for a repeat with words left over that may say when it ends',
   STRAY_SYSTEM: 'only for a clear or delete that names nothing',
+  OWN_NAME_SYSTEM: 'only for a forecast of a place the offline list does not have by that name',
 };
 
 type Ask = { name: string; at: string; kept: boolean };
@@ -118,7 +119,7 @@ describe('every fixed prompt of a side pass is read ahead, or says why not', () 
     expect(afresh.map((a) => `${a.name} (${a.at}): ask it with diskSystem: true`)).toEqual([]);
   });
 
-  it('the prompts the tools keep on disk for their cards are in the list too', () => {
+  it('the prompts the tools keep on disk for their cards are in the list too, or say why not', () => {
     const kept = /diskSystem:\s*\n?([\s\S]*?),\n\s*\}\)/.exec(source('engine/tools.ts'))![1];
     const names = [...kept.matchAll(/system === ([A-Z_]+_SYSTEM)\b/g)].map((m) => m[1]);
     expect(names.length).toBeGreaterThan(3);

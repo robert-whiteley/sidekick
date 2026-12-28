@@ -58,6 +58,7 @@ jest.mock('../src/memory/phone-words', () => {
         return {
           days: [],
           past: { day: [], week: [], month: [], year: [] },
+          nextWeek: '',
           periods: [],
           units: { hour: [], minute: [], day: [], week: [] },
         };
@@ -78,6 +79,7 @@ jest.mock('../src/memory/phone-words', () => {
           month: said('month', 0, -1),
           year: said('year', 0, -1),
         },
+        nextWeek: said('week', 1)[0],
         periods: Array.from(
           { length: 24 },
           (_, h) =>
@@ -95,18 +97,18 @@ jest.mock('../src/memory/phone-words', () => {
             .supportedValuesOf('unit')
             .flatMap((u) => [1, 5].map((n) => real.unitWord(locale, u, n))),
     currencyCodes: () => (none() ? [] : real.supportedValuesOf('currency')),
-    countryWords: (locale) => {
-      const all = {};
-      if (none()) return all;
-      const names = ['long', 'short'].map(
+    countryNames: (locale) => {
+      if (none()) return {};
+      const named = ['long', 'short'].map(
         (style) => new real.DisplayNames([locale], { type: 'region', style, fallback: 'none' }),
       );
-      for (let i = 0; i < 26 * 26; i++) {
-        const code = String.fromCharCode(65 + Math.floor(i / 26), 65 + (i % 26));
-        const said = names.map((n) => n.of(code)).filter(Boolean);
-        if (said.length) all[code] = said;
-      }
-      return all;
+      const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+      return Object.fromEntries(
+        letters
+          .flatMap((a) => letters.map((b) => a + b))
+          .map((code) => [code, named.map((n) => n.of(code)).filter(Boolean)])
+          .filter(([, names]) => names.length),
+      );
     },
   };
 });

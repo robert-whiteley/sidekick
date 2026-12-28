@@ -416,8 +416,8 @@ declare class SidekickNativeModule extends NativeModule<SidekickNativeModuleEven
   measureWords?(locale: string): string | null;
   /** The currencies' ISO codes, as a JSON list. */
   currencyCodes?(): string | null;
-  /** The countries' names in a language, by ISO code, as a JSON object of lists. */
-  countryWords?(locale: string): string | null;
+  /** Every country's names in a language, by ISO code, as a JSON object of lists. */
+  countryNames?(locale: string): string | null;
   /** Android: the country of the SIM card, or null. */
   simCountry?(): string | null;
   /** Android: the connection in use is unmetered (not mobile data, not a metered hotspot). */
