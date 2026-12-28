@@ -81,6 +81,15 @@ describe('an alarm with no repeat said', () => {
       expect(askBeforeCall('alarm', r, q, { chatEmpty: true, now: NOW })).toBeNull();
     }
   });
+  test('is set once when the line is none of the forms and two looks read no repeat', async () => {
+    for (const line of ['daily; morning; clock', 'every two weeks; 0; 0', 'clock; noon; 0'])
+      for (const [q, time] of asked) {
+        const r = await settledRepeat('alarm', q, { time }, NOW, looks(line, 'once', 'half an hour')); // prettier-ignore
+        expect([line, q, r]).toEqual([line, q, { time }]);
+        const daily = await settledRepeat('alarm', q, { time }, NOW, looks(line, 'every', 'every day')); // prettier-ignore
+        expect(daily.unsure).toBe('repeat');
+      }
+  });
   test('is still asked about when both second looks read a repeat', async () => {
     const all = looks('0; 0; clock', 'every', 'every day');
     for (const [q, time] of asked)

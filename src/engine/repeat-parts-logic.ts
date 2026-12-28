@@ -505,7 +505,6 @@ export async function settledRepeat(
     parts = parseRepeatParts(
       await get(REPEAT_PARTS_SYSTEM, repeatPartsPrompt(going), REPEAT_PARTS_TOKENS),
     );
-    if (!parts) return unsure('repeat');
     const habit = async () => {
       const one = /^\W*(every|once)\b/i.exec(await get(HABIT_SYSTEM, habitPrompt(going), 4));
       return one ? (one[1].toLowerCase() as 'every' | 'once') : null;
@@ -519,14 +518,16 @@ export async function settledRepeat(
     // (Portuguese, held-out set, 23 Dec). Once when two looks say so; asked otherwise.
     // A part of the day named, or the day of the month in digits, is seen: the looks below settle it.
     const dayInDigits =
-      parts.often === 'month' && parts.date !== null && namesNumber(start, parts.date);
+      parts?.often === 'month' && parts.date !== null && namesNumber(start, parts.date);
     const seen = dayInDigits || marks.some((m) => m.kind === 'period');
     const unseen = !seen && !written && !enRule && !namesDays(rest) && !namesWeeks(rest) && !named.length && !partWeekdays(rest).joined.length; // prettier-ignore
-    if (unseen && parts.often !== 'once') {
-      const said = await spacing();
-      if (said === 'every' || (await habit()) !== 'once') return unsure('repeat');
-      parts = { ...parts, often: 'once' };
+    // A time at the half hour draws the pass to a rhythm nobody said, or to a line that is none
+    // ("every two weeks", "daily", "clock" for a bare "halb sieben", 28 Dec): the same two looks.
+    if (unseen && parts?.often !== 'once') {
+      if ((await spacing()) === 'every' || (await habit()) !== 'once') return unsure('repeat');
+      parts = { part: null, clock: true, ...parts, often: 'once', days: [], date: null };
     }
+    if (!parts) return unsure('repeat');
     // One day named and no word for each one: the parts pass and the English both write a rule for
     // it ("samedi": Saturday, every Saturday; 27 Dec, 48 of 56 one-offs asked about). The argument
     // step wrote no repeat; with the look made for this reading none either, it is that day alone.

@@ -11,6 +11,7 @@ import {
   marksIn,
   mayNameTime,
   momentsIn,
+  namesHour,
   namesLengthOfTime,
   plainText,
   spanIn,
@@ -370,19 +371,23 @@ export async function settledSend(
   // After the name it is so however the step worded its copy ("please text Ana at six tomorrow").
   const copied = its !== false && !UNSPACED.test(there) && (named ? inner : both && !wordsOf(plain.slice(0, plain.indexOf(words))).length); // prettier-ignore
   // This reading has a clock time for when to send it, and the message begins with that time, or
-  // with a word or two before it that follow the person's name in the request (the rest of the
-  // name, for all the call says): two readings that differ are asked about, never sent now.
+  // with a name or two before it that follow the person's in the request (the rest of the name,
+  // for all the call says): two readings that differ are asked about, never sent now. Words copied
+  // with the person's name among them, or said in others, are no such reading.
   const head = plain.slice(0, plain.indexOf(there.slice(core.a, core.b)));
-  const lead = wordsOf(head).filter((w) => !wordsOf(there).includes(w));
-  const who = wordsOf(String(args.to ?? '')).at(-1);
-  const next = place ? wordsOf(plainText(question).slice(0, place.a)).slice(-1 - lead.length) : [];
-  // Words copied with the person's name among them, or said in others, are no such reading.
-  const near = both && !wordsOf(there).includes(who ?? '') && (!lead.length || (lead.length < 3 && next[0] === who && lead.every((w, i) => w === next[i + 1]))); // prettier-ignore
+  const lead = wordsOf(head);
+  const who = wordsOf(String(args.to ?? '')).at(-1) ?? '';
+  const led = place ? (question.slice(0, place.a).match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).slice(-1 - lead.length) : []; // prettier-ignore
+  const surname = lead.length < 3 && led.slice(1).every((w, i) => /^\p{Lu}/u.test(w) && plainText(w) === lead[i]); // prettier-ignore
+  const near = both && !wordsOf(there).includes(who) && (!lead.length || (surname && plainText(led[0] ?? '') === who)); // prettier-ignore
   if (its && !copied && !near) return at ? open : args;
   if (its === null && !copied) return open;
   const read = await readSendWhen({ ...said, words }, question, now, ask, half);
   // A day with no hour stays the message's own ("Text Karl tomorrow is fine").
-  if (its && !copied) return at || !read || !parseWhen(read, now)?.allDay ? open : args;
+  if (its && !copied) {
+    const day = read ? parseWhen(read, now)?.allDay : UNSPACED.test(there) && !namesHour(there) && !/\p{Nd}/u.test(there); // prettier-ignore
+    return at || !day ? open : args;
+  }
   if (copied && !named) return its && read && parseWhen(read, now)?.allDay ? args : open;
   // A day with no hour after the name is as likely the message's ("Text Karl tomorrow is fine").
   if (copied && its && (!read || parseWhen(read, now)?.allDay)) return read && !at ? args : open;

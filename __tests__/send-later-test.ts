@@ -233,3 +233,15 @@ it('a time at the head of a message written without spaces is asked about', asyn
   const { args } = await filled(q, { to: 'アナ', text: '14時32分に直った' }, { when: '14時32分' });
   expect(question('message', args, q)).toEqual({ ask: ASK_SEND_WHEN });
 });
+
+it('a day at the head of a message written without spaces stays the message’s', async () => {
+  const q = 'アナに木曜は留守だと送って';
+  const { args } = await filled(q, { to: 'アナ', text: '木曜は留守だ' }, { when: '木曜' });
+  expect(question('message', args, q)).toBeNull();
+});
+
+it('a word that only joins the message on is no second name', async () => {
+  const q = 'Schreib Ana, dass wir um 14:32 landen';
+  const { args } = await filled(q, { to: 'Ana', text: 'dass wir um 14:32 landen' }, { when: 'um 14:32' }); // prettier-ignore
+  expect(args).toEqual({ to: 'Ana', text: 'dass wir um 14:32 landen' });
+});
