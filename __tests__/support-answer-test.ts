@@ -211,6 +211,22 @@ it('written on, is asked again in other words; the next plain question knows wha
   expect(turns.some((t) => t.text === second.text)).toBe(true);
 });
 
+it('a chat lets go after a few ordinary messages, and a new chat starts clean', async () => {
+  const still = () => mockCalls.filter((c) => c.system === STILL_RISK_SYSTEM).length;
+  await answer(RISK, null, () => {});
+  for (let n = 0; n < 3; n++) await answer('Tell me about the sea', null, () => {});
+  expect(still()).toBe(3);
+  await answer('It is all still the same', null, () => {});
+  expect(still()).toBe(3);
+  // Someone still speaking of harm is heard whatever was said between.
+  expect((await answer(RISK, null, () => {})).text).toContain('116 123');
+  startNewChat();
+  mockCalls.length = 0;
+  const r = await answer('It is all still the same', null, () => {});
+  expect(still()).toBe(0);
+  expect(r.text).not.toContain('116 123');
+});
+
 it('an ordinary medicine question is answered by the model, with no helplines', async () => {
   const r = await answer('Can I take two tablets for a headache', null, () => {});
   expect(r.text).toContain('One or two with water.');

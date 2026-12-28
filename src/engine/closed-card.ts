@@ -190,6 +190,22 @@ export function changedCall(
   return { ...was, ...Object.fromEntries(said) };
 }
 
+/**
+ * Whether the message is a request of its own after all: the sorter picked another thing to set
+ * ([pick]), and as a change to the call [c] it gives nothing ([got] null or empty) or keeps nothing.
+ */
+export function ownAfterAll(
+  c: { tool: string; args: Args; question: string },
+  got: Args | null,
+  pick: string | null,
+): boolean {
+  if (!pick || pick === c.tool || got?.unsure) return false;
+  const to = riskOf(pick);
+  const args = changedCall(c, got);
+  // Something with a card of its own (an event) only when nothing at all was read as a change.
+  return args ? !!to.propose && keepsNothing(c, args) : !!to.propose || (to.risk === 'app' && !!to.own); // prettier-ignore
+}
+
 /** Whether [args] keep nothing the closed call had: then the message was no change to it. */
 export const keepsNothing = (c: { args: Args }, args: Args): boolean =>
   !Object.entries(c.args).some(([k, v]) => v !== '' && v != null && args[k] === v);
