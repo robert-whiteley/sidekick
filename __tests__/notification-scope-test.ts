@@ -552,6 +552,7 @@ describe('a call that looks like notifications put off', () => {
   it('is a reminder or routine that says the request itself', () => {
     expect(mayBeSnooze('reminder', { what: 'zzz qqq, 12 vvv' }, q)).toBe(true);
     expect(mayBeSnooze('reminder', { what: 'vvv' }, q)).toBe(false);
+    expect(mayBeSnooze('reminder', { what: 'zzz qqq, 12 vvv', repeat: 'daily' }, q)).toBe(false);
     expect(mayBeSnooze('routine', { do: 'add', instruction: q }, q)).toBe(true);
     expect(mayBeSnooze('routine', { do: 'delete', instruction: q }, q)).toBe(false);
     expect(mayBeSnooze('todo_list', { do: 'add', title: q }, q)).toBe(true);

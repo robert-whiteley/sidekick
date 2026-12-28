@@ -184,6 +184,8 @@ const hourSaid = (question: string, time: unknown) => {
  * say (now and the length added up), a timer with no length, an event moved to no time (probes,
  * 23 Dec). By the call alone, in any language, so an ordinary alarm, timer or reminder takes no
  * pass more; what it asks of the model is whether the request is about notifications (fillCall).
+ * One that repeats puts nothing off: "every day at 18:49 add Eve to my contacts" was read as
+ * notifications kept quiet, and nothing was set (emulator, 28 Dec, sa-routine).
  */
 export function mayBeSnooze(
   tool: string,
@@ -193,7 +195,7 @@ export function mayBeSnooze(
   const does = text(args.do);
   switch (tool) {
     case 'reminder':
-      return wholeRequest(question, args.what);
+      return !text(args.repeat) && wholeRequest(question, args.what);
     case 'todo_list':
       return does === 'add' && wholeRequest(question, args.title);
     case 'routine':
