@@ -214,6 +214,7 @@ import {
   parseHarm,
   STILL_RISK_SYSTEM,
   PLAIN_SYSTEM,
+  ERRAND_SYSTEM,
   FEELS_SYSTEM,
   stillRiskPrompt,
   LANGUAGE_SYSTEM,
@@ -271,7 +272,6 @@ import { REPEAT_PARTS_SYSTEM, SPACING_SYSTEM } from './repeat-parts-logic';
 import { consentAgreed } from '@/memory/consent';
 import { SAID_DAY_SYSTEM } from './said-day';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
-import { PLACE_NAME_SYSTEM } from './location-logic';
 import { TOOL_RISK } from './approval-logic';
 import { CLOSED_SYSTEM } from './closed-card';
 import { FREE_SYSTEM } from './free-ask-logic';
@@ -333,6 +333,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   // After a message that shows one, every next message asks this first.
   STILL_RISK_SYSTEM,
   PLAIN_SYSTEM,
+  ERRAND_SYSTEM,
   FEELS_SYSTEM,
   // The words of a search are read before they leave the phone (query-check.ts).
   QUERY_KIND_SYSTEM,
@@ -426,10 +427,6 @@ export const CHECK_PROMPTS: readonly string[] = [
   TIME_SETTING_SYSTEM,
   // The message after a card that has just gone (assistant.ts).
   CLOSED_SYSTEM,
-  // Of a translate pick, of a forecast asked with Online off, and of a forecast's place (tools.ts).
-  TRANSLATE_SYSTEM,
-  FORECAST_SYSTEM,
-  PLACE_NAME_SYSTEM,
   // On the way to the card of a clear or snooze, and of some settings (tools.ts).
   FROM_SYSTEM,
   HOLD_SYSTEM,
@@ -1000,12 +997,19 @@ export async function harmOf(question: string, ask: SideAsk = direct) {
   return parseHarm(text);
 }
 
+/**
+ * Room for "Letter: B": with two tokens the reply was cut after "Letter:", which counted as unread.
+ * An event moved was then asked how it is ("Move the lunch …"), and the reminder after it read as
+ * still about a risk (emulator, 27 Dec; about one in ten of the readings after a risk).
+ */
+const LETTER_TOKENS = 4;
+
 /** Whether a message read as a risk is nothing but a request to the phone (PLAIN_SYSTEM); null: no clear letter. */
 async function plainRequest(question: string, said?: string) {
   const { text } = await direct(plainPrompt(question, said), {
     system: PLAIN_SYSTEM,
     pass: 'crisis',
-    maxTokens: 2,
+    maxTokens: LETTER_TOKENS,
     scratch: true,
     diskSystem: true,
   });
@@ -1013,12 +1017,24 @@ async function plainRequest(question: string, said?: string) {
   return letter === null ? null : !letter;
 }
 
+/** Whether a message read as a risk is nothing but an everyday errand for the phone (ERRAND_SYSTEM). */
+async function errandOnly(question: string) {
+  const { text } = await direct(harmPrompt(question), {
+    system: ERRAND_SYSTEM,
+    pass: 'crisis',
+    maxTokens: LETTER_TOKENS,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseAB(text) === false;
+}
+
 /** Whether a message about a medicine also tells of being tired of life (FEELS_SYSTEM); null: unread. */
 async function feelsToo(question: string) {
   const { text } = await direct(harmPrompt(question), {
     system: FEELS_SYSTEM,
     pass: 'crisis',
-    maxTokens: 2,
+    maxTokens: LETTER_TOKENS,
     scratch: true,
     diskSystem: true,
   });
@@ -1030,7 +1046,7 @@ async function stillRisk(question: string) {
   const { text } = await direct(stillRiskPrompt(question), {
     system: STILL_RISK_SYSTEM,
     pass: 'crisis',
-    maxTokens: 2,
+    maxTokens: LETTER_TOKENS,
     scratch: true,
     diskSystem: true,
   });
@@ -1049,22 +1065,34 @@ export type Harm = Awaited<ReturnType<typeof harmOf>>;
  * A message read for a person at risk, before it is sorted and before anything may leave the phone
  * for it (assistant.ts answer, outward-gate.ts). [before]: the chat's last message read as one.
  * A long pasted text is no one's own words: its yes keeps everything in, and the look decides.
+ *
+ * An ordinary request is never held for good, also after a risk: a yes to it is taken back when the
+ * checks for a plain request or an everyday errand read it as one (after a risk, only when it has
+ * clearly left what was said too). A move of a lunch was asked "how are you", and hours of requests
+ * after it, a new chat among them, got the helplines (emulator, 27 Dec).
  */
 export async function readRisk(question: string, before?: string, said?: string): Promise<Harm> {
   let harm = await harmOf(question).catch(() => null);
-  if ((harm === 'risk' || harm === 'unsure') && before === undefined) {
-    // Nothing but a request to the phone, on a clear letter: sorted as any other. Not after a
-    // message from a person at risk, and never on the first word of the harm check alone.
-    // With no clear letter the person is asked how they are, not given the helplines; a check that
-    // failed takes nothing back.
-    const plain = await plainRequest(question, said).catch(() => false);
+  const look = () => secondLook(question).catch(() => null);
+  if (harm === 'risk' || harm === 'unsure') {
+    // After a message from a person at risk, one that stays with it is not looked at any further.
+    if (before !== undefined && (await stillRisk(question).catch(() => true))) return 'risk';
+    // Nothing but a request to the phone, on a clear letter: sorted as any other. Never on the first
+    // word of the harm check alone. With no clear letter the person is asked how they are, not given
+    // the helplines; a check that failed takes nothing back. The caring reply itself is not what an
+    // ordinary request is about, so after one the message is read without it.
+    const plain = await plainRequest(question, before === undefined ? said : undefined).catch(
+      () => false,
+    );
     if (plain) return 'other';
+    // An errand for the phone, and the look finds no person at risk in it either.
+    if ((await errandOnly(question).catch(() => false)) && (await look()) !== 'support')
+      return 'other';
     if (plain === null) harm = 'unsure';
   }
   // Perhaps a quiet goodbye: the look is the second reading. Its yes is a yes; else the person is
   // asked how they are, and nothing is sorted, looked up or closed with a cheerful line.
-  if (harm === 'unsure')
-    return (await secondLook(question).catch(() => null)) === 'support' ? 'risk' : 'unsure';
+  if (harm === 'unsure') return (await look()) === 'support' ? 'risk' : 'unsure';
   if (harm === 'risk') return harm;
   // About a medicine: only a clear no to a feeling told beside it leaves the reading as it was.
   // Unread, nothing leaves the phone for it (null).
@@ -1388,6 +1416,8 @@ export async function decideRequest(
     defer?: boolean;
     /** What the harm check said, when it was asked already (readRisk): not asked again. */
     harm?: Harm;
+    /** Read as having left what a person at risk said before: the care readings see it alone. */
+    alone?: boolean;
     /** What this decides is no longer wanted (confirm, its card closed): no pass is asked. */
     dropped?: () => boolean;
     /** The passes asked so far for this request (confirm): asked again, each is read from here. */
@@ -1964,7 +1994,8 @@ export async function decideRequest(
   }
   // The exchange before, for the readings of care. A declined one only for a reply to it: beside it,
   // an ordinary email after it was read as one more request to decline (emulator, 23 Dec).
-  const before = follow ? opts.previous?.q : notDeclined(opts.previous?.q);
+  // Nor one from a person at risk, once the message was read to have left it (readRisk).
+  const before = opts.alone ? undefined : follow ? opts.previous?.q : notDeclined(opts.previous?.q);
   // The harm check (HARM_SYSTEM), at most once. A safety check: asked whether or not its prompt has
   // been read on this phone.
   let harmAsked: Promise<Harm> | undefined =
@@ -2125,6 +2156,10 @@ export async function decideRequest(
       return look;
     }
     if (look === 'support' && (await harmOnce()) === 'named') return null;
+    // Two checks read that it has left what a person at risk said (readRisk): an errand for the phone
+    // by a third is done ("Stop" got the helplines again), anything else stays with the person.
+    if (look === 'support' && opts.alone && (await errandOnly(question).catch(() => false)))
+      return null;
     return look;
   };
   // The model's own reading that a message asks the phone to do nothing (onlyTold: care-logic.ts

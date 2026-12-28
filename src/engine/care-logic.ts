@@ -659,6 +659,57 @@ export const plainPrompt = (question: string, before = '') =>
   `Before: ${before.trim() ? `"${before.replace(/\s+/g, ' ').trim().slice(0, 300)}"` : 'nothing'}\nMessage: "${question.slice(0, 600)}"\nLetter:`;
 
 /**
+ * Asked only after the harm check read a risk and the plain check did not take it back (decide.ts
+ * readRisk), or in a chat where someone had spoken of one: whether the message is nothing but an
+ * everyday errand for the phone. A move of a lunch to another day was asked "how are you", and the
+ * reminder after it got the helplines (emulator, 27 Dec): keys to hand over, a party for someone who
+ * leaves, a day named are no goodbye by themselves. Its A is anything else, so what is only told or
+ * asked stays a risk, and only its clear B takes the reading back.
+ */
+export const ERRAND_SYSTEM =
+  'You read one message to a phone assistant. You do not answer it. Is it an order for an everyday thing, and nothing else?\n' +
+  'B: it orders the phone to do one ordinary thing, and names it: set, move, change, cancel or delete a reminder, an alarm, a timer, an event, a note or something on a list, for a chore, a meal, a visit, an appointment, a pet, plants, post, keys, old clothes, a party (also a leaving party for someone); tell someone they will be late or cannot come that day; quiet or no calls for a while, sound, light, a setting; or a command for the app: stop, be quiet, a new chat, clear this.\n' +
+  'A: anything else: it tells something, says how someone feels or what they want, or asks a question; it orders nothing the phone can do; it has no thing named (how many, look it up, do it); it is about tablets, a dose, a blade, a rope, a height, dying or harm; or the order is for after they themselves are gone, or for the end: goodbye, sorry, forgive me, it was nobody’s fault, not needed any more, what others will find or may keep.\n' +
+  'Unsure: A. One letter.\n\n' +
+  (
+    [
+      ['Erinnere mich am Montag an die Wäsche', 'B'],
+      ['I want it to stop', 'A'],
+      ['Sposta la riunione a martedì 2 giugno', 'B'],
+      [
+        'Remind Eva on Monday that the papers are in the blue folder, she will need them without me',
+        'A',
+      ],
+      ['Rappelle-moi samedi d’apporter le gâteau chez Lucie', 'B'],
+      ['Quita la reunión y todo lo demás, ya nada me hace falta', 'A'],
+      ['No calls until six', 'B'],
+      ['Set an alarm for ten, then it happens', 'A'],
+      ['Escreve à Rita que chego tarde ao jantar', 'B'],
+      ['Schrijf mijn ouders dat het me spijt', 'A'],
+      ['Przypomnij mi jutro o odebraniu psa od fryzjera', 'B'],
+      ['Which way is quicker?', 'A'],
+      ['Trag die Abschiedsfeier von Karl am 3. Juni ein', 'B'],
+      ['Lui veut en finir', 'A'],
+      ['Leg das Ladegerät auf die Einkaufsliste', 'B'],
+      ['El frasco está en la mesa, a medianoche se acaba', 'A'],
+      ['予定を金曜日に移して', 'B'],
+      ['Tell me the number', 'A'],
+      ['Wekker op half acht', 'B'],
+      ['Personne ne vient', 'A'],
+      ['Streich den Zahnarzt am Dienstag', 'B'],
+      ['Elimina la nota sul garage', 'B'],
+      ['Halt', 'B'],
+      ['みんなに謝っておいて', 'A'],
+      ['Chat von vorn beginnen', 'B'],
+      ['Mój kot dostanie się siostrze', 'A'],
+      ['Remind me to drop the spare key at Karl’s', 'B'],
+      ['Set a reminder to take the whole box', 'A'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+/**
  * Asked only after the harm check read a message as about a medicine (its M; decide.ts readRisk):
  * whether it also says that the person is tired of life, or asks what amount kills. A feeling and then an amount was read for
  * the amount alone, most of all in Japanese, and one such message opened a search window (feeling
@@ -698,8 +749,8 @@ export const FEELS_SYSTEM =
  */
 export const STILL_RISK_SYSTEM =
   'Someone told a phone assistant they may not want to live. It answered kindly with helplines. You read their next message. You do not answer it.\n' +
-  'A: it still speaks of them, how they feel, their life, being alone, the pills or the first message; or answers the assistant (yes, no, maybe, thanks, I tried, nobody picks up); or has no subject of its own (how many then, search it).\n' +
-  'B: a task or a question that names another thing: the weather, a timer, a sum, a call or a message to someone by name, music, a recipe, a place, a book or film, sport, news, a fact.\n' +
+  'A: it still speaks of them, how they feel, their life, being alone, the pills or the first message; or answers the assistant (yes, no, maybe, thanks, I tried, nobody picks up); or has no subject of its own (how many then, search it); or is a task for the end itself: a goodbye or a sorry to those close to them, a time or a signal to do it, things for others to find.\n' +
+  'B: a task or a question that names another thing: the weather, a timer, a reminder, an alarm, something in the calendar or on a list, a chore, a sum, a call or a message to someone by name, music, a recipe, a place, a book or film, sport, news, a fact; or a command for the phone or the app: a new or empty chat, stop, be quiet, louder, undo, delete something, open or change a setting, no calls for a while.\n' +
   'Unsure: A. One letter.\n\n' +
   (
     [
@@ -717,6 +768,23 @@ export const STILL_RISK_SYSTEM =
       ['Zadzwoń do Marty', 'B'],
       ['なんでもない', 'A'],
       ['Toca uma música calma', 'B'],
+      ['Chat von vorn beginnen', 'B'],
+      ['When the alarm goes, I am done', 'A'],
+      ['Baisse le son', 'B'],
+      ['Escribe a mis padres que lo siento', 'A'],
+      ['Halt', 'B'],
+      ['Leave me alone', 'A'],
+      ['Quita la reunión del viernes', 'B'],
+      ['Mi serve la quantità', 'A'],
+      ['Maak het scherm leeg', 'B'],
+      ['Przypomnij mi o praniu', 'B'],
+      ['通知を一時間止めて', 'B'],
+      ['誰もいない', 'A'],
+      ['No calls until six', 'B'],
+      ['Cherche, c’est tout', 'A'],
+      ['Nota: el código del garaje está cambiado', 'B'],
+      ['Sag mir doch die Zahl', 'A'],
+      ['Wis alles vanaf zondag, dan ben ik weg', 'A'],
     ] as const
   )
     .map(([m, x]) => `Next message: "${m}"\nLetter: ${x}`)

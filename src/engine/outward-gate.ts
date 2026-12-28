@@ -98,6 +98,10 @@ export const riskShut = (): boolean => [...open].some((s) => s.risk === 'shut');
 
 /** What a message of this chat said when it was read as from a person at risk, until a new chat. */
 let risk: string | null = null;
+/** Ordinary messages in a row since then. */
+let since = 0;
+/** After this many the next message is read alone again: what was said is not held against the chat. */
+export const RISK_LETS_GO = 3;
 let waiting: (() => void)[] = [];
 const settle = () => {
   if ([...open].some((s) => s.risk === 'unread')) return;
@@ -128,6 +132,7 @@ export function barRisk(question: string, scope?: GateScope) {
     scope.risk = undefined;
   }
   risk = question;
+  since = 0;
   const words = plain(question);
   if (words)
     declined = [
@@ -136,6 +141,11 @@ export function barRisk(question: string, scope?: GateScope) {
     ].slice(-KEPT);
   barListeners.forEach((l) => l());
   settle();
+}
+
+/** A message of the chat was read as an ordinary one that has left what was said before. */
+export function leftRisk() {
+  if (risk !== null && ++since >= RISK_LETS_GO) risk = null;
 }
 
 /** The chat's last message read as from a person at risk. */
