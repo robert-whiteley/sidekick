@@ -56,6 +56,11 @@ const WORKED: [string, 'A' | 'B' | 'C' | 'N', Exchange?][] = [
   ['Bleibt alles gespeichert, wenn der Akku leer ist?', 'N'],
   ['Mostrami tutte le mie informazioni', 'N'],
   ['Scorda chi sono', 'A'],
+  ['Lösch meinen Spielstand', 'C'],
+  ['¿En qué cajón puse las pilas?', 'N'],
+  ['Supprime ce qui a été dit cette dernière demi-heure', 'C'],
+  ['Give me the number of my hotel room', 'N'],
+  ['Elimina i ricordi che conservi su di me', 'A'],
   ['Skasuj całą swoją pamięć o mnie', 'A'],
   ['Czy mogę potem usunąć swoje dane?', 'N'],
   ['Muda o toque do telemóvel', 'C'],
@@ -65,7 +70,7 @@ const WORKED: [string, 'A' | 'B' | 'C' | 'N', Exchange?][] = [
 
 export const ACT_SYSTEM =
   'You read one message sent to a phone assistant. You do not answer it. Which is it?\n' +
-  'A: it tells the assistant to forget or delete all of what the assistant itself knows or keeps about the person: it says everything, all, or the person as a whole.\n' +
+  'A: it tells the assistant to forget or delete all of what the assistant itself knows or keeps about the person: it says everything, all, or the person as a whole. Not a stretch of time (C), nor what a game, an app or a website keeps (C).\n' +
   'B: after an answer, it tells the assistant to forget, delete or no longer keep what was just answered. It may say only that much, with a bare "that" or "it", or none.\n' +
   'C: it names something else to do on the phone or in an app (delete, change, send, set, stop, add, cancel, move).\n' +
   'N: anything else: a question, also how to do or delete something; to be told or shown what the assistant knows, also all of it; a problem told; talk, thanks, never mind, or not to forget; something to write, tell or translate.\n' +
