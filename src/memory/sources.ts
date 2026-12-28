@@ -27,6 +27,7 @@ import {
   indexableKind,
   isDue,
   notificationKey,
+  keptWithoutCodes,
   notificationText,
   numberAnswer,
   PDF_LIMITS,
@@ -657,6 +658,27 @@ export async function ingestNotifications(): Promise<number> {
   return added;
 }
 
+const CODES_CLEANED = 'notifications.codes-cleaned';
+
+/**
+ * Once after an update: the notifications kept in memory lose the codes an older version left in
+ * them (code-shape.ts). On the phone only; the vector is made again from the new text.
+ */
+export async function cleanKeptCodes(): Promise<number> {
+  if (SidekickNative.kvGet(CODES_CLEANED)) return 0;
+  const d = await db();
+  const r = await d.execute("SELECT id, text FROM moments WHERE kind = 'notification'");
+  let n = 0;
+  for (const row of r.rows) {
+    const text = keptWithoutCodes(String(row.text ?? ''));
+    if (!text) continue;
+    await d.execute('UPDATE moments SET text = ?, embedded = 0 WHERE id = ?', [text, row.id]);
+    n++;
+  }
+  SidekickNative.kvSet(CODES_CLEANED, '1');
+  return n;
+}
+
 // --- Scheduling ---
 
 /** Re-reads whichever enabled sources are due. Cheap when nothing is due; call when idle. */
@@ -674,6 +696,11 @@ export async function syncSourcesIfDue(now = Date.now()): Promise<number> {
     }
     await markRun(source, now);
   };
+  try {
+    await cleanKeptCodes();
+  } catch (e) {
+    console.log(`[sources] codes not cleaned: ${errorLabel(e)}`);
+  }
   try {
     n += await ingestNotifications();
   } catch (e) {
