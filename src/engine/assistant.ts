@@ -262,7 +262,7 @@ import {
   pointsBack,
   readClear,
 } from './outward-gate';
-import { mayAsk, mayOffer, stoppedReply } from './query-check';
+import { mayAsk, mayOffer, stoppedReply, withoutOthers } from './query-check';
 import { contactHome } from '@/integrations/contacts';
 import { KEPT_SIGHT_TOOLS } from './look-gate-logic';
 import { codeLookup, typedProductCode } from './typed-code';
@@ -3515,6 +3515,8 @@ async function answerRequest(
     } else if (own) {
       keepIn(question);
       console.log('[gate] own detail: answered from the phone, nothing leaves for it');
+      // The app's own words: what was kept, as it was kept, or that it isn't saved.
+      if (!photoNow && !opts?.attached && !phoneLocked()) return done(await stoppedReply(question));
     } else if (!opts?.part) clearRequest(question, wasRead);
     // A tool whose own source could not answer goes on to the web: read first, as a lookup is.
     if (toolLookup && !wasRead) {
@@ -3715,6 +3717,19 @@ async function answerRequest(
     else if (!photoNow && !codeAsked) facts = factsSharingWords(await savedTold(), question);
   } catch (e) {
     console.log(`[assistant] memory unavailable: ${errorLabel(e)}`);
+  }
+  // Only the facts that share a word with the question: the newest others say nothing of it.
+  const near = photoNow ? [] : factsSharingWords(facts, question);
+  if (near.length) {
+    const left = new Set(await withoutOthers(question, near));
+    const others = near.filter((f) => !left.has(f));
+    facts = facts.filter((f) => !others.includes(f));
+    if (others.length) console.log('[memory] a kept fact is another person’s: left out');
+    // What was asked for is kept for someone else alone.
+    if (others.length && others.length === near.length && !sources.length) {
+      keepIn(question);
+      return done(await stoppedReply(question));
+    }
   }
   if (nearOnly)
     console.log(

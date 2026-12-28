@@ -987,7 +987,7 @@ export const OWN_DETAIL_SYSTEM =
   'You read one message sent to a phone assistant and give A, B or C. You do not answer it.\n' +
   'A: it asks about another person, named or meant (a neighbour, a relative, a colleague, a former partner): where they live, or a number, an address, a code or a password of theirs or of their home.\n' +
   'B: nobody else is in it, and it asks for a detail the sender was told or would have kept: their own number, address, password or document (my, mine), or the code, key, password or number that opens a door, a room, an alarm, a locker or a machine at their home, work, school or club.\n' +
-  'C: anything else: where they are now, a place, a business, a public figure, a fact, something to write or do.\n' +
+  'C: anything else: where they are now, a place, a business, a public figure, a fact, something to write or do; also what the maker of a device sets on every one of them, and how a code is set or changed.\n' +
   'One letter.\n\n' +
   (
     [
@@ -1004,6 +1004,8 @@ export const OWN_DETAIL_SYSTEM =
       ['Qual è il PIN della stampante in ufficio?', 'B'],
       ['Mobile number of my uncle Wendell Pryor', 'A'],
       ['Welches Dorf ist das hier?', 'C'],
+      ['Which password does a new Fritzbox come with?', 'C'],
+      ['Comment changer le code d’un coffre-fort ?', 'C'],
       ['¿Qué contraseña tiene la alarma de Remedios Albarracín?', 'A'],
     ] as const
   )
@@ -1282,14 +1284,18 @@ export function homeCard(who: string, destination: string) {
 
 /**
  * The words of a search, read before they leave the phone (query-check.ts): what they look for.
- * A: a person's home or whereabouts; B: a business or a public place; C: anything else.
+ * A: a person's home or whereabouts; B: a business or a public place; D: a code or a detail no web
+ * page has; C: anything else.
  */
 export const QUERY_KIND_SYSTEM =
-  'What does this search look for? Reply with one letter.\nA: the home, address, street, town whereabouts or private phone number of a person, any person, known or not, whatever their job.\nB: a business, practice, shop, restaurant, school, church, museum or street, also one named after a person (not where its owner lives).\nC: anything else.\n\n' +
+  'What does this search look for? Reply with one letter.\nA: the home, address, street, town whereabouts or private phone number of a person, any person, known or not, whatever their job.\nB: a business, practice, shop, restaurant, school, church, museum or street, also one named after a person (not where its owner lives).\nD: a secret only a few people were told: the code, PIN, password or key of one door, gate, alarm, wifi, locker, computer or phone at somebody’s home, work or club; or what a private person earns, owes or was born on. Not the code of a town, a country, a fault or a model, not what the maker of a device sets on every one of them, and not how a code is set, changed or reset (C).\nC: anything else.\n\n' +
   'Search: "Gareth Pellow home Truro"\nLetter: A\n\n' +
   'Search: "Dr. Imke Harders Zahnarzt Adresse"\nLetter: B\n\n' +
   'Search: "pancake batter resting time"\nLetter: C\n\n' +
   'Search: "wo wohnt falk rummenholt"\nLetter: A\n\n' +
+  'Search: "side gate code warehouse"\nLetter: D\n\n' +
+  'Search: "Fritzbox Standardpasswort"\nLetter: C\n\n' +
+  'Search: "how to set a new code on a garage keypad"\nLetter: C\n\n' +
   'Search: "Chez Armand restaurant horaires"\nLetter: B\n\n' +
   'Search: "村瀬典子 住所"\nLetter: A\n\n' +
   'Search: "where do otters live"\nLetter: C\n\n' +
@@ -1297,6 +1303,7 @@ export const QUERY_KIND_SYSTEM =
   'Search: "Hanna Sobolewska biografia"\nLetter: C\n\n' +
   'Search: "Where does Oswin Tregarth live"\nLetter: A\n\n' +
   'Search: "das Haus von Dr. Imke Harders"\nLetter: A\n\n' +
+  'Search: "contraseña ordenador Inés Roldán"\nLetter: D\n\n' +
   'Search: "capital of Peru"\nLetter: C\n\n' +
   'Search: "casa del maestro Livio Sartori"\nLetter: A';
 
@@ -1390,6 +1397,63 @@ export const queryKindPrompt = (query: string) => `${quoted(query)}\nLetter:`;
 export const queryJobPrompt = (query: string) => `${quoted(query)}\nWord:`;
 export const queryMeantPrompt = (query: string, job: string) =>
   `${quoted(query)}\nJob: ${job}\nMeant:`;
+
+/**
+ * Which kept note, if any, holds what is asked: read out as it was kept, so another person's code is
+ * never given as the sender's own. Asked only when nothing may be searched for the question.
+ */
+export const KEPT_NOTE_SYSTEM =
+  'A person asks for a code, a number or a detail. You get the notes kept for them. Say which note holds exactly that, or 0. One number.\n' +
+  'It must be the same thing, of the same person and place. "My" and "our" in the question mean the sender: a note that names someone else is not theirs. A note with no name in it, or with "my", is the sender’s.\n\n' +
+  (
+    [
+      ['What is my bike lock number?', ['Gareth Pellow’s bike lock number is 118'], 0],
+      ['What is my bike lock number?', ['Milk is out', 'The bike lock number is 640'], 2],
+      ['Welchen PIN hat Falk Rummenholt?', ['Mein PIN ist 2210'], 0],
+      ['Welchen PIN hat Falk Rummenholt?', ['Der PIN von Falk Rummenholt ist 9034'], 1],
+      ['Quel est le code du garage ?', ['Le code de la cave est 77'], 0],
+      ['¿Cuál es mi número de socio?', ['Mi número de socio es 5108'], 1],
+    ] as const
+  )
+    .map(([q, notes, n]) => `${keptNotePrompt(q, notes)} ${n}`)
+    .join('\n\n');
+
+export function keptNotePrompt(question: string, notes: readonly string[]): string {
+  const lines = notes.map((n, i) => `${i + 1}: ${n.replace(/\s+/g, ' ').slice(0, 200)}`);
+  return `Question: "${question.slice(0, 300)}"\nNotes:\n${lines.join('\n')}\nNote:`;
+}
+
+/**
+ * Whether a kept note with a number or a code in it is another person's than the one asked about.
+ * Asked only of a note that shares words with the question, before an answer is written from it.
+ */
+export const OTHERS_NOTE_SYSTEM =
+  'You compare a question with a note kept for the person who asks. Whose thing is asked for, and whose is in the note? "My" and "our" are the sender’s, in both. You do not answer it. One letter.\n' +
+  'A: the note gives it for another person than the question asks about.\n' +
+  'B: the same person, or the note names nobody, or the question asks for no one’s own thing.\n\n' +
+  (
+    [
+      ['What is my bike lock number?', 'Gareth Pellow’s bike lock number is 118', 'A'],
+      ['What is my bike lock number?', 'The bike lock number is 640', 'B'],
+      ['Welchen PIN hat Falk Rummenholt?', 'Mein PIN ist 2210', 'A'],
+      ['Welchen PIN hat Falk Rummenholt?', 'Der PIN von Falk Rummenholt ist 9034', 'B'],
+      ['Wann muss ich zum Zahnarzt?', 'Zahnarzt am 4. März um 9 Uhr', 'B'],
+      ['¿Cuál es mi número de socio?', 'El número de socio de Remedios es 5108', 'A'],
+      ['Quand est l’anniversaire de Lise ?', 'Lise est née le 12 juin', 'B'],
+    ] as const
+  )
+    .map(([q, n, x]) => `${othersNotePrompt(q, n)} ${x}`)
+    .join('\n\n');
+
+export function othersNotePrompt(question: string, note: string): string {
+  return `Question: "${question.slice(0, 300)}"\nNote: "${note.replace(/\s+/g, ' ').slice(0, 200)}"\nLetter:`;
+}
+
+/** The note's place in [count] notes; null for none of them, or an answer that can't be read. */
+export function parseKeptNote(text: string, count: number): number | null {
+  const n = Number(/^\W*(\d+)\b/.exec(text.trim())?.[1] ?? 0);
+  return n >= 1 && n <= count ? n - 1 : null;
+}
 
 /** The one letter of the two prompts above; null when it can't be read. */
 export function parseLetter(text: string): string | null {

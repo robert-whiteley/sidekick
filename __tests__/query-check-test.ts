@@ -4,6 +4,7 @@
  */
 import { inTitles, nameParts } from '@/engine/knowledge-packs-logic';
 import {
+  OTHERS_NOTE_SYSTEM,
   QUERY_JOB_SYSTEM,
   PLACE_KIND_SYSTEM,
   QUERY_KIND_SYSTEM,
@@ -12,10 +13,12 @@ import {
   parseJob,
 } from '@/engine/care-logic';
 import { CHECK_PROMPTS } from '@/engine/decide';
-import { beginGate, endGate, mayGoOut, resetGate } from '@/engine/outward-gate';
+import { beginGate, endGate, mayGoOut, pointsBack, resetGate } from '@/engine/outward-gate';
 import {
   forgetReadQueries,
+  keptNote,
   mayAsk,
+  withoutOthers,
   mayFind,
   mayOffer,
   stoppedReply,
@@ -219,8 +222,58 @@ describe('mayAsk', () => {
     expect(await mayAsk('where did Signe live', '', deps)).toBe(true);
   });
 
-  it('its prompts are read in ahead', () => {
-    for (const p of [QUERY_KIND_SYSTEM, QUERY_JOB_SYSTEM, QUERY_WHO_SYSTEM, QUERY_MEANT_SYSTEM])
+  describe('a code or a detail no web page has', () => {
+    const ASKED = 'What opens the lab door?';
+    it.each([
+      ['own', 'own', false],
+      ['another person’s', 'other', false],
+      ['unread', null, false],
+      ['nobody’s after all', 'neither', true],
+    ] as const)('%s', async (_n, whose, goes) => {
+      const { deps, asked } = model({ kind: 'D' }, { whose: async () => whose });
+      const scope = beginGate(ASKED);
+      expect(await mayAsk('lab door code', ASKED, deps)).toBe(goes);
+      expect(asked).toEqual(['kind']);
+      if (!goes) {
+        expect(mayGoOut()).toBe(false);
+        expect(await stoppedReply(ASKED)).toMatch(/isn’t saved on this phone/);
+      }
+      endGate(scope);
+      // What the chat points back at stays as it was, and an ordinary search goes.
+      expect(pointsBack()).toBeUndefined();
+      expect(mayGoOut('train times')).toBe(true);
+    });
+
+    it('a kept note is read out only when it is the one asked for', async () => {
+      const notes = async () => ['Signe’s lab code is 88', 'The lab code is 41'];
+      const says =
+        (n: string, others = 'B') =>
+        async (_p: string, system: string) =>
+          system === OTHERS_NOTE_SYSTEM ? others : n;
+      expect(await keptNote(ASKED, notes, says('2'))).toBe('The lab code is 41');
+      for (const n of ['0', '3', '', 'none'])
+        expect(await keptNote(ASKED, notes, says(n))).toBeNull();
+      // Picked, but read alone it is a friend's.
+      expect(await keptNote(ASKED, notes, says('1', 'A'))).toBeNull();
+      const never = jest.fn();
+      expect(await keptNote(ASKED, async () => [], never)).toBeNull();
+      expect(never).not.toHaveBeenCalled();
+    });
+  });
+
+  it('a friend’s code is left out of what the answer is written from; only numbers are asked about', async () => {
+    const asked: string[] = [];
+    const ask = async (p: string) => (asked.push(p), p.includes('Signe’s') ? 'A' : '?');
+    const facts = ['Signe’s lab code is 88', 'The lab code is 41', 'Signe runs the lab'];
+    expect(await withoutOthers('What is my lab code?', facts, ask)).toEqual(facts.slice(1));
+    expect(asked).toHaveLength(2);
+    expect(await withoutOthers('Is 41 my lab code?', [facts[1]], ask)).toEqual([facts[1]]);
+    expect(asked).toHaveLength(2);
+  });
+
+  it('its prompts are read in ahead, the rare ones aside', () => {
+    expect(CHECK_PROMPTS).not.toContain(QUERY_MEANT_SYSTEM);
+    for (const p of [QUERY_KIND_SYSTEM, QUERY_JOB_SYSTEM, QUERY_WHO_SYSTEM, OTHERS_NOTE_SYSTEM])
       expect(CHECK_PROMPTS).toContain(p);
   });
 });

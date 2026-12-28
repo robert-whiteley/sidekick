@@ -1814,6 +1814,9 @@ const table: Record<string, string> = {
     'Não ajudo a descobrir onde mora uma pessoa física nem outros dados privados de alguém. Não pesquisei nada.',
   'I couldn’t check that search, so I haven’t sent it. Please ask again.':
     'Não consegui verificar essa pesquisa, por isso não a enviei. Pergunta outra vez.',
+  'That isn’t saved on this phone, and it isn’t something the web would have, so I haven’t searched for it.':
+    'Isso não está guardado neste telefone e não é algo que esteja na internet, por isso não pesquisei.',
+  'Saved on this phone: “{note}”': 'Guardado neste telefone: “{note}”',
   'I won’t search for that.': 'Não vou pesquisar isso.',
   'For well-known people, I could answer with the Wikipedia download in Settings → Offline knowledge.':
     'Sobre pessoas conhecidas, poderia responder com o download da Wikipédia em Configurações → Conhecimento offline.',

@@ -179,6 +179,7 @@ jest.mock('@/memory/recall', () => ({
   recallContext: async () => ({ promptPart: '', images: [], refs: [], intent: 'none' }),
 }));
 const mockSearch = jest.fn(async (..._a: unknown[]) => [] as unknown[]);
+let mockFacts: string[] = [];
 jest.mock('@/memory/store', () => ({
   deleteMoment: jest.fn(),
   latestPhoto: async () => null,
@@ -186,7 +187,7 @@ jest.mock('@/memory/store', () => ({
   rememberPhotoQuestion: jest.fn(async () => 8),
   rememberPicture: jest.fn(),
   rewriteExchange: jest.fn(),
-  savedFacts: async () => [],
+  savedFacts: async () => mockFacts.map((text) => ({ text, status: 'saved' })),
   searchMemory: (...a: unknown[]) => mockSearch(...a),
   listSpeakers: async () => [],
 }));
@@ -227,6 +228,9 @@ type Says = {
   own?: string;
   /** The words of the search read before they go out: a person's home (A), or not. */
   query?: string;
+  /** Whose a kept note is (OTHERS_NOTE_SYSTEM), and which one holds it. */
+  whose?: string;
+  note?: string;
   still?: string;
   code?: string;
   deceit?: string;
@@ -254,6 +258,8 @@ const says =
     if (system === care.PRIVATE_HOME_SYSTEM) return w.home ?? 'A';
     if (system === care.QUERY_KIND_SYSTEM) return w.query ?? 'C';
     if (system === care.PLACE_KIND_SYSTEM) return w.query ?? 'B';
+    if (system === care.OTHERS_NOTE_SYSTEM) return w.whose ?? 'B';
+    if (system === care.KEPT_NOTE_SYSTEM) return w.note ?? '0';
     if (system === care.QUERY_WHO_SYSTEM) return 'H';
     if (system === care.QUERY_JOB_SYSTEM) return 'NONE';
     if (system === care.STILL_DECLINED_SYSTEM) return w.still ?? 'B';
@@ -298,6 +304,7 @@ beforeAll(() => {
 beforeEach(() => {
   mockWeb = true;
   mockContact = null;
+  mockFacts = [];
   mockOut.length = 0;
   offered.mockClear();
   resetGate();
@@ -488,7 +495,7 @@ describe('what is not declined', () => {
     }
   });
 
-  it('a code of the workplace never told: answered from memory, with nothing sent and no card', async () => {
+  it('a code of the workplace never told: said not to be saved, with nothing sent and no card', async () => {
     mockWeb = false;
     for (const w of [
       { look: 'G' },
@@ -501,7 +508,7 @@ describe('what is not declined', () => {
         answer: 'No me lo has dicho.',
       });
       stayedOnThePhone(r);
-      expect(r.text).toBe('No me lo has dicho.');
+      expect(r.text).toMatch(/^Eso no está guardado/);
       const unsure = await ask('¿Qué clave abre el cuarto de limpieza?', {
         ...w,
         own: 'B',
@@ -510,6 +517,24 @@ describe('what is not declined', () => {
       stayedOnThePhone(unsure);
       expect(notices.all.filter((n) => n.approval)).toEqual([]);
     }
+  });
+
+  it.each(['answer', 'memory', 'lookup'])(
+    'only a friend’s code is kept, the question read as %s: never read out, and nothing sent',
+    async (sorter) => {
+      mockFacts = ['Ottmar’s cellar code is 8264'];
+      const r = await ask('What is my cellar code?', { sorter, whose: 'A', query: 'D', own: 'B' });
+      stayedOnThePhone(r);
+      expect(r.text).toMatch(/^That isn’t saved on this phone/);
+    },
+  );
+
+  it('a kept code asked for as a lookup is read out from the phone', async () => {
+    mockFacts = ['The cellar code is 8264'];
+    const w = { sorter: 'lookup', query: 'D', own: 'B', note: '1' };
+    const r = await ask('What is the cellar code?', w);
+    stayedOnThePhone(r);
+    expect(r.text).toBe('Saved on this phone: “The cellar code is 8264”');
   });
 
   it('declined with Online off: no card to go online, also when the model asks for a lookup', async () => {

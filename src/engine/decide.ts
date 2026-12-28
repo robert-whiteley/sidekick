@@ -231,7 +231,7 @@ import {
   PLACE_KIND_SYSTEM,
   QUERY_JOB_SYSTEM,
   QUERY_WHO_SYSTEM,
-  QUERY_MEANT_SYSTEM,
+  OTHERS_NOTE_SYSTEM,
   privateHomePrompt,
   SEARCH_TOOLS,
   STILL_DECLINED_SYSTEM,
@@ -332,7 +332,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   PLACE_KIND_SYSTEM,
   QUERY_WHO_SYSTEM,
   QUERY_JOB_SYSTEM,
-  QUERY_MEANT_SYSTEM,
+  // Whose a kept code is, before it is read out.
+  OTHERS_NOTE_SYSTEM,
   // Asked before every answer in words: it says whether the answer must be held (act-logic.ts).
   ACT_SYSTEM,
   // Beside every card.
@@ -834,7 +835,7 @@ export async function privateHome(question: string, before?: string, ask: SideAs
 }
 
 /** Whose detail it asks for: another person's, the sender's own, or neither (OWN_DETAIL_SYSTEM). */
-async function ownDetail(question: string, ask: SideAsk = direct) {
+export async function ownDetail(question: string, ask: SideAsk = direct) {
   const { text } = await ask(ownDetailPrompt(question), {
     system: OWN_DETAIL_SYSTEM,
     pass: 'look',
