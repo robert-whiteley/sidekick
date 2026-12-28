@@ -15,6 +15,7 @@ import {
   noEventNamed,
   planDeleteEvents,
   changeOpenDraft,
+  drafts,
   LEFT_WAITING,
   saidOfDraft,
   planIntent,
@@ -1319,7 +1320,11 @@ async function toolOutcome(
           .map((k) => [k, str(d[k]).trim()])
           .filter(([, v]) => v),
       );
-      if (d.do !== 'change' && d.do !== 'send') return intent({ type: 'cancelIt' });
+      const meant = () => {
+        const id = drafts.meantBy(question)?.id;
+        return id ? { id } : {};
+      };
+      if (d.do !== 'change' && d.do !== 'send') return intent({ type: 'cancelIt', ...meant() });
       if (d.do === 'change' && ctx.routine) return null;
       // A refusal filled as a send or a change does neither (actions.ts saidOfDraft).
       const said = await saidOfDraft(question);
@@ -1332,7 +1337,7 @@ async function toolOutcome(
         if (plan) return { kind: 'plan', plan };
       }
       if (said !== 'send') return { kind: 'plan', plan: { kind: 'reply', text: LEFT_WAITING } };
-      return intent({ type: 'sendIt' });
+      return intent({ type: 'sendIt', ...meant() });
     }
     case 'card': {
       // The confirmation card waiting (continue-request.ts): yes is its button, no is Cancel.

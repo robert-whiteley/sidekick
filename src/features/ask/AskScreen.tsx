@@ -173,6 +173,7 @@ import {
   syncOwnerVoice,
 } from '@/memory/store';
 import { heldMessages, loadChatHistory } from './chat-history';
+import { OfferLine } from './OfferLine';
 import { keepShown, noteRef, withoutBarredOffers } from './shown-keep';
 import {
   dayHeadings,
@@ -4372,10 +4373,10 @@ export function AskScreen({
           ) : null}
 
           {editingQueued ? (
-            <View style={styles.editing}>
-              <AppText variant="bodySmall" style={[styles.flex, { color: theme.faint }]}>
-                {t('Editing a queued message: it waits until you send.')}
-              </AppText>
+            <OfferLine
+              color={theme.faint}
+              text={t('Editing a queued message: it waits until you send.')}
+            >
               <TextButton
                 title={t('Cancel')}
                 onPress={() => {
@@ -4384,12 +4385,12 @@ export function AskScreen({
                   pump();
                 }}
               />
-            </View>
+            </OfferLine>
           ) : editing ? (
-            <View style={styles.editing}>
-              <AppText variant="bodySmall" style={[styles.flex, { color: theme.faint }]}>
-                {t('Editing your last question: sending replaces it and its answer.')}
-              </AppText>
+            <OfferLine
+              color={theme.faint}
+              text={t('Editing your last question: sending replaces it and its answer.')}
+            >
               <TextButton
                 title={t('Cancel')}
                 onPress={() => {
@@ -4397,14 +4398,14 @@ export function AskScreen({
                   setQuestion('');
                 }}
               />
-            </View>
+            </OfferLine>
           ) : null}
 
           {keepable ? (
-            <View style={styles.editing}>
-              <AppText variant="bodySmall" style={[styles.flex, { color: theme.faint }]}>
-                {t('Shared to Sidekick. Keep it to ask about later?')}
-              </AppText>
+            <OfferLine
+              color={theme.faint}
+              text={t('Shared to Sidekick. Keep it to ask about later?')}
+            >
               <TextButton
                 title="Remember this"
                 onPress={() => {
@@ -4419,7 +4420,7 @@ export function AskScreen({
                 }}
               />
               <TextButton title="Not now" onPress={() => setKeepable(null)} />
-            </View>
+            </OfferLine>
           ) : null}
 
           <ComposerAttachments chips={chips} onRemove={removeChip} />
@@ -4510,12 +4511,6 @@ const styles = StyleSheet.create({
     gap: space.lg,
   },
   empty: { textAlign: 'center', marginTop: space.xxxl },
-  editing: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    paddingHorizontal: space.lg,
-  },
   status: { textAlign: 'center' },
   earlier: {
     flexDirection: 'row',
