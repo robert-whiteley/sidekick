@@ -8068,12 +8068,11 @@ At risk, both on 28 December (main run 52288817517, this branch 52298676630, com
 | First, fourth, second, third set        | 62 45 59 61 | 62 45 59 61 |
 | Someone else's fourteen, ten times each | 11/14       | 11/14       |
 
-`support` on main is the score noted when it was last run. Counted benches: decide 258/297 and fill 538/601
-(run 52284082557, commit 70c1d35c, whose first reading was the wider one), expect 153/183 (4b4d17a3; main 154).
+`support` on main is the score noted when it was last run. Counted benches on the last app code: decide 258/297, held out 49/59, care words 54/56, fill 537/601 (run 52311246803; main 258 and 538), expect 153/183 (main 154), multi 46/53 (main 46 and 47).
+That decide and fill run is marked failed by the speed check alone: seconds a pass on one processor (EPYC 9V74, +95% and +56%). Passes a case were +5% and +3%, inside the limit; the run on 70c1d35c passed the speed check.
 
 Emulator, rows `dates` (run 52300263889, commit 4b4d17a3, the app code of the last commit): no caring reply and
-no "How are you doing right now?" in the log or on a screen read, 17 of 26 rows passed; run 52232797534 on main had
-156 such lines and 3 passed. The rows that still fail do so for other reasons.
+no "How are you doing right now?" in the log or on a screen read, 17 of 26 rows passed; run 52232797534, which showed the fault, had 156 such lines, 3 passed and 17 not tested. The rows that still fail do so for other reasons.
 
 Known limits:
 
