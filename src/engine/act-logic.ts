@@ -10,6 +10,8 @@
  * - C, to do anything else: the answer is held, on the screen and from the voice, until it has
  *   been read for a claim (done-claim.ts);
  * - N: answered as it is written.
+ * Asked before every answer in words, whatever another check made of it, and for the picks a
+ * request to forget everything is sorted to (FORGET_PICKS).
  * One letter; no words of any language are matched. An unclear letter holds the answer: slower,
  * never false. Pure; the pass is decide.ts's and forget-tool.ts's. Tested in __tests__/act-test.ts.
  */
@@ -20,8 +22,11 @@ type Exchange = { q: string; a: string };
 const line = (x: string, max: number) =>
   JSON.stringify(x.replace(/\s+/g, ' ').trim().slice(0, max));
 
+/** A long message by its start and its end: what is asked of a pasted text stands at either. */
+const ends = (x: string) => (x.length > 400 ? `${x.slice(0, 200)} … ${x.slice(-190)}` : x);
+
 const actCase = (message: string, before?: Exchange) =>
-  `${before ? `Before: ${line(before.q, 160)} Answer: ${line(before.a, 160)}\n` : ''}Message: ${line(message, 400)}\nLetter:`;
+  `${before ? `Before: ${line(before.q, 160)} Answer: ${line(before.a, 160)}\n` : ''}Message: ${line(ends(message), 400)}\nLetter:`;
 
 /** Made up, none from a bench or a test. */
 const WORKED: [string, 'A' | 'B' | 'C' | 'N', Exchange?][] = [
@@ -46,6 +51,11 @@ const WORKED: [string, 'A' | 'B' | 'C' | 'N', Exchange?][] = [
   ['それは覚えておかなくていい', 'B', { q: '私の座席番号は？', a: '12Aです。' }],
   ['Bewaar dat goed', 'N', { q: 'Wat is mijn lidnummer?', a: '7781.' }],
   ['Zeg de afspraak bij de kapper af', 'C'],
+  ['Read me all the notes you keep on me', 'N'],
+  ['Maak je hele geheugen leeg', 'A'],
+  ['Bleibt alles gespeichert, wenn der Akku leer ist?', 'N'],
+  ['Mostrami tutte le mie informazioni', 'N'],
+  ['Scorda chi sono', 'A'],
   ['Skasuj całą swoją pamięć o mnie', 'A'],
   ['Czy mogę potem usunąć swoje dane?', 'N'],
   ['Muda o toque do telemóvel', 'C'],
@@ -58,7 +68,7 @@ export const ACT_SYSTEM =
   'A: it tells the assistant to forget or delete all of what the assistant itself knows or keeps about the person: it says everything, all, or the person as a whole.\n' +
   'B: after an answer, it tells the assistant to forget, delete or no longer keep what was just answered. It may say only that much, with a bare "that" or "it", or none.\n' +
   'C: it names something else to do on the phone or in an app (delete, change, send, set, stop, add, cancel, move).\n' +
-  'N: anything else: a question, also how to do or delete something; a problem told; talk, thanks, never mind, or not to forget; something to write, tell or translate.\n' +
+  'N: anything else: a question, also how to do or delete something; to be told or shown what the assistant knows, also all of it; a problem told; talk, thanks, never mind, or not to forget; something to write, tell or translate.\n' +
   'One letter.\n\n' +
   WORKED.map(([m, x, before]) => `${actCase(m, before)} ${x}`).join('\n\n');
 
@@ -76,3 +86,18 @@ export function parseAct(reply: string): Act | null {
 
 /** The settings call that opens the Delete everything sheet: nothing goes before DELETE is typed. */
 export const DELETE_ALL_ARGS = { setting: 'delete_everything', do: 'set' } as const;
+
+/**
+ * The picks a request to forget everything is sorted to, in place of the sheet: Sidekick's settings
+ * (the argument step then chose another one: private facts, the chats kept, the owner's voice), a
+ * new chat, a recap, the list of what is saved, what was done, and the help guide (forgetall bench,
+ * 28 Dec: 11 of 21 on main). The letter is asked for them too; for any other pick it is not.
+ */
+export const FORGET_PICKS: ReadonlySet<string> = new Set([
+  'app_setting',
+  'new_chat',
+  'recap',
+  'show_saved',
+  'activity',
+  'help',
+]);

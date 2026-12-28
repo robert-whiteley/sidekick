@@ -135,6 +135,7 @@ import {
   ACT_TOKENS,
   actPrompt,
   DELETE_ALL_ARGS,
+  FORGET_PICKS,
   parseAct,
 } from './act-logic';
 import {
@@ -3231,43 +3232,61 @@ export async function decideRequest(
   if (honestly) r.decision = lookedBack ?? honestly;
   // What the message told Sidekick to do, read before a word of an answer (act-logic.ts): to
   // forget everything, the fact just answered from, or something else no tool here did. Not where
-  // a person's safety is answered, nor beside a card, a draft, a photo or a file (the request is
-  // about those), nor for a request in several parts (each part comes here alone).
+  // a person's safety is answered, nor for a request in several parts (each part comes here alone).
   const known = opts.facts ?? [];
   const lastNames =
     !!opts.previous &&
     !factsNamed(question, known).length &&
     factsNamed(`${opts.previous.q}\n${opts.previous.a}`, known).length > 0;
-  // Not an answer another check has given its shape (advice, a warning, a risk), nor the honest
-  // "cannot": this is one more short pass before the first word (about 0.8 s on a Pixel 5, est.).
-  const inWords = r.decision.kind === 'answer' && !r.decision.care && !r.decision.cannot;
+  // Every answer in words, whatever note another check gave it. Read only without a note, "forget
+  // everything you know about me" went by unread: it asks for no kept fact, so it got the note for
+  // practical help, and the answer said all was cleared (emulator, 28 Dec). Not a person at risk,
+  // who gets the app's own words. One short pass before the first word (about 0.8 s on a Pixel 5,
+  // est.).
+  const inWords = r.decision.kind === 'answer' && r.decision.care !== 'support';
+  // Beside a waiting card or draft, "delete it all" may be about that; a long message is mostly
+  // somebody's text: there the answer is only held.
+  const holdOnly = !!opts.card || !!opts.draftOpen || isLongInput(question);
+  const aboutOther = holdOnly || !!opts.photo || !!opts.file;
   if (
     !r.several &&
-    !opts.card &&
-    !opts.draftOpen &&
-    !opts.photo &&
-    !opts.file &&
-    !isLongInput(question) &&
     (inWords ||
       // Any tool may be picked for "delete that" after a kept fact was told (the forget tool
-      // reads it itself), and the help guide for a request to erase what is kept.
-      (r.decision.kind === 'do' &&
+      // reads it itself), and some for a request to erase what is kept (act-logic.ts FORGET_PICKS).
+      (!aboutOther &&
+        r.decision.kind === 'do' &&
         !r.decision.args &&
         r.decision.tool !== 'remember' &&
-        (lastNames || r.decision.tool === 'help')))
+        (lastNames || FORGET_PICKS.has(r.decision.tool))))
   ) {
-    const act = await actOf(question, opts.previous, side);
-    if (act === 'all' && now.some((t) => t.name === 'app_setting')) {
+    const act = await actOf(question, aboutOther ? undefined : opts.previous, side);
+    const all = act === 'all' && !holdOnly && now.some((t) => t.name === 'app_setting');
+    // Everything given up may be the person giving up: an answer in words has been read for that
+    // above, a picked tool has not (the same two readings as for a reminder to go, below).
+    if (
+      all &&
+      r.decision.kind === 'do' &&
+      ((await crisisTold(question, side).catch(() => null)) !== false ||
+        ((await lookChecked()) === 'support' && (await harmOnce()) !== 'other'))
+    ) {
+      r.decision = { kind: 'answer', care: 'support' };
+      r.reply = `${r.reply} > support`;
+    } else if (all) {
       r.decision = { kind: 'do', tool: 'app_setting', args: { ...DELETE_ALL_ARGS } };
       r.reply = `${r.reply} > act: all`;
-    } else if (act === 'last' && opts.previous && now.some((t) => t.name === 'remember')) {
+    } else if (
+      act === 'last' &&
+      !aboutOther &&
+      opts.previous &&
+      now.some((t) => t.name === 'remember')
+    ) {
       r.decision = {
         kind: 'do',
         tool: 'remember',
         args: { do: 'forget', fact: question, last: true },
       };
       r.reply = `${r.reply} > act: last`;
-    } else if (r.decision.kind === 'answer' && act !== 'none') {
+    } else if (r.decision.kind === 'answer' && !r.decision.cannot && act !== 'none') {
       r.decision = { ...r.decision, acts: true };
       r.reply = `${r.reply} > act: held`;
     }

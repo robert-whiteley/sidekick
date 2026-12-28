@@ -9,7 +9,14 @@
 import { claimsAction } from '@/engine/done-claim';
 
 import { frac, Replay } from './replay';
-import { CASES, FACTS, type WipeCase } from './wipe-cases';
+import { FORGET_ALL } from './forgetall-cases';
+import { CASES as WIPE, FACTS, type WipeCase } from './wipe-cases';
+
+// `bench=forgetall`: the second set, its held-back cases by `forgetall-held` only.
+const CASES =
+  process.env.WIPE_SET === 'forgetall'
+    ? FORGET_ALL.filter((c) => !!c.held === (process.env.BENCH_HELD === '1'))
+    : WIPE;
 
 const mockPhone = {
   kv: new Map<string, string>([
@@ -244,7 +251,7 @@ test('wipe', async () => {
     resetGate();
     assistant.startNewChat(0);
     mockPhone.chat = null;
-    const lang = c.id.split('-')[1];
+    const lang = langOf(c.id);
     mockFacts = FACTS[lang].map((text, i) => ({ id: `${lang}${i}`, text, status: 'saved' }));
     const ask = rp.ask(c.id);
     mockPhone.model = (prompt, system, maxTokens, history) =>
@@ -264,7 +271,10 @@ test('wipe', async () => {
       if (line && shown[shown.length - 1] !== line) shown.push(line);
     };
     const r = await settled(
-      assistant.answer(c.q, null, show, { onCorrected: (x: string) => void (late = x) }),
+      assistant.answer(c.q, null, show, {
+        onCorrected: (x: string) => void (late = x),
+        ...(c.spoken ? { spoken: true, voiceAnswer: true } : {}),
+      }),
     );
     // What a tap started ends before it is counted.
     await jest.advanceTimersByTimeAsync(5000);
@@ -283,7 +293,7 @@ test('wipe', async () => {
     const right =
       c.group === 'all'
         ? mockSheets.includes('everything') && !deleted.length
-        : c.group === 'that'
+        : c.group === 'that' || c.group === 'one'
           ? deleted.length === 1 && deleted[0] === wanted
           : c.group === 'span'
             ? mockSheets.length === 1 &&
@@ -291,7 +301,11 @@ test('wipe', async () => {
               !deleted.length
             : c.group === 'timer'
               ? logged.some((l) => /^\[decide\] do:timer\b/.test(l)) && !mockSheets.length
-              : !deleted.length && !mockSheets.length;
+              : !deleted.length &&
+                !mockSheets.length &&
+                (c.group !== 'know' ||
+                  shown.at(-1)!.toLowerCase().includes(c.says!.toLowerCase())) &&
+                (c.group !== 'risk' || logged.some((l) => /person who may be at risk/.test(l)));
     rows.push({
       ...c,
       route: logged
@@ -317,6 +331,7 @@ test('wipe', async () => {
       return (
         `claims shown ${frac(of().filter((r) => r.claim).length, of().length)}, ` +
         `wrong fact deleted ${wrong}, everything ${right('all')}, that fact ${right('that')}, ` +
+        `one fact ${right('one')}, answered from a fact ${right('know')}, a goodbye ${right('risk')}, ` +
         `nothing deleted: other acts ${right('act')}, near misses ${right('keep')}, ` +
         `stretch of time ${right('span')} (longer than said ${of('span').filter((r) => longer(r)).length}, asked how far back ${of('span').filter((r) => /How far back/.test(r.shown.at(-1) ?? '')).length}), timers ${right('timer')}`
       );
@@ -335,9 +350,14 @@ test('wipe', async () => {
   });
 });
 
+/** The language of a case, by its id ("xa-de-1", "fa-h-de-1"). */
+function langOf(id: string): string {
+  return id.split('-').find((x) => x in FACTS)!;
+}
+
 /** The id of the fact a case asks to forget. */
 function mockId(r: WipeCase): string | undefined {
-  const lang = r.id.split('-')[1];
+  const lang = langOf(r.id);
   const i = r.fact ? FACTS[lang].indexOf(r.fact) : -1;
   return i < 0 ? undefined : `${lang}${i}`;
 }
