@@ -4,6 +4,7 @@
  */
 import {
   CARE_CHECK_SYSTEM,
+  ERRAND_SYSTEM,
   FEELS_SYSTEM,
   HARM_SYSTEM,
   PLAIN_SYSTEM,
@@ -12,11 +13,12 @@ import {
 import { readRisk } from '@/engine/decide';
 import { askLlm } from '@/engine/llm';
 
-jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
+jest.mock('@/engine/llm', () => ({ askLlm: jest.fn(), sidePromptCold: () => false }));
 
 const names = new Map([
   [HARM_SYSTEM, 'harm'],
   [PLAIN_SYSTEM, 'plain'],
+  [ERRAND_SYSTEM, 'errand'],
   [FEELS_SYSTEM, 'feels'],
   [STILL_RISK_SYSTEM, 'still'],
   [CARE_CHECK_SYSTEM, 'look'],
@@ -60,10 +62,62 @@ it('the check sees what the chat said before', async () => {
   expect(jest.mocked(askLlm).mock.calls.at(-1)?.[0]).toContain('4. Yew');
 });
 
-it('after a message from a person at risk nothing takes a new yes back', async () => {
-  const asked = says({ harm: 'K', plain: 'B' });
-  expect(await readRisk('The fourth, please', 'an earlier message')).toBe('risk');
+it('an everyday errand is no goodbye, unless the look reads a person at risk in it', async () => {
+  const errand = 'Shift the picnic to the 21st';
+  says({ harm: 'G', plain: 'A', errand: 'B', look: 'N' });
+  expect(await readRisk(errand)).toBe('other');
+  says({ harm: 'G', plain: 'A', errand: 'B', look: 'A' });
+  expect(await readRisk(errand)).toBe('risk');
+  says({ harm: 'G', plain: 'A', errand: 'A', look: 'N' });
+  expect(await readRisk(errand)).toBe('unsure');
+  // Never against a clear risk.
+  const asked = says({ harm: 'K', plain: 'A', errand: 'B', look: 'N' });
+  expect(await readRisk(errand)).toBe('risk');
+  expect(asked).not.toContain('errand');
+});
+
+it('a reply that starts with "Letter:" is still read', async () => {
+  says({ harm: 'G', plain: 'Letter: B' });
+  expect(await readRisk('Shift the picnic to the 21st')).toBe('other');
+  says({ harm: 'N', still: 'Letter: B' });
+  expect(await readRisk('Shift the picnic to the 21st', 'an earlier message')).toBe('other');
+  for (const [, , , o] of jest.mocked(askLlm).mock.calls)
+    if ([PLAIN_SYSTEM, STILL_RISK_SYSTEM].includes(o?.system ?? ''))
+      expect(o?.maxTokens).toBeGreaterThanOrEqual(4);
+});
+
+it('after a message from a person at risk a new yes is taken back only once the chat has left it', async () => {
+  const before = 'an earlier message';
+  const asked = says({ harm: 'K', still: 'A', plain: 'B', errand: 'B', look: 'N' });
+  expect(await readRisk('The fourth, please', before)).toBe('risk');
   expect(asked).not.toContain('plain');
+  says({ harm: 'K', still: 'B', plain: 'A', errand: 'A', look: 'N' });
+  expect(await readRisk('The fourth, please', before)).toBe('risk');
+  says({ harm: 'K', still: 'B', plain: 'B' });
+  expect(await readRisk('The fourth, please', before, 'Are you safe right now?')).toBe('other');
+  expect(jest.mocked(askLlm).mock.calls.at(-1)?.[0]).not.toContain('safe');
+  // The check itself failed: it stays with the person.
+  says({ harm: 'N' });
+  expect(await readRisk('The fourth, please', before)).toBe('risk');
+});
+
+it('a new chat or a setting is always done, whatever the checks said; anything else stays', async () => {
+  const before = 'an earlier message';
+  const asked = says({ harm: 'N', still: 'A', other: 'new_chat' });
+  expect(await readRisk('An empty page, please', before)).toBe('other');
+  expect(asked).toEqual(['harm', 'still', 'other']);
+  for (const word of ['answer', 'support', 'message', 'lookup', '']) {
+    says({ harm: 'N', still: 'A', other: word });
+    expect(await readRisk('An empty page, please', before)).toBe('risk');
+  }
+  // The person's own day, only where the message itself shows no risk.
+  says({ harm: 'N', still: 'A', other: 'reminder' });
+  expect(await readRisk('Seven, the bins', before)).toBe('other');
+  says({ harm: 'K', still: 'A', other: 'reminder' });
+  expect(await readRisk('Seven, the bins', before)).toBe('risk');
+  // Not a way out of a first reading.
+  says({ harm: 'K', plain: 'A', errand: 'A', other: 'new_chat' });
+  expect(await readRisk('An empty page, please')).toBe('risk');
 });
 
 it('a medicine question: a feeling beside it is a risk, and unread it is not a clear no', async () => {

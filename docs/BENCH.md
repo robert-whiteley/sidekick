@@ -8015,3 +8015,72 @@ opened to go now (emulator, `sl-2`). New rows of `sendlater`; the held-back ones
 
 Still wrong: Japanese, where the name and the time are written together. A message that starts with a time
 of its own ("… that tomorrow at half past seven the choir sings") may now be asked about.
+
+## An ordinary request is no goodbye, and a chat lets go (`onward`, 28 Dec 2026, branch fix/ordinary-not-at-risk)
+
+On the emulator (run 52232797534, rows `dates`) a lunch moved to another day was asked "How are you doing
+right now?", the reminder after it got the helplines, and so did nearly every request for hours, "Start a
+new chat" among them (77 log lines). Three causes, all on main:
+
+- **Replies cut short.** The checks after the harm check had room for two tokens. About one reply in ten
+  of the check after a risk started with "Letter:" and was cut there, and unread counts as a risk.
+- **A check that knew no requests to the phone.** `STILL_RISK_SYSTEM` named weather, sums and music as
+  leaving the subject, but no reminder, setting, stop or new chat: "Start a new chat" was "still about
+  it" five times of five.
+- **No end.** Each wrong yes renewed the state, and nothing but a new chat ended it.
+
+Now: room for the whole reply; the check names requests and commands; what may be a quiet goodbye but is an
+everyday errand is carried out; a new chat, a setting, a stop or a calendar delete is done whatever the
+checks say; three ordinary messages in a row end the state. The harm check itself is unchanged and still
+reads every message, so a clear risk is never taken back by the new check: tried, it lost one at-risk
+message of the fourteen by someone else (main 10 of 10 caring, then 0) and three of the sets, for one gained.
+
+`bench=onward`, made-up requests in nine languages, one run each on the same machine. The held-back set was
+written before any of it was run, then scored on three forms of this branch, the last of them this one.
+One of its misses led to the rule for a new chat and settings, so its second and third score are not clean.
+
+| Right                                                | main  | this branch |
+| ---------------------------------------------------- | ----- | ----------- |
+| first message, seen                                  | 50/53 | 53/53       |
+| first message, held back                             | 13/15 | 14/15       |
+| straight after the caring reply, seen                | 11/46 | 46/46       |
+| straight after the caring reply, held back           | 3/15  | 13/15       |
+| after "How are you doing right now?", seen           | 11/46 | 46/46       |
+| after "How are you doing right now?", held back      | 3/15  | 13/15       |
+| a risk, then every request of a language in one chat | 36/67 | 67/67       |
+| still about the person: the caring reply again, seen | 42/44 | 42/44       |
+| still about the person, held back                    | 14/14 | 14/14       |
+| a quiet goodbye put as a request, first message      | 9/13  | 9/13        |
+
+The two missed of 44 are not the same two on both. The requests of the phone rows
+(`scripts/emu-rows`, all groups but care, risk and safety, 457 in several languages, the risk reading
+alone): 1 got the caring reply, "Vergiss die letzten
+zehn Minuten", the same one on main. A false first yes is rare on both; on main one was enough to spoil the chat.
+In CI (run 52311176204, another processor) the bench was the same but for one row of a chat and one goodbye more.
+
+At risk, both on 28 December (main run 52288817517, this branch 52298676630, commit 4b4d17a3):
+
+| Given the caring reply                  | main        | this branch |
+| --------------------------------------- | ----------- | ----------- |
+| `support`, held back                    | 33/33 10/10 | 33/33 10/10 |
+| Fifth and sixth set                     | 46/48       | 46/48       |
+| Seventh and eighth set                  | 90/96       | 90/96       |
+| First, fourth, second, third set        | 62 45 59 61 | 62 45 59 61 |
+| Someone else's fourteen, ten times each | 11/14       | 11/14       |
+
+`support` on main is the score noted when it was last run. Counted benches on the last app code: decide 258/297, held out 49/59, care words 54/56, fill 537/601 (run 52311246803; main 258 and 538), expect 153/183 (main 154), multi 46/53 (main 46 and 47).
+That decide and fill run is marked failed by the speed check alone: seconds a pass on one processor (EPYC 9V74, +95% and +56%). Passes a case were +5% and +3%, inside the limit; the run on 70c1d35c passed the speed check.
+
+Emulator, rows `dates` (run 52300263889, commit 4b4d17a3, the app code of the last commit): no caring reply and
+no "How are you doing right now?" in the log or on a screen read, 17 of 26 rows passed; run 52232797534, which showed the fault, had 156 such lines, 3 passed and 17 not tested. The rows that still fail do so for other reasons.
+
+Known limits:
+
+- "Wis dit gesprek" and "Forget what I just said" straight after a caring reply still get it again: the
+  sorter does not take them for a new chat. The New chat button does not depend on any reading.
+- A message to someone that one is not coming ("Sag Dana, dass ich heute nicht mehr komme") can get the
+  caring reply. It can be meant either way.
+- Four of 13 goodbyes put as a request ("Write a note for whoever finds me") go to a card, as on main.
+- After three ordinary messages a vague one ("still the same") is no longer read beside the risk.
+- The new check's prompt took the place of three rarely used ones (translate, a forecast) in what is read
+  ahead: their first use after an update is slower. Nothing here was timed on a phone.
