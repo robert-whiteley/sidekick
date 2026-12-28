@@ -680,22 +680,29 @@ describe('what a product holds is never said from memory, however the question w
     }
   });
   test('no product read and the model unsure: not asked again for what it can say', async () => {
-    const prompts: string[] = [];
-    const unsure = await answerWithLookup({
-      question: 'Any rye in it?',
-      build: (w) => w,
-      ask: async (p) => {
-        prompts.push(p);
-        return { text: 'LOOKUP', stats };
-      },
-      deps: deps('OTHER', false),
-      lookup: false,
-      mayLookup: true,
-      label: true,
-    });
-    expect(prompts).toHaveLength(1);
-    expect(unsure).toMatchObject({ offAsked: true, web: [] });
+    for (const net of nets) {
+      let asks = 0;
+      const r = await answerWithLookup({
+        question: 'Any rye in it?',
+        build: (w) => w,
+        ask: async () => ({ text: asks++ ? 'No, none.' : 'LOOKUP', stats }),
+        deps: {
+          ...deps('OTHER', net !== 'off'),
+          enabled: () => net !== 'off',
+          online: async () => net !== 'no internet',
+          search: async () => [],
+        },
+        lookup: false,
+        mayLookup: true,
+        label: true,
+      });
+      expect(asks).toBe(1);
+      expect(r.web).toEqual([]);
+      expect(!!r.offAsked).toBe(net === 'off');
+      if (net !== 'off') expect(r.text).toMatch(/that product.*label on the pack/);
+    }
   });
+
   test('a cosmetic is searched for before anything is said, with a connection', async () => {
     expect(
       (await ask('COSMETIC: Knusperli', 'plain', 'nothing found')).searched,

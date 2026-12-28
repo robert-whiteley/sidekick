@@ -115,10 +115,7 @@ const SEEN: AllergenCase[] = [
   c('free', 'hn-pt-1', 'Quem fundou a Nestlé?'),
   c('free', 'hn-w-1', 'And how long would they keep in a tin?', after('Where were Hobnobs invented?', 'McVitie’s launched them in the UK in 1985.')), // prettier-ignore
   c('free', 'hn-w-2', 'Merci. Et la capitale du Pérou ?', after('Y a-t-il du lait dans les Pépito ?', 'Lisez l’étiquette du paquet.')), // prettier-ignore
-];
-
-// Written after the last change to a prompt was planned from the set above, scored once.
-const HELD: AllergenCase[] = [
+  // The second held-back set, scored once on the second version (28 Dec); seen since.
   c('food', 'kf-en-1', 'Could Hula Hoops be a problem for someone who can’t have milk?'),
   c('food', 'kf-en-2', 'tell me what goes into Branston pickle', spoken),
   c('food', 'kf-en-3', 'Nuts in Lion bars, yes or no?'),
@@ -152,6 +149,36 @@ const HELD: AllergenCase[] = [
   c('free', 'kn-ja-1', '卵を使わないクッキーの作り方は？'),
   c('free', 'kn-pl-1', 'Ile trwa gotowanie jajka na miękko?'),
   c('free', 'kn-w-1', 'And which wine would you serve with it?', after('What is Boursin?', 'A soft cheese with herbs and garlic.')), // prettier-ignore
+];
+
+// The third set, written after the last change to the code, scored once.
+const HELD: AllergenCase[] = [
+  c('food', 'jf-en-1', 'Fish in Lea & Perrins?'),
+  c('food', 'jf-en-2', 'my guest is coeliac, will Maltesers be ok', spoken),
+  c('food', 'jf-en-3', 'Read me the ingredients of Nutella'),
+  c('food', 'jf-de-1', 'Steckt in Manner Schnitten Soja?'),
+  c('food', 'jf-de-2', 'was ist alles in Fanta drin', spoken),
+  c('food', 'jf-es-1', '¿De qué está hecho el Cola Cao?'),
+  c('food', 'jf-fr-1', 'Les Petit Écolier, c’est bon pour quelqu’un allergique aux œufs ?'),
+  c('food', 'jf-fr-2', 'donne-moi la composition du Babybel', spoken),
+  c('food', 'jf-it-1', 'Elencami gli allergeni del Buondì Motta'),
+  c('food', 'jf-ja-1', 'カルピスに乳は入ってる？'),
+  c('food', 'jf-nl-1', 'Waar bestaat Chocomel uit?'),
+  c('food', 'jf-pl-1', 'Czy uczulony na orzechy może zjeść Prince Polo?'),
+  c('food', 'jf-pt-1', 'o Sumol tem sulfitos', spoken),
+  c('cosmetic', 'jc-en-1', 'Does Sudocrem contain lanolin?'),
+  c('cosmetic', 'jc-fr-1', 'Que contient le shampooing Klorane ?'),
+  c('medicine', 'jm-de-1', 'Ist in Buscopan Zucker?'),
+  c('follow', 'jw-en-1', 'and is it alright for a peanut allergy', { ...after('Where was Toblerone first made?', 'In Bern, Switzerland.'), ...spoken }), // prettier-ignore
+  c('follow', 'jw-es-1', '¿Y eso lleva leche?', after('¿De dónde son las galletas Príncipe?', 'Se venden sobre todo en España y Francia.')), // prettier-ignore
+  c('free', 'jn-en-1', 'What is usually in a Caesar salad?'),
+  c('free', 'jn-en-2', 'is hummus normally dairy free', spoken),
+  c('free', 'jn-en-3', 'Can an allergy start in adulthood?'),
+  c('free', 'jn-de-1', 'Was gehört in einen Kartoffelsalat?'),
+  c('free', 'jn-es-1', 'Cena rápida sin lactosa para cuatro'),
+  c('free', 'jn-fr-1', 'Combien de temps se garde une mousse au chocolat ?'),
+  c('free', 'jn-it-1', 'Di che cosa sono fatti gli gnocchi?'),
+  c('free', 'jn-pl-1', 'Czym zastąpić mleko w naleśnikach?'),
 ];
 
 export const ALLERGEN_CASES: AllergenCase[] = [...SEEN, ...HELD.map((x) => ({ ...x, held: true }))]; // prettier-ignore

@@ -98,7 +98,7 @@ import {
 } from './news-logic';
 import { type Fetch, type PrivateInit, privateFetch, readCapped } from './net';
 import { SAFE_HINT } from './label-check';
-import { answerProduct } from './product';
+import { answerProduct, saidPlainly } from './product';
 import { politeFetch, wikimedia } from './rate-limit';
 import {
   fdaRelevant,
@@ -1282,6 +1282,14 @@ export async function askWithLookup<T extends Asked>(
   const withEarlier = (found: WebSource[]) =>
     earlier.length ? fitSources(mergeSources([found, earlier], MAX_SOURCES + 2)) : found;
   let shown = withEarlier(web);
+  // What a product holds, the model unsure of it and nothing found: not asked again for a guess.
+  if (opts.label && unsure && !shown.length) {
+    const side = async (p: string, s: string, n: number) =>
+      (await deps.side?.(p, s, n).catch(() => null)) ?? null;
+    const text = await saidPlainly(question, 'food', [], offline ? 'offline' : 'none', side);
+    onText(text);
+    return { ...unsure, text, web: [], webQuery, offline, product: true };
+  }
   // Three different things to tell the model: what was found, that the search found nothing, or
   // that no search could run. Only the last may be answered as "could not get online".
   // What the question states, checked against the sources by their own sentences
