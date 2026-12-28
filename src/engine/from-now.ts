@@ -30,7 +30,8 @@ export const FROM_NOW_SYSTEM =
   'now: the reminder comes when that long has gone by from now.\n' +
   'every: the reminder comes again each time that long has gone by.\n' +
   'before: the reminder comes that long before or after another thing.\n' +
-  'lasts: it only says how long a thing takes.\n\n' +
+  'lasts: it only says how long a thing takes.\n' +
+  'clock: it names an hour of the day, not a length.\n\n' +
   [
     ['Remind me in 10 minutes to stretch', '10 minutes; now'],
     ['Remind me 10 minutes before the match to stretch', '10 minutes; before'],
@@ -41,12 +42,14 @@ export const FROM_NOW_SYSTEM =
     ['Erinnere mich alle zwei Stunden ans Lüften', '2 hours; every'],
     ['Rappelle-moi dans trois quarts d’heure de partir', '45 minutes; now'],
     ['Rappelle-moi une demi-heure avant le film de partir', '30 minutes; before'],
+    ['Rappelle-moi à neuf heures de partir', '9 hours; clock'],
     ['Recuérdame en 5 minutos cerrar la puerta', '5 minutes; now'],
     ['Recuérdame 5 minutos antes de la cena cerrar la puerta', '5 minutes; before'],
     ['Recuérdame cada tres horas beber agua', '3 hours; every'],
     ['Ricordami tra un quarto d’ora di uscire', '15 minutes; now'],
     ['Ricordami un quarto d’ora prima del treno di uscire', '15 minutes; before'],
     ['Me lembra daqui a 3 dias de ligar para a Ana', '3 days; now'],
+    ['Me lembra às nove horas de ligar para a Ana', '9 hours; clock'],
     ['Me lembra 3 horas antes da festa de ligar para a Ana', '3 hours; before'],
     ['Herinner me over vijf minuten aan de rijst', '5 minutes; now'],
     ['Herinner me om de vijf minuten aan de rijst', '5 minutes; every'],
@@ -101,7 +104,7 @@ export async function fromNow(
   const wrote = isSpan ? read(when) : namesLengthOfTime(when) ? read(`in ${when}`) : null;
   if (wrote === null && !namesLengthOfTime(question)) return null;
   // A day or a clock time beside it is another start, or a second one.
-  if (marksIn(question).some((m) => m.kind !== 'period')) return null;
+  if (marksIn(question).length) return null;
   const span = spanIn(question);
   const digits = span && read(inWords(span.minutes));
   const agree = (a: number | null, b: number | null) =>
@@ -116,7 +119,8 @@ export async function fromNow(
   if (span && agree(wrote, digits)) return { when: inWords(span.minutes) };
   if (agree(read(said), wrote)) return digits === null ? { when: said } : 'unsure';
   if (wrote !== null || (span && !agree(read(said), digits))) return 'unsure';
-  // None written by the argument step: the request is said in English once more.
+  // None written by the argument step: the request is said in English once more. In words, a unit
+  // may be an hour of the clock ("à dix heures"): with no second reading, not taken for a length.
   const again = await get(SPACING_SYSTEM, spacingPrompt(question), SPACING_TOKENS);
-  return agree(read(said), read(again.trim())) ? { when: said } : 'unsure';
+  return agree(read(said), read(again.trim())) ? { when: said } : span ? 'unsure' : null;
 }
