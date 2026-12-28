@@ -715,6 +715,33 @@ async function movingAt(at: number): Promise<string | null> {
   return motionText(await fixesBetween(at - MOTION_REACH_MS, at + MOTION_REACH_MS + 1), at);
 }
 
+/** One model pass of a look: a prompt, a picture or none. */
+export type LookAsk = (
+  prompt: string,
+  imagePath: string | null,
+  o: { system: string; maxTokens: number },
+) => Promise<string>;
+
+const askNow: LookAsk = async (prompt, imagePath, o) =>
+  (await askLlm(prompt, imagePath, () => {}, { ...o, scratch: true })).text;
+
+/** The passes a look makes over single pictures, and the choice of what to try next. */
+const looksWith = (ask: LookAsk): Pick<RecallDeps, 'count' | 'look' | 'plan'> => ({
+  count: (path, what) =>
+    ask(
+      `How many ${what} are in this image? Count only ${what}: things that merely look like them are not counted, and none is 0. Answer with one number only.`,
+      path,
+      { system: SYSTEM_PROMPT, maxTokens: 4 },
+    ),
+  look: (path, what) =>
+    ask(`Does this image show ${what}? Answer only yes or no.`, path, {
+      system: SYSTEM_PROMPT,
+      maxTokens: 3,
+    }),
+  // The model's choice of what to try when a search came up empty: a short side prompt, no picture.
+  plan: (prompt) => ask(prompt, null, { system: PLAN_SYSTEM, maxTokens: 32 }),
+});
+
 const phoneDeps: RecallDeps = {
   async embed(text) {
     if (!isDownloaded(EMBEDDER_FILE)) return null;
@@ -777,33 +804,6 @@ const phoneDeps: RecallDeps = {
       return [];
     }
   },
-  async count(path, what) {
-    const { text } = await askLlm(
-      `How many ${what} are in this image? Count only ${what}: things that merely look like them are not counted, and none is 0. Answer with one number only.`,
-      path,
-      () => {},
-      { system: SYSTEM_PROMPT, maxTokens: 4, scratch: true },
-    );
-    return text;
-  },
-  async look(path, what) {
-    const { text } = await askLlm(
-      `Does this image show ${what}? Answer only yes or no.`,
-      path,
-      () => {},
-      { system: SYSTEM_PROMPT, maxTokens: 3, scratch: true },
-    );
-    return text;
-  },
-  // The model's choice of what to try when a search came up empty: a short side prompt, no picture.
-  async plan(prompt) {
-    const { text } = await askLlm(prompt, null, () => {}, {
-      system: PLAN_SYSTEM,
-      maxTokens: 32,
-      scratch: true,
-    });
-    return text;
-  },
   // The phone's gallery, when the owner allowed it: another place a photo may be (gallery.ts).
   async gallery(query, win) {
     // Loaded on use: the gallery's code reaches the phone's media library.
@@ -824,7 +824,11 @@ const phoneDeps: RecallDeps = {
   // One picture reaches the model until several can be attached to one message.
   modelImages: () => 1,
   now: () => new Date(),
+  ...looksWith(askNow),
 };
+
+/** The phone's recall with its model passes made by [ask]: a look behind an answer gives way to the next question. */
+export const depsAsking = (ask: LookAsk): RecallDeps => ({ ...phoneDeps, ...looksWith(ask) });
 
 /**
  * The phone's recall with no picture checks: only matches that stand out are kept (an unsure one

@@ -33,26 +33,56 @@ test('the question and the reply are read, each cut when long', async () => {
 describe('a question about something seen never ends as a flat denial', () => {
   const Q = 'How many geese were on that pond?';
   const DENIAL = 'I have no information about that.';
-  /** The letter each reading gives; any other gets B. */
+  const FOUND = { text: 'Seven geese, near the reeds.', found: true };
+  const NOTHING = { text: 'I looked and saw no geese.', found: false };
+  /** The letter each reading gives; any other gets B. An answer from the pictures answers. */
   const reads = (yes: string[]) =>
-    jest.fn(async (_p: string, system: string) => (yes.includes(system) ? 'A' : 'B'));
-
-  test('the first reading\u2019s yes: the app\u2019s words in its place', async () => {
-    const ask = reads([NO_ANSWER_SYSTEM, SEEN_SYSTEM]);
-    expect(await putRight(Q, DENIAL, ask)).toBe(picturesKept());
-    // With web sources under it, the answer stays and the words come after it.
-    expect(await putRight(Q, DENIAL, ask, { keep: true })).toBe(`${DENIAL}\n\n${picturesKept()}`);
-  });
-  test('missed by the first and taken by the wider one: the words come under the answer', async () => {
-    expect(await putRight(Q, DENIAL, reads([NO_ANSWER_SYSTEM, SIGHT_SYSTEM]))).toBe(
-      `${DENIAL}\n\n${picturesKept()}`,
+    jest.fn(async (p: string, system: string) =>
+      yes.includes(system) && !p.includes(FOUND.text) ? 'A' : 'B',
     );
+  const looks = (r: typeof FOUND | null) => jest.fn(async () => r);
+
+  test('the pictures are looked at, and what they gave takes its place; only that is said aloud', async () => {
+    const ask = reads([NO_ANSWER_SYSTEM, SEEN_SYSTEM]);
+    expect(await putRight(Q, DENIAL, ask, { look: looks(FOUND) })).toEqual({
+      text: FOUND.text,
+      line: FOUND.text,
+      looked: FOUND,
+    });
+    // Nothing found: said, in place of a denial that never looked.
+    expect((await putRight(Q, DENIAL, ask, { look: looks(NOTHING) }))?.text).toBe(NOTHING.text);
   });
-  test('an answer that answers costs one reading and is left; so is one about nothing seen', async () => {
+  test('an answer with web sources stays, and only a real answer comes under it', async () => {
+    const ask = reads([NO_ANSWER_SYSTEM, SEEN_SYSTEM]);
+    const under = await putRight(Q, DENIAL, ask, { keep: true, look: looks(FOUND) });
+    expect(under).toMatchObject({ text: `${DENIAL}\n\n${FOUND.text}`, line: FOUND.text });
+    expect(await putRight(Q, DENIAL, ask, { keep: true, look: looks(NOTHING) })).toBeNull();
+  });
+  test('taken by the wider reading alone: only what was found and answers changes the answer', async () => {
+    const ask = reads([NO_ANSWER_SYSTEM, SIGHT_SYSTEM]);
+    expect((await putRight(Q, DENIAL, ask, { look: looks(FOUND) }))?.text).toBe(FOUND.text);
+    expect(await putRight(Q, DENIAL, ask, { look: looks(NOTHING) })).toBeNull();
+    const vague = { text: 'I cannot tell.', found: true };
+    expect(await putRight(Q, DENIAL, ask, { look: looks(vague) })).toBeNull();
+    // A picture was looked at for the answer already: that reading is not enough to look again.
+    const look = looks(FOUND);
+    expect(await putRight(Q, DENIAL, ask, { surely: true, look })).toBeNull();
+    expect(look).not.toHaveBeenCalled();
+  });
+  test('the look could not be made: the app says that there are pictures', async () => {
+    const ask = reads([NO_ANSWER_SYSTEM, SEEN_SYSTEM]);
+    const kept = { text: picturesKept(), line: picturesKept(), looked: null };
+    expect(await putRight(Q, DENIAL, ask, { look: looks(null) })).toEqual(kept);
+    const fails = jest.fn(async () => Promise.reject(new Error('no model')));
+    expect(await putRight(Q, DENIAL, ask, { look: fails })).toEqual(kept);
+  });
+  test('an answer that answers costs one reading and no look; one about nothing seen, no look', async () => {
     const answers = reads([SEEN_SYSTEM, SIGHT_SYSTEM]);
-    expect(await putRight(Q, 'Twelve.', answers)).toBeNull();
+    const look = looks(FOUND);
+    expect(await putRight(Q, 'Twelve.', answers, { look })).toBeNull();
     expect(answers).toHaveBeenCalledTimes(1);
-    expect(await putRight('Who?', DENIAL, reads([NO_ANSWER_SYSTEM]))).toBeNull();
+    expect(await putRight('Who?', DENIAL, reads([NO_ANSWER_SYSTEM]), { look })).toBeNull();
+    expect(look).not.toHaveBeenCalled();
   });
   test('cut short by the next question, a reading is asked again; not for ever, nor in a new chat', async () => {
     let n = 0;
@@ -61,12 +91,13 @@ describe('a question about something seen never ends as a flat denial', () => {
       if (n % 3 === 1) throw new Error('background pass cancelled');
       return n % 3 === 2 ? '' : 'A';
     });
-    expect(await putRight(Q, DENIAL, cut)).toBe(picturesKept());
+    const look = looks(FOUND);
+    expect((await putRight(Q, DENIAL, cut, { look }))?.text).toBe(FOUND.text);
     const never = jest.fn(async () => '');
-    expect(await putRight(Q, DENIAL, never)).toBeNull();
+    expect(await putRight(Q, DENIAL, never, { look })).toBeNull();
     expect(never).toHaveBeenCalledTimes(READ_AGAIN);
     const ask = reads([NO_ANSWER_SYSTEM, SEEN_SYSTEM]);
-    expect(await putRight(Q, DENIAL, ask, { gone: () => true })).toBeNull();
+    expect(await putRight(Q, DENIAL, ask, { look, gone: () => true })).toBeNull();
     expect(ask).not.toHaveBeenCalled();
   });
 });

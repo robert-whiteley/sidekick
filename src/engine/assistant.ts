@@ -44,7 +44,7 @@ import {
 import { leftOutResult } from './data-answer';
 import { forgetMeetingVoices, voicesToName } from './meeting-voices';
 import { answerRecap } from './recap';
-import { recallContext, type RecallResult } from '@/memory/recall';
+import { depsAsking, recallContext, type LookAsk, type RecallResult } from '@/memory/recall';
 import { postRoutineCard, routineRequest } from './routines-store';
 import SidekickNative from '../../modules/sidekick-native';
 import {
@@ -283,7 +283,8 @@ import {
 } from './care-logic';
 import { AnswerHold } from './answer-hold';
 import { correction, settledAnswer, shownClaim } from './done-claim';
-import { picturesKept, putRight } from './sight-claim';
+import { lookBack, readBehind } from './look-back';
+import { putRight } from './sight-claim';
 import { keptState } from './kept-state';
 import { currentRegion } from './region';
 import { onlyGivenNumbers } from './given-numbers';
@@ -3881,11 +3882,7 @@ async function answerRequest(
             (liveFrame
               ? bundlePrompt({ mode: 'live', at: [], frames: 1, lines: [] }, Date.now())
               : '')) +
-    // The app puts the pictures it found under the answer: told, or the model said that it cannot show
-    // any (Pixel 5, 27 Dec).
-    (recall?.mode === 'recall' && recall.chat?.length
-      ? 'The app shows the picture to me under your answer.\n'
-      : '') +
+    (recall?.mode === 'recall' && recall.chat?.length ? PICTURE_SHOWN : '') +
     (other?.line ?? '') +
     // Not with the feed's last picture: its open questions ("what was in front of me?") got a "No."
     // in front of a right answer (recent-view-logic.ts viewLine).
@@ -4290,8 +4287,10 @@ async function answerRequest(
       onText(text);
     }
   }
-  // Written as if it kept something: no tool did (a tool's reply never comes through here).
-  if (!toolData && !agenda && claimsSave(text)) {
+  // Written as if it kept something: no tool did (a tool's reply never comes through here). Not an
+  // answer from a look through the camera's pictures: that it speaks of what is saved or remembered
+  // is about those (what was found gave way to how to save a note: emulator, 28 Dec).
+  if (!toolData && !agenda && recall?.mode !== 'recall' && claimsSave(text)) {
     console.log('[ask] the answer claimed a save no tool made');
     text = NOT_SAVED;
     onText(text);
@@ -4421,6 +4420,91 @@ async function answerRequest(
     });
   }
 
+  // Pictures are stored and none that could answer was looked at: an answer in words that leaves a
+  // question about something seen open is read for it in the background, however the question was
+  // sorted, and the pictures are looked through (sight-claim.ts putRight, look-back.ts). So is one
+  // written from what a tool read (the record of what Sidekick did answered "no record of you
+  // picking anything up"), and one from the last view alone, with no camera open ("I don't see a red
+  // box in the image", 28 Dec): the thing may be in a picture before it.
+  const behind = readBehind({
+    tool: ranAction ? 'acted' : ranToolName ? 'read' : 'none',
+    picture:
+      recall?.mode === 'recall'
+        ? 'other'
+        : !image
+          ? 'none'
+          : image === chatShot?.path
+            ? 'chat'
+            : lookNow && !!liveFrame && !liveNow()
+              ? 'last view'
+              : 'other',
+  });
+  let fromPictures: Promise<boolean> = Promise.resolve(false);
+  if (
+    opts?.onCorrected &&
+    picturesStored &&
+    behind &&
+    !aboutApp &&
+    careKind !== 'support' &&
+    !opts.agentStep &&
+    !opts.inTask &&
+    text.trim() &&
+    text !== NO_ANSWER &&
+    !answerStopped()
+  ) {
+    const said = text;
+    const corrected = opts.onCorrected;
+    const found = opts.onFound;
+    const inChat = newChats;
+    // Nothing personal is looked for or said on a locked phone.
+    const gone = () => newChats !== inChat || phoneLocked();
+    console.log('[ask] read behind for something seen');
+    fromPictures = putRight(
+      question,
+      said,
+      (p, system, maxTokens) =>
+        askLlmInBackground(p, null, { system, maxTokens, pass: 'claim' }).then((r) => r.text),
+      {
+        keep: web.length > 0,
+        surely: behind === 'surely',
+        gone,
+        look: () => {
+          console.log('[ask] looking through the camera’s pictures behind the answer');
+          return lookBehind(question, { spoken: !!opts.voiceAnswer, whole: opts.whole, gone });
+        },
+      },
+    )
+      .then(async (to) => {
+        const r = to?.looked?.recall;
+        if (r) console.log(`[ask] read behind: put right from ${r.refs.length} pictures`);
+        else if (to) console.log('[ask] read behind: put right, the look could not be made');
+        else console.log('[ask] read behind: stands');
+        if (!to || gone()) return false;
+        if (r?.chat?.length) found?.(r.chat);
+        // Spoken as well when the answer was.
+        corrected(to.text, to.line);
+        await chooseAnswerVersion({
+          question,
+          at: Date.now(),
+          from: { text: said, momentId },
+          to: to.text,
+          shown: 'same',
+        });
+        // A follow-up is about the picture the answer now comes from, while it is the last one.
+        const picture = r?.images[0];
+        if (picture && !offRecord && lastExchange?.q === question && lastExchange.a === to.text) {
+          lastUsedPicture = true;
+          lastFromView = false;
+          noteAnswerPicture(picture, offRecord);
+        }
+        return true;
+      })
+      .catch((e) => {
+        console.log(`[ask] read behind: failed, ${errorLabel(e)}`);
+        return false;
+      });
+  }
+
   // If the answer couldn't give the facts asked for ("I don't know", or the open sources a lookup
   // read didn't hold them), the model says so in a short check: with Online off the browser link
   // is offered, with it on the search window opens by itself (docs/decisions/0018). Not when the
@@ -4468,13 +4552,20 @@ async function answerRequest(
       void offer({ query: webQuery });
     } else {
       // After the answer, as a background pass: it waits for the answer to be written and spoken,
-      // and the next request goes ahead of it (and stops it), never behind it.
-      void askLlmInBackground(webOfferPrompt(question, text), null, {
-        system: WEB_OFFER_SYSTEM,
-        maxTokens: WEB_OFFER_MAX_TOKENS,
-        pass: 'offer',
-      })
+      // and the next request goes ahead of it (and stops it), never behind it. An answer put right
+      // from the camera's pictures needs no web search: no search window opens on it.
+      void fromPictures
+        .then((put) =>
+          put
+            ? null
+            : askLlmInBackground(webOfferPrompt(question, text), null, {
+                system: WEB_OFFER_SYSTEM,
+                maxTokens: WEB_OFFER_MAX_TOKENS,
+                pass: 'offer',
+              }),
+        )
         .then((r) => {
+          if (!r) return;
           const yes = wantsWebOffer(r.text);
           console.log(
             `[lookup] ${lookedUp ? 'looked-up' : 'offline'} answer: ${yes ? 'web search offered' : 'answered'}`,
@@ -4514,50 +4605,6 @@ async function answerRequest(
         const line = correction();
         const to = `${said.trimEnd()}\n\n${line}`;
         corrected(to, line);
-        await chooseAnswerVersion({
-          question,
-          at: Date.now(),
-          from: { text: said, momentId },
-          to,
-          shown: 'same',
-        });
-      })
-      .catch(() => {});
-  }
-
-  // Pictures are stored and none was looked at: an answer in words that leaves a question about
-  // something seen open is read for it in the background and put right (sight-claim.ts putRight), however
-  // the question was sorted.
-  if (
-    opts?.onCorrected &&
-    picturesStored &&
-    !ranToolName &&
-    !toolData &&
-    !aboutApp &&
-    // (The chat's own picture, given again to a reply, is no look for what was asked.)
-    (!image || image === chatShot?.path) &&
-    !opts.agentStep &&
-    !opts.inTask &&
-    text.trim() &&
-    text !== NO_ANSWER &&
-    !answerStopped()
-  ) {
-    const said = text;
-    const corrected = opts.onCorrected;
-    const inChat = newChats;
-    const gone = () => newChats !== inChat;
-    void putRight(
-      question,
-      said,
-      (p, system, maxTokens) =>
-        askLlmInBackground(p, null, { system, maxTokens, pass: 'claim' }).then((r) => r.text),
-      { keep: web.length > 0, gone },
-    )
-      .then(async (to) => {
-        if (!to || gone()) return;
-        console.log('[ask] the answer said there are no pictures and there are: put right');
-        // Spoken as well when the answer was.
-        corrected(to, picturesKept());
         await chooseAnswerVersion({
           question,
           at: Date.now(),
@@ -4609,6 +4656,48 @@ async function answerRequest(
     momentId,
     media: recall?.chat?.length ? recall.chat : wantsRecording ? speechClipFor(sources) : undefined,
   };
+}
+
+/** The app puts the pictures it found under the answer: told, or the model said that it cannot
+ * show any (Pixel 5, 27 Dec). */
+const PICTURE_SHOWN = 'The app shows the picture to me under your answer.\n';
+
+/**
+ * The camera's pictures looked through for [question] behind an answer that left it open
+ * (look-back.ts): the same steps as a look the sorter chose, each a background pass that the
+ * person's next question stops.
+ */
+function lookBehind(question: string, o: { spoken: boolean; whole?: string; gone: () => boolean }) {
+  const ask: LookAsk = async (prompt, imagePath, how) => {
+    const { text } = await askLlmInBackground(prompt, imagePath, { ...how, pass: 'look' });
+    // Stop ends the pass running now with what it wrote: half an answer is none.
+    if (answerStopped()) throw new Error('stopped');
+    return text;
+  };
+  return lookBack(question, {
+    ask,
+    gone: o.gone,
+    fill: async (a) =>
+      (
+        await fillTool(question, 'look', {
+          ask: (prompt, system, maxTokens) => a(prompt, null, { system, maxTokens }),
+        })
+      )?.args,
+    recall: (look, a) => recallContext(question, look, depsAsking(a)),
+    write: async (r, a) => {
+      const picture = r.images[0] ?? null;
+      const read = ocrPromptLine(withDistances(await photoTextOrNull(picture)));
+      const prompt =
+        read +
+        r.promptPart +
+        (r.chat?.length ? PICTURE_SHOWN : '') +
+        (picture ? VIEW_ANSWER_LINE + PHOTO_CLUES_LINE : '') +
+        answerNotes(question, o.whole) +
+        questionLineOf(r.modelQuestion ?? question, new Date(), o.spoken);
+      const text = await a(prompt, picture, { system: answerSystem(), maxTokens: 400 });
+      return onlyGivenNumbers(text, [question, prompt], () => currentRegion().country);
+    },
+  });
 }
 
 /** The live camera is on (false where it can't be read: tests, iPhone). */

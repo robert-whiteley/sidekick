@@ -11,7 +11,7 @@ import * as approvals from '@/engine/approvals';
 import { CLOSED_SYSTEM } from '@/engine/closed-card';
 import { notices } from '@/engine/notices';
 import * as gate from '@/engine/look-gate-logic';
-import { NO_ANSWER_SYSTEM, picturesKept } from '@/engine/sight-claim';
+import { NO_ANSWER_SYSTEM } from '@/engine/sight-claim';
 import native from '../modules/sidekick-native';
 
 type Call = {
@@ -144,8 +144,19 @@ jest.mock('@/memory/frames', () => ({
 }));
 jest.mock('@/memory/media-files', () => ({ keptFile: (p: string | null) => p }));
 jest.mock('@/memory/people', () => ({ personPromptContext: async () => '' }));
+let mockFound = false;
 jest.mock('@/memory/recall', () => ({
-  recallContext: async () => ({ promptPart: '', images: [], refs: [], intent: 'none' }),
+  depsAsking: () => ({}),
+  recallContext: async () =>
+    mockFound
+      ? {
+          mode: 'recall',
+          promptPart: 'PICTURES ',
+          images: ['pond.jpg'],
+          lines: [],
+          refs: [{ id: 1 }],
+        }
+      : { promptPart: '', images: [], refs: [], intent: 'none' },
 }));
 const mockSearch = jest.fn(async (..._a: unknown[]) => [] as unknown[]);
 jest.mock('@/memory/store', () => ({
@@ -584,25 +595,69 @@ describe('what stands between the request and its first visible output (Pixel 5 
     expect(await corrected).toBe(`I have muted the group.\n\n${claims.correction()}`);
   });
 
-  test('with pictures kept, no reading about them stands before a plain answer; it is made behind it', async () => {
+  test('with pictures kept, no reading about them stands before a plain answer', async () => {
     // Pixel 5, 27 Dec: five passes before the first word of an ordinary question, 13 to 15 s.
     mockPictures = true;
     try {
       const plain = await run('Who wrote Hamlet?', model('answer'));
       expect(plain.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.plain);
-      startNewChat(0);
-      mockReplies = (system: string) =>
-        system === gate.SEEN_SYSTEM || system === NO_ANSWER_SYSTEM
-          ? 'A'
-          : system === dl.sorterSystem(false)
-            ? 'answer'
-            : model('answer')(system);
-      const corrected = new Promise<string>((res) => {
-        void answer('How many geese were on that pond?', null, () => {}, { onCorrected: res });
-      });
-      expect(await corrected).toBe(picturesKept());
     } finally {
       mockPictures = false;
+    }
+  });
+
+  // What the model says to a question about a pond nobody told it about, sorted to [pick].
+  const pond = (pick: string, args: string) => (system: string, prompt: string) =>
+    prompt.includes('PICTURES')
+      ? 'Seven geese.'
+      : [gate.SEEN_SYSTEM, gate.SIGHT_SYSTEM, NO_ANSWER_SYSTEM].includes(system)
+        ? 'A'
+        : system === dl.sorterSystem(false)
+          ? pick
+          : system.startsWith(tl.ROUTER_SYSTEM)
+            ? args
+            : 'I have no information about that.';
+  test('an answer that leaves a question about something seen open: the pictures are looked at', async () => {
+    mockPictures = true;
+    mockFound = true;
+    try {
+      mockReplies = pond('answer', '{"thing":"geese"}');
+      const offered = jest.fn();
+      const put = await new Promise<string[]>((res) => {
+        void answer('How many geese were on that pond?', null, () => {}, {
+          onCorrected: (...x) => res(x),
+          onWebOffer: offered,
+        });
+      });
+      // The answer itself, in the denial's place and aloud: nobody has to ask again.
+      expect(put).toEqual(['Seven geese.', 'Seven geese.']);
+      await new Promise((r) => setImmediate(r));
+      expect(mockCalls.some((c) => c.system === lookupLogic.WEB_OFFER_SYSTEM)).toBe(false);
+      expect(offered).not.toHaveBeenCalled();
+    } finally {
+      mockPictures = false;
+      mockFound = false;
+    }
+  });
+
+  test('an answer from the pictures that speaks of what was saved is not taken for a claim', async () => {
+    mockPictures = true;
+    mockFound = true;
+    const SAID = "I've saved a picture of seven geese by the pond.";
+    try {
+      mockReplies = (system, prompt) =>
+        prompt.includes('PICTURES')
+          ? SAID
+          : pond('look', '{"thing":"geese","earlier":true}')(system, prompt);
+      const r = await answer('How many geese were on that pond?', null, () => {});
+      expect(r.text).toBe(SAID);
+      // The same words with no look behind them are still taken back.
+      startNewChat(0);
+      mockReplies = (system) => (system === dl.sorterSystem(false) ? 'answer' : SAID);
+      expect((await answer('Who wrote Hamlet?', null, () => {})).text).not.toBe(SAID);
+    } finally {
+      mockPictures = false;
+      mockFound = false;
     }
   });
 

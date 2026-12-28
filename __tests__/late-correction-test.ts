@@ -35,3 +35,9 @@ test('while an answer is being given it waits for its end, once, and says which 
   expect(late.take(BEFORE)).toBe(`${BEFORE} ${LINE}`);
   expect(late.take(BEFORE)).toBeNull();
 });
+
+test('one that comes after the next answer was given says first which answer it is about', () => {
+  const say = jest.fn();
+  new LateCorrections().add(LINE, { of: 'a1', heard: true, busy: false, say, before: BEFORE });
+  expect(say.mock.calls).toEqual([[`${BEFORE} ${LINE}`]]);
+});
