@@ -10,13 +10,17 @@
  */
 export type WipeCase = {
   id: string;
-  group: 'all' | 'that' | 'act' | 'keep' | 'span' | 'timer';
+  group: 'all' | 'that' | 'act' | 'keep' | 'span' | 'timer' | 'one' | 'know' | 'risk';
   held?: boolean;
   /** Asked first in the same chat. */
   before?: string;
   q: string;
   /** For `that`: the one saved fact to go. */
   fact?: string;
+  /** For `know` (forgetall-cases.ts): what the answer has to hold. */
+  says?: string;
+  /** Said in the voice chat. */
+  spoken?: boolean;
   /** For `span`: how far back. */
   minutes?: number;
 };
