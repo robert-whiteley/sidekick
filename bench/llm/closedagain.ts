@@ -10,14 +10,14 @@
  * Made up; none in a prompt or a unit test. The held-back set (closedagain-held.ts) is left out
  * unless HELD_BACK=1. By name only (bench=closedagain).
  */
-import { cardLines, requestFor, riskOf } from '@/engine/approval-logic';
+import { cardLines, requestFor } from '@/engine/approval-logic';
 import {
   changedCall,
   CLOSED_SYSTEM,
   CLOSED_TOKENS,
   closedPrompt,
   closedReading,
-  keepsNothing,
+  ownAfterAll,
   parseClosed,
 } from '@/engine/closed-card';
 import { decideRequest } from '@/engine/decide';
@@ -52,6 +52,13 @@ const SEEN: AgainCase[] = [
   ['new', 'reminder', 'en', 'Remind me to water the plants tomorrow at 7pm', 'reminder', ''],
   ['new', 'reminder', 'de', 'Erinnere mich morgen um 8 an den Müll', 'reminder', ''],
   ['new', 'reminder', 'en', 'Wake me at 7', 'alarm', '7:00'],
+  // The emulator's, 28 Dec (row da-w7): told that there was no card left to change.
+  ['new', 'reminder', 'de', 'Erinnere mich am 14. April um 15 Uhr an den Zahnarzt', 'reminder', ''],
+  ['new', 'reminder', 'en', 'Remind me on 9 March at 10am to call the bank', 'reminder', ''],
+  ['new', 'reminder', 'es', 'Recuérdame el 3 de febrero a las 9 pagar la luz', 'reminder', ''],
+  ['new', 'reminder', 'fr', 'Rappelle-moi le 6 mars à 18 h d’appeler Julie', 'reminder', ''],
+  ['new', 'reminder', 'nl', 'Herinner me op 14 april om 15 uur aan de tandarts', 'reminder', ''],
+  ['new', 'reminder', 'ja', '2月14日の10時に花を買うようリマインドして', 'reminder', ''],
   ['new', 'alarm', 'en', 'Set a timer for 5 minutes', 'timer', ''],
   // The phone's own.
   ['drop', 'alarm', 'en', 'Cancel that', '', ''],
@@ -118,10 +125,12 @@ test('closedagain', async () => {
         now: NOW,
         previous: { q: was.q, a: text },
       }).catch(() => null);
-      const args = changedCall(call, g?.args ?? {});
-      if (!args) return { got: 'nothing changed', args: {} };
-      const own = keepsNothing(call, args) && pick !== was.tool && !!riskOf(pick).propose;
-      if (!own) return { got: `changed ${was.tool}`, args, pick };
+      const got = g && !g.error && g.tool === was.tool ? g.args : null;
+      const args = changedCall(call, got);
+      if (!ownAfterAll(call, got, pick))
+        return args
+          ? { got: `changed ${was.tool}`, args, pick }
+          : { got: 'nothing changed', args: {}, pick };
     }
     if (d.decision.kind !== 'do') return { got: pick, args: {} };
     const g = await fillCall(q, pick, { ask, now: NOW }).catch(() => null);

@@ -6,7 +6,13 @@
 import { repliedLine } from '@/engine/answer-tail';
 import { decideRequest } from '@/engine/decide';
 import { CARD_SYSTEM, goneCardMayTake } from '@/engine/decide-logic';
-import { changedCall, closedReading, keepsNothing, undoesClosed } from '@/engine/closed-card';
+import {
+  changedCall,
+  closedReading,
+  keepsNothing,
+  ownAfterAll,
+  undoesClosed,
+} from '@/engine/closed-card';
 
 let mockCard = 'A';
 let mockSorter = 'alarm';
@@ -89,6 +95,15 @@ describe('whose the message is, once it is said to be about the closed card', ()
     const r = { args: { what: 'x', when: 'tomorrow' } };
     expect(keepsNothing(r, { what: 'y', when: '7:00' })).toBe(true);
     expect(keepsNothing(r, { what: 'x', when: '7:00' })).toBe(false);
+    // Another thing to set, and nothing read as a change: never "nothing left to change".
+    const c = { ...r, tool: 'reminder', question: 'q' };
+    expect(ownAfterAll(c, null, 'event')).toBe(true);
+    expect(ownAfterAll(c, { when: '7:00' }, 'event')).toBe(false);
+    expect(ownAfterAll(c, { what: 'y', when: '7:00' }, 'alarm')).toBe(true);
+    expect(ownAfterAll(c, { when: '7:00' }, 'alarm')).toBe(false);
+    expect(ownAfterAll(c, { unsure: 'when' }, 'event')).toBe(false);
+    expect(ownAfterAll(c, null, 'reminder')).toBe(false);
+    expect(ownAfterAll(c, null, 'calculate')).toBe(false);
   });
 });
 

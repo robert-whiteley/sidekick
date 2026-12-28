@@ -73,6 +73,7 @@ const FOR_ROOM: Record<string, string> = {
   NAMING_SYSTEM: 'only after a pick a name given strays to (NAMING_STRAYS)',
   DROP_REMINDER_SYSTEM: 'only for a request that names a reminder on the list',
   EVERY_DAY_SYSTEM: 'only for a calendar event on a weekday named in words no reader here reads',
+  MOVE_DAY_SYSTEM: 'only for a move or change whose new day the readers here do not settle',
   HABIT_SYSTEM: 'only for a weekday named with no clear word for a repeat',
   OFFLINE_SYSTEM: 'only for a request with the app’s word for going online',
   REPEAT_END_SYSTEM: 'only for a repeat with words left over that may say when it ends',

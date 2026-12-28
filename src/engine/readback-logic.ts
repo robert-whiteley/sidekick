@@ -4,6 +4,7 @@
  * __tests__/readback-logic-test.ts. Runtime wiring: engine/hands-free.ts, engine/actions.ts.
  */
 import type { Draft } from '@/integrations/types';
+import { statedDate } from '@/memory/stated-date';
 
 export type ReadBackMode = 'voice' | 'always' | 'off';
 /** Recommended: read back when the request was spoken or the phone is hands-free. */
@@ -107,8 +108,8 @@ const ISO_DAY = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:T[\d:.]*)?$/;
  * next such weekday (never today: "to Friday" said on a Friday is next week's), or a date. Null
  * for anything else (asked again, tools-logic.ts validateCall).
  */
-export function draftDay(day: string, now: Date): number | null {
-  const d = day.trim().toLowerCase();
+export function draftDay(day_: string, now: Date): number | null {
+  const d = day_.trim().toLowerCase();
   const y = now.getFullYear();
   const m = now.getMonth();
   const date = now.getDate();
@@ -117,7 +118,12 @@ export function draftDay(day: string, now: Date): number | null {
   const wd = WEEKDAYS.indexOf(d);
   if (wd >= 0) return new Date(y, m, date + ((wd - now.getDay() + 7) % 7 || 7)).getTime();
   const iso = ISO_DAY.exec(d.toUpperCase());
-  if (!iso) return null;
+  if (!iso) {
+    // The weekday and its date together ("Sunday 14 February"), which is more than was asked for:
+    // asked again, only the weekday came back (emulator, 28 Dec 2026).
+    const day = statedDate(day_, now)?.day;
+    return day ? new Date(day).setHours(0, 0, 0, 0) : null;
+  }
   const t = new Date(+iso[1], +iso[2] - 1, +iso[3]);
   return t.getMonth() === +iso[2] - 1 && t.getDate() === +iso[3] ? t.getTime() : null;
 }

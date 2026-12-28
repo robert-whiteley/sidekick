@@ -123,13 +123,16 @@ export async function closedArgs(question: string, args: Args | null, ask: Ask):
     const time = `${h}:${String(min).padStart(2, '0')}`;
     return { ...got, do: 'change', time, ...(half ? { ampm: half } : {}) };
   }
+  const wrote = /^(\d{1,2}):(\d{2})$/.exec(String(got.time ?? '').trim());
+  const face = wrote && (+wrote[1] * 60 + +wrote[2]) % 720;
+  // The time written is the one the request has in digits ("samedi 6 mars à 14 h", said as six).
+  if (marksIn(question).some((k) => k.kind === 'clock' && (k.clock.h * 60 + k.clock.m) % 720 === face)) return got; // prettier-ignore
   const said = parseSpokenTime(
     await ask(spokenTimePrompt(question), SPOKEN_TIME_SYSTEM, SPOKEN_TIME_TOKENS).catch(() => ''),
   );
   if (!said) return got;
-  const m = /^(\d{1,2}):(\d{2})$/.exec(String(got.time ?? '').trim());
   // The same place on the clock face: as written, with its half of the day.
-  if (m && (+m[1] * 60 + +m[2]) % 720 === said.at) return got;
+  if (face === said.at) return got;
   const time = `${Math.floor(said.at / 60) || 12}:${String(said.at % 60).padStart(2, '0')}`;
   return { ...got, do: 'change', time };
 }
@@ -185,6 +188,22 @@ export function changedCall(
   // time is one to set. Kept as a cancel, "make it 8" asked to cancel an alarm at 8 (Pixel 5, 27 Dec).
   const was = c.tool && takesBack(c.tool, c.args) && !got?.do && got?.time ? {} : c.args;
   return { ...was, ...Object.fromEntries(said) };
+}
+
+/**
+ * Whether the message is a request of its own after all: the sorter picked another thing to set
+ * ([pick]), and as a change to the call [c] it gives nothing ([got] null or empty) or keeps nothing.
+ */
+export function ownAfterAll(
+  c: { tool: string; args: Args; question: string },
+  got: Args | null,
+  pick: string | null,
+): boolean {
+  if (!pick || pick === c.tool || got?.unsure) return false;
+  const to = riskOf(pick);
+  const args = changedCall(c, got);
+  // Something with a card of its own (an event) only when nothing at all was read as a change.
+  return args ? !!to.propose && keepsNothing(c, args) : !!to.propose || (to.risk === 'app' && !!to.own); // prettier-ignore
 }
 
 /** Whether [args] keep nothing the closed call had: then the message was no change to it. */

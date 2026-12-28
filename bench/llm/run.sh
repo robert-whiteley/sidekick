@@ -2,7 +2,7 @@
 # Runs one model bench against this checkout: the app's code under jest builds every prompt,
 # ask.py asks the model, and the app's code reads the replies; repeated until nothing is pending
 # (a retry prompt needs the first reply).
-#   bash bench/llm/run.sh decide|decide-cold|webno|sheet|fill|context|multi|agent|honest|facts|followups|vision|twophotos|lookup|expect|expect-route|widen|deep|limits|premise|changing|premise-held|setfill|neutral|snooze|state|spokentimes|risk|harm|feeling|brands|brands-fresh|homes|own|falsedone|emptystate|forget|lines|sendnow|seen|wanted|e2e|remindertimes|situations|settingend[-held]|docked|senddraft[-held]|advice|saynames|naming|whonamed[-held]|pasted[-held]|freetime|closedcard|saiddays|heldtimes|repeatrules|recurrence|dropreminder[-held] MODEL.litertlm OUT_DIR [ask.py options]
+#   bash bench/llm/run.sh decide|decide-cold|webno|sheet|fill|context|multi|agent|honest|facts|followups|vision|twophotos|lookup|expect|expect-route|widen|deep|limits|premise|changing|premise-held|setfill|neutral|snooze|state|spokentimes|risk|harm|feeling|brands|brands-fresh|homes|own|falsedone|emptystate|forget|lines|sendnow|seen|wanted|e2e|remindertimes|situations|settingend[-held]|docked|senddraft[-held]|advice|saynames|naming|whonamed[-held]|pasted[-held]|freetime|closedcard|saiddays|movedate|heldtimes|repeatrules|recurrence|dropreminder[-held] MODEL.litertlm OUT_DIR [ask.py options]
 #   (and wipe, forgetall[-held|-worded], whodid, daydone, datednote, asktime, onward, beside[-held], halfpast[-held])
 # Needs node_modules (npm ci) and a Python with litert-lm-api (PYTHON, default python3).
 # OUT_DIR gets replies.json, result.json and score.txt (one line).
