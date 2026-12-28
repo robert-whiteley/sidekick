@@ -346,6 +346,23 @@ function ownParts(body: string): string[] {
   return out;
 }
 
+/**
+ * A unit template's own figure ("829.8|m|ft|0", "6|ft|2|in"): each number with the unit after it,
+ * not the units it is shown in as well, which read as "829.8 m ft 0". Any other values as they are.
+ */
+function measured(values: string[]): string[] {
+  const word = (v: string) => /^\s*\p{L}/u.test(v);
+  if (!/^\s*[\d.,]+\s*$/.test(values[0]) || !values.some(word)) return values;
+  const out: string[] = [];
+  for (let i = 0; i < values.length;) {
+    const unit = values.findIndex((v, k) => k >= i && word(v));
+    if (unit <= i) break;
+    out.push(...values.slice(i, unit + 1));
+    i = unit + 1;
+  }
+  return out;
+}
+
 const withoutNotes = (source: string) =>
   source
     .replace(/<!--[\s\S]*?-->/g, ' ')
@@ -364,7 +381,7 @@ function plainWiki(text: string): string {
         .split('|')
         .slice(1)
         .filter((a) => !/=|_|:\/\//.test(a) && a.length <= 60);
-      return values.length ? ` ${values.join(' ')} ` : ' ';
+      return values.length ? ` ${measured(values).join(' ')} ` : ' ';
     });
   return decodeEntities(
     t

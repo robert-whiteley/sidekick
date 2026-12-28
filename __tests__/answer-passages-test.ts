@@ -115,6 +115,12 @@ describe('the box of facts at the top of an article', () => {
     expect(rows).toEqual(['start date: 1911 05 02', 'architect: Ida Rohn', 'height: 91 m']);
   });
 
+  test('a figure keeps its own unit, not the ones it is also shown in', () => {
+    const box =
+      '{{Infobox|a={{cvt|829.8|m|ft|0}}|b={{convert|6|ft|2|in}}|c={{start date|1911|5|2}}}}';
+    expect(articleFacts(json(box))).toEqual(['a: 829.8 m', 'b: 6 ft 2 in', 'c: 1911 5 2']);
+  });
+
   test('a citation in a footnote is no fact box', () => {
     const cite = '<ref>{{cite web|title=T|url=u|date=2001|page=4|access-date=2002}}</ref>';
     expect(articleFacts(json(`The Aldorf Tower is a tower.${cite}`))).toEqual([]);
