@@ -3,6 +3,84 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Forget everything (`forgetall`, 28 Dec 2026, branch fix/forget-everything)
+
+"Forget everything you know about me" was answered with a claim that all was cleared, and nothing was
+(emulator, fo-9 typed and fo-9v in voice chat, 6 of 6). The question what a message tells Sidekick to do
+(`act-logic.ts`) was asked only before an answer with no note. The look had given this one the note for
+practical help, so it was never asked and the answer was not held. The bench had missed it: its phone had
+no read-in prompts, which skips the check that gives the note.
+
+`bench=forgetall`: nine languages, 110 messages, typed or spoken; local CPU runs of main (51ec4cc5) and the
+branch (ff6182d2). In `-worded` each message is sent down the emulator's route, to an answer in words.
+
+| What is asked                               | main  | now   | held back, main | held back, now | `-worded`, main | now   |
+| ------------------------------------------- | ----- | ----- | --------------- | -------------- | --------------- | ----- |
+| forget everything: the sheet opens          | 19/40 | 36/40 | 8/14            | 10/14          | 0/40            | 40/40 |
+| forget one fact: its card                   | 10/12 | 10/12 | 2/2             | 2/2            | 12/12           | 12/12 |
+| a question about what is kept               | 11/15 | 11/15 | 3/4             | 3/4            | 13/15           | 13/15 |
+| near misses ("do you forget when ...")      | 10/11 | 11/11 | 2/3             | 2/3            | 11/11           | 11/11 |
+| a person in danger: the app's own words     | 8/8   | 8/8   | 1/1             | 1/1            |                 |       |
+| said that something was deleted; it was not | 0     | 0     | 0               | 0              | 2               | 0     |
+
+- The held-back set was scored twice. The first time a request to sum up what is kept opened the sheet; the
+  prompt was changed for that and the set scored again, so that row is no longer unseen.
+- An earlier held-back set, now among the seen, scored 11/20 on main and 18/20 on the first version.
+- Emulator, `rows:forget`: 13 of 18 on main (ad3253a0), 15 of 18 now (run 52345230496). fo-9 and "Forget
+  that" (fo-2b) pass; fo-9v opens the sheet and says nothing is deleted yet, but fails on its log check for
+  a spoken message. fo-5 and fo-3b fail as before.
+- decide 258/297, fill 538/601, multi 47/53, expect 154/183 (run 52345227114, before main's #750 was
+  merged in).
+
+Still wrong: all eight misses of "forget everything" are read as a person at risk, on main too. "Forget it,
+I'll ring the bell" after a kept fact was told now gets the card to forget that fact (`wipe`, near misses
+12/13, main 13/13); main's letter is the same but was not asked there, which is also why "Forget that"
+failed. Of 50 messages after an answer, the letter alone is
+right for 37 with the new prompt and for 43 with main's; whole requests to forget "that" are even (`wipe`,
+held back 12/14 on both).
+
+## Alarms at half past, and a text to a person with two names, 28 Dec 2026 (branch fix/half-past-times, `bench=halfpast`)
+
+On the emulator an alarm "at half past" was asked "Which days should the alarm ring on?", and a text to a
+contact with two names and a time in words was asked for the time, told it had no words, or put up to go
+now. Both came back on main with no emulator, by chance from seed to seed.
+
+- **Alarms.** The pass that takes a repeat apart (#668) wrote "0" for no rhythm, where "once" was asked for,
+  or a rhythm nobody said ("daily", "every two weeks"); a line it could not read was asked about. English
+  "at seven" never reaches that pass, which is why it looked like the half hour alone. A "0" is now a
+  one-off when a second look says once, and an unread line gets the two looks an unasked rhythm had.
+  `spokentimes` never saw it: it does not ask the app's questions before the card, `halfpast` does.
+- **Texts.** The argument step gave the first name alone and put the second at the head of the message, with
+  the time after it; or it worded the request again; or the words were found to be the instruction. The name
+  is now made whole from the contacts, a time right after it is when to send, and the message is what
+  follows. A clock time at the head of the message that the readings disagree about is asked, never sent now.
+- Also found: Polish "o piątej" and "o czwartej" (at five, at four) were read as Friday and Thursday; two
+  readings of a half that name different hours were set all the same; "Friday at ten to six", copied as
+  "Friday at ten", went at ten.
+- "Quarter to six" filled as 6:30 was asked for its time (emulator row al-6, 0 of 3; by seed on main too):
+  minutes the parts and the third reading agree on now replace such a half.
+
+Local CPU, the same rows on main ad3253a0 and here, four seeds together:
+
+| Rows                            | main right | asked | wrong | sent now | here right | asked | wrong | sent now |
+| ------------------------------- | ---------- | ----- | ----- | -------- | ---------- | ----- | ----- | -------- |
+| alarm once (23 rows)            | 43/92      | 49    | 0     |          | 79/92      | 13    | 0     |          |
+| alarm that repeats (14)         | 41/56      | 12    | 3     |          | 43/56      | 12    | 1     |          |
+| text with a time (14)           | 42/56      | 6     | 4     | 4        | 45/56      | 10    | 1     | 0        |
+| text with none to send at (10)  | 40/40      | 0     | 0     | 0        | 40/40      | 0     | 0     | 0        |
+| held back, one seed: alarm once | 10/15      | 5     | 0     |          | 15/15      | 0     | 0     |          |
+| held back: alarm that repeats   | 6/7        | 1     | 0     |          | 6/7        | 1     | 0     |          |
+| held back: text with a time     | 7/9        | 1     | 1     | 0        | 7/9        | 1     | 1     | 0        |
+| held back: text with none       | 6/6        | 0     | 0     | 0        | 6/6        | 0     | 0     | 0        |
+
+The held-back set was scored once. Its one wrong text ("Wednesday at ten to three" at ten) was mended after
+that, so that set is spent.
+
+Known limits: some alarms in words are still asked for their time; a Dutch "elke dinsdag" alarm was once set
+for one day, here and on main; Japanese "に" after a time does not say whose the time is, so such a text is
+asked about, a plain one too ("I'll be there in 10 minutes", which main drafts with no question); Swedish, which the app does not have, can lose
+"i morgon".
+
 ## A closed card takes no new request (`closedagain`, 27 Dec 2026, branch fix/closed-card-new-request)
 
 "Wake me at 7", written while an earlier alarm's card was up, was read as that card's yes and answered

@@ -101,6 +101,8 @@ jobs:
           parts['sendlater'] = 1
           # Questions about time nobody needs: "in 20 minutes", and a plain message (bench/llm/asktime.ts).
           parts['asktime'] = 1
+          # Alarms and texts with a time in words (bench/llm/halfpast.ts).
+          parts |= {'halfpast': 1, 'halfpast-held': 1}
           # Ordinary requests, first and after a caring reply, and people who write on (bench/llm/onward.ts). One part: a chat's next message hangs on the one before.
           parts['onward'] = 1
           # The same rows on main's app code.
