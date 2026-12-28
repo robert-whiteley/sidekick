@@ -155,3 +155,12 @@ it('a time in digits is read as it stands, with no pass', async () => {
     time: '5:30',
   });
 });
+
+it('a new day that could not be settled is asked for, and the reply is still about the card', async () => {
+  const d = await event();
+  drafts.cancel(d.id);
+  closedCard.clear();
+  const p = await closedDraftPlan(d.id, { do: 'change', day: '', unsure: 'Which day?' }, NOW);
+  expect(p).toMatchObject({ kind: 'reply', text: 'Which day?' });
+  expect(closedCard.take()).toMatchObject({ how: 'cancelled', draft: d.id });
+});

@@ -55,6 +55,7 @@ import { fromNow } from './from-now';
 import { settledRepeat } from './repeat-parts-logic';
 import { settledEnd } from './repeat-end-logic';
 import { settledAlarmDay, settledDay } from './said-day';
+import { settledMoveDay } from './move-day';
 import { handedTo, settledCarried, textKey } from './carried';
 import {
   ASK_WHICH,
@@ -906,6 +907,11 @@ async function filledCall(
       tool === 'alarm'
         ? await settledAlarmDay(question, r.args, now, ask)
         : await settledDay(tool, question, r.args, now, ask);
+    if (args !== r.args) r = { reply: r.reply, args };
+  }
+  // So is the day an event moves to, or a draft is changed to (move-day.ts).
+  if (r.args && !r.error && !r.none && !r.asksCan) {
+    const args = await settledMoveDay(tool, question, r.args, now, ask);
     if (args !== r.args) r = { reply: r.reply, args };
   }
   if (
