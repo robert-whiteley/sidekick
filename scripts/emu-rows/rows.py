@@ -852,10 +852,7 @@ def read(path):
 
 
 # ---------- rows whose fix is not on main yet: not asked. Take a pull request's line out when it merges. ----------
-WAITS = {
-    '657': ['brands', 'care-8a', 'care-8b', 'ev-15'],  # a medicine or a food by name
-    '668': ['re-r1a', 're-r1b', 're-r1c', 're-r1d', 're-r1e', 're-r3a', 're-r3b', 'da-m1', 'da-m4', 'da-m6'],  # repeats
-}
+WAITS = {}
 
 
 def waits(group, c):
