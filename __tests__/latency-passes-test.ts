@@ -149,7 +149,13 @@ jest.mock('@/memory/recall', () => ({
   depsAsking: () => ({}),
   recallContext: async () =>
     mockFound
-      ? { mode: 'recall', promptPart: 'PICTURES ', images: ['pond.jpg'], refs: [{ id: 1 }] }
+      ? {
+          mode: 'recall',
+          promptPart: 'PICTURES ',
+          images: ['pond.jpg'],
+          lines: [],
+          refs: [{ id: 1 }],
+        }
       : { promptPart: '', images: [], refs: [], intent: 'none' },
 }));
 const mockSearch = jest.fn(async (..._a: unknown[]) => [] as unknown[]);
@@ -604,7 +610,7 @@ describe('what stands between the request and its first visible output (Pixel 5 
   const pond = (pick: string, args: string) => (system: string, prompt: string) =>
     prompt.includes('PICTURES')
       ? 'Seven geese.'
-      : system === gate.SEEN_SYSTEM || system === NO_ANSWER_SYSTEM
+      : [gate.SEEN_SYSTEM, gate.SIGHT_SYSTEM, NO_ANSWER_SYSTEM].includes(system)
         ? 'A'
         : system === dl.sorterSystem(false)
           ? pick
@@ -628,6 +634,27 @@ describe('what stands between the request and its first visible output (Pixel 5 
       await new Promise((r) => setImmediate(r));
       expect(mockCalls.some((c) => c.system === lookupLogic.WEB_OFFER_SYSTEM)).toBe(false);
       expect(offered).not.toHaveBeenCalled();
+    } finally {
+      mockPictures = false;
+      mockFound = false;
+    }
+  });
+
+  test('an answer from the pictures that speaks of what was saved is not taken for a claim', async () => {
+    mockPictures = true;
+    mockFound = true;
+    const SAID = "I've saved a picture of seven geese by the pond.";
+    try {
+      mockReplies = (system, prompt) =>
+        prompt.includes('PICTURES')
+          ? SAID
+          : pond('look', '{"thing":"geese","earlier":true}')(system, prompt);
+      const r = await answer('How many geese were on that pond?', null, () => {});
+      expect(r.text).toBe(SAID);
+      // The same words with no look behind them are still taken back.
+      startNewChat(0);
+      mockReplies = (system) => (system === dl.sorterSystem(false) ? 'answer' : SAID);
+      expect((await answer('Who wrote Hamlet?', null, () => {})).text).not.toBe(SAID);
     } finally {
       mockPictures = false;
       mockFound = false;

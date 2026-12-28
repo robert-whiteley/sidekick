@@ -4286,8 +4286,10 @@ async function answerRequest(
       onText(text);
     }
   }
-  // Written as if it kept something: no tool did (a tool's reply never comes through here).
-  if (!toolData && !agenda && claimsSave(text)) {
+  // Written as if it kept something: no tool did (a tool's reply never comes through here). Not an
+  // answer from a look through the camera's pictures: that it speaks of what is saved or remembered
+  // is about those (what was found gave way to how to save a note: emulator, 28 Dec).
+  if (!toolData && !agenda && recall?.mode !== 'recall' && claimsSave(text)) {
     console.log('[ask] the answer claimed a save no tool made');
     text = NOT_SAVED;
     onText(text);
