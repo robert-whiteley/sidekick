@@ -1,6 +1,7 @@
 import SidekickNative from '../../modules/sidekick-native';
 import { batteryState, chargerFallingBehind } from '@/engine/battery';
 import { getSettings } from '@/engine/settings';
+import { QUIET_ALONE_MS, quietNow } from '@/engine/quiet-time';
 import { photoWorkAllowed, shouldEmbedNow } from './embed-policy';
 import { embedderEvictsChat } from '@/engine/residency';
 import { captionMode } from './photo-text';
@@ -42,14 +43,17 @@ export async function embedWhenIdle(
   const evictsLlm = embedderEvictsChat();
   if (!shouldEmbedNow({ pending, waitedMs: now - pendingSince, charging, lowPowerMode, evictsLlm }))
     return 0;
-  const photos = photoWorkAllowed({
-    mode: captionMode(getSettings().captionFrames),
-    charging,
-    batteryLevel,
-    lowPowerMode,
-    thermalStatus,
-    drainingOnCharger: chargerFallingBehind(),
-  });
+  // Photos never push the chat model out while a question may come soon.
+  const photos =
+    (!evictsLlm || quietNow(now, QUIET_ALONE_MS)) &&
+    photoWorkAllowed({
+      mode: captionMode(getSettings().captionFrames),
+      charging,
+      batteryLevel,
+      lowPowerMode,
+      thermalStatus,
+      drainingOnCharger: chargerFallingBehind(),
+    });
   let total = 0;
   for (let i = 0; i < maxBatches && !isBusy(); i++) {
     const n = await embedPending(64, { photos, isBusy });

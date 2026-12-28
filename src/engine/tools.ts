@@ -53,7 +53,9 @@ import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
 import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
-import { asksNextAlarm, fitCall, namesCalendar, ROUTE_MARKS } from './tool-fit-logic';
+import { logWord } from './log';
+import { calendarFits, workedLine } from './calendar-fit';
+import { asksNextAlarm, fitCall, ROUTE_MARKS } from './tool-fit-logic';
 import { CALLER_SYSTEM, PAST_SYSTEM } from './caller-pick-logic';
 import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
 import { dayNamed, fillCall, type FillContext, type ToolPick } from './fill-call';
@@ -278,6 +280,8 @@ export type RouteOutcome =
        * put in the answer prompt for this one answer, and the model answers from them.
        */
       data?: string;
+      /** An exact line the phone worked out that may not be what was asked (calendar-fit.ts). */
+      worked?: string;
       /**
        * The rows are Sidekick's own records (its downloads): only the reading, with no warning or
        * checks from the second look.
@@ -1755,8 +1759,6 @@ async function toolOutcome(
         args.days = n[2].toLowerCase() === 'before' ? -Number(n[1]) : Number(n[1]);
       }
       if (args.ask === 'today' && /\b\d{1,2}\/\d{1,2}\/\d{4}\b/.test(question)) return null;
-      // A question about the calendar itself, not about today: answered in words.
-      if (args.ask === 'today' && namesCalendar(question)) return null;
       let monthFirst = false;
       try {
         monthFirst = MONTH_FIRST_COUNTRIES.has((currentRegion().country ?? '').toUpperCase());
@@ -1771,9 +1773,12 @@ async function toolOutcome(
         const line = await birthdayNamedIn(str(a.date).trim() || question, now).catch(() => null);
         if (line) return computed(line, '');
       }
-      return out === null || out.startsWith("I couldn't work out which date")
-        ? null
-        : computed(out, '');
+      if (out === null || out.startsWith("I couldn't work out which date")) return null;
+      // A sum the question did not ask for goes to the answer in words, never out as the answer.
+      if (await calendarFits(question, args.ask, out, ctx.ask ?? defaultAsk))
+        return computed(out, '');
+      console.log(`[decide] date: the ${logWord(args.ask)} line is not what was asked`);
+      return { kind: 'answer', worked: workedLine(out) };
     }
     case 'run_js': {
       const code = str(a.code).trim();
