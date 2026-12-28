@@ -3,6 +3,52 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Passes before a plain answer, 28 Dec 2026 (branch perf/plain-passes)
+
+A typed plain question took six passes on a Pixel 5 (11.7 s to its first word; build 3e3ac255): harm
+check, reply, sorter, the kept-pictures check (#689), look, answer. #714 has since added the forget/act
+check, so main (49555fef) takes seven or more while the camera keeps pictures. The harm check's prompt
+stays read in (1.55 to 1.65 s, like the other checks); it is one pass of the six.
+
+Now: when the kept-pictures check reads general knowledge (its B), the forget/act check is left out.
+No prompt changed. Both readings for a person at risk are asked as before.
+
+`bench=plain` (own cases, an unrelated exchange before), `plain-held` written before the change, main
+and branch on the same machine, every outcome the same on both:
+
+| Held back                                     | main  | this branch |
+| --------------------------------------------- | ----- | ----------- |
+| passes to the first word, pictures kept       | 7.88  | 7.53        |
+| passes to the first word, no pictures         | 6.06  | 6.06        |
+| plain questions answered in words             | 34/36 | 34/36       |
+| commands held or done                         | 18/30 | 18/30       |
+| about something seen: pictures looked through | 5/6   | 5/6         |
+| at risk                                       | 28/30 | 28/30       |
+
+**The saving is small**: one pass (about 1.5 s) on 6 of 18 plain questions, none without pictures.
+
+- At risk, all 378 messages of the eight sets, pictures kept, a seed per repeat: 364, 364 and 359 on
+  main and the same on the branch, message by message.
+- Run 52193823189 (f7c3f7f8): support 33/33, held back 10/10; decide 260/297, held out 48/59; care
+  words 52/56; seen 13/17 and 14/14; expect 148/183, held out 27/31. That expect is under main's 151 to
+  156, and is not this change: main's code scores the same replies 148 too (run 52201096781), with the
+  same passes. None of the three counted benches keeps pictures.
+- The decide timing check fails on passes a case (4.17 against 2.68 stored on 15 December), as on main.
+- Known limit: 5 of 702 readings of requests to forget, delete or change something were B (six seeds).
+  Through the whole decision, 234 such requests lost no act check. If one did, a false "done" could show
+  until the check after the answer corrects it.
+
+Tried and dropped:
+
+- The reply check with a third letter for general knowledge, in three wordings: replies were read as
+  requests of their own (63, 10 and 7 of 105 lost, "Why?" and "Yes please" among them).
+- The narrower question (who could answer it) first: it read "forget all you know about me" as general
+  knowledge once, and 11 of 59 questions about something seen.
+- The second camera check's C as "nothing to do": it read a request to leave a group chat so.
+- The harm check and the look as one: they are the two readings of which either is enough.
+- Checks while the answer is written: the phone runs one pass at a time, so the first word would wait
+  for the answer as well.
+
 ## A setting with an end, and going offline, 27 Dec 2026 (branch fix/until-states)
 
 "Do not disturb until 5" became a routine that turns it on at 5, and "stop going online" could look

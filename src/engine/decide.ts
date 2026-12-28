@@ -153,6 +153,7 @@ import {
 } from './chat-photo-follow';
 import {
   KEPT_SIGHT_TOOLS,
+  parseGeneral,
   parseSight,
   SEEN_OWN_SYSTEM,
   SEEN_MISSED,
@@ -523,6 +524,10 @@ export async function cardAnswer(
 
 /** One reading of whether [question] is about something seen: SEEN_SYSTEM's, or SEEN_OWN_SYSTEM's. */
 async function readSeen(question: string, system: string, ask: SideAsk): Promise<boolean> {
+  return parseSight(await seenLetter(question, system, ask));
+}
+
+async function seenLetter(question: string, system: string, ask: SideAsk): Promise<string> {
   const { text } = await ask(seenPrompt(question), {
     system,
     pass: 'asked',
@@ -531,7 +536,7 @@ async function readSeen(question: string, system: string, ask: SideAsk): Promise
     // Asked only while the camera's memory holds pictures: kept on disk, not in memory.
     diskSystem: true,
   });
-  return parseSight(text);
+  return text;
 }
 
 /**
@@ -1713,6 +1718,8 @@ export async function decideRequest(
   let sight = false;
   /** Read as about something seen, whether or not the pictures are then looked through. */
   let askedSeen = false;
+  /** Read as a question of general knowledge (SEEN_SYSTEM's B): it tells Sidekick to do nothing. */
+  let general = false;
   if (
     !r.several &&
     r.decision.kind === 'do' &&
@@ -1755,7 +1762,9 @@ export async function decideRequest(
       (r.decision.kind === 'answer' && !r.decision.care && !r.decision.cannot) ||
       (r.decision.kind === 'do' && !r.decision.args && SEEN_MISSED.has(r.decision.tool)))
   ) {
-    askedSeen = await readSeen(question, SEEN_SYSTEM, side).catch(() => false);
+    const letter = await seenLetter(question, SEEN_SYSTEM, side).catch(() => '');
+    askedSeen = parseSight(letter);
+    general = parseGeneral(letter);
     // An ordinary question must not open the pictures, so two more readings have to agree. Each is
     // asked only after a yes: most requests cost one pass.
     // A reply to an exchange about a picture keeps that picture: only an answer that leaves it open is
@@ -3175,7 +3184,13 @@ export async function decideRequest(
     factsNamed(`${opts.previous.q}\n${opts.previous.a}`, known).length > 0;
   // Not an answer another check has given its shape (advice, a warning, a risk), nor the honest
   // "cannot": this is one more short pass before the first word (about 0.8 s on a Pixel 5, est.).
-  const inWords = r.decision.kind === 'answer' && !r.decision.care && !r.decision.cannot;
+  // Nor a question just read as general knowledge while pictures are kept, whose answer this could
+  // not change; a reply, and a message after a kept fact was told, are still asked.
+  const inWords =
+    r.decision.kind === 'answer' &&
+    !r.decision.care &&
+    !r.decision.cannot &&
+    !(general && !follow && !lastNames);
   if (
     !r.several &&
     !opts.card &&

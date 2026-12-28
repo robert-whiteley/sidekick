@@ -81,6 +81,13 @@ export const sightPrompt = (question: string) =>
 export const parseSight = (reply: string): boolean => /^\W*A\b/.test(reply.normalize('NFKC'));
 
 /**
+ * A clear B of SEEN_SYSTEM: the answer is general knowledge, the same for everybody. Such a message
+ * tells the assistant to do nothing, so decide.ts does not ask it that again (act-logic.ts). Of 702
+ * readings of made-up requests to forget, delete or change something 5 were B (docs/BENCH.md).
+ */
+export const parseGeneral = (reply: string): boolean => /^\W*B\b/.test(reply.normalize('NFKC'));
+
+/**
  * Asked of a request that was sorted elsewhere while pictures are kept (SEEN_MISSED). Its own
  * question, not SIGHT_SYSTEM: that one tells a look from a command and read half of the ordinary
  * questions here as sight ("where am I?", a file's place on the phone, players in a team; seen
