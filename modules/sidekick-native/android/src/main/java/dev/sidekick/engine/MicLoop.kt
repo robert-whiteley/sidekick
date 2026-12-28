@@ -203,6 +203,8 @@ object MicLoop {
   private const val PAUSE_CHECK_MS = 10_000L
   /** Audio kept from just before Smart Turn's first speech chunk (the VAD reacts a little late). */
   private const val TURN_PREROLL_MS = 300
+  /** The recorder's own buffer: what is said while the mic thread is held up (a model loading or answering on every core) waits in it instead of being lost. */
+  private const val REC_BUFFER_SEC = 4
   /** How far before the VAD's start a line may reach back to its first burst of speech. */
   private const val BURST_PREROLL_MS = SpeechBurst.KEEP_MS + 1000
 
@@ -479,14 +481,14 @@ object MicLoop {
               .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
               .build()
           )
-          .setBufferSizeInBytes(maxOf(minBuf, SAMPLE_RATE * 4))
+          .setBufferSizeInBytes(maxOf(minBuf, SAMPLE_RATE * 4 * REC_BUFFER_SEC))
           .also { b ->
             // AudioRecord.Builder.setSessionId exists from Android 14 (API 34); older phones keep the recorder's own session.
             runCatching { AudioRecord.Builder::class.java.getMethod("setSessionId", Int::class.javaPrimitiveType).invoke(b, session) }
           }
           .build()
       else
-        AudioRecord(source, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT, maxOf(minBuf, SAMPLE_RATE * 4))
+        AudioRecord(source, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT, maxOf(minBuf, SAMPLE_RATE * 4 * REC_BUFFER_SEC))
     val aec =
       if (conversation && AcousticEchoCanceler.isAvailable()) {
         runCatching { AcousticEchoCanceler.create(rec.audioSessionId)?.apply { enabled = true } }.getOrNull()
@@ -553,6 +555,7 @@ object MicLoop {
     val turnEnd = TurnEnd()
     // Speech in the reply window that the VAD never made a line of is cut from the mic's audio.
     val burst = SpeechBurst()
+    val roomLevel = RoomLevel()
     var wasQuestionMode = false
     // What the mic gave after the wake word, one log line per wake word.
     val watch = WakeWatch()
@@ -694,6 +697,7 @@ object MicLoop {
         // The window is over, or its question was taken.
         if (watch.on && nowMs > awaitingQuestionUntil) watch.end(nowMs)?.let { Log.i(TAG, it) }
         watch.chunk(BargeIn.rms(samples), speechP)
+        val loud = roomLevel.loud(BargeIn.rms(samples))
         if (talking && speechP >= 0f && engine != null && !bargedIn) {
           val action = barge.feed(speechP, BargeIn.rms(samples), Voice.playbackLevel())
           val owner = OwnerVoice.centroid
@@ -896,7 +900,7 @@ object MicLoop {
         // verdict never came): found by the speech probability and cut from the mic's audio. The
         // log says at each step where speech and line part ways.
         if (questionMode && speechP >= 0f && (!talking || bargedIn)) {
-          val ended = burst.feed(speechP, segs.isNotEmpty(), vad.isSpeechDetected())
+          val ended = burst.feed(speechP, segs.isNotEmpty(), vad.isSpeechDetected(), loud)
           if (burst.began) Log.i(TAG, "reply window: speech began (p=${"%.2f".format(speechP)}, vad speech=${vad.isSpeechDetected()})")
           if (ended != null) {
             if (ended.missed) {
@@ -915,7 +919,7 @@ object MicLoop {
                   ended.kept -> "too short to be a word so far (under ${ended.minMs} ms): kept for what is said next"
                   else -> "too short to be a word (under ${ended.minMs} ms), and nothing followed"
                 }
-              Log.i(TAG, "reply window: ${ended.speechMs} ms of speech ended (and ${ended.softMs} ms of doubtful), $why")
+              Log.i(TAG, "reply window: ${ended.speechMs} ms of speech ended (and ${ended.softMs} ms of doubtful, ${ended.loudMs} ms well over the room), $why")
             }
           }
         } else {
@@ -944,6 +948,9 @@ object MicLoop {
             Log.i(TAG, "wake handover: the line began ${(segStart - wakeFor) * 1000L / SAMPLE_RATE} ms after the wake word was heard; its audio starts ${(segStart - from) * 1000L / SAMPLE_RATE} ms before its speech")
           }
           val before = heard.range(from, segStart)
+          // What was heard just before that, for speech-to-text alone (LookBack).
+          val lookBack = if (questionMode) LookBack.MS else LookBack.WAKE_MS
+          val lead = heard.range(LookBack.start(from, segStart, lastLineEnd, voiceLast, lookBack * SAMPLE_RATE / 1000), from)
           lastLineEnd = segStart + segSamples.size
           val audio = if (before.isEmpty()) segSamples else before + segSamples
           // Wall time of the line's start, counted back from now over the audio the VAD heard
@@ -982,7 +989,8 @@ object MicLoop {
           val ownerHeard = bargedIn && ownerBarged && voiceLast >= 0 && segStart < voiceLast
           // A pause after words that sound unfinished (Smart Turn's score of the voice, not a word
           // list) waits a moment for the rest; what comes next joins it. Not for the wake word.
-          var line = TurnHold.Held(audio, atMs, ownerHeard)
+          // (A line tied to the wake word has its own look-back, and its words are placed by time.)
+          var line = TurnHold.Held(audio, atMs, ownerHeard, if (wakeTag == null) lead else FloatArray(0))
           if (wakeTag == null && questionMode && turnHold.holding()) {
             if (turnHold.fits(audio.size)) line = turnHold.join(line)
             else turnHold.take(0, force = true)?.let { dispatchLine(ctx, engine, it, null, questionMode) }
@@ -993,7 +1001,7 @@ object MicLoop {
           segTurnP = null
           if (grace > 0 && line.audio.size < (TurnGrace.MAX_JOINED_SEC - 5) * SAMPLE_RATE) {
             Log.i(TAG, "still listening: line sounds unfinished, waiting up to $grace ms")
-            turnHold.hold(line.audio, line.atMs, line.ownerHeard, heard.total + grace.toLong() * SAMPLE_RATE / 1000)
+            turnHold.hold(line.audio, line.atMs, line.ownerHeard, heard.total + grace.toLong() * SAMPLE_RATE / 1000, line.lead)
           } else {
             dispatchLine(ctx, engine, line, wakeTag, questionMode)
           }
@@ -1045,7 +1053,7 @@ object MicLoop {
 
   /** Hands a closed line to the recognizer: first in the queue for a question or the wake word. */
   private fun dispatchLine(ctx: Context, engine: SpeechEngine, line: TurnHold.Held, wakeTag: WakeCut.Tag?, questionMode: Boolean) {
-    val job = Runnable { handleSegment(ctx, engine, line.audio, line.atMs, wakeTag, line.ownerHeard) }
+    val job = Runnable { handleSegment(ctx, engine, line.audio, line.atMs, wakeTag, line.ownerHeard, line.lead) }
     if (wakeTag != null || questionMode) transcribeFirst(job) else worker.execute(job)
   }
 
@@ -1121,8 +1129,8 @@ object MicLoop {
    * [wake]: how the line relates to the last wake word (decided on the mic thread), or null.
    * [ownerHeard]: the barge-in check found the owner's voice in this line.
    */
-  private fun handleSegment(ctx: Context, engine: SpeechEngine, audio: FloatArray, atMs: Long, wake: WakeCut.Tag?, ownerHeard: Boolean = false) =
-    clearingBubble { segment(ctx, engine, audio, atMs, wake, ownerHeard) }
+  private fun handleSegment(ctx: Context, engine: SpeechEngine, audio: FloatArray, atMs: Long, wake: WakeCut.Tag?, ownerHeard: Boolean = false, lead: FloatArray = FloatArray(0)) =
+    clearingBubble { segment(ctx, engine, audio, atMs, wake, ownerHeard, lead) }
 
   /**
    * Runs a line's handling; a line that ended without a question taken (dropped as echo, not the
@@ -1145,7 +1153,7 @@ object MicLoop {
     }
   }
 
-  private fun segment(ctx: Context, engine: SpeechEngine, audio: FloatArray, atMs: Long, wake: WakeCut.Tag?, ownerHeard: Boolean) {
+  private fun segment(ctx: Context, engine: SpeechEngine, audio: FloatArray, atMs: Long, wake: WakeCut.Tag?, ownerHeard: Boolean, lead: FloatArray) {
     try {
       val t = System.currentTimeMillis()
       val asked = wake != null && wake.id != wakeTaken
@@ -1168,14 +1176,14 @@ object MicLoop {
           return
         }
         wakeReads++
-        if (!startsWithWake(openingWords(engine, audio))) {
+        if (!startsWithWake(openingWords(engine, lead, audio))) {
           logMissedReply(atMs, questionLikely)
           Log.i(TAG, "owner's line read for a missed wake word: not it (read $wakeReads, $wakeFound found)")
           return
         }
         wakeFound++
         Log.i(TAG, "wake word read at the start of the owner's line (the spotter missed it): taken as a question (read $wakeReads, $wakeFound found)")
-        handleLine(ctx, engine, audio, atMs, ownerHeard = ownerHeard)
+        handleLine(ctx, engine, audio, atMs, ownerHeard = ownerHeard, lead = lead)
         return
       }
       // The phone is hot (thermal status severe or worse): talk around it is not transcribed
@@ -1218,7 +1226,7 @@ object MicLoop {
         }
         return
       }
-      handleLine(ctx, engine, audio, atMs, wake = wake?.takeIf { asked }, ownerHeard = ownerHeard)
+      handleLine(ctx, engine, audio, atMs, wake = wake?.takeIf { asked }, ownerHeard = ownerHeard, lead = lead)
     } catch (t: Throwable) {
       Log.e(TAG, "segment failed", t)
     }
@@ -1284,6 +1292,8 @@ object MicLoop {
     ownerHeard: Boolean = false,
     /** False: the words before a call to Sidekick in the same breath (splitAtCall), never a question. */
     mayAsk: Boolean = true,
+    /** What was heard just before the line, for speech-to-text alone (LookBack). */
+    lead: FloatArray = FloatArray(0),
   ) {
     try {
       // Sidekick's own voice that got past the echo canceller: dropped, or its front trimmed off,
@@ -1298,18 +1308,22 @@ object MicLoop {
         return
       }
       // Very short audio gave speech-to-text nothing: silence is added after it (SttPad).
-      val sttAudio = SttPad.pad(audio, (SttPad.MIN_SEC * SAMPLE_RATE).toInt())
+      // Not in front of a line whose own front was Sidekick's voice, trimmed off above.
+      val front = if (audio === audioIn && wake == null) lead else FloatArray(0)
+      val plainAudio = SttPad.pad(audio, (SttPad.MIN_SEC * SAMPLE_RATE).toInt())
+      val sttAudio = if (front.isEmpty()) plainAudio else front + plainAudio
       // The wake word is inside the line: the words with their times, to keep those after it.
       val words = if (heard == null && wake != null && wake.offset >= 0) engine.transcribeWords(sttAudio) else null
       val raw = heard ?: words?.joinToString(" ") { it.first } ?: engine.transcribe(sttAudio)
       if (raw.isBlank()) {
-        Log.i(TAG, "line dropped: no words heard in it ($ms ms${if (sttAudio !== audio) ", padded" else ""})")
+        Log.i(TAG, "line dropped: no words heard in it ($ms ms${if (plainAudio !== audio) ", padded" else ""})")
         return
       }
       // Sidekick called after other words with no pause, and the spotter missed it ("… Hey
       // Sidekick, what is …"): the line is cut there, so the call is a line of its own.
       if (heard == null && wake == null && mayAsk && !startsWithWake(raw) && WakeCut.callInside(raw.trim().split(Regex("\\s+")), wakePhrase) > 0) {
-        val timed = words ?: engine.transcribeWords(sttAudio)
+        // Placed by time in the line's own audio: read again without what was before it.
+        val timed = words ?: engine.transcribeWords(plainAudio)
         val k = WakeCut.callInside(timed.map { it.first }, wakePhrase)
         if (k > 0) {
           splitAtCall(ctx, engine, audio, atMs, timed, k, ownerHeard)
@@ -1604,9 +1618,9 @@ object MicLoop {
   }
 
   /** The first seconds of a line as text (to see whether it opens with the wake word), never kept. */
-  private fun openingWords(engine: SpeechEngine, audio: FloatArray): String {
+  private fun openingWords(engine: SpeechEngine, lead: FloatArray, audio: FloatArray): String {
     val n = minOf(audio.size, (OPENING_SEC * SAMPLE_RATE).toInt())
-    return runCatching { engine.transcribe(SttPad.pad(audio.copyOfRange(0, n), (SttPad.MIN_SEC * SAMPLE_RATE).toInt())) }.getOrDefault("")
+    return runCatching { engine.transcribe(lead + SttPad.pad(audio.copyOfRange(0, n), (SttPad.MIN_SEC * SAMPLE_RATE).toInt())) }.getOrDefault("")
   }
 
   private fun startsWithWake(raw: String): Boolean = WakeCut.startsWithWake(raw, wakePhrase)

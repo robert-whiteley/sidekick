@@ -7546,3 +7546,32 @@ several languages, tuned on 57 and scored once on 20 held back:
 - "Does the question ask for exactly this kind of thing?", one kind for each sum: 15 of 34. Not used.
 - No check, every line left to the answer pass: general questions came out right, but about one asked-for
   sum in eight was copied wrong. So an asked-for sum is said as worked out.
+
+## The first word of a spoken line (27 December, `bench/voice/onset.py`)
+
+Ten made-up questions, four voices, a room and faint noise, the first word made softer; the app's own
+detector and speech-to-text models. First words read right, of 10, by how far before the detector's start
+the audio reaches (0.4 s is what the app sent):
+
+| Level  | Softer start  | Detector late (ms) | 0.4 s | 1.0 s | 1.5 s |
+| ------ | ------------- | ------------------ | ----- | ----- | ----- |
+| normal | none          | -14 to 210         | 10    | 10    | 10    |
+| normal | 0.25 s, 15 dB | -14 to 530         | 9     | 10    | 10    |
+| normal | 0.4 s, 20 dB  | 50 to 370          | 8     | 9     | 9     |
+| normal | 0.6 s, 20 dB  | -14 to 530         | 9     | 10    | 10    |
+| quiet  | none          | -14 to 274         | 10    | 9     | 10    |
+| quiet  | 0.25 s, 15 dB | 82 to 402          | 9     | 7     | 7     |
+| quiet  | 0.4 s, 20 dB  | 274 to 498         | 8     | 8     | 8     |
+| quiet  | 0.6 s, 20 dB  | 82 to 786          | **3** | 7     | **9** |
+
+All eighty made a line. 1.5 s is used, for speech-to-text only. It is worse in one row (7 against 9 of 10:
+a very soft word is there and misheard), better in four. The phone's own noise suppressor and echo
+canceller are not in this, so it does not show how much of the phone's loss is theirs. Noises through the
+same speech-to-text: 20 made-up knocks and 20 scrapes gave no word, 9 of 20 squeaks of 0.6 s gave "Yeah.".
+
+**Seen, once more (27 December).** The first question is no longer asked in front of a plain answer: it was 1.5 s
+before the first word of every ordinary question once a picture was kept. It is asked behind the answer,
+which is put right when it says it cannot see. Local, greedy: to the camera 11 of 17 (13 before) and, on
+the second held-back set, 10 of 17 (14 before); kept out 14 of 14 and 70 of 70; of the held-back camera
+requests' own answers in words, 17 of 17 were read as no answer, so they get the app's correction. The
+bench's floor for the way in goes from 70% to 55% for this.

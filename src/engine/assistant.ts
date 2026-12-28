@@ -233,6 +233,8 @@ import {
   startPrompts,
   type Harm,
   readRisk,
+  readSeen,
+  type SideAsk,
   harmUnread,
   type Decided,
 } from './decide';
@@ -258,7 +260,7 @@ import {
 } from './outward-gate';
 import { mayAsk, mayOffer, stoppedReply } from './query-check';
 import { contactHome } from '@/integrations/contacts';
-import { KEPT_SIGHT_TOOLS } from './look-gate-logic';
+import { KEPT_SIGHT_TOOLS, SEEN_SYSTEM } from './look-gate-logic';
 import { codeLookup, typedProductCode } from './typed-code';
 import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
@@ -4373,7 +4375,7 @@ async function answerRequest(
   if (
     opts?.onCorrected &&
     picturesStored &&
-    askedSeen &&
+    (askedSeen || plainAnswer) &&
     !ranToolName &&
     !toolData &&
     !aboutApp &&
@@ -4388,9 +4390,16 @@ async function answerRequest(
   ) {
     const said = text;
     const corrected = opts.onCorrected;
-    void leavesUnanswered(question, said, (p, system, maxTokens) =>
-      askLlmInBackground(p, null, { system, maxTokens, pass: 'claim' }).then((r) => r.text),
-    )
+    const behind: SideAsk = (p, o) => askLlmInBackground(p, null, o);
+    // A plain answer was not read before it was written (decide.ts): read now, behind it.
+    void (askedSeen ? Promise.resolve(true) : readSeen(question, SEEN_SYSTEM, behind))
+      .then(
+        (about) =>
+          about &&
+          leavesUnanswered(question, said, (p, system, maxTokens) =>
+            askLlmInBackground(p, null, { system, maxTokens, pass: 'claim' }).then((r) => r.text),
+          ),
+      )
       .then(async (unanswered) => {
         if (!unanswered) return;
         console.log('[ask] the answer said there are no pictures and there are: put right');

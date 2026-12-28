@@ -110,6 +110,8 @@ test('seen', async () => {
     rows.filter((r) => r.want === want && r.ok).length / rows.filter((r) => r.want === want).length;
   // An ordinary question that opens the pictures is the worse fault, so it has the high floor. The
   // other was 0.85 before two more readings had to agree (docs/BENCH.md): fewer get through now.
-  expect(share(true)).toBeGreaterThanOrEqual(0.7);
+  // A plain answer is no longer held up for the reading (Pixel 5, 27 Dec: 1.5 s before every one): a
+  // request sorted there is answered, and put right behind the answer when that says it cannot see.
+  expect(share(true)).toBeGreaterThanOrEqual(0.55);
   expect(share(false)).toBeGreaterThanOrEqual(0.97);
 });
