@@ -20,6 +20,7 @@ import { parseWhen, readUntil, splitWhen } from '@/memory/followup-logic';
 import {
   dayOfMark,
   marksIn,
+  mayNameTime,
   namesDays,
   namesWeeks,
   partWeekdays,
@@ -543,9 +544,13 @@ export async function settledRepeat(
       // No rhythm found is less than once said: a second look must read it as once too.
       if (parts.none && (await habit()) !== 'once' && (await spacing()) !== 'once')
         return unsure('repeat');
+      // A reminder filled with no start although the request may name one ("over 2 uur"): asked
+      // when. No rhythm found is no answer "just once" either.
+      if (parts.none && tool === 'reminder' && !str('when') && mayNameTime(question))
+        return { ...args, when: '', unsure: 'when' };
       // The argument step wrote a repeat that the check then took out: a third reading settles it.
       if (o.repeatDropped && (await spacing()) !== 'once') return unsure('repeat');
-      if (o.reply && !named.length) return { ...args, once: true };
+      if (o.reply && !named.length && !parts.none) return { ...args, once: true };
     } else {
       const other = written ?? enRule;
       // The days named: whole, or in a form the locale data has a part of.

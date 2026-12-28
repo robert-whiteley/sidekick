@@ -332,7 +332,11 @@ export async function settledSend(
   const open: Args = { ...rest, unsure: 'send' };
   const inText = mayNameTime(text) || !!splitWhen(text).whenText;
   if (own) {
-    const read = await readSendWhen({ words: at }, question, now, ask, half);
+    // The whole time it is part of: "Friday at ten", copied from "Friday at ten to six", went at 10.
+    const spot = placeOf(at, question, now);
+    const cut = plainText(question).slice(spot.a, spot.b);
+    const words = cut.length > plainText(at).trim().length ? cut : at;
+    const read = await readSendWhen({ words }, question, now, ask, half);
     if (read) return read === at ? args : { ...args, at: read };
   } else if (
     !at &&

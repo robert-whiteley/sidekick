@@ -103,6 +103,13 @@ describe('an alarm with no repeat said', () => {
   });
 });
 
+test('a reminder with its start left out is asked when, not kept with none', async () => {
+  const ask = async (_p: string, s: string) => (s === REPEAT_PARTS_SYSTEM ? '0; 0; 0' : s === HABIT_SYSTEM ? 'once' : 'none'); // prettier-ignore
+  const q = 'Herinner me over 3 uur aan de was';
+  for (const o of [{}, { reply: true }])
+    expect(await settledRepeat('reminder', q, { what: 'de was' }, NOW, ask, o)).toMatchObject({ unsure: 'when' }); // prettier-ignore
+});
+
 describe('a wrong day or time is never set', () => {
   test('the day the request names stands against the one the argument step wrote', async () => {
     // French "chaque dimanche" came as Tuesday (local model, 22 Dec).

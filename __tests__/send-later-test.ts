@@ -245,3 +245,23 @@ it('a word that only joins the message on is no second name', async () => {
   const { args } = await filled(q, { to: 'Ana', text: 'dass wir um 14:32 landen' }, { when: 'um 14:32' }); // prettier-ignore
   expect(args).toEqual({ to: 'Ana', text: 'dass wir um 14:32 landen' });
 });
+
+it('a time copied only in part is sent at the whole of it', async () => {
+  for (const [q, at, when] of [
+    [
+      'Text Ana on Thursday at ten to six that the boiler is fixed',
+      'Thursday at ten',
+      [24, 17, 50],
+    ],
+    [
+      'Text Ana tomorrow at five past nine that the boiler is fixed',
+      'tomorrow at five',
+      [22, 9, 5],
+    ],
+    ['Text Ana tomorrow at nine that the boiler is fixed', 'tomorrow at nine', [22, 9, 0]],
+  ] as const) {
+    const { args } = await filled(q, { to: 'Ana', text: 'the boiler is fixed', at });
+    const d = new Date(parseWhen(String(args.at), now)!.at);
+    expect([q, d.getDate(), d.getHours() % 12, d.getMinutes()]).toEqual([q, when[0], when[1] % 12, when[2]]); // prettier-ignore
+  }
+});
