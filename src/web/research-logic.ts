@@ -346,12 +346,15 @@ function ownParts(body: string): string[] {
   return out;
 }
 
-/** Wiki markup as plain words: links by their label, templates by their own values. */
-function plainWiki(text: string): string {
-  let t = text
+const withoutNotes = (source: string) =>
+  source
     .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/<ref\b[^>]*\/>/gi, ' ')
     .replace(/<ref\b[\s\S]*?<\/ref>/gi, ' ');
+
+/** Wiki markup as plain words: links by their label, templates by their own values. */
+function plainWiki(text: string): string {
+  let t = text;
   // Innermost first: a template's values, without its name and its named options.
   // A footnote's text is no part of the value beside it.
   for (let i = 0; i < 6 && t.includes('{{'); i++)
@@ -388,8 +391,10 @@ export function articleFacts(json: unknown): string[] {
       query?: { pages?: { revisions?: { slots?: { main?: { content?: unknown } } }[] }[] };
     } | null
   )?.query?.pages?.[0];
-  const source = page?.revisions?.[0]?.slots?.main?.content;
-  if (typeof source !== 'string') return [];
+  const content = page?.revisions?.[0]?.slots?.main?.content;
+  if (typeof content !== 'string') return [];
+  // A footnote's citation is a template with many named values too.
+  const source = withoutNotes(content);
   let best: string[] = [];
   for (let t = firstTemplate(source, 0); t; t = firstTemplate(source, t.end)) {
     const rows = ownParts(t.body)

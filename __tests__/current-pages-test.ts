@@ -794,6 +794,22 @@ describe('a news search reads the current page', () => {
     expect(r.map((s) => s.title)).toContain('Rowing');
   });
 
+  it('a page named after a year gone by is no current page, however the question was read', async () => {
+    const g = getters();
+    g.json = async (url: string) =>
+      url.includes('list=search')
+        ? { query: { search: [{ title: '2012 Glass Cup', snippet: 'the glass cup of 2012' }] } }
+        : url.includes('prop=revisions%7Cextracts')
+          ? HISTORY
+          : url.includes('action=parse')
+            ? { parse: { text: PAGE_HTML } }
+            : {};
+    const asked = { ...opts, question: 'Who won the 2012 Glass Cup?' };
+    const r = await searchWeb('2012 Glass Cup winner', asked, g);
+    expect(r.map((s) => s.title)).toEqual(['2012 Glass Cup']);
+    expect(r[0].current).toBeUndefined();
+  });
+
   it('a longer title first: asks for the titles with just its shared words and takes that page', async () => {
     const g = getters('2026 Glass Cup qualifying');
     const json = g.json;

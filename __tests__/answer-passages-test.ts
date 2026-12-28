@@ -115,6 +115,11 @@ describe('the box of facts at the top of an article', () => {
     expect(rows).toEqual(['start date: 1911 05 02', 'architect: Ida Rohn', 'height: 91 m']);
   });
 
+  test('a citation in a footnote is no fact box', () => {
+    const cite = '<ref>{{cite web|title=T|url=u|date=2001|page=4|access-date=2002}}</ref>';
+    expect(articleFacts(json(`The Aldorf Tower is a tower.${cite}`))).toEqual([]);
+  });
+
   test('no box, no page, or a source cut short: nothing', () => {
     expect(articleFacts(json('A page of plain words.'))).toEqual([]);
     expect(articleFacts(json('{{Infobox | a = 1 | b = 2'))).toEqual([]);
