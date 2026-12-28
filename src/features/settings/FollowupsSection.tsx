@@ -1,3 +1,4 @@
+import { repeatShown } from '@/engine/approval-logic';
 import { friendlyMessage } from '@/engine/friendly-error';
 import { useCallback, useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
@@ -14,6 +15,7 @@ import {
   type FollowupKind,
   formatDueShown,
   kindShown,
+  parseReminderRequest,
   parseWhen,
 } from '@/memory/followup-logic';
 import {
@@ -24,12 +26,18 @@ import {
   updateFollowup,
 } from '@/memory/followups';
 import { pageText, st } from './registry-text';
-import { NavRow, Row, Section, styles } from './ui';
+import { confirm, NavRow, Row, Section, styles } from './ui';
 import { AppText, ListRow, RowActions, Segmented, TextButton, TextField } from '@/ui';
 import { errorLabel } from '@/engine/log';
 import { t } from '@/i18n';
 
 const KINDS: FollowupKind[] = ['todo', 'event', 'reminder'];
+
+/** "tomorrow 07:00 · every day": when it is due, and that it comes again. */
+const dueShown = (f: Pick<Followup, 'dueAt' | 'allDay' | 'repeat'>) =>
+  [formatDueShown(f, new Date()), f.dueAt != null && f.repeat ? repeatShown(f.repeat) : '']
+    .filter(Boolean)
+    .join(' · ');
 
 /** Suggested and approved to-dos, events and reminders; nothing happens until approved. */
 export function FollowupsSection({ part = 'both' }: { part?: 'settings' | 'list' | 'both' }) {
@@ -77,10 +85,9 @@ export function FollowupsSection({ part = 'both' }: { part?: 'settings' | 'list'
   const suggested = items.filter((f) => f.status === 'suggested');
   const approved = items.filter((f) => f.status === 'approved');
   const done = items.filter((f) => f.status === 'done');
-  const now = new Date();
 
   const line = (f: Followup) => {
-    const due = formatDueShown(f, now);
+    const due = dueShown(f);
     return (
       <AppText style={styles.rowText} tone={f.status === 'done' ? 'muted' : 'default'}>
         {`${kindShown(f.kind)}: ${f.personName ? `${f.personName} — ` : ''}${f.title}${due ? ` · ${due}` : f.whenText ? ` · “${f.whenText}”` : ''}`}
@@ -169,6 +176,16 @@ export function FollowupsSection({ part = 'both' }: { part?: 'settings' | 'list'
                     onPress: () => void toCalendar(f),
                   },
                   { title: 'Edit', icon: 'edit', onPress: () => setEditing(f.id) },
+                  // The way out of a repeating one: "Done" only moves it to its next time.
+                  {
+                    title: 'Delete',
+                    icon: 'delete',
+                    danger: true,
+                    onPress: () =>
+                      confirm(t('Delete {name}?', { name: f.title }), 'This can’t be undone.', () =>
+                        deleteFollowup(f.id),
+                      ),
+                  },
                 ]}
               />
             </View>
@@ -191,11 +208,14 @@ function Editor({ f, onDone }: { f: Followup; onDone: () => void }) {
   const [when, setWhen] = useState(f.whenText);
   const parsed = when.trim() ? parseWhen(when, new Date()) : null;
   const unchanged = when === f.whenText;
-  const preview = unchanged
-    ? formatDueShown(f, new Date())
-    : parsed
-      ? formatDueShown({ dueAt: parsed.at, allDay: parsed.allDay }, new Date())
-      : '';
+  // The words as written now say whether it repeats: a repeat taken out of them ends.
+  const again = parsed ? parseReminderRequest(`remind me to x ${when}`, new Date()) : null;
+  const next = unchanged
+    ? f
+    : again?.repeat
+      ? { dueAt: again.dueAt, allDay: again.allDay, repeat: again.repeat }
+      : { dueAt: parsed?.at ?? null, allDay: parsed?.allDay ?? false, repeat: null };
+  const preview = dueShown(next);
 
   const save = async () => {
     if (!title.trim()) return;
@@ -203,7 +223,7 @@ function Editor({ f, onDone }: { f: Followup; onDone: () => void }) {
       title: title.trim(),
       kind,
       whenText: when.trim(),
-      ...(unchanged ? {} : { dueAt: parsed?.at ?? null, allDay: parsed?.allDay ?? false }),
+      ...(unchanged ? {} : { dueAt: next.dueAt, allDay: next.allDay, repeat: next.repeat }),
     });
     onDone();
   };

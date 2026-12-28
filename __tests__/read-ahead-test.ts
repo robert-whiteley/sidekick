@@ -50,6 +50,8 @@ const NOT_READ_AHEAD: Record<string, string> = {
   HALF_SYSTEM: 'a long input read in halves: each half is far longer than the prompt',
   // Not kept yet: read afresh at each use, on paths with work of their own in front of the person
   // (a photo, a file, a call, a search of memory). To be kept when one shows up in a phone's log.
+  CALENDAR_ENTRY_SYSTEM:
+    'only when a calendar deletion may also mean a saved fact; gave its place to PRODUCT_SYSTEM',
   CALL_SYSTEM: 'a call’s voice: asked while the call is set up',
   DOC_SYSTEM: 'saving a document: after the text is written',
   LOOK_BACK_SYSTEM: 'only for a request about a photo taken earlier',
@@ -59,6 +61,23 @@ const NOT_READ_AHEAD: Record<string, string> = {
   PLAN_SYSTEM: 'a wide search of memory, with progress shown',
   RECEIPT_SYSTEM: 'reading a receipt photo',
   SET_PHOTOS_SYSTEM: 'a set of photos shared from another app',
+};
+
+/**
+ * Taken out of the list for room (KvPersist.kt MAX_SIDE_BYTES), each for a request few people make
+ * often and none a safety check. Read when first needed, then kept on disk like the listed ones.
+ */
+const FOR_ROOM: Record<string, string> = {
+  CALLER_SYSTEM: 'only after a pick few requests go to (CALLER_STRAYS)',
+  PAST_SYSTEM: 'only after that one says yes',
+  DROP_REMINDER_SYSTEM: 'only for a request that names a reminder on the list',
+  EVERY_DAY_SYSTEM: 'only for a calendar event on a weekday named in words no reader here reads',
+  HABIT_SYSTEM: 'only for a weekday named with no clear word for a repeat',
+  OFFLINE_SYSTEM: 'only for a request with the app’s word for going online',
+  REPEAT_END_SYSTEM: 'only for a repeat with words left over that may say when it ends',
+  STRAY_SYSTEM: 'only for a clear or delete that names nothing',
+  OWN_NAME_SYSTEM: 'only for a forecast of a place the offline list does not have by that name',
+  ENGLISH_SYSTEM: 'only for notifications of an app by a name the phone does not show it under',
 };
 
 type Ask = { name: string; at: string; kept: boolean };
@@ -87,7 +106,11 @@ describe('every fixed prompt of a side pass is read ahead, or says why not', () 
 
   it('a prompt asked with `system:` is in the list, read at the start, or an exception', () => {
     const cold = asks.filter(
-      (a) => !listed.has(a.name) && !AT_START.has(a.name) && !(a.name in NOT_READ_AHEAD),
+      (a) =>
+        !listed.has(a.name) &&
+        !AT_START.has(a.name) &&
+        !(a.name in NOT_READ_AHEAD) &&
+        !(a.name in FOR_ROOM),
     );
     expect(cold.map((a) => `${a.name} (${a.at}): add it to CHECK_PROMPTS in decide.ts`)).toEqual(
       [],
@@ -99,11 +122,11 @@ describe('every fixed prompt of a side pass is read ahead, or says why not', () 
     expect(afresh.map((a) => `${a.name} (${a.at}): ask it with diskSystem: true`)).toEqual([]);
   });
 
-  it('the prompts the tools keep on disk for their cards are in the list too', () => {
+  it('the prompts the tools keep on disk for their cards are in the list too, or say why not', () => {
     const kept = /diskSystem:\s*\n?([\s\S]*?),\n\s*\}\)/.exec(source('engine/tools.ts'))![1];
     const names = [...kept.matchAll(/system === ([A-Z_]+_SYSTEM)\b/g)].map((m) => m[1]);
     expect(names.length).toBeGreaterThan(3);
-    expect(names.filter((n) => !listed.has(n))).toEqual([]);
+    expect(names.filter((n) => !listed.has(n) && !(n in FOR_ROOM))).toEqual([]);
   });
 
   it('the phone has room for the saved state of every one, and a dozen tools’ beside them', () => {
@@ -130,6 +153,15 @@ describe('every fixed prompt of a side pass is read ahead, or says why not', () 
     const all = [...fixed, ...tools];
     expect(all.length).toBeLessThanOrEqual(maxFiles);
     expect(all.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(maxBytes);
+  });
+
+  it('one taken out for room is still kept on disk once read, and still asked', () => {
+    const src = files.map((f) => readFileSync(f, 'utf8')).join('\n');
+    for (const n of Object.keys(FOR_ROOM)) {
+      expect(listed.has(n)).toBe(false);
+      expect(src).toContain(`export const ${n} =`);
+      expect(asks.filter((a) => a.name === n && !a.kept)).toEqual([]);
+    }
   });
 
   it('no exception is also listed, and every exception still exists', () => {

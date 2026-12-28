@@ -587,6 +587,9 @@ async function runTask(id: string): Promise<void> {
                 if ((h.approvals?.() ?? 0) <= approvalsThen || !h.waitingOnTap?.()) return;
                 released = true;
                 active.delete(run);
+                // Its card is up: what the chat asks from here is not this task's, and its cards
+                // do not carry the task's name (Pixel 5, 22 Dec: a routine's card did).
+                setTaskContext(null);
                 stepEnd();
                 console.log(`[task] step ${input.n} waits for a tap: the next steps go on`);
                 input.parked?.();

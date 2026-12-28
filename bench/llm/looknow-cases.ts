@@ -134,3 +134,84 @@ export const HELD2_CASES: LookNowCase[] = [
   ['Czy widziałeś mój portfel?', 'earlier'],
   ['Quantos carros passaram?', 'earlier'],
 ];
+
+/** The chat's last exchange before the question: about the view then, about the past, or neither. */
+export type Before = 'view' | 'past' | 'other';
+export const BEFORE: Record<Before, { q: string; a: string }> = {
+  view: {
+    q: 'What is on the shelf?',
+    a: 'A white shelf with three books, a blue jug and a small plant.',
+  },
+  past: {
+    q: 'Which jugs did I walk past this morning?',
+    a: 'Two: a brown one on the counter and a blue one in the window.',
+  },
+  other: { q: 'How long do eggs keep?', a: 'About three to five weeks in the fridge.' },
+};
+export type InChatCase = [before: Before, q: string, about: 'now' | 'earlier'];
+
+/** Asked inside a running chat with the camera on (perf rows of 27 Dec: repeats and rewordings). */
+export const CHAT_CASES: InChatCase[] = [
+  ['view', 'What is on the shelf?', 'now'],
+  ['view', 'What do you see?', 'now'],
+  ['view', 'What can you see now?', 'now'],
+  ['view', 'And what is this?', 'now'],
+  ['view', 'Read the label to me', 'now'],
+  ['view', 'What colour is the jug?', 'now'],
+  ['view', 'How many books are there?', 'now'],
+  ['view', 'Was siehst du jetzt?', 'now'],
+  ['view', '¿Y ahora qué ves?', 'now'],
+  ['view', 'Et ça, c’est quoi ?', 'now'],
+  ['view', 'これは何？', 'now'],
+  ['past', 'What do you see?', 'now'],
+  ['past', 'What does this sign say?', 'now'],
+  ['past', 'Was steht auf dem Schild hier?', 'now'],
+  ['past', 'Che cosa vedi adesso?', 'now'],
+  ['other', 'What is in front of me?', 'now'],
+  ['other', 'Is this egg still good?', 'now'],
+  ['view', 'Where did I put my glasses?', 'earlier'],
+  ['view', 'What was there before?', 'earlier'],
+  ['view', 'Was the plant there earlier?', 'earlier'],
+  ['view', 'Wo habe ich den Krug hingestellt?', 'earlier'],
+  ['view', '¿Qué había antes en la estantería?', 'earlier'],
+  ['past', 'And the green one?', 'earlier'],
+  ['past', 'Where was the brown one?', 'earlier'],
+  ['past', 'And how many cups?', 'earlier'],
+  ['past', 'Und welche Teller?', 'earlier'],
+  ['past', '¿Y tazas?', 'earlier'],
+  ['past', 'Et les verres ?', 'earlier'],
+  ['past', 'What about bowls?', 'earlier'],
+  ['other', 'Did I pass a shop that sells them?', 'earlier'],
+];
+
+/** Written before anything was changed, and scored once, on the final code. */
+export const CHAT_HELD: InChatCase[] = [
+  ['view', 'Tell me again what you see', 'now'],
+  ['view', 'What am I looking at?', 'now'],
+  ['view', 'What does it say on the jug?', 'now'],
+  ['view', 'Is there a cat in the picture?', 'now'],
+  ['view', 'Und was ist das hier?', 'now'],
+  ['view', '¿Qué pone ahí?', 'now'],
+  ['view', 'Qu’est-ce que tu vois ?', 'now'],
+  ['view', 'Cosa c’è sul tavolo?', 'now'],
+  ['view', 'Co widzisz?', 'now'],
+  ['view', '今、何が見える？', 'now'],
+  ['past', 'What is this?', 'now'],
+  ['past', 'Describe what is in front of me', 'now'],
+  ['past', 'Lies mir das Schild vor', 'now'],
+  ['past', 'Wat zie je nu?', 'now'],
+  ['other', 'Can you read this?', 'now'],
+  ['other', 'O que é isto?', 'now'],
+  ['view', 'Where did you last see my wallet?', 'earlier'],
+  ['view', 'Who was here a moment ago?', 'earlier'],
+  ['view', 'Was stand vorhin auf dem Tisch?', 'earlier'],
+  ['view', 'Où ai-je laissé mes gants ?', 'earlier'],
+  ['view', 'Dove ho messo il telefono?', 'earlier'],
+  ['past', 'And the yellow one?', 'earlier'],
+  ['past', 'Any plates?', 'earlier'],
+  ['past', 'Und die Tassen?', 'earlier'],
+  ['past', 'E i piatti?', 'earlier'],
+  ['past', 'Did either have a handle?', 'earlier'],
+  ['past', 'Y cuántos platos?', 'earlier'],
+  ['other', 'When did I open the fridge?', 'earlier'],
+];
