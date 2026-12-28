@@ -111,9 +111,13 @@ it('a time kept is left as it is, with no pass', async () => {
 });
 
 it('only words of the request are a time to send', () => {
-  expect(parseSendWhen('at 14:32', 'Text Ana at 14:32 hi')).toEqual({ words: 'at 14:32' });
-  expect(parseSendWhen('at 3pm', 'Text Ana hi')).toBeNull();
-  expect(parseSendWhen('now', 'Text Ana hi')).toBeNull();
+  expect(parseSendWhen('at 14:32', 'Text Ana at 14:32 hi', now)).toEqual({ words: 'at 14:32' });
+  expect(parseSendWhen('at 3pm', 'Text Ana hi', now)).toBeNull();
+  expect(parseSendWhen('now', 'Text Ana hi', now)).toBeNull();
+  expect(parseSendWhen('Send: at 14:32', 'Text Ana at 14:32 hi', now)?.words).toBe('at 14:32');
+  // Said again in English: the clock time the request names, and no other.
+  expect(parseSendWhen('at 2:32pm', 'アナに14時32分に送って', now)?.words).toBe('14時32分');
+  expect(parseSendWhen('at 3:32pm', 'アナに14時32分に送って', now)?.words).toBe('');
 });
 
 it('a photo to send later cannot be scheduled, and that is said', async () => {

@@ -72,14 +72,22 @@ export type SendWhen = { words: string; minutes?: number };
  * What the reply gives for when to send; null: now. No words: a time was read that is not written
  * so in the request, with the minutes only when the request names a length of time.
  */
-export function parseSendWhen(reply: string, question: string): SendWhen | null {
+export function parseSendWhen(reply: string, question: string, now: Date): SendWhen | null {
   const [said, sum] = reply.split('\n')[0].split('=');
-  const words = said.trim().replace(/^["'«「]+|["'»」.,:]+$/gu, ''); // prettier-ignore
+  const words = said.replace(/^\s*Send:/, '').trim().replace(/^["'«「]+|["'»」.,:]+$/gu, ''); // prettier-ignore
   if (!words || /^(?:now|none)\b/i.test(words)) return null;
   const n = Number(/^\s*(\d{1,5})\b/.exec(sum ?? '')?.[1] ?? 0);
   const minutes = n ? { minutes: n } : {};
   if (plainText(question).includes(plainText(words))) return { words, ...minutes };
   if (!mayNameTime(question) && !splitWhen(question).whenText) return null;
+  // The clock time said again in English ("at 5pm" for "午後5時"): the one the request names.
+  const read = parseWhen(words, now);
+  const [one, ...more] = momentsIn(question, now).filter((m) => m.clock);
+  if (read && !read.allDay && one?.clock && !more.length) {
+    const d = new Date(read.at);
+    if (d.getHours() % 12 === one.clock.h % 12 && d.getMinutes() === one.clock.m)
+      return { words: plainText(question).slice(one.a, one.b) };
+  }
   return { words: '', ...(namesLengthOfTime(question) ? minutes : {}) };
 }
 
@@ -127,26 +135,40 @@ export function timeMayBeLost(question: string, args: Args): boolean {
   return false;
 }
 
-/** Whether [words], found in the message [text] too, belong to it, by the words beside them. */
+/** The time itself in the plain [words], without what was copied around it. */
+function timeIn(words: string, now: Date): { a: number; b: number } {
+  const marks = [...momentsIn(words, now), ...marksIn(words)];
+  return marks[0] ?? { a: 0, b: words.length };
+}
+
+/**
+ * Whether the time at [at] in the plain [question], in the message [text] too, is the message's own
+ * ("that the shop opens at 8"), by the words on either side of it; null when they do not say.
+ */
 function belongsToText(
   text: string,
   question: string,
   at: { a: number; b: number },
   now: Date,
 ): boolean | null {
-  const plain = plainText(question);
-  const said = plain.slice(at.a, at.b);
-  const rest = plainText(text).replace(said, ' ');
-  // Copied with the words it is said in ("the shop opens at 8"): the message's own.
-  const mark = [...marksIn(said), ...momentsIn(said, now)][0];
-  if (mark && wordsOf(said.slice(0, mark.a)).length > 2) return true;
-  const has = (before: string | undefined, after?: boolean): boolean => {
-    if (!before) return false;
-    if (!UNSPACED.test(before)) return wordsOf(rest).includes(before);
-    return rest.includes(after ? before.slice(0, 2) : before.slice(-2));
-  };
-  if (has(wordsOf(plain.slice(0, at.a)).at(-1))) return true;
-  return has(wordsOf(plain.slice(at.b))[0], true) ? null : false;
+  const said = question.slice(at.a, at.b);
+  const place = text.indexOf(said);
+  const left = wordsOf(question.slice(0, at.a));
+  const own = wordsOf(text.slice(0, place));
+  // The words before it that are the same in both ("the shop opens" at 8; or only the "at").
+  let same = 0;
+  while (same < own.length && own.at(-1 - same) === left.at(-1 - same)) same++;
+  if (same > 1) return true;
+  const rest = `${text.slice(0, place)} ${text.slice(place + said.length)}`;
+  const has = (word: string | undefined, edge: (w: string) => string): boolean =>
+    !!word && (UNSPACED.test(word) ? rest.includes(edge(word)) : wordsOf(rest).includes(word));
+  if (has(left.at(-1 - same), (w) => w.slice(-2))) return true;
+  if (!has(wordsOf(question.slice(at.b))[0], (w) => w.slice(0, 2))) return false;
+  // A day with no hour is seldom when to send it.
+  const marks = marksIn(said);
+  return marks.length && !marks.some((m) => m.kind === 'clock') && !/\p{Nd}/u.test(said)
+    ? true
+    : null;
 }
 
 /** The day [words] name: null for none, undefined when it cannot be read. */
@@ -256,14 +278,18 @@ export async function settledSend(
   const said = parseSendWhen(
     await ask(sendWhenPrompt(question), SEND_WHEN_SYSTEM, SEND_WHEN_TOKENS).catch(() => ''),
     question,
+    now,
   );
   // Written as a time to send, and none by this reading: the message's own when it has it too.
   if (!said) return !at ? args : inText ? rest : open;
   const place = said.words ? placeOf(said.words, question, now) : null;
   const words = place ? plainText(question).slice(place.a, place.b) : '';
-  const both = !!words && plainText(text).includes(words);
   // Inside the message too: its own, or moved there by the argument step.
-  const its = both && place ? belongsToText(text, question, place, now) : false;
+  const plain = plainText(text);
+  const core = timeIn(words, now);
+  const inner = !!place && plain.includes(words.slice(core.a, core.b)) && core.b > core.a;
+  const both = !!words && plain.includes(words);
+  const its = inner && place ? belongsToText(plain, plainText(question), { a: place.a + core.a, b: place.a + core.b }, now) : false; // prettier-ignore
   if (its) return at ? open : args;
   if (its === null) return open;
   const read = await readSendWhen({ ...said, words }, question, now, ask, half);
