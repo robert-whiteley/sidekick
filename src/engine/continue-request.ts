@@ -27,6 +27,7 @@
  * Tested in __tests__/continue-request-test.ts.
  */
 import { actionable, APPROVE_ARM_MS, APPROVE_EXPIRES_MS, dismissLabel, notices } from './notices';
+import { lastOffer } from './offered';
 import { pendingRequests } from './pending-request';
 import { taskTagged } from './task-context';
 
@@ -93,6 +94,8 @@ type Confirm = {
   question: string | null;
   /** When it was posted. */
   at: number;
+  /** Where it stands in the chat's order of things to answer (offered.ts). */
+  place: number;
   /** What the tap does; resolves once it is done. */
   tap: () => Promise<void>;
 };
@@ -234,6 +237,7 @@ export function continueAfter(c: Continue, now = Date.now()): boolean {
       label: c.label,
       question: running?.question ?? null,
       at: now,
+      place: 0,
       tap,
     });
   notices.post(
@@ -248,6 +252,8 @@ export function continueAfter(c: Continue, now = Date.now()): boolean {
     },
     () => void tap(),
   );
+  const posted = confirms.get(key);
+  if (posted) posted.place = lastOffer();
   return will;
 }
 
@@ -263,7 +269,9 @@ export function waitingCard(
     const n = notices.all.find((x) => x.key === k);
     if (!n || (n.expiresAt !== undefined && now >= n.expiresAt)) confirms.delete(k);
   }
-  const c = [...confirms.values()].at(-1);
+  // A draft, card or question shown after it takes the yes: the card then waits for its tap.
+  const latest = [...confirms.values()].at(-1);
+  const c = latest && latest.place >= lastOffer() ? latest : undefined;
   const n = c && notices.all.find((x) => x.key === c.key);
   return c && n
     ? { text: c.text, question: c.question, yes: c.label, no: dismissLabel(n), at: c.at }

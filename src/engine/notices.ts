@@ -8,6 +8,7 @@
  * Pure state + listeners; the chat screen renders them. Tested.
  */
 
+import { noteOffer } from '@/engine/offered';
 import type { ApprovalRequest } from './approval-logic';
 import type { ChatMedia } from '@/features/media/answer-media';
 
@@ -106,6 +107,14 @@ export class Notices {
       this.lastDecision.set(n.key, { at, severity: sev });
     }
     if (onAction) this.handlers.set(n.key, onAction);
+    // A new card of the chat's own: a yes in words no longer means anything older (offered.ts).
+    if (
+      n.kind === 'decision' &&
+      !n.app &&
+      !n.draft &&
+      !this.items.some((x) => x.key === n.key && !x.draft)
+    )
+      noteOffer();
     const replaced = (x: Notice) => x.key === n.key || (!!n.group && x.group === n.group);
     this.items = [...this.items.filter((x) => !replaced(x)), { ...n, at }];
     if (n.fadeMs) {
