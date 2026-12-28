@@ -21,6 +21,8 @@ now. Both came back on main with no emulator, by chance from seed to seed.
 - Also found: Polish "o piątej" and "o czwartej" (at five, at four) were read as Friday and Thursday; two
   readings of a half that name different hours were set all the same; "Friday at ten to six", copied as
   "Friday at ten", went at ten.
+- "Quarter to six" filled as 6:30 was asked for its time (emulator row al-6, 0 of 3; by seed on main too):
+  minutes the parts and the third reading agree on now replace such a half.
 
 Local CPU, the same rows on main ad3253a0 and here, four seeds together:
 
