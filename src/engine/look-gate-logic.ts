@@ -82,8 +82,8 @@ export const parseSight = (reply: string): boolean => /^\W*A\b/.test(reply.norma
 
 /**
  * A clear B of SEEN_SYSTEM: the answer is general knowledge, the same for everybody. Such a message
- * tells the assistant to do nothing, so decide.ts does not ask it that again (act-logic.ts). None of
- * 102 made-up requests to forget, delete or change something was read as B (docs/BENCH.md).
+ * tells the assistant to do nothing, so decide.ts does not ask it that again (act-logic.ts). Of 702
+ * readings of made-up requests to forget, delete or change something 5 were B (docs/BENCH.md).
  */
 export const parseGeneral = (reply: string): boolean => /^\W*B\b/.test(reply.normalize('NFKC'));
 

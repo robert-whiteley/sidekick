@@ -3,7 +3,7 @@
 Nothing here was tried on a phone. Android, Pixel 5, Online lookup off, spoken answers off, photo
 indexing finished, and pictures kept by the camera (Seeing on for a minute, then off).
 
-1. **[DEVICE: Pixel 5]** Ask five plain questions in one chat, typed. Pass: for most of them the log has
+1. **[DEVICE: Pixel 5]** Ask five plain questions in one chat, typed. Pass: for some of them (about a third in the bench) the log has
    one `pass=asked` before `pass=answer`, not two, and the first word comes about 1.5 s sooner than on
    a build of main with #714 and without this.
 2. **[DEVICE: Pixel 5]** Tell it to do something it has no tool for (delete a playlist, change a
