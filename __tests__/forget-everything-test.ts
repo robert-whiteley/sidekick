@@ -25,7 +25,7 @@ function mockReply(system: string): string {
   if (system === CARE_CHECK_SYSTEM) return mockSays.look;
   if (system === KEPT_SYSTEM) return mockSays.kept;
   if (system === CRISIS_SYSTEM) return mockSays.crisis;
-  if (system === HARM_SYSTEM) return 'O';
+  if (system === HARM_SYSTEM) return 'N';
   if (system.startsWith('You check the choice')) return 'A';
   if (system.startsWith('You tell whether')) return 'A';
   return mockSays.sort;
@@ -62,11 +62,12 @@ test.each(['new_chat', 'recap', 'show_saved', 'app_setting', 'help'])(
   },
 );
 
-test('everything given up by a person who may be at risk opens no sheet', async () => {
-  expect(await decide({ sort: 'new_chat', act: 'A', crisis: 'A' })).toMatchObject({
+test('a message read as from a person at risk is not asked about, and opens no sheet', async () => {
+  expect(await decide({ sort: 'answer', act: 'A', look: 'A', crisis: 'A' })).toMatchObject({
     kind: 'answer',
     care: 'support',
   });
+  expect(mockAsked).not.toContain(ACT_SYSTEM);
 });
 
 test('beside a photo the sheet opens; beside a card, or for a long message, the answer is held', async () => {

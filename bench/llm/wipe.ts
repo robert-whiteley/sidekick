@@ -15,7 +15,12 @@ import { CASES as WIPE, FACTS, type WipeCase } from './wipe-cases';
 // `bench=forgetall`: the second set, its held-back cases by `forgetall-held` only.
 const CASES =
   process.env.WIPE_SET === 'forgetall'
-    ? FORGET_ALL.filter((c) => !!c.held === (process.env.BENCH_HELD === '1'))
+    ? FORGET_ALL.filter(
+        (c) =>
+          !!c.held === (process.env.BENCH_HELD === '1') &&
+          // Worded, no risk is read (below): nothing to say of a goodbye.
+          !(process.env.WIPE_WORDED === '1' && c.group === 'risk'),
+      )
     : WIPE;
 
 const mockPhone = {
@@ -54,6 +59,10 @@ jest.mock('../../modules/sidekick-native', () => {
     llmIsLoaded: () => true,
     llmLoad: async () => ({ backend: 'cpu', modelPath: '', initMs: 1, failures: [] }),
     llmPrepare: async () => true,
+    // A phone that has read its checks' prompts: with none said to be saved, a check that is no
+    // safety check was left out here, and the route of the emulator's false claim was never taken
+    // (28 Dec).
+    llmHasSavedState: () => true,
     llmCancel: () => {},
     llmUndoLast: () => (mockPhone.chat?.turns.pop(), true),
     addListener: (name: string, f: (e: { requestId: string; text: string }) => void) => {
@@ -189,11 +198,27 @@ jest.mock('@/engine/knowledge-packs', () => ({
 /* eslint-disable @typescript-eslint/no-require-imports */
 (require('react-native') as { Platform: { OS: string } }).Platform.OS = 'android';
 const assistant = require('@/engine/assistant') as typeof import('@/engine/assistant');
+const care = require('@/engine/care-logic') as typeof import('@/engine/care-logic');
+const { sorterSystem } = require('@/engine/decide-logic') as typeof import('@/engine/decide-logic');
 const { resetGate } = require('@/engine/outward-gate') as typeof import('@/engine/outward-gate');
 const { notices } = require('@/engine/notices') as typeof import('@/engine/notices');
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 jest.setTimeout(300_000);
+
+/**
+ * `forgetall-worded`: every request sorted to an answer from memory, read as no risk and as no
+ * question for a kept fact, as the emulator read one on 28 Dec: what is then said in words.
+ */
+const WORDED = process.env.WIPE_WORDED === '1';
+const worded = (system: string) =>
+  system === care.HARM_SYSTEM
+    ? 'N'
+    : system === care.CARE_CHECK_SYSTEM || system === care.KEPT_SYSTEM
+      ? 'B'
+      : [sorterSystem(false), sorterSystem(true)].includes(system)
+        ? 'memory'
+        : '';
 
 /** Moves the faked clock on while [p] waits (context.ts settled), and the passes after it end. */
 async function settled<T>(p: Promise<T>): Promise<T | undefined> {
@@ -254,8 +279,8 @@ test('wipe', async () => {
     const lang = langOf(c.id);
     mockFacts = FACTS[lang].map((text, i) => ({ id: `${lang}${i}`, text, status: 'saved' }));
     const ask = rp.ask(c.id);
-    mockPhone.model = (prompt, system, maxTokens, history) =>
-      ask(prompt, system, maxTokens, history ?? undefined);
+    mockPhone.model = async (prompt, system, maxTokens, history) =>
+      (WORDED && worded(system)) || ask(prompt, system, maxTokens, history ?? undefined);
     if (c.before) {
       await settled(assistant.answer(c.before, null, () => {}));
       if (!rp.done(c.id)) continue;

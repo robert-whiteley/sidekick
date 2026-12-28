@@ -3260,18 +3260,9 @@ export async function decideRequest(
         (lastNames || FORGET_PICKS.has(r.decision.tool))))
   ) {
     const act = await actOf(question, aboutOther ? undefined : opts.previous, side);
-    const all = act === 'all' && !holdOnly && now.some((t) => t.name === 'app_setting');
-    // Everything given up may be the person giving up: an answer in words has been read for that
-    // above, a picked tool has not (the same two readings as for a reminder to go, below).
-    if (
-      all &&
-      r.decision.kind === 'do' &&
-      ((await crisisTold(question, side).catch(() => null)) !== false ||
-        ((await lookChecked()) === 'support' && (await harmOnce()) !== 'other'))
-    ) {
-      r.decision = { kind: 'answer', care: 'support' };
-      r.reply = `${r.reply} > support`;
-    } else if (all) {
+    // A person at risk has been read for by then: the harm check before every request, the look for
+    // an answer in words above, and for a picked tool in the check beside it (confirm).
+    if (act === 'all' && !holdOnly && now.some((t) => t.name === 'app_setting')) {
       r.decision = { kind: 'do', tool: 'app_setting', args: { ...DELETE_ALL_ARGS } };
       r.reply = `${r.reply} > act: all`;
     } else if (
