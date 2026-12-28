@@ -94,6 +94,8 @@ jobs:
           raw = [b for b in re.split(r'[,\s]+', os.environ['BENCH'].strip()) if b]
           # The day a request is for, on its card (bench/llm/saiddays.ts): away from the lines every new bench edits.
           parts['saiddays'] = 1
+          # An event moved to the day the request names, on its card (bench/llm/movedate.ts).
+          parts['movedate'] = 1
           # A message with a time to send (bench/llm/sendlater.ts).
           parts['sendlater'] = 1
           # Questions about time nobody needs: "in 20 minutes", and a plain message (bench/llm/asktime.ts).
