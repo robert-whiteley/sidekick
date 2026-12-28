@@ -12,7 +12,7 @@
  * question and is sorted as usual. One question at a time, answered once, in memory only.
  * Tested in __tests__/asked-back-test.ts. Wired in assistant.ts.
  */
-import { readUntil } from '@/memory/followup-logic';
+import { parseWhen, readUntil } from '@/memory/followup-logic';
 import { marksIn, plainText } from '@/memory/moment-words';
 import {
   ALARM_CANT_REPEAT_SO,
@@ -30,6 +30,7 @@ import {
   ASK_WHERE,
   ASK_WHERE_TO,
   ASK_WHICH,
+  ASK_SEND_WHEN,
   ASK_WHO,
   askEventTime,
   CANT_REPEAT_SO,
@@ -73,6 +74,8 @@ export function askedField(tool: string, ask: string): string | null {
     case ASK_WHO:
     case ASK_WHO_GETS:
       return WHO_ARGS[tool] ?? null;
+    case ASK_SEND_WHEN:
+      return tool === 'message' || tool === 'email' ? 'at' : null;
     case ASK_WHERE:
     case ASK_WHERE_TO:
       return PLACE_ARGS[tool] ?? null;
@@ -178,7 +181,12 @@ export async function finishAsked(
     return args ? { args, question: `${w.question}\n${reply}` } : null;
   }
   // A last day alone ("31 March") may be filled as the start: the reply itself is the end then.
-  const alone = w.field === 'until' && readUntil(reply, new Date()) !== null ? reply : undefined;
+  // So is a time to send at ("at half past six").
+  const alone =
+    (w.field === 'until' && readUntil(reply, new Date()) !== null) ||
+    (w.field === 'at' && parseWhen(reply, new Date()))
+      ? reply
+      : undefined;
   const value = got?.[w.field] || alone;
   if (value === undefined || value === null || STAND_IN.test(String(value).trim())) return null;
   const { [w.field]: _asked, unsure: _open, ...kept } = w.args;
@@ -186,6 +194,6 @@ export async function finishAsked(
     Object.entries(kept).filter(([, v]) => v !== undefined && v !== null && v !== ''),
   );
   // The end is all a reply to that question gives: never a new start.
-  const more = w.field === 'until' ? {} : got;
+  const { unsure: _again, ...more } = (w.field === 'until' ? null : got) ?? {};
   return { args: { ...more, ...said, [w.field]: value }, question: `${w.question}\n${reply}` };
 }

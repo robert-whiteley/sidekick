@@ -160,4 +160,8 @@ test('a question gives only the newest few notes their vector first', async () =
   expect(mockCalls[0]).toEqual({ kind: 'text', n: 4 });
   // Then its own words.
   expect(mockCalls.slice(1)).toEqual([{ kind: 'text', n: 1 }]);
+  // One that needs no note, and takes along only what surely matches, waits for none.
+  mockCalls.length = 0;
+  await searchMemory('who was the first king', 2, new Date(), { sure: true }).catch(() => []);
+  expect(mockCalls).toEqual([{ kind: 'text', n: 1 }]);
 });

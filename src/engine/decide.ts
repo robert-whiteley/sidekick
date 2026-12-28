@@ -231,7 +231,7 @@ import {
   PLACE_KIND_SYSTEM,
   QUERY_JOB_SYSTEM,
   QUERY_WHO_SYSTEM,
-  QUERY_MEANT_SYSTEM,
+  OTHERS_NOTE_SYSTEM,
   privateHomePrompt,
   SEARCH_TOOLS,
   STILL_DECLINED_SYSTEM,
@@ -266,6 +266,7 @@ import {
   verdictPrompt,
 } from './premise-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
+import { SEND_WHEN_SYSTEM } from './send-when';
 import { REPEAT_PARTS_SYSTEM, SPACING_SYSTEM } from './repeat-parts-logic';
 import { consentAgreed } from '@/memory/consent';
 import { SAID_DAY_SYSTEM } from './said-day';
@@ -273,7 +274,7 @@ import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { PLACE_NAME_SYSTEM } from './location-logic';
 import { TOOL_RISK } from './approval-logic';
 import { CLOSED_SYSTEM } from './closed-card';
-import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
+import { FREE_SYSTEM } from './free-ask-logic';
 import {
   parseTimeSetting,
   TIME_PULLED,
@@ -331,7 +332,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   PLACE_KIND_SYSTEM,
   QUERY_WHO_SYSTEM,
   QUERY_JOB_SYSTEM,
-  QUERY_MEANT_SYSTEM,
+  // Whose a kept code is, before it is read out.
+  OTHERS_NOTE_SYSTEM,
   // Asked before every answer in words: it says whether the answer must be held (act-logic.ts).
   ACT_SYSTEM,
   // Beside every card.
@@ -393,6 +395,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   CLAIM_WORDS_SYSTEM,
   // The things of a list add, on the way to its card (tools.ts).
   THINGS_SYSTEM,
+  // When a message is to go, when its call may have left that out (tools.ts).
+  SEND_WHEN_SYSTEM,
   // A request in several parts (multi.ts).
   SPLIT_SYSTEM,
   NOTIFIED_SYSTEM,
@@ -412,7 +416,6 @@ export const CHECK_PROMPTS: readonly string[] = [
   SEEN_OWN_SYSTEM,
   // The calendar asked for events: free time or what is on (fill-call.ts, through tools.ts).
   FREE_SYSTEM,
-  PART_SYSTEM,
   TIME_SETTING_SYSTEM,
   // The message after a card that has just gone (assistant.ts).
   CLOSED_SYSTEM,
@@ -832,7 +835,7 @@ export async function privateHome(question: string, before?: string, ask: SideAs
 }
 
 /** Whose detail it asks for: another person's, the sender's own, or neither (OWN_DETAIL_SYSTEM). */
-async function ownDetail(question: string, ask: SideAsk = direct) {
+export async function ownDetail(question: string, ask: SideAsk = direct) {
   const { text } = await ask(ownDetailPrompt(question), {
     system: OWN_DETAIL_SYSTEM,
     pass: 'look',
@@ -1756,9 +1759,16 @@ export async function decideRequest(
     }
   }
   // The other way round: the camera has kept pictures and the request went elsewhere. The model
-  // says whether the answer is in them (look-gate-logic.ts).
+  // says whether the answer is in them (look-gate-logic.ts). Not in front of a plain answer (or a
+  // lookup answered on the phone): it was one more pass, about 1.5 s, before the first word of every
+  // ordinary question once a picture was kept (Pixel 5, 27 Dec). It is read behind that answer
+  // instead, which is put right when it says it cannot see (assistant.ts, sight-claim.ts).
+  const plainPick =
+    (r.decision.kind === 'answer' && !r.decision.memory) ||
+    (r.decision.kind === 'lookup' && !!opts.offline);
   if (
     opts.device?.seen &&
+    !plainPick &&
     !sight &&
     !r.several &&
     !about &&

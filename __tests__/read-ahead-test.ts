@@ -76,6 +76,7 @@ const FOR_ROOM: Record<string, string> = {
   OFFLINE_SYSTEM: 'only for a request with the app’s word for going online',
   REPEAT_END_SYSTEM: 'only for a repeat with words left over that may say when it ends',
   STRAY_SYSTEM: 'only for a clear or delete that names nothing',
+  PART_SYSTEM: 'only for a question about free time that names no hours',
   OWN_NAME_SYSTEM: 'only for a forecast of a place the offline list does not have by that name',
   ENGLISH_SYSTEM: 'only for notifications of an app by a name the phone does not show it under',
 };

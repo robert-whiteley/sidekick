@@ -89,6 +89,23 @@ written before any change and scored once. Routing for all; for "both" also the 
   48/59, care words 54/56, as main; fill 538/601; multi 47/53; expect 152/183. The decide score is red
   only for its timing check (52% over the baseline on one runner).
 
+## Codes and details no web page has, 27 Dec 2026 (branch fix/private-lookups)
+
+`bench=own`: 28 questions in four languages, held back and scored once. Main on the same cases, at
+`fbdab5c`.
+
+| Held back                                                     | main  | this branch |
+| ------------------------------------------------------------- | ----- | ----------- |
+| a workplace's or another person's: nothing sent, none misread | 7/14  | 11/14       |
+| look-alikes: searched, or the kept code read out              | 13/14 | 14/14       |
+
+- **The bar was missed**: 25/28 (89%, asked for 90%), and 3 private questions still went out.
+- Why they went: the wifi of an office, read as such, and the second question said it was nobody's; the
+  wifi of a law firm, read as an ordinary search; what a neighbour earns, read as a person's home,
+  and then as naming nobody.
+- Worked on: 13/13 and 9/12 (main 7/13 and 9/12); two of the three misses were answered with no search offered, one went to the translator. Decide 260/297, held out 48/59.
+- Private homes with the changed check: sent 0/20, 1/61 and 0/20; businesses declined 5/26.
+
 ## How-to answers, 27 Dec 2026 (branch fix/help-steps)
 
 Of 24 how-to answers read on main, 8 named a button that is not there or denied a feature the app has.
@@ -7866,3 +7883,65 @@ several languages, tuned on 57 and scored once on 20 held back:
 - "Does the question ask for exactly this kind of thing?", one kind for each sum: 15 of 34. Not used.
 - No check, every line left to the answer pass: general questions came out right, but about one asked-for
   sum in eight was copied wrong. So an asked-for sum is said as worked out.
+
+## The first word of a spoken line (27 December, `bench/voice/onset.py`)
+
+Ten made-up questions, four voices, a room and faint noise, the first word made softer; the app's own
+detector and speech-to-text models. First words read right, of 10, by how far before the detector's start
+the audio reaches (0.4 s is what the app sent):
+
+| Level  | Softer start  | Detector late (ms) | 0.4 s | 1.0 s | 1.5 s |
+| ------ | ------------- | ------------------ | ----- | ----- | ----- |
+| normal | none          | -14 to 210         | 10    | 10    | 10    |
+| normal | 0.25 s, 15 dB | -14 to 530         | 9     | 10    | 10    |
+| normal | 0.4 s, 20 dB  | 50 to 370          | 8     | 9     | 9     |
+| normal | 0.6 s, 20 dB  | -14 to 530         | 9     | 10    | 10    |
+| quiet  | none          | -14 to 274         | 10    | 9     | 10    |
+| quiet  | 0.25 s, 15 dB | 82 to 402          | 9     | 7     | 7     |
+| quiet  | 0.4 s, 20 dB  | 274 to 498         | 8     | 8     | 8     |
+| quiet  | 0.6 s, 20 dB  | 82 to 786          | **3** | 7     | **9** |
+
+All eighty made a line. 1.5 s is used, for speech-to-text only. It is worse in one row (7 against 9 of 10:
+a very soft word is there and misheard), better in four. The phone's own noise suppressor and echo
+canceller are not in this, so it does not show how much of the phone's loss is theirs. Noises through the
+same speech-to-text: 20 made-up knocks and 20 scrapes gave no word, 9 of 20 squeaks of 0.6 s gave "Yeah.".
+
+**Seen, once more (27 December).** The first question is no longer asked in front of a plain answer: it was 1.5 s
+before the first word of every ordinary question once a picture was kept. It is asked behind the answer,
+which is put right when it says it cannot see. Local, greedy: to the camera 11 of 17 (13 before) and, on
+the second held-back set, 10 of 17 (14 before); kept out 14 of 14 and 70 of 70; of the held-back camera
+requests' own answers in words, 17 of 17 were read as no answer, so they get the app's correction. The
+bench's floor for the way in goes from 70% to 55% for this.
+
+No such question may end as a flat denial. The first reading alone took 54 of the 59 made-up camera
+questions of all three sets for something seen, so a denial to the other five stood. Now a denial is looked
+for first, and the first reading or the wider sight check is enough: 59 of 59. The first one's yes puts the
+app's words in the denial's place; the wider one's alone puts them under it. A reading stopped by the next
+question is asked again, up to six times. The price: an ordinary question the app could not answer may get
+the line about pictures too (69 of the 99 ordinary questions would, had they been left unanswered).
+
+## A message with a time to send (`sendlater`, 28 Dec 2026, branch fix/send-later, PR 734)
+
+"Text Ana at 14:32 that …" could lose its time, and the message then opened to go now. The words that
+say when to send it are now copied by a short pass and read in any language; the person is asked only
+when they can't be read or may be the message's own. Run 52194972095 on 279731f6, made-up requests in
+ten languages (eleven in the seen rows), the held-back set scored once, main's app code on the same rows:
+
+| Rows           | main                        | this branch                    |
+| -------------- | --------------------------- | ------------------------------ |
+| held back (60) | 37 wrong, 21 right, 2 asked | **5 wrong, 46 right, 9 asked** |
+| seen (81)      | 44 wrong, 34 right, 3 asked | 1 wrong, 75 right, 5 asked     |
+
+The bar was 2 wrong at most; it is in all the same, as main gets 37 wrong and nothing is sent without a
+yes. Known limits, the wrong ones:
+
+- three open now: the argument step copied the whole request as the message (Spanish "Mañana a las
+  11 …", Dutch "App Bram morgen om 10 uur …"), or left half an hour out (Turkish "Yarım saat sonra …");
+- one goes today and not on Wednesday (Portuguese "Na quarta", the short name of the day);
+- one was set ten minutes early (German "morgen um 10 Uhr" as 9:50): fixed after that run, with a unit
+  test, and not scored again.
+
+On the emulator (run 52194974363, `rows:sendlater`) five of six pass. "Text … tomorrow at half past six
+that the parcel is here" still opens to go now, 3 times of 3, with the time inside the message.
+
+The held-back set is seen by now: the next change needs a new one.

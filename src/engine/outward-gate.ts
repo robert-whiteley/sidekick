@@ -57,7 +57,8 @@ const KEPT = 50;
 const open = new Set<GateScope>();
 /** Requests read as harmless, for their own steps. */
 let cleared: string[] = [];
-let declined: { words: string; home: boolean; reply: boolean; risk?: boolean }[] = [];
+let declined: { words: string; home: boolean; reply: boolean; risk?: boolean; kept?: boolean }[] =
+  [];
 /** The declined request the chat may still point back at ("then search for it"), until a new chat. */
 let last: { question: string; home: boolean } | null = null;
 /** The parts of the names in declined requests. */
@@ -239,7 +240,15 @@ export function keepIn(question: string) {
   const before = last;
   barRequest(question, false);
   last = before;
+  const words = plain(question);
+  declined = declined.map((d) => (d.words === words ? { ...d, kept: true } : d));
 }
+
+/** Whether [question] asked for such a detail: told as not saved, not as declined. */
+export const isKeptIn = (question: string): boolean => {
+  const words = plain(question);
+  return declined.some((d) => d.words === words && !!d.kept);
+};
 
 /**
  * Whether anything may leave the phone now, for [words] when given (a request, its search words, a

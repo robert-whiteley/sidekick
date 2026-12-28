@@ -675,7 +675,11 @@ object VoiceStuck {
  *    those chunks are counted apart ([Ended.softMs]) and need more of them ([MIN_SOFT_MS]);
  *  - a burst never ends while the main VAD is still in speech;
  *  - one too short to be a word is kept for [keepMs]: what is said next is one line with it. It is
- *    never a line alone, and two of them need [MIN_JOINED_MS], so a click or a knock wakes nothing.
+ *    never a line alone, and two of them need [MIN_JOINED_MS], so a click or a knock wakes nothing;
+ *  - a short sure moment ([MIN_SURE_MS]) in sound that stays well over the room's ([RoomLevel]) for
+ *    [MIN_LOUD_MS] is a line whatever the score of the rest: a question said to the phone scored
+ *    speech for 96 ms of it and was dropped (phone, 27 Dec). Speech-to-text has the last word: it
+ *    gave none for 40 made-up knocks and scrapes, and a "Yeah." for 9 of 20 squeaks, all shorter.
  */
 class SpeechBurst(
   private val settleMs: Int = TurnEnd.LIMIT_MS + SETTLE_MARGIN_MS,
@@ -693,9 +697,14 @@ class SpeechBurst(
     val softMs: Int = 0,
     val joined: Boolean = false,
     val kept: Boolean = false,
+    /** Sound well over the room's in it. */
+    val loudMs: Int = 0,
   ) {
     /** Long enough to be a word, and nothing cut it: the caller makes the line. */
-    val missed: Boolean get() = !covered && !kept && (speechMs >= minMs || speechMs + softMs >= MIN_SOFT_MS)
+    val missed: Boolean
+      get() =
+        !covered && !kept &&
+          (speechMs >= minMs || speechMs + softMs >= MIN_SOFT_MS || (speechMs >= MIN_SURE_MS && loudMs >= MIN_LOUD_MS))
     val minMs: Int get() = if (joined) MIN_JOINED_MS else MIN_MISSED_MS
   }
 
@@ -703,6 +712,7 @@ class SpeechBurst(
   private var spanMs = 0
   private var speechMs = 0
   private var softMs = 0
+  private var loudMs = 0
   private var quietMs = 0
   private var covered = false
   private var joined = false
@@ -719,19 +729,20 @@ class SpeechBurst(
 
   /**
    * One chunk's speech probability; [lineCut]: the VAD (or Smart Turn) gave a line this chunk;
-   * [vadSpeech]: the main VAD is in speech.
+   * [vadSpeech]: the main VAD is in speech; [loud]: the sound is well over the room's ([RoomLevel]).
    */
-  fun feed(speechProbability: Float, lineCut: Boolean, vadSpeech: Boolean = false): Ended? {
+  fun feed(speechProbability: Float, lineCut: Boolean, vadSpeech: Boolean = false, loud: Boolean = false): Ended? {
     began = false
     if (waiting && covered) reset() // its line went out on the chunk before
     if (lineCut && (active || waiting)) covered = true
     if (active || waiting) spanMs += chunkMs
+    if (loud && active) loudMs += chunkMs
     if (!active) {
       if (speechProbability < TurnEnd.SPEECH) {
         if (!waiting) return null
         keptMs += chunkMs
         if (keptMs < keepMs || covered) return null
-        return Ended(spanMs, speechMs, covered = false, softMs, joined).also { reset() }
+        return Ended(spanMs, speechMs, covered = false, softMs, joined, loudMs = loudMs).also { reset() }
       }
       active = true
       began = true
@@ -747,11 +758,13 @@ class SpeechBurst(
         quietMs = 0
       }
       vadSpeech -> quietMs = 0
+      // Still being said, only scored low: not cut in the middle.
+      loud && !covered && speechMs >= MIN_SURE_MS && spanMs < MAX_LOUD_SPAN_MS -> quietMs = 0
       speechProbability < TurnEnd.QUIET || quietMs > 0 -> quietMs += chunkMs
       else -> softMs += chunkMs
     }
     if (quietMs < settleMs) return null
-    val ended = Ended(spanMs, speechMs, covered, softMs, joined)
+    val ended = Ended(spanMs, speechMs, covered, softMs, joined, loudMs = loudMs)
     if (covered || ended.missed || joined) {
       reset()
       return ended
@@ -768,6 +781,7 @@ class SpeechBurst(
     spanMs = 0
     speechMs = 0
     softMs = 0
+    loudMs = 0
     quietMs = 0
     keptMs = 0
     covered = false
@@ -784,8 +798,36 @@ class SpeechBurst(
     const val MIN_JOINED_MS = 192
     /** Speech begun and then scored in between (said quietly) is a line from this much of it. */
     const val MIN_SOFT_MS = 320
+    /** Two chunks scored as speech, in sound that goes on for [MIN_LOUD_MS]: a line. */
+    const val MIN_SURE_MS = 64
+    const val MIN_LOUD_MS = 800
+    /** Sound that never ends (music) does not hold a line open for longer. */
+    const val MAX_LOUD_SPAN_MS = 10_000
     /** A burst too short to be a word is kept this long: a pause after the wake word is 1-2 s. */
     const val KEEP_MS = 2000
+  }
+}
+
+/**
+ * How loud the room is, for telling sound made in front of the phone from it (pure logic, mic thread):
+ * the quietest chunk lately, forgotten slowly, so a line of a few seconds does not raise it much.
+ */
+class RoomLevel {
+  private var floor = -1f
+
+  /** Whether this chunk ([rms]) is well over the room's level. */
+  fun loud(rms: Float): Boolean {
+    if (rms <= 0f) return false
+    floor = if (floor < 0f || rms < floor) rms else floor * RISE
+    return rms >= maxOf(floor, LEAST) * OVER
+  }
+
+  companion object {
+    const val OVER = 3f
+    /** A silent room (about -70 dBFS): the noise of the microphone alone is never loud. */
+    const val LEAST = 0.0003f
+    /** A chunk of 32 ms: a third up in three seconds. */
+    const val RISE = 1.003f
   }
 }
 
@@ -1282,6 +1324,28 @@ object PreRoll {
 }
 
 /**
+ * What was heard before a line's own audio, for speech-to-text alone. A soft first word is under the
+ * detector's threshold, and it opened such lines 0.5 to 0.8 s late: with [PreRoll.MS] in front, 3 of
+ * 10 quiet questions kept their first word, with [MS] 9 (bench/voice/onset.py, 27 Dec; on the phone
+ * "Who", "What planet" and "Remind me" were lost). Quiet in front does not change the words.
+ * Never part of the line itself: how long a line is, and whose voice, is judged without it
+ * (OwnerAsk, OwnerReply.REPLY_SEC).
+ */
+object LookBack {
+  const val MS = 1500
+  /** For a line read for a wake word the spotter missed: the name and a pause may stand before it. */
+  const val WAKE_MS = 2500
+
+  /**
+   * Where it begins, for a line whose audio starts at [from]: up to [max] samples before the
+   * line's speech ([segStart]), never into the line before ([prevEnd]) nor Sidekick's own voice
+   * ([voiceLast], -1: it has not talked). [from] itself when there is nothing to add.
+   */
+  fun start(from: Long, segStart: Long, prevEnd: Long, voiceLast: Long, max: Int): Long =
+    minOf(from, maxOf(segStart - max, prevEnd, voiceLast, 0L))
+}
+
+/**
  * Silero v5/v6 scores 512 new samples only with the 64 before them in front (576 in all), which
  * sherpa's streaming VAD adds itself but its one-shot `compute` does not. Without them the speech
  * probability stays near 0, so barge-in and Smart Turn never fired.
@@ -1496,7 +1560,7 @@ object TurnGrace {
 
 /** A closed line waiting out its [TurnGrace]; at most one. */
 class TurnHold(private val sampleRate: Int = 16_000) {
-  class Held(val audio: FloatArray, val atMs: Long, val ownerHeard: Boolean)
+  class Held(val audio: FloatArray, val atMs: Long, val ownerHeard: Boolean, val lead: FloatArray = FloatArray(0))
 
   private var held: Held? = null
   private var dueAt = 0L
@@ -1504,8 +1568,8 @@ class TurnHold(private val sampleRate: Int = 16_000) {
   fun holding(): Boolean = held != null
 
   /** Holds [audio] until [due] (a sample count on the same clock as [take]). */
-  fun hold(audio: FloatArray, atMs: Long, ownerHeard: Boolean, due: Long) {
-    held = Held(audio, atMs, ownerHeard)
+  fun hold(audio: FloatArray, atMs: Long, ownerHeard: Boolean, due: Long, lead: FloatArray = FloatArray(0)) {
+    held = Held(audio, atMs, ownerHeard, lead)
     dueAt = due
   }
 
@@ -1516,7 +1580,7 @@ class TurnHold(private val sampleRate: Int = 16_000) {
   fun join(next: Held): Held {
     val h = held ?: return next
     held = null
-    return Held(h.audio + next.audio, h.atMs, h.ownerHeard || next.ownerHeard)
+    return Held(h.audio + next.audio, h.atMs, h.ownerHeard || next.ownerHeard, h.lead)
   }
 
   /** The held line once its grace is over (or at once with [force]), else null. */

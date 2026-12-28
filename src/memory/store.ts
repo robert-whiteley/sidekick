@@ -1437,7 +1437,9 @@ export async function searchMemory(
       // Capped: at ~0.34 s per memory on a Pixel 5, the newest 4 add at most ~1.4 s; idle time does
       // the rest, and until then they are found by their words.
       // Text only: a photo vector takes 10-80 s, so photos are left to idle time.
-      await embedPending(QUESTION_CATCH_UP, { photos: false, noWait: true });
+      // Not for a question that only takes along what surely matches ([opts.sure]): after a restore
+      // thousands wait, and each such question paid for this before its first word.
+      if (!opts.sure) await embedPending(QUESTION_CATCH_UP, { photos: false, noWait: true });
       const [qv] = await SidekickNative.embed(
         modelPath(EMBEDDER_FILE),
         [embedQuery(question)],

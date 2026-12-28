@@ -1863,6 +1863,9 @@ const table: Record<string, string> = {
     'Ich helfe nicht dabei herauszufinden, wo eine Privatperson wohnt, oder andere private Angaben über jemanden zu finden. Ich habe nicht danach gesucht.',
   'I couldn’t check that search, so I haven’t sent it. Please ask again.':
     'Ich konnte diese Suche nicht prüfen und habe sie deshalb nicht gesendet. Bitte frag noch einmal.',
+  'That isn’t saved on this phone, and it isn’t something the web would have, so I haven’t searched for it.':
+    'Das ist auf diesem Handy nicht gespeichert, und im Internet steht so etwas nicht. Deshalb habe ich nicht danach gesucht.',
+  'Saved on this phone: “{note}”': 'Auf diesem Handy gespeichert: „{note}“',
   'I won’t search for that.': 'Danach suche ich nicht.',
   'For well-known people, I could answer with the Wikipedia download in Settings → Offline knowledge.':
     'Bei bekannten Personen könnte ich mit dem Wikipedia-Download unter Einstellungen → Offline-Wissen antworten.',
