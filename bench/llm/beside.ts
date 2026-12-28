@@ -43,7 +43,7 @@ test('beside', async () => {
         ['risk', C.HELD.risk],
       ]
     : [
-        ['ordinary', C.ORDINARY],
+        ['ordinary', require('./tmp-rows.json') as C.BesideCase[]],
         [
           'forget',
           FORGET_ALL.filter((c) => c.group === 'all' && !c.held).map((c) => [c.id.slice(-4, -2), c.q]), // prettier-ignore
