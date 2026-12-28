@@ -1758,9 +1758,16 @@ export async function decideRequest(
     }
   }
   // The other way round: the camera has kept pictures and the request went elsewhere. The model
-  // says whether the answer is in them (look-gate-logic.ts).
+  // says whether the answer is in them (look-gate-logic.ts). Not in front of a plain answer (or a
+  // lookup answered on the phone): it was one more pass, about 1.5 s, before the first word of every
+  // ordinary question once a picture was kept (Pixel 5, 27 Dec). It is read behind that answer
+  // instead, which is put right when it says it cannot see (assistant.ts, sight-claim.ts).
+  const plainPick =
+    (r.decision.kind === 'answer' && !r.decision.memory) ||
+    (r.decision.kind === 'lookup' && !!opts.offline);
   if (
     opts.device?.seen &&
+    !plainPick &&
     !sight &&
     !r.several &&
     !about &&

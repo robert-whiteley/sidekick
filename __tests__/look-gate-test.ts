@@ -87,7 +87,7 @@ test('the camera is said with the request only while one is open', async () => {
 
 describe('pictures kept, and a request sorted elsewhere', () => {
   const device = { seen: true };
-  test.each(['answer', 'memory', 'lookup', 'find_on_phone', 'location', 'watch', 'contact_number'])(
+  test.each(['memory', 'lookup', 'find_on_phone', 'location', 'watch', 'contact_number'])(
     '%s: about something seen, the pictures are looked through',
     async (word) => {
       const d = await sort([word], 'A', { device });
@@ -98,39 +98,43 @@ describe('pictures kept, and a request sorted elsewhere', () => {
   test('anything but a yes leaves the pick', async () => {
     const d = await sort(['find_on_phone'], 'C', { device });
     expect(d.decision).toEqual({ kind: 'do', tool: 'find_on_phone' });
-    expect((await sort(['answer'], '', { device })).decision.kind).toBe('answer');
+    expect((await sort(['memory'], '', { device })).decision.kind).toBe('answer');
+  });
+  test('a plain answer, or a lookup answered on the phone, waits for no such reading', async () => {
+    // Pixel 5, 27 Dec: one more pass, 1.5 s, before the first word of every ordinary question.
+    expect((await sort(['answer'], 'A', { device })).decision).toEqual({ kind: 'answer' });
+    expect((await sort(['lookup'], 'A', { device, offline: true })).decision.kind).toBe('lookup');
+    expect(sightAsked()).toBe(0);
   });
   test.each([
     ['the sight check', SIGHT_SYSTEM],
     ['who could answer', SEEN_OWN_SYSTEM],
   ])('a no from %s keeps it out, marked as asked about something seen', async (_n, system) => {
     mockNo = system;
-    const d = await sort(['answer'], 'A', { device });
+    const d = await sort(['memory'], 'A', { device });
     mockNo = '';
     expect(d.decision.kind).toBe('answer');
     expect(d.sight).toBeUndefined();
     expect(d.askedSeen).toBe(true);
   });
   test('a reply about the chat picture keeps it, marked as asked about something seen', async () => {
-    for (const word of ['answer', 'memory']) {
-      const d = await sort([word], 'A', {
-        device: { seen: true, pictureChat: true },
-        previous: { q: 'What is this?', a: 'A kettle.' },
-      });
-      expect(d.decision.kind).toBe('answer');
-      expect(sightAsked()).toBe(1);
-      expect(d.askedSeen).toBe(true);
-    }
+    const d = await sort(['memory'], 'A', {
+      device: { seen: true, pictureChat: true },
+      previous: { q: 'What is this?', a: 'A kettle.' },
+    });
+    expect(d.decision.kind).toBe('answer');
+    expect(sightAsked()).toBe(1);
+    expect(d.askedSeen).toBe(true);
   });
-  test('an ordinary question costs one reading and is not marked', async () => {
-    const d = await sort(['answer'], 'B', { device });
+  test('an ordinary question sorted to memory costs one reading and is not marked', async () => {
+    const d = await sort(['memory'], 'B', { device });
     expect(sightAsked()).toBe(1);
     expect(d.askedSeen).toBeUndefined();
   });
   test('not asked with nothing kept, with a photo sent, or for a tool that acts', async () => {
-    await sort(['answer'], 'A', {});
+    await sort(['memory'], 'A', {});
     expect(sightAsked()).toBe(0);
-    await sort(['answer'], 'A', { device, photo: true });
+    await sort(['memory'], 'A', { device, photo: true });
     expect(sightAsked()).toBe(0);
     expect((await sort(['timer'], 'A', { device })).decision).toEqual({
       kind: 'do',

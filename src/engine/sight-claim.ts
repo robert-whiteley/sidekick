@@ -3,15 +3,22 @@
  * memory holds pictures ("I cannot see anything, so I do not know how many sheep you saw", with 28 pictures
  * stored; main emulator runs, 21 to 23 Dec). Whether there are pictures is the app's own state, so
  * the app decides when an answer is read for this, and shows its own words in place of the answer:
- * nothing false is left standing. It is read only for a question that was itself taken for one about
- * something seen (Decided.askedSeen): any other answer is left as it is. The request itself is sent to the pictures before that (look-gate-logic.ts SEEN_MISSED);
- * this is the second line, for one that was not read as about something seen. No words of any
+ * nothing false is left standing (putRight). A request sorted to memory, a lookup or a finding tool is
+ * sent to the pictures before that (look-gate-logic.ts SEEN_MISSED); this is the second line, and the
+ * only one for a plain answer, which waits for no such reading. No words of any
  * language are matched here. Pure but for the model call it is given.
  * Tested in __tests__/sight-claim-test.ts.
  */
 import { t } from '@/i18n';
 
-import { parseSight } from './look-gate-logic';
+import {
+  parseSight,
+  SEEN_SYSTEM,
+  seenPrompt,
+  SIGHT_SYSTEM,
+  SIGHT_TOKENS,
+  sightPrompt,
+} from './look-gate-logic';
 
 const cut = (t: string, n: number) => JSON.stringify(t.trim().slice(0, n));
 export const noAnswerPrompt = (question: string, reply: string) =>
@@ -45,3 +52,42 @@ export const picturesKept = () =>
   t(
     'Correction: your camera’s memory has pictures, and I didn’t look at them for this answer. Ask what the camera saw and I will.',
   );
+
+/** How often a reading cut short by the next question is asked again (each waits for that answer). */
+export const READ_AGAIN = 6;
+
+/**
+ * [read] until it says something: a pass behind an answer is stopped by the person's next question and
+ * then gives nothing. Null when it never did, or when [gone] says nobody waits for it (a new chat).
+ */
+async function readFully(read: () => Promise<string>, gone: () => boolean): Promise<string | null> {
+  for (let i = 0; i < READ_AGAIN && !gone(); i++) {
+    const text = await read().catch(() => '');
+    if (text.trim()) return gone() ? null : text;
+  }
+  return null;
+}
+
+/**
+ * What becomes of [reply], given in words while pictures are kept and none was looked at: a question
+ * about something seen never ends as a flat denial. First whether it leaves the question open; most
+ * answers do not, and cost one pass. Then whether the question is about something seen:
+ *  - SEEN_SYSTEM's yes (54 of 59 made-up ones): the app's words take the denial's place;
+ *  - only the wider SIGHT_SYSTEM's yes (with it, 59 of 59; it takes some ordinary questions too): the
+ *    app's words come under the answer, which stays.
+ * [keep]: the answer has something of its own to keep (web sources): never replaced.
+ */
+export async function putRight(
+  question: string,
+  reply: string,
+  ask: Ask,
+  o: { keep?: boolean; gone?: () => boolean } = {},
+): Promise<string | null> {
+  const gone = o.gone ?? (() => false);
+  const yes = async (prompt: string, system: string) =>
+    parseSight((await readFully(() => ask(prompt, system, SIGHT_TOKENS), gone)) ?? '');
+  if (!(await yes(noAnswerPrompt(question, reply), NO_ANSWER_SYSTEM))) return null;
+  const under = `${reply.trimEnd()}\n\n${picturesKept()}`;
+  if (await yes(seenPrompt(question), SEEN_SYSTEM)) return o.keep ? under : picturesKept();
+  return (await yes(sightPrompt(question), SIGHT_SYSTEM)) ? under : null;
+}
