@@ -685,14 +685,14 @@ const RARE_IN = 3;
 /** The head start of an article's opening over the rest of it. */
 const LEAD_BONUS = 2;
 /** The opening of each page, whatever it matches: what the page is about. */
-const LEAD_CHARS = 420;
+const LEAD_CHARS = 300;
 /** The named page's fact box: the rows that match the question first. */
-const FACTS_CHARS = 420;
+const FACTS_CHARS = 500;
 
 /**
  * The rows of a fact box within [room]: those that hold a word asked for, then in order. The
  * thing's own name says nothing here: a row that only repeats it (its name, a picture's caption)
- * comes last, and it is no match.
+ * is left out unless it holds one.
  */
 function factRows(facts: string[], terms: string[], title: string[], room: number): string {
   const inTitle = (w: string) => title.some((t) => sameWord(w, t));
@@ -706,6 +706,7 @@ function factRows(facts: string[], terms: string[], title: string[], room: numbe
       const s = wanted.filter((t) => words.some((w) => sameWord(w, t))).length;
       return { row, i, s: !s && value.some(inTitle) ? -1 : s };
     })
+    .filter((x) => x.s >= 0)
     .sort((a, b) => b.s - a.s || a.i - b.i)
     .forEach(({ row, i }) => {
       if (used + row.length + 2 > room) return;
@@ -803,12 +804,11 @@ export function answerPassages(pages: ReadPage[], question: string, budget: numb
     }
     for (const c of x.scored) {
       if (c.text === x.lead || !c.text) continue;
-      if (used + c.text.length > room) {
-        if (passages.length > 1 || room - used < 120) break;
-        continue;
-      }
-      passages.push(c.text);
-      used += c.text.length;
+      // The last one is cut to the room left, at a sentence's end where there is one.
+      if (room - used < 120) break;
+      const text = clipText(c.text, room - used);
+      passages.push(text);
+      used += text.length;
     }
     if (passages.length) picked.push({ source: x.p.source, passages });
   });

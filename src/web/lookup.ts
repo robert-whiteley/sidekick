@@ -536,6 +536,10 @@ async function currentPage(
     : [];
   const hit = currentCandidates([...more, ...all], query, now, found)[0];
   if (!hit || wikimedia.left() < MIN_WIKI_READS) return null;
+  // A page named after a year gone by is an article like any other, however the question was read:
+  // its newest sections are not its news, and as a current page its opening went unread.
+  const years = (hit.title.match(/(?<!\d)\d{4}(?!\d)/g) ?? []).map(Number);
+  if (years.length && Math.max(...years) < now.getFullYear() - 1) return null;
   const [history, page] = await Promise.all([
     get.json(historyUrl(hit.lang, hit.title)).catch(() => null),
     get.json(pageHtmlUrl(hit.lang, hit.title)).catch(() => null),
