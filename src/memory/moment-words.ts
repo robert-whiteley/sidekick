@@ -333,10 +333,13 @@ export function clockLeadWords(extra?: string[]): Set<string> {
 const LETTER = /[\p{L}\p{M}]/u;
 const WORD_CHAR = /[\p{L}\p{M}\p{N}]/u;
 
+/** A vowel of the scripts whose names of days and lengths of time change their ending. */
+const VOWEL = /[aeiouyаеєиіоуыэюяьαειοηυω]/u;
+
 /**
  * Where [word] stands in [text] (both plain) as a word of its own: between characters that are
  * no letters or digits, or anywhere for a script written without spaces. With [bend], a name may
- * carry one more letter or change its last one (a plural, a case: "Mondays", "środę").
+ * carry one more letter or change its last vowel (a plural, a case: "Mondays", "środę").
  */
 function found(text: string, word: string, bend = false): [number, number][] {
   const out: [number, number][] = [];
@@ -353,8 +356,12 @@ function found(text: string, word: string, bend = false): [number, number][] {
     if (WORD_CHAR.test(before)) continue;
     let j = i + stem.length;
     if (stem !== word) {
-      // The last letter as written, or another in its place.
-      if (j < text.length && LETTER.test(text[j])) j += 1;
+      // The last letter as written, or another in its place where it is a vowel ("środa",
+      // "środę"). A consonant stays in every case of a name: Polish "o piątej" and "o czwartej"
+      // (at five, at four) were read as Friday and Thursday, "piątek" and "czwartek".
+      const last = word[word.length - 1];
+      if (j < text.length && (text[j] === last || (VOWEL.test(last) && LETTER.test(text[j]))))
+        j += 1;
       else continue;
     }
     // One more letter after the name.
