@@ -234,8 +234,6 @@ import {
   startPrompts,
   type Harm,
   readRisk,
-  readSeen,
-  type SideAsk,
   harmUnread,
   type Decided,
 } from './decide';
@@ -261,7 +259,7 @@ import {
 } from './outward-gate';
 import { mayAsk, mayOffer, stoppedReply } from './query-check';
 import { contactHome } from '@/integrations/contacts';
-import { KEPT_SIGHT_TOOLS, SEEN_SYSTEM } from './look-gate-logic';
+import { KEPT_SIGHT_TOOLS } from './look-gate-logic';
 import { codeLookup, typedProductCode } from './typed-code';
 import { embedderEvictsChat } from './residency';
 import { searchByMeaning } from './residency-logic';
@@ -280,7 +278,7 @@ import {
 } from './care-logic';
 import { AnswerHold } from './answer-hold';
 import { correction, plainClaim, settledAnswer } from './done-claim';
-import { leavesUnanswered, picturesKept } from './sight-claim';
+import { picturesKept, putRight } from './sight-claim';
 import { keptState } from './kept-state';
 import { currentRegion } from './region';
 import { onlyGivenNumbers } from './given-numbers';
@@ -813,6 +811,9 @@ export function forgetConversation() {
   lastPerson = undefined;
 }
 
+/** How many chats were started: a correction on its way to an older one is dropped. */
+let newChats = 0;
+
 /**
  * New chat (the chat screen's menu): the model starts a fresh context. The running summary and
  * recent turns go, so neither the chat nor the request sorter's "previous exchange" carries the
@@ -820,6 +821,7 @@ export function forgetConversation() {
  * deleted. The chat screen shows only exchanges from [now] on.
  */
 export function startNewChat(now = Date.now()) {
+  newChats++;
   const c = conversation();
   c.reset();
   shown.markAllTold();
@@ -2020,8 +2022,6 @@ async function answerRequest(
   let sight: boolean | undefined;
   /** The camera's memory holds pictures (set before the sort). */
   let picturesStored = false;
-  /** The question was read as about something seen, and answered without the pictures. */
-  let askedSeen = false;
   const sightMeant = async () =>
     (continuesChat && !!chatPicture(offRecord)) ||
     (sight ??= await aboutSight(question).catch(() => false));
@@ -2871,7 +2871,6 @@ async function answerRequest(
     let own = !!sorted.own;
     wasRead = !!sorted.looked;
     if ('sight' in sorted && sorted.sight) sight = true;
-    if ('askedSeen' in sorted && sorted.askedSeen) askedSeen = true;
     continuesChat = follow;
     // A product code typed in the request is looked up, not scanned: the camera scanner is for a
     // code in front of the camera ("what's in barcode 3017624010701?" asked to point the camera:
@@ -4461,18 +4460,17 @@ async function answerRequest(
       .catch(() => {});
   }
 
-  // Pictures are stored and none was looked at: an answer that says the app cannot see is read for
-  // it in the background, and the app's own words take its place (sight-claim.ts).
+  // Pictures are stored and none was looked at: an answer in words that leaves a question about
+  // something seen open is read for it in the background and put right (sight-claim.ts putRight), however
+  // the question was sorted.
   if (
     opts?.onCorrected &&
     picturesStored &&
-    (askedSeen || plainAnswer) &&
     !ranToolName &&
     !toolData &&
     !aboutApp &&
     // (The chat's own picture, given again to a reply, is no look for what was asked.)
     (!image || image === chatShot?.path) &&
-    !web.length &&
     !opts.agentStep &&
     !opts.inTask &&
     text.trim() &&
@@ -4481,27 +4479,26 @@ async function answerRequest(
   ) {
     const said = text;
     const corrected = opts.onCorrected;
-    const behind: SideAsk = (p, o) => askLlmInBackground(p, null, o);
-    // A plain answer was not read before it was written (decide.ts): read now, behind it.
-    void (askedSeen ? Promise.resolve(true) : readSeen(question, SEEN_SYSTEM, behind))
-      .then(
-        (about) =>
-          about &&
-          leavesUnanswered(question, said, (p, system, maxTokens) =>
-            askLlmInBackground(p, null, { system, maxTokens, pass: 'claim' }).then((r) => r.text),
-          ),
-      )
-      .then(async (unanswered) => {
-        if (!unanswered) return;
+    const inChat = newChats;
+    const gone = () => newChats !== inChat;
+    void putRight(
+      question,
+      said,
+      (p, system, maxTokens) =>
+        askLlmInBackground(p, null, { system, maxTokens, pass: 'claim' }).then((r) => r.text),
+      { keep: web.length > 0, gone },
+    )
+      .then(async (to) => {
+        if (!to || gone()) return;
         console.log('[ask] the answer said there are no pictures and there are: put right');
-        const to = picturesKept();
         // Spoken as well when the answer was.
-        corrected(to, to);
+        corrected(to, picturesKept());
         await chooseAnswerVersion({
           question,
           at: Date.now(),
           from: { text: said, momentId },
           to,
+          shown: 'same',
         });
       })
       .catch(() => {});

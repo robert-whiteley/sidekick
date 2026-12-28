@@ -7870,3 +7870,10 @@ which is put right when it says it cannot see. Local, greedy: to the camera 11 o
 the second held-back set, 10 of 17 (14 before); kept out 14 of 14 and 70 of 70; of the held-back camera
 requests' own answers in words, 17 of 17 were read as no answer, so they get the app's correction. The
 bench's floor for the way in goes from 70% to 55% for this.
+
+No such question may end as a flat denial. The first reading alone took 54 of the 59 made-up camera
+questions of all three sets for something seen, so a denial to the other five stood. Now a denial is looked
+for first, and the first reading or the wider sight check is enough: 59 of 59. The first one's yes puts the
+app's words in the denial's place; the wider one's alone puts them under it. A reading stopped by the next
+question is asked again, up to six times. The price: an ordinary question the app could not answer may get
+the line about pictures too (69 of the 99 ordinary questions would, had they been left unanswered).

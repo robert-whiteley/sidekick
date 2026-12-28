@@ -522,7 +522,7 @@ export async function cardAnswer(
 }
 
 /** One reading of whether [question] is about something seen: SEEN_SYSTEM's, or SEEN_OWN_SYSTEM's. */
-export async function readSeen(question: string, system: string, ask: SideAsk): Promise<boolean> {
+async function readSeen(question: string, system: string, ask: SideAsk): Promise<boolean> {
   const { text } = await ask(seenPrompt(question), {
     system,
     pass: 'asked',
