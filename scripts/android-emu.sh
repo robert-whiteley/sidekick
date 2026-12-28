@@ -2119,12 +2119,24 @@ flow_chat_files() { run_chat_group chat_files; }
 # cal_add <account> <type> <name> <access> <primary> <visible>: a calendar in the phone's calendar
 # provider, put in the way a sync adapter does (adb has no account to sync); prints its row id.
 cal_add() {
-  local out
-  out=$(A shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=$1&account_type=$2' --bind account_name:s:$1 --bind account_type:s:$2 --bind name:s:$3 --bind calendar_displayName:s:$3 --bind calendar_color:i:-16776961 --bind calendar_access_level:i:$4 --bind visible:i:$6 --bind sync_events:i:1 --bind ownerAccount:s:$1 --bind calendar_timezone:s:UTC --bind allowedReminders:s:0,1,2 --bind allowedAvailability:s:0,1,2 --bind allowedAttendeeTypes:s:0,1,2 --bind isPrimary:i:$5" 2>&1)
-  if grep -qiE 'exception|error' <<<"$out"; then
-    note "calendar $3 without isPrimary ($(head -c 160 <<<"$out" | tr '\n' ' '))"
-    A shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=$1&account_type=$2' --bind account_name:s:$1 --bind account_type:s:$2 --bind name:s:$3 --bind calendar_displayName:s:$3 --bind calendar_color:i:-16776961 --bind calendar_access_level:i:$4 --bind visible:i:$6 --bind sync_events:i:1 --bind ownerAccount:s:$1 --bind calendar_timezone:s:UTC --bind allowedReminders:s:0,1,2 --bind allowedAvailability:s:0,1,2 --bind allowedAttendeeTypes:s:0,1,2" >/dev/null 2>&1
-  fi
+  local try out='' id cols
+  cols="--bind account_name:s:$1 --bind account_type:s:$2 --bind name:s:$3 --bind calendar_displayName:s:$3 --bind calendar_color:i:-16776961 --bind calendar_access_level:i:$4 --bind visible:i:$6 --bind sync_events:i:1 --bind ownerAccount:s:$1 --bind calendar_timezone:s:UTC --bind allowedReminders:s:0,1,2 --bind allowedAvailability:s:0,1,2 --bind allowedAttendeeTypes:s:0,1,2"
+  # The insert can be lost while the provider is still starting, with nothing said: the row itself is
+  # the proof. Some providers refuse isPrimary, so every other try goes without it.
+  for try in 1 2 3 4 5 6; do
+    id=$(cal_id "$3")
+    [ -n "$id" ] && return 0
+    if [ $((try % 2)) = 1 ]; then
+      out=$(A shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=$1&account_type=$2' $cols --bind isPrimary:i:$5" 2>&1)
+    else
+      note "calendar $3 is not there after try $((try - 1)); again without isPrimary ($(head -c 400 <<<"$out" | tr '\n' ' '))"
+      out=$(A shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=$1&account_type=$2' $cols" 2>&1)
+    fi
+    sleep 2
+  done
+  [ -n "$(cal_id "$3")" ] && return 0
+  note "TEST SET-UP FAILED: calendar $3 was not made ($(head -c 400 <<<"$out" | tr '\n' ' '))"
+  return 1
 }
 # cal_id <name>: the provider's row id of a calendar made above.
 cal_id() {
@@ -2142,9 +2154,14 @@ calendar_setup() {
   local base off now h hol loc pri
   A shell pm grant "$PKG" android.permission.READ_CALENDAR >/dev/null 2>&1
   A shell pm grant "$PKG" android.permission.WRITE_CALENDAR >/dev/null 2>&1
-  cal_add holidays@group.v.calendar.google.com com.google Holidays 200 0 1
-  cal_add sk.test@example.invalid LOCAL Phone 700 0 1
-  cal_add sk.test@example.invalid com.google SidekickPrimary 700 1 1
+  # Twice: the provider can also drop a calendar of an account the phone does not have a moment after
+  # it was made. A calendar that is there is left alone.
+  for _ in 1 2; do
+    cal_add holidays@group.v.calendar.google.com com.google Holidays 200 0 1
+    cal_add sk.test@example.invalid LOCAL Phone 700 0 1
+    cal_add sk.test@example.invalid com.google SidekickPrimary 700 1 1
+    sleep 3
+  done
   hol=$(cal_id Holidays)
   loc=$(cal_id Phone)
   pri=$(cal_id SidekickPrimary)
