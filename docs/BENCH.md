@@ -8015,3 +8015,51 @@ opened to go now (emulator, `sl-2`). New rows of `sendlater`; the held-back ones
 
 Still wrong: Japanese, where the name and the time are written together. A message that starts with a time
 of its own ("… that tomorrow at half past seven the choir sings") may now be asked about.
+
+## Wrong facts from the right page (28 Dec 2026, branch fix/wrong-lookup-facts)
+
+Wrong facts were shown with a Wikipedia citation (emulator, `ev-w18` and `se-pi1`). Replayed from the
+search words on: the right article was fetched, the fact is in it, and the passages given to the model
+did not hold it. The choice of passages counted the question's words, so on an article about the very
+thing asked the lines that repeat its name won, and the model answered from those. In the new set below
+the articles read held the fact for 27 of 30 questions on main, the passages given for 17.
+
+What an answer reads now (`research-logic.ts answerPassages`, `articleFacts`): ARCHITECTURE.md, "Quick
+lookup". Also found and fixed: an article found by Instant Answers was cited and never read; a page
+named after a year long gone counted as a current page, so its opening went unread; a heading after an
+empty section was joined to it; Japanese text was never cut into sentences.
+
+`passages` (`fact`: everyday facts in nine languages; `none`: a detail no page gives, where "not found"
+is right; `measure` and `plain` as before), live web, CI, right / wrong / not found or other. Held back:
+scored once. Three replies of main's were right and scored wrong by the bench then (a country's name in
+English, a year in Japanese text); they are counted right here.
+
+| Set                | main (83f3b64b)           | this branch            |
+| ------------------ | ------------------------- | ---------------------- |
+| fact, held back    | 15/3/13 of 31, given 16   | 21/3/7 of 31, given 21 |
+| fact, seen         | 14/7/9 of 30, given 17    | 21/2/7 of 30, given 25 |
+| none, both halves  | 10 of 10 said "not found" | 10 of 10               |
+| measure, held back | 5/2/11 of 18              | 7/0/11 of 18           |
+| measure, seen      | 9/0/7 of 16               | 6/0/10 of 16           |
+| plain, held back   | 15/0/5 of 20              | 15/0/5 of 20           |
+
+The held-back sets ran on 061e6fe4, the seen ones on aa13c3db, which only drops the second unit of a
+figure in a fact box ("829.8 m ft 0"). An earlier build of the same day scored 23/3/4 on the seen facts.
+
+`lookup`, Online on, both started at 16:51 UTC (correct / wrong / not sure): all 18/7/76 on main (51ec4cc5),
+23/6/72 here; `current` 8/2/10 on main, 11/2/9 here. Both are far below the runs above (38 to 42 correct),
+main as much as this branch; why was not looked into. `changing`: looked up 23/24, no fact stated 23/23,
+settled 21/24. decide 258/297, fill 538/601, multi 46/53. expect 149/183, two under main's usual 151 to
+156: its prompts were compared with and without this change (first round, 1.1 MB) and are the same byte for
+byte, so that is one runner against another.
+
+Cost: no model pass more. The sources' text grew from about 1,290 to 1,510 characters (the limit, 1,600,
+stands): about 60 tokens, about 1 s before the first word at a Pixel 5's 60 tokens a second (worked out,
+not measured on a phone). A second search is made only when the first found no page of the thing asked: one
+or two web requests more, about 0.2 s each here.
+
+Still wrong or missed: the right thing's page not found (a Centre Pompidou question answered from its
+branch in Metz, by name; Euro 2016 in Portuguese from the futsal cup; the cathedral of Cologne in German);
+a source misread though it holds the answer (a second architect given for the first; an earlier winner of a
+race given for a later year); the biggest or most of a kind, where the fact is in a table the plain text
+leaves out. Nothing checks an answer against its sources after it is written: that would take a second pass.
