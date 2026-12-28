@@ -25,7 +25,7 @@ const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
 /** What a product question is about (the product pass's word). */
-export type ProductKind = 'medicine' | 'food' | 'recall' | 'other';
+export type ProductKind = 'medicine' | 'food' | 'cosmetic' | 'recall' | 'other';
 export type ProductAsk = {
   kind: ProductKind;
   names: string[];
@@ -76,15 +76,16 @@ const MAX_NAME_WORDS = 4;
 const NAMED: [string, string, string?][] = [
   ['Can my dad have Tamvorel Max 200 mg with a beer?', 'MEDICINE: Tamvorel Max'],
   ['Sind Knusperlis vegan?', 'FOOD: Knusperlis'],
-  ['Combien de temps cuisent les lentilles ?', 'OTHER'],
+  ['Il y a quoi dans une ratatouille ?', 'OTHER'],
   ['fa male il dorval allo stomaco', 'MEDICINE: dorval'],
-  ['Do Zimmels contain wheat?', 'FOOD: Zimmels'],
+  ['Any wheat in Zimmels?', 'FOOD: Zimmels'],
   ['Who invented aspirin?', 'OTHER'],
   ['Were the Marlow crackers recalled?', 'RECALL: Marlow crackers'],
   ['¿Puedo mezclar Quistal y zinc?', 'MEDICINE: Quistal, zinc'],
   ['Il y a du lait dans la pâte Morvelle ?', 'FOOD: Morvelle'],
   ['Tell me at seven to take my Bravidol', 'OTHER'],
   ['How much fibre is in a pear?', 'OTHER'],
+  ['Ist in Velmora Handcreme Duftstoff?', 'COSMETIC: Velmora'],
   ['クイスタミンは食後に飲むの？', 'MEDICINE: クイスタミン'],
   ['Who bought the Bravidol company?', 'OTHER'],
   ['kan mijn dochter Pruttels eten met een pinda-allergie', 'FOOD: Pruttels'],
@@ -94,7 +95,7 @@ const NAMED: [string, string, string?][] = [
   ['Hoe lang werkt Quistamin?', 'MEDICINE: Quistamin'],
   ['skipped my melvacin last night, double up?', 'MEDICINE: melvacin'],
   ['Hur ofta får man ta Bravidol?', 'MEDICINE: Bravidol'],
-  ['Can someone with a nut allergy have Zimmels?', 'FOOD: Zimmels'],
+  ['Could a vegan eat Bran Bimbles?', 'FOOD: Bran Bimbles'],
   ['how many can she have?', 'MEDICINE: Quistal', 'Do Quistal drops help with hay fever?'],
   ['danke, und wie spät ist es?', 'OTHER', 'Hilft Tamvorel gegen Husten?'],
 ];
@@ -106,9 +107,10 @@ const NAMED: [string, string, string?][] = [
  */
 export const PRODUCT_SYSTEM =
   'You name the product a question to a phone assistant is about. You never answer the question.\n' +
-  "Reply with one line only: the kind, a colon, then the product's name copied exactly from the question, only the name itself, without any amount.\n" +
+  "Reply with one line only: the kind, a colon, then the product's name copied exactly from the question, only the name, without any amount.\n" +
   'MEDICINE: a medicine, vitamin or remedy, also one with a name you do not know: what it does, when it works, who may have it, how much or how long, a dose forgotten, what goes with it, driving.\n' +
   'FOOD: a food, sweet, snack, spread or drink sold under a brand name, also a brand you do not know: what is in it, or who can eat it.\n' +
+  'COSMETIC: a cream, shampoo, make-up or the like by its name: what is in it, who can use it.\n' +
   'RECALL: whether a product was recalled.\n' +
   'OTHER: anything else, even with a product in it: a reminder, a list, a note, what the user did or was told, who makes, owns or discovered something, how it is made, cooking, plain food with no brand (rice, an apple, a soup).\n\n' +
   NAMED.map(
@@ -152,7 +154,7 @@ export function parseProductAsk(
       .split('\n')
       .map((l) => l.trim())
       .find(Boolean) ?? '';
-  const m = /^[^\p{L}]*(MEDICINE|FOOD|RECALL|OTHER)\b[^\p{L}\p{N}]*(.*)$/iu.exec(line);
+  const m = /^[^\p{L}]*(MEDICINE|FOOD|COSMETIC|RECALL|OTHER)\b[^\p{L}\p{N}]*(.*)$/iu.exec(line);
   if (!m) return null;
   const word = m[1].toLowerCase() as ProductKind;
   const said = [question, previous?.q ?? '', previous?.a ?? '', ...known].join(' \n ');
@@ -642,7 +644,7 @@ export type PlainReason = 'none' | 'unsaid' | 'off' | 'offline';
 export function plainReply(kind: ProductKind, names: string[], why: PlainReason): string {
   const name = names.join(' and ') || 'that product';
   const who =
-    kind === 'food'
+    kind === 'food' || kind === 'cosmetic'
       ? 'Please read the label on the pack, or ask its maker.'
       : kind === 'recall'
         ? 'Please ask its maker, or the shop or pharmacy that sold it.'

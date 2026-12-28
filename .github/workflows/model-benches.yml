@@ -87,7 +87,7 @@ jobs:
           parts |= {'forgetall': 1, 'forgetall-held': 1, 'forgetall-worded': 1}
           # daydone: a day summed up, only what was done is told. datednote: a fact with a date in
           # it is saved, not made a reminder.
-          parts |= {'daydone': 1, 'datednote': 1, 'brands': 1, 'brands-fresh': 1}
+          parts |= {'daydone': 1, 'datednote': 1, 'brands': 1, 'brands-fresh': 1, 'allergens': 1, 'allergens-held': 1}
           # "all": the benches of the app as built; the multi designs tried run only by name.
           every = ['decide', 'context', 'webno', 'fill', 'sheet', 'multi', 'honest', 'facts']
           # closedagain: the message after a card that closed as the person wrote again, a request of

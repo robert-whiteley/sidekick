@@ -84,3 +84,12 @@ test('a long message is read by both its ends', () => {
   expect(p).toContain('start');
   expect(p).toContain('the end');
 });
+
+test('a question what a product holds is marked, with any note, and is not held as a request', async () => {
+  for (const says of [{ sort: 'answer' }, { kept: 'B' }]) {
+    const d = await decide({ ...says, act: 'P' });
+    expect(d).toMatchObject({ kind: 'answer', label: true });
+    expect(d).not.toHaveProperty('acts');
+  }
+  expect(await decide({ sort: 'show_saved', act: 'P' })).toMatchObject({ kind: 'do' });
+});

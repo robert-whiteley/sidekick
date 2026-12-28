@@ -3370,6 +3370,8 @@ export async function decideRequest(
         args: { do: 'forget', fact: question, last: true },
       };
       r.reply = `${r.reply} > act: last`;
+    } else if (act === 'product') {
+      if (r.decision.kind === 'answer') r.decision = { ...r.decision, label: true };
     } else if (r.decision.kind === 'answer' && !r.decision.cannot && act !== 'none') {
       r.decision = { ...r.decision, acts: true };
       r.reply = `${r.reply} > act: held`;

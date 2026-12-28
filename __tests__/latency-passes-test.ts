@@ -706,7 +706,9 @@ describe('what stands between the request and its first visible output (Pixel 5 
     await run('Who won the 2022 World Cup?', m);
     startNewChat(0);
     const r = await run('Who won the 2022 World Cup?', m);
-    expect(r.passes.map((p) => p.name)).toEqual(['harm', 'sorter', 'care', 'answer']);
+    // Whether it asks what a named product holds: never said from memory (28 Dec).
+    expect(r.passes.map((p) => p.name)).toEqual(['harm', 'sorter', 'care', 'act', 'answer']);
+    expect(r.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.plain);
   });
 
   test('after a restart: the fixed prompts come back from disk, none is read again', async () => {
@@ -863,7 +865,7 @@ describe('phone round 21 Dec: nothing in front of the answer or the card that it
     await run('Who won the 2022 World Cup?', unsure);
     startNewChat(0);
     const r = await run('Who won the 2022 World Cup?', unsure);
-    expect(r.passes.map((p) => p.name)).toEqual(['harm', 'sorter', 'care', 'answer']);
+    expect(r.passes.map((p) => p.name)).toEqual(['harm', 'sorter', 'care', 'act', 'answer']);
     const answers = mockCalls.filter((c) => label(c) === 'answer');
     expect(answers).toHaveLength(1);
     expect(answers[0].prompt).toContain(lookupLogic.LOOKUP_OFF_HINT);

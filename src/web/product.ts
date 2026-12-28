@@ -296,6 +296,9 @@ export async function answerProduct<T extends Asked>(
   // Not the sorter's word but an answer that asked for a lookup: only for a product named plainly.
   if (by === 'unsure' && (!asked?.names.length || asked.doubtful)) return null;
   if (asked?.doubtful && !medicine) return null;
+  // Found by an ordinary search, not by its name: there is no open record of what one holds.
+  if (by === 'sorted' && asked?.kind === 'cosmetic' && deps.enabled() && (await deps.online()))
+    return null;
   let kind = asked?.kind ?? 'medicine';
   // A person the user knows is never sent as a product's name.
   const names = (asked?.names ?? []).filter((n) => !deps.knownNames.some((k) => sameName(k, n)));
@@ -351,6 +354,9 @@ export async function answerProduct<T extends Asked>(
       );
       answered = 1;
     }
+  } else if (reachable && kind === 'cosmetic') {
+    // No open record of cosmetics is read: asked only once the ordinary search found nothing.
+    answered = 1;
   } else if (reachable) {
     webQuery = names.join(' ');
     const each: WebSource[][] = [];

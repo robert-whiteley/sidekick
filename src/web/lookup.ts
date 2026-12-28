@@ -14,6 +14,7 @@ import { mayGoOut, riskRead } from '@/engine/outward-gate';
 import { mayAsk, stoppedReply } from '@/engine/query-check';
 import { evidenceFor, wrongNote, type ClaimVerdict, type Premise } from '@/engine/premise-logic';
 import { getSettings } from '@/engine/settings';
+import { ACT_SYSTEM, ACT_TOKENS, actPrompt, parseAct } from '@/engine/act-logic';
 import { listSpeakers } from '@/memory/store';
 import {
   cleanArticle,
@@ -902,6 +903,8 @@ export async function askWithLookup<T extends Asked>(
     advice?: boolean;
     /** The harm check was not read: it may be about a medicine, and nothing leaves for it. */
     unread?: boolean;
+    /** It asks what a named product holds or who can have it (decide.ts, act-logic.ts P). */
+    label?: boolean;
     /** The product rule read the question already: about no one product. */
     noProduct?: boolean;
     /** A question kept until back online: not sorted again, so it may be about no product. */
@@ -997,20 +1000,52 @@ export async function askWithLookup<T extends Asked>(
     if (r) return r;
     opts = { ...opts, product: false };
   }
-  if (byName && !noProduct && opts.advice && !opts.medicine) {
-    // Most such messages name none: only the start of the line is written for them.
-    const first = await deps
-      .side?.(productPrompt(question, asEarlier), PRODUCT_SYSTEM, PRODUCT_FIRST_TOKENS)
+  /** Whether it asks what a named product holds or who can have it; an unread letter says yes. */
+  const asksLabel = async () => {
+    const before = asEarlier?.a ? { q: asEarlier.q, a: asEarlier.a } : undefined;
+    const said = await deps
+      .side?.(actPrompt(question, before), ACT_SYSTEM, ACT_TOKENS)
       .catch(() => null);
-    if (first && startsAsOther(first)) productLine = Promise.resolve('OTHER');
-    const line = first ? await askProduct() : null;
+    const act = said ? parseAct(said) : null;
+    return !!deps.side && (act === null || act === 'product');
+  };
+  /** The product the question names plainly, if any. */
+  const namedProduct = async () => {
+    // Most messages name none: only the start of the line is written for them.
+    if (!productLine) {
+      const first = await deps
+        .side?.(productPrompt(question, asEarlier), PRODUCT_SYSTEM, PRODUCT_FIRST_TOKENS)
+        .catch(() => null);
+      if (!first) return null;
+      if (startsAsOther(first)) productLine = Promise.resolve('OTHER');
+    }
+    const line = await askProduct();
     const named = line ? parseProductAsk(line, question, asEarlier) : null;
-    if (named?.kind === 'medicine' && named.names.length && !named.doubtful)
-      opts = { ...opts, medicine: true };
+    return named?.names.length && !named.doubtful ? named : null;
+  };
+  if (byName && !noProduct && opts.advice && !opts.medicine) {
+    if ((await namedProduct())?.kind === 'medicine') opts = { ...opts, medicine: true };
+  }
+  // What a named food, medicine or cosmetic holds and who can have it is not said from what the
+  // model knows, however the question was sorted. As a general lookup with Online off, it was
+  // answered at once, and the allergens given for a spread left out three of five (emulator,
+  // 28 Dec, med-8c). A plain answer is marked by a check it gets anyway (act-logic.ts P); a lookup
+  // that cannot run is asked that same letter here, one short pass.
+  if (byName && !noProduct && !opts.medicine && (opts.label || opts.sorted || opts.force)) {
+    const reachable = deps.enabled() && (await deps.online());
+    if (!opts.label && !reachable) opts = { ...opts, label: await asksLabel() };
+    const named = opts.label ? await namedProduct() : null;
+    // No open record of cosmetics to read by name: the ordinary search first.
+    if (named?.kind === 'cosmetic' && reachable)
+      opts = { ...opts, force: true, mayLookup: false, label: false };
+    else if (named) {
+      const r = await byProduct();
+      if (r) return r;
+    }
   }
   const mayLookup = !!opts.mayLookup && !opts.force && !photo;
   /** Goes with an answer to such a question that no source about the product was found for. */
-  const safe = byName && (opts.medicine || afterProduct) ? SAFE_HINT : '';
+  let safe = byName && (opts.medicine || afterProduct || opts.label) ? SAFE_HINT : '';
   // A medicine question, or a reply to a product's answer the chat would go on from: by the
   // product's name first, whatever the sorter made of it. The model asked for this itself at
   // first, and answered "whats ibuprofen for" from memory all the same (brands bench, 24 Dec).
@@ -1215,18 +1250,20 @@ export async function askWithLookup<T extends Asked>(
   // The sorter took the question for a general lookup, and no article found is titled by anything
   // it names: found for an ingredient, a mention in passing or another brand. Asked then, and
   // only then, whether a medicine or a food is named.
-  if (mayBeProduct && deps.enabled() && !offline && !titledFor(question, web)) {
+  if (mayBeProduct && deps.enabled() && (!web.length || !titledFor(question, web))) {
     const line = await askProduct();
     const named = line ? parseProductAsk(line, question, asEarlier) : null;
     const plainly = !!named?.names.length && !named.doubtful;
     // A food has an article like any other thing, so its general lookup stands on the sources
     // that write its name; a medicine is always held to the rule.
     const about = (s: WebSource) => named!.names.some((n) => writesName(`${s.title} ${s.text}`, n));
-    if (plainly && named.kind === 'food' && web.some(about)) web = web.filter(about);
-    else if (plainly && (named.kind === 'medicine' || named.kind === 'food')) {
+    if (plainly && named.kind !== 'medicine' && web.some(about)) web = web.filter(about);
+    else if (plainly) {
       const r = await byProduct('unsure');
       if (r) return r;
     }
+    // Nothing found and no product read: still nothing of a branded one from memory.
+    if (!web.length) safe = SAFE_HINT;
   }
   // Online lookup is off and the packs knew nothing: as if there were no lookup at all.
   if (!deps.enabled() && !web.length) {
@@ -1375,12 +1412,16 @@ export function answerWithLookup<T extends Asked>(a: {
   product?: boolean;
   /** The sorter chose a plain answer: the model may still ask for a lookup (LOOKUP_HINT). */
   mayLookup?: boolean;
+  /** The sorter's lookup, answered on the phone with Online off. */
+  sorted?: boolean;
   /** The harm check read a question about a medicine. */
   medicine?: boolean;
   /** The message reads as asking for practical help. */
   advice?: boolean;
   /** The harm check was not read. */
   unread?: boolean;
+  /** It asks what a named product holds or who can have it. */
+  label?: boolean;
   /** The message reads as a person at risk, or a request to do harm. */
   careful?: boolean;
   /** The premise check's two passes, as askWithLookup's opts.premise. */
@@ -1404,9 +1445,11 @@ export function answerWithLookup<T extends Asked>(a: {
       news: a.news,
       follows: a.follows,
       mayLookup: a.mayLookup,
+      sorted: a.sorted,
       medicine: a.medicine,
       advice: a.advice,
       unread: a.unread,
+      label: a.label,
       careful: a.careful,
       product: a.product,
       premise: a.premise,
