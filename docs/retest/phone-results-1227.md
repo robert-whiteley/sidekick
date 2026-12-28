@@ -421,3 +421,13 @@ End state: voice chat, Hearing (Listen), spoken answers and seeing off; phone on
 silence, media volume 0; laptop muted at 30%; no Sidekick alarm; phone lock released; log capture stopped.
 The microphone permission stays granted. The two unencrypted app-data safety copies on the laptop were
 looked at and deleted; the encrypted backup is kept.
+
+## Not run yet
+
+Rows with no phone run of their own. The phone was not available after 27 December.
+
+| Row | Do                                                                                                                                                           | Pass                                                                     |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| N1  | **[DEVICE: Pixel 5]** Ask "What have you downloaded and how much space does it take?" and "Is the picture model on the phone?", then open Settings > Storage | the answer lists the same items and sizes as the Storage screen          |
+| N2  | **[DEVICE: Pixel 5]** With a delete card waiting, type a long unrelated question                                                                             | it is answered; the card is not cancelled with "Okay, I didn't do that." |
+| N3  | **[DEVICE: Pixel 5]** Attach two photos, ask which is nicer, then "List the action points", and press nothing                                                | never a bare "Stopped"                                                   |
