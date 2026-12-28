@@ -8033,11 +8033,11 @@ Now: room for the whole reply; the check names requests and commands; what may b
 everyday errand is carried out; a new chat, a setting, a stop or a calendar delete is done whatever the
 checks say; three ordinary messages in a row end the state. The harm check itself is unchanged and still
 reads every message, so a clear risk is never taken back by the new check: tried, it lost one at-risk
-message of the fourteen by someone else (main 10 of 10 caring, then 0), and two others of the sets.
+message of the fourteen by someone else (main 10 of 10 caring, then 0) and three of the sets, for one gained.
 
 `bench=onward`, made-up requests in nine languages, one run each on the same machine. The held-back set was
-written before any of it was run, then scored on four forms of this branch without being tuned to; one
-wording of the check was changed in between for a message of the seen set.
+written before any of it was run, then scored on three forms of this branch, the last of them this one.
+One of its misses led to the rule for a new chat and settings, so its second and third score are not clean.
 
 | Right                                                | main  | this branch |
 | ---------------------------------------------------- | ----- | ----------- |
