@@ -29,6 +29,7 @@ import { onlyTimeOfDay } from './move-time-logic';
 import { type DraftWord, draftWord } from './draft-word';
 import { friendlyMessage } from './friendly-error';
 import { keptDraftChanged } from './draft-keep';
+import { settledMoveDay } from './move-day';
 import { Linking, PermissionsAndroid, Platform } from 'react-native';
 import { parseWhen } from '@/memory/followup-logic';
 import { stoppedReply, whereToGo } from './query-check';
@@ -1253,7 +1254,10 @@ export async function answerReadBack(
   const change: DraftChange | null =
     r.kind === 'to' ? { to: r.text } : r.kind === 'change' ? r.change : null;
   if (change) {
-    const wrong = await changeDraft(id, change, new Date(now));
+    // The day said, held against the words as everywhere else (move-day.ts).
+    const c = await settledMoveDay('draft', heard, { ...change, do: 'change' }, new Date(now), async (p, system, maxTokens) => (await askLlm(p, null, () => {}, { system, maxTokens, scratch: true, diskSystem: true })).text); // prettier-ignore
+    if (typeof c.unsure === 'string') return { kind: 'reply', text: c.unsure, readBackId: id };
+    const wrong = await changeDraft(id, c as DraftChange, new Date(now));
     if (wrong) return { kind: 'reply', text: wrong };
     const text = beginReadBack(id, now) ?? 'Changed.';
     return { kind: 'reply', text, readBackId: id };
@@ -1363,7 +1367,13 @@ export async function closedDraftPlan(
   args: Record<string, unknown> | null,
   now: Date,
 ): Promise<PlannedAction> {
-  const sent = drafts.get(id)?.status === 'sent';
+  const old = drafts.get(id);
+  const sent = old?.status === 'sent';
+  // Its new day could not be settled (move-day.ts): asked, and the reply is about this card too.
+  if (old && typeof args?.unsure === 'string') {
+    noteClosed(old, sent ? 'done' : 'cancelled');
+    return { kind: 'reply', text: args.unsure, done: false };
+  }
   if (args?.do === 'cancel')
     return { kind: 'reply', text: sent ? CLOSED_DONE : CLOSED_GONE, done: false };
   const c = Object.fromEntries(

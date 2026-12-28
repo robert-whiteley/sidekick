@@ -417,7 +417,7 @@ rows_capture() {
   return 0
 }
 rows_case() {
-  local dir=$1 id=$2 fresh=$3 pre=$4 taps=$5 wait=$6 readers=$7 q=$8 ok=1 sfx='' s n l0 m0 end r t
+  local dir=$1 id=$2 fresh=$3 pre=$4 taps=$5 wait=$6 readers=$7 q=$8 ok=1 sfx='' s n l0 m0 end r t gone=0
   local -a st=() rs=()
   note "row $id: $q"
   : >"$dir/$id.meta"
@@ -451,6 +451,12 @@ rows_case() {
     r=none
     while [ $SECONDS -lt $end ]; do
       sleep 3
+      # A card the case before left waiting closes with this message: its request's own answer is one
+      # more in the log, and not this one's.
+      if [ "$gone" = 0 ] && [ "$(answers)" -ge "$n" ] && tail -n +"$((l0 + 1))" "$LOGS/app.log" | grep -aq 'the card lapsed'; then
+        gone=1
+        n=$((n + 1))
+      fi
       [ "$(answers)" -ge "$n" ] && { r=answer; break; }
       # What the bubble says while the app still reads its prompts in goes to the case's log, once.
       s=$(grep -oE 'Getting ready[^"]*' "$DUMP" | head -1)
