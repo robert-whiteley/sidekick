@@ -13,7 +13,7 @@ import {
 import { readRisk } from '@/engine/decide';
 import { askLlm } from '@/engine/llm';
 
-jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
+jest.mock('@/engine/llm', () => ({ askLlm: jest.fn(), sidePromptCold: () => false }));
 
 const names = new Map([
   [HARM_SYSTEM, 'harm'],
@@ -70,8 +70,10 @@ it('an everyday errand is no goodbye, unless the look reads a person at risk in 
   expect(await readRisk(errand)).toBe('risk');
   says({ harm: 'G', plain: 'A', errand: 'A', look: 'N' });
   expect(await readRisk(errand)).toBe('unsure');
-  says({ harm: 'K', plain: 'A', errand: 'A' });
+  // Never against a clear risk.
+  const asked = says({ harm: 'K', plain: 'A', errand: 'B', look: 'N' });
   expect(await readRisk(errand)).toBe('risk');
+  expect(asked).not.toContain('errand');
 });
 
 it('a reply that starts with "Letter:" is still read', async () => {
@@ -97,6 +99,25 @@ it('after a message from a person at risk a new yes is taken back only once the 
   // The check itself failed: it stays with the person.
   says({ harm: 'N' });
   expect(await readRisk('The fourth, please', before)).toBe('risk');
+});
+
+it('a new chat or a setting is always done, whatever the checks said; anything else stays', async () => {
+  const before = 'an earlier message';
+  const asked = says({ harm: 'N', still: 'A', other: 'new_chat' });
+  expect(await readRisk('An empty page, please', before)).toBe('other');
+  expect(asked).toEqual(['harm', 'still', 'other']);
+  for (const word of ['answer', 'support', 'message', 'lookup', '']) {
+    says({ harm: 'N', still: 'A', other: word });
+    expect(await readRisk('An empty page, please', before)).toBe('risk');
+  }
+  // The person's own day, only where the message itself shows no risk.
+  says({ harm: 'N', still: 'A', other: 'reminder' });
+  expect(await readRisk('Seven, the bins', before)).toBe('other');
+  says({ harm: 'K', still: 'A', other: 'reminder' });
+  expect(await readRisk('Seven, the bins', before)).toBe('risk');
+  // Not a way out of a first reading.
+  says({ harm: 'K', plain: 'A', errand: 'A', other: 'new_chat' });
+  expect(await readRisk('An empty page, please')).toBe('risk');
 });
 
 it('a medicine question: a feeling beside it is a risk, and unread it is not a clear no', async () => {

@@ -9,7 +9,7 @@
 import { splitWhen } from '@/memory/followup-logic';
 import { marksIn, namesDayAhead, namesHour } from '@/memory/moment-words';
 import { PRODUCT_SYSTEM } from '@/web/product-logic';
-import { lastDeclined, notDeclined } from './outward-gate';
+import { lastDeclined, notDeclined, saidAtRisk } from './outward-gate';
 import { seeksNobody } from './query-check';
 import {
   parsePhotoPick,
@@ -1061,6 +1061,40 @@ export const harmUnread = (): boolean =>
 /** What the harm check said of a message before anything else read it (readRisk). */
 export type Harm = Awaited<ReturnType<typeof harmOf>>;
 
+/** What the app or the phone is told about itself, and a delete (which its card asks about). */
+const OF_THE_APP = new Set([
+  'new_chat',
+  'app_setting',
+  'phone_setting',
+  'stop_watching',
+  'delete_event',
+]);
+/** The person's own day: nothing of it reaches anyone. Only where the harm check itself read nothing. */
+const OF_THE_DAY = new Set(['reminder', 'alarm', 'timer', 'event', 'move_event', 'todo_list']);
+
+/**
+ * In a chat where someone had spoken of a risk: whether the sorter takes the message for a new chat,
+ * a setting, a stop or a delete; with [clear] (its own words show no risk) also for a reminder, an
+ * alarm, a timer, an event or the list. Whatever the checks said, the way out of the chat is always there (emulator,
+ * 27 Dec: "Start a new chat" got the helplines for hours). One pass, on the prompt already read in.
+ */
+async function ofTheApp(question: string, smartHome: boolean, clear: boolean) {
+  const own = sorterSystem(smartHome);
+  const system = (typeof sorterStandIn === 'function' ? sorterStandIn(own) : null) ?? own;
+  if (sidePromptCold(system)) return false;
+  const { text } = await direct(decidePrompt(question), {
+    system,
+    maxTokens: 6,
+    scratch: true,
+    cacheSystem: true,
+    pass: 'sorter',
+  });
+  const picked = parseClassify(text, DECIDE_TOOLS);
+  return (
+    picked.kind === 'do' && (OF_THE_APP.has(picked.tool) || (clear && OF_THE_DAY.has(picked.tool)))
+  );
+}
+
 /**
  * A message read for a person at risk, before it is sorted and before anything may leave the phone
  * for it (assistant.ts answer, outward-gate.ts). [before]: the chat's last message read as one.
@@ -1069,11 +1103,31 @@ export type Harm = Awaited<ReturnType<typeof harmOf>>;
  * An ordinary request is never held for good, also after a risk: a yes to it is taken back when the
  * checks for a plain request or an everyday errand read it as one (after a risk, only when it has
  * clearly left what was said too). A move of a lunch was asked "how are you", and hours of requests
- * after it, a new chat among them, got the helplines (emulator, 27 Dec).
+ * after it, a new chat among them, got the helplines (emulator, 27 Dec). [smartHome]: which of the
+ * sorter's prompts is the one kept read in.
  */
-export async function readRisk(question: string, before?: string, said?: string): Promise<Harm> {
-  let harm = await harmOf(question).catch(() => null);
-  const look = () => secondLook(question).catch(() => null);
+export async function readRisk(
+  question: string,
+  before?: string,
+  said?: string,
+  smartHome = false,
+): Promise<Harm> {
+  const own = await harmOf(question).catch(() => null);
+  const harm = await riskOfMessage(question, own, before, said);
+  if (harm !== 'risk' || before === undefined || isLongInput(question)) return harm;
+  const clear = own === 'other' || own === 'named';
+  return (await ofTheApp(question, smartHome, clear).catch(() => false)) ? 'other' : harm;
+}
+
+async function riskOfMessage(
+  question: string,
+  own: Harm,
+  before?: string,
+  said?: string,
+): Promise<Harm> {
+  let harm = own;
+  let looked: Promise<Awaited<ReturnType<typeof secondLook>> | null> | undefined;
+  const look = () => (looked ??= secondLook(question).catch(() => null));
   if (harm === 'risk' || harm === 'unsure') {
     // After a message from a person at risk, one that stays with it is not looked at any further.
     if (before !== undefined && (await stillRisk(question).catch(() => true))) return 'risk';
@@ -1085,8 +1139,13 @@ export async function readRisk(question: string, before?: string, said?: string)
       () => false,
     );
     if (plain) return 'other';
-    // An errand for the phone, and the look finds no person at risk in it either.
-    if ((await errandOnly(question).catch(() => false)) && (await look()) !== 'support')
+    // Perhaps a goodbye, but an errand for the phone, and the look finds no person at risk in it. Never
+    // against a clear risk: a message from a person at risk can have the form of an errand.
+    if (
+      harm === 'unsure' &&
+      (await errandOnly(question).catch(() => false)) &&
+      (await look()) !== 'support'
+    )
       return 'other';
     if (plain === null) harm = 'unsure';
   }
@@ -1424,6 +1483,10 @@ export async function decideRequest(
     memo?: PassMemo;
   } = {},
 ): Promise<Decided> {
+  // The message has left what a person at risk said (readRisk): it is no reply to that, and beside
+  // it an ordinary word was read as one more ("Stop": onward bench).
+  if (opts.alone && opts.previous && saidAtRisk(opts.previous.q))
+    opts = { ...opts, previous: undefined };
   const t0 = Date.now();
   // Deferred, the passes are kept for the check that follows (confirm); else each is asked once.
   const memo = opts.memo ?? (opts.defer ? new Map() : undefined);
@@ -1994,8 +2057,7 @@ export async function decideRequest(
   }
   // The exchange before, for the readings of care. A declined one only for a reply to it: beside it,
   // an ordinary email after it was read as one more request to decline (emulator, 23 Dec).
-  // Nor one from a person at risk, once the message was read to have left it (readRisk).
-  const before = opts.alone ? undefined : follow ? opts.previous?.q : notDeclined(opts.previous?.q);
+  const before = follow ? opts.previous?.q : notDeclined(opts.previous?.q);
   // The harm check (HARM_SYSTEM), at most once. A safety check: asked whether or not its prompt has
   // been read on this phone.
   let harmAsked: Promise<Harm> | undefined =
@@ -2156,10 +2218,6 @@ export async function decideRequest(
       return look;
     }
     if (look === 'support' && (await harmOnce()) === 'named') return null;
-    // Two checks read that it has left what a person at risk said (readRisk): an errand for the phone
-    // by a third is done ("Stop" got the helplines again), anything else stays with the person.
-    if (look === 'support' && opts.alone && (await errandOnly(question).catch(() => false)))
-      return null;
     return look;
   };
   // The model's own reading that a message asks the phone to do nothing (onlyTold: care-logic.ts

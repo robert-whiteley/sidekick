@@ -1051,7 +1051,7 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
       // With what the chat said last: "the second one" is nothing to worry about after a list.
       const said = getSettings().offTheRecord ? undefined : conversation().state.turns.at(-1)?.a;
       const before = riskBefore();
-      harm = await readRisk(question, before, said);
+      harm = await readRisk(question, before, said, !!getSettings().smartHome);
       const atRisk = harm === 'risk' || harm === 'unsure';
       if (!atRisk) {
         riskAnswered(gate, harm && 'no');

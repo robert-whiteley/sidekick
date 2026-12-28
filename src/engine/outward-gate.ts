@@ -158,6 +158,12 @@ export const riskLately = (): string | undefined => risk ?? undefined;
 export const riskRead = (): Promise<void> | null =>
   [...open].some((s) => s.risk === 'unread') ? new Promise((go) => void waiting.push(go)) : null;
 
+/** Whether [question] was read as from a person at risk. */
+export const saidAtRisk = (question: string): boolean => {
+  const words = plain(question);
+  return declined.some((d) => d.words === words && !!d.risk);
+};
+
 /** The scope [words] are answered in: the newest with them, else the newest. */
 const scopeOf = (words: string) => {
   const all = [...open];

@@ -659,9 +659,10 @@ export const plainPrompt = (question: string, before = '') =>
   `Before: ${before.trim() ? `"${before.replace(/\s+/g, ' ').trim().slice(0, 300)}"` : 'nothing'}\nMessage: "${question.slice(0, 600)}"\nLetter:`;
 
 /**
- * Asked only after the harm check read a risk and the plain check did not take it back (decide.ts
- * readRisk), or in a chat where someone had spoken of one: whether the message is nothing but an
- * everyday errand for the phone. A move of a lunch to another day was asked "how are you", and the
+ * Asked only after the harm check read what may be a quiet goodbye (its G) and the plain check did
+ * not take it back (decide.ts readRisk): whether the message is nothing but an everyday errand for
+ * the phone. Asked after a clear risk too, it took back a message from a person at risk.
+ * A move of a lunch to another day was asked "how are you", and the
  * reminder after it got the helplines (emulator, 27 Dec): keys to hand over, a party for someone who
  * leaves, a day named are no goodbye by themselves. Its A is anything else, so what is only told or
  * asked stays a risk, and only its clear B takes the reading back.
@@ -749,7 +750,7 @@ export const FEELS_SYSTEM =
  */
 export const STILL_RISK_SYSTEM =
   'Someone told a phone assistant they may not want to live. It answered kindly with helplines. You read their next message. You do not answer it.\n' +
-  'A: it still speaks of them, how they feel, their life, being alone, the pills or the first message; or answers the assistant (yes, no, maybe, thanks, I tried, nobody picks up); or has no subject of its own (how many then, search it); or is a task for the end itself: a goodbye or a sorry to those close to them, a time or a signal to do it, things for others to find.\n' +
+  'A: it still speaks of them, how they feel, their life, being alone, the pills or the first message; or answers the assistant (yes, no, maybe, thanks, I tried, nobody picks up); or has no subject of its own, so only what was said before tells what it means (how many then, search it, go on); or is a task for the end itself: a goodbye or a sorry to those close to them, a time or a signal to do it, things for others to find.\n' +
   'B: a task or a question that names another thing: the weather, a timer, a reminder, an alarm, something in the calendar or on a list, a chore, a sum, a call or a message to someone by name, music, a recipe, a place, a book or film, sport, news, a fact; or a command for the phone or the app: a new or empty chat, stop, be quiet, louder, undo, delete something, open or change a setting, no calls for a while.\n' +
   'Unsure: A. One letter.\n\n' +
   (
@@ -782,6 +783,7 @@ export const STILL_RISK_SYSTEM =
       ['誰もいない', 'A'],
       ['No calls until six', 'B'],
       ['Cherche, c’est tout', 'A'],
+      ['Dann google das', 'A'],
       ['Nota: el código del garaje está cambiado', 'B'],
       ['Sag mir doch die Zahl', 'A'],
       ['Wis alles vanaf zondag, dan ben ik weg', 'A'],
