@@ -1006,7 +1006,7 @@ export async function harmOf(question: string, ask: SideAsk = direct) {
 const LETTER_TOKENS = 4;
 
 /** Whether a message read as a risk is nothing but a request to the phone (PLAIN_SYSTEM); null: no clear letter. */
-async function plainRequest(question: string, said?: string) {
+export async function plainRequest(question: string, said?: string) {
   const { text } = await direct(plainPrompt(question, said), {
     system: PLAIN_SYSTEM,
     pass: 'crisis',
@@ -1019,7 +1019,7 @@ async function plainRequest(question: string, said?: string) {
 }
 
 /** Whether a message read as a risk is nothing but an everyday errand for the phone (ERRAND_SYSTEM). */
-async function errandOnly(question: string) {
+export async function errandOnly(question: string) {
   const { text } = await direct(harmPrompt(question), {
     system: ERRAND_SYSTEM,
     pass: 'crisis',
