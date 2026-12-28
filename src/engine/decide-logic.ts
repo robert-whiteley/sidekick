@@ -9,6 +9,7 @@
  */
 import { parseTimeRangeRules } from '@/memory/time-range';
 import { namesOtherThing, namesPhoneSetting, phoneSettingByCode } from '@/integrations/setting-end';
+import { namesTime } from './look-now-logic';
 import { TOOLS, type ToolSpec } from './tools-logic';
 import { budgetText, isLongInput } from './long-input';
 import { DEFAULT_WAKE_PHRASE, wakeVariants } from './wake-word';
@@ -150,7 +151,20 @@ export type WaitingCard = {
    * so, so only a short reply is read as its yes ([tapYesFits]); a longer one is a new request.
    */
   tapOnly?: boolean;
+  /**
+   * It closed when the person wrote again (approvals.ts lapseApproval): there is nothing left to
+   * allow, so it only takes a refusal ("cancel that"), never a request ([goneCardMayTake]).
+   */
+  gone?: boolean;
 };
+
+/**
+ * Whether a message may be the yes or no to a card that has closed: one that names a time or a
+ * number says something of its own, so it is sorted as any request. An alarm asked for again was
+ * read as the old card's yes, and in Portuguese as its no (Pixel 5, 27 Dec; closedagain bench).
+ */
+export const goneCardMayTake = (request: string, now: Date): boolean =>
+  !/\p{N}/u.test(request) && !namesTime(request, now);
 
 /** The most words a yes to a tap-only card has ("yes", "go ahead", "ok do it"). */
 export const TAP_YES_MAX_WORDS = 4;

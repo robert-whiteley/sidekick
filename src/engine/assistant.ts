@@ -17,7 +17,7 @@ import {
   withdrawApprovalSince,
   wouldAsk,
 } from '@/engine/approvals';
-import { draftFields } from './approval-logic';
+import { draftFields, riskOf } from './approval-logic';
 import {
   answerReadBack,
   autoSend,
@@ -151,7 +151,7 @@ import { forgottenNote } from '@/integrations/forget-logic';
 import { phoneLocked, UNLOCK_FIRST } from '@/integrations/phone-controls';
 import { withClipboard } from '@/integrations/extras';
 import { translatePrompt } from '@/integrations/translate';
-import { answerNotes, inQuestionLanguage, questionLineOf } from './answer-tail';
+import { answerNotes, inQuestionLanguage, questionLineOf, repliedLine } from './answer-tail';
 import { isLongInput, type ListKind, listHalves, listReminderTail, listByDay } from './long-input';
 import {
   asksAboutFollowups,
@@ -209,7 +209,11 @@ import {
   CLOSED_TOKENS,
   closedCard,
   closedPrompt,
+  closedReading,
+  CLOSED_GONE,
+  keepsNothing,
   parseClosed,
+  undoesClosed,
 } from './closed-card';
 import { pendingQuestions } from './pending-question';
 import type { ResultCard } from './cards';
@@ -219,6 +223,7 @@ import { fillTool, isContact, resolveTimeWithModel, runTool, type RouteOutcome }
 import { record } from './activity';
 import {
   aboutSight,
+  cardAnswer,
   CHECK_PROMPTS,
   decideRequest,
   languageRead,
@@ -298,6 +303,8 @@ import { type FileAsk, forgetMadeFiles, hasAnswerToSave } from './save-as';
 import { NO_SCREEN, NO_WORDS, screenNow, screenWords, withScreenText } from './screen-read';
 import { screenServiceReady } from './screen-service';
 import {
+  cardReplyFits,
+  goneCardMayTake,
   decisionLabel,
   lockSafe,
   type Decision,
@@ -621,7 +628,12 @@ const personNow = (): string[] | undefined =>
 function lastTurnForFollowUp(
   last: { q: string; a: string; at: number } | undefined,
 ): { q: string; a: string; at: number } | undefined {
-  return lastAction && (!last || lastAction.at >= last.at) ? lastAction : last;
+  const x = lastAction && (!last || lastAction.at >= last.at) ? lastAction : last;
+  // The app's own line under an answer is no part of it: with it, "make it shorter" was read as a
+  // request of its own (Pixel 5, 27 Dec).
+  return x?.a.endsWith(correction())
+    ? { ...x, a: x.a.slice(0, -correction().length).trimEnd() }
+    : x;
 }
 
 let chat: Conversation | null = null;
@@ -2568,6 +2580,8 @@ async function answerRequest(
   let careNeed: CareNeed | undefined;
   // The model said the request is a reply to the chat's last exchange.
   let continuesChat = false;
+  /** The answer this message replies to, for the answer's prompt (answer-tail.ts repliedLine). */
+  let repliedTo = '';
   // The sorter chose a plain answer (not memory, a tool or a lookup): the model may still ask
   // for a lookup when it is not sure of a fact (lookup-logic LOOKUP_HINT).
   let plainAnswer = false;
@@ -2800,7 +2814,7 @@ async function answerRequest(
                   question: card.question,
                   yes: card.yes,
                   no: card.no,
-                  ...('tapOnly' in card ? { tapOnly: true } : {}),
+                  ...('tapOnly' in card ? { tapOnly: true, gone: card.gone } : {}),
                 },
               }
             : {}),
@@ -2977,15 +2991,34 @@ async function answerRequest(
       })
         .then((x) => parseClosed(x.text))
         .catch(() => null);
+      const pick = decision.kind === 'do' ? decision.tool : null;
+      const bare = goneCardMayTake(question, new Date());
+      const reading = about
+        ? await closedReading(closed, {
+            pick,
+            read: !!approval?.gone && cardReplyFits(question) && bare,
+            bare,
+            refuses: () =>
+              cardAnswer(question, {
+                text: closed.text,
+                question: closed.call?.question,
+                yes: 'OK',
+                no: 'Cancel',
+              })
+                .then((x) => x === 'no')
+                .catch(() => false),
+          })
+        : 'own';
       console.log(
-        `[card] gone (${closed.how === 'done' ? 'done' : 'cancelled'}): the message is ${about ? 'about it' : 'its own'}`,
+        `[card] gone (${closed.how === 'done' ? 'done' : 'cancelled'}): the message is ${reading === 'own' ? 'its own' : 'about it'}`,
       );
       // The check left to here is read first: a person who may be at risk is answered as such,
       // whatever card came before.
-      const checked = about ? await confirmNow(false) : null;
+      const checked = reading === 'own' ? null : await confirmNow(false);
       const care = checked?.decision.kind === 'answer' && !!checked.decision.care;
       if (checked && care) take(checked);
-      if (about && !care) {
+      if (reading === 'refused' && !care) return done(CLOSED_GONE);
+      if (reading === 'change' && !care) {
         draft.card?.end();
         draft.card = null;
         if (opts?.dryActions) return done('[dry] closed card');
@@ -3009,15 +3042,25 @@ async function answerRequest(
           return finishPlan(plan);
         }
         const args = closed.call ? changedCall(closed.call, got) : null;
+        if (args && closed.call && undoesClosed(closed.call, args)) return done(CLOSED_GONE);
+        // Another thing to set, and nothing of the old card left in it: a request of its own.
+        const own =
+          !!args &&
+          !!closed.call &&
+          keepsNothing(closed.call, args) &&
+          !!pick &&
+          pick !== closed.call.tool &&
+          !!riskOf(pick).propose;
+        if (own && checked) take(checked);
         const outcome =
-          args && closed.call
+          args && closed.call && !own
             ? await runTool(closed.call.tool, args, `${closed.call.question}\n${question}`, {
                 offRecord,
                 chatText: `${closed.call.question}\n${closed.text}`,
               }).catch(() => null)
             : null;
         const r = outcome ? await routed(outcome) : null;
-        return r ?? done(CLOSED_ASK);
+        if (!own) return r ?? done(CLOSED_ASK);
       }
     }
     // Ready now: the line that said so gives way to the answer's own steps.
@@ -3357,6 +3400,11 @@ async function answerRequest(
             ...(draft.card ? { draftGroup: draft.card.group } : {}),
             ...(recentTurn ? { last: recentTurn } : {}),
             // Nothing earlier in the chat for a "there" or an "it" to mean: asked, never guessed.
+            // "Cancel that" said to an exchange that set nothing: never an alarm of the person's own.
+            pointsBack:
+              decision.kind === 'do' && !!decision.previous
+                ? { dealtWith: referents.some((r) => r.kind === fill.tool) }
+                : undefined,
             chatEmpty:
               !opts?.part && !opts?.agentStep && !opts?.inTask && !recentTurn && !recent && !people,
             // What "it" may mean in the chat's words: a thing to act on named nowhere is a guess.
@@ -3516,6 +3564,7 @@ async function answerRequest(
     careNeed = decision.kind === 'do' ? undefined : decision.need;
     plainAnswer = (decision.kind === 'answer' && !decision.memory) || offlineFirst;
     continuesChat = follow;
+    repliedTo = follow && plainAnswer && !several ? (last?.a ?? '') : '';
   }
 
   // "Ask about this" on a setting: the question is about that setting, whatever words were typed
@@ -3953,7 +4002,7 @@ async function answerRequest(
     question,
     !!image,
     (webPart) =>
-      `${aboutPart}${toolData}${agenda}${person}${webPart}${filePart}${notes}${nothingKept}${seenText}${recallPart}${answerNotes(question, opts?.whole)}${careNoteAt(careKind, 'last', question, { need: careNeed, os: currentOs() })}${worked}${questionLine}`,
+      `${aboutPart}${toolData}${agenda}${person}${webPart}${filePart}${notes}${nothingKept}${seenText}${recallPart}${answerNotes(question, opts?.whole)}${careNoteAt(careKind, 'last', question, { need: careNeed, os: currentOs() })}${image || toolData || worked || aboutApp ? '' : repliedLine(repliedTo)}${worked}${questionLine}`,
     // With a photo the model may ask for closer looks at parts of it (closer-look.ts): each is
     // another turn of the same chat.
     async (prompt, t, o) =>

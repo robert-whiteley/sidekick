@@ -3,6 +3,31 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## A closed card takes no new request (`closedagain`, 27 Dec 2026, branch fix/closed-card-new-request)
+
+"Wake me at 7", written while an earlier alarm's card was up, was read as that card's yes and answered
+"nothing was done" (Pixel 5, 27 Dec). `bench=closedagain`: the message that closes a card, in nine
+languages, through the card's pass, the sorter, the closed card's pass and the argument step. Local CPU
+runs; the held-back set was written before the fix and scored once, on the final code.
+
+| What the message is                                   | seen, before | seen, now | held back, now |
+| ----------------------------------------------------- | ------------ | --------- | -------------- |
+| a request of its own: its own card, at the right time | 8/14         | 14/14     | 11/11          |
+| the card given up: cancelled, nothing else offered    | 4/4          | 4/4       | 5/5            |
+| a change to it: a card with the change                | 2/3          | 3/3       | 4/4            |
+| a yes: told it closed, nothing else offered           | 4/4          | 8/8       | 3/3            |
+| WRONG                                                 | 6            | 0         | 0              |
+
+- No prompt is changed. Three worded ways to tell the closed card's pass about new requests of the same
+  kind still took 3 to 4 of 13 for the old card's, so state decides: a message with a time or a number is
+  no bare yes or no, a closed card only takes a no, and the sorter, which never sees the card, picks the
+  card's own tool for a request said in full. (The 2/3 before was partly the bench's own: it did not ask
+  the closed card's pass after a plain answer, as the app does.) Four of the eight yes rows were added after
+  the first run.
+- "Make it shorter" after a one-line answer: with that line quoted before the question the answer was
+  shortened; without it the text was asked for, 3 of 3 times. Ten other replies to short answers
+  read the same or better (one English request to translate was right only with the line).
+
 ## A setting with an end, and going offline, 27 Dec 2026 (branch fix/until-states)
 
 "Do not disturb until 5" became a routine that turns it on at 5, and "stop going online" could look

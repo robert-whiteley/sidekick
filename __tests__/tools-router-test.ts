@@ -721,6 +721,26 @@ describe('running a tool', () => {
     expect(b).toMatchObject({ kind: 'answer' });
     expect(planIntent).not.toHaveBeenCalled();
   });
+  it('a cancel that only points back: no card for an alarm nobody spoke of', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const status = require('@/integrations/phone-status');
+    const nextAlarmAt = jest.spyOn(status, 'nextAlarmAt').mockReturnValue(1);
+    const cancel = async (args: Record<string, unknown>, dealtWith?: boolean) => {
+      jest.mocked(planIntent).mockReset().mockResolvedValue(null);
+      const ctx = { ...quiet, ...(dealtWith === undefined ? {} : { pointsBack: { dealtWith } }) };
+      await runTool('alarm', { do: 'cancel', ...args }, 'weg damit', ctx, NOW);
+      return jest.mocked(planIntent).mock.calls.length > 0;
+    };
+    expect(await cancel({}, false)).toBe(false);
+    // One was set here just before, or it is named, or the message is a request of its own.
+    expect(await cancel({}, true)).toBe(true);
+    expect(await cancel({ time: '7:00' }, false)).toBe(true);
+    expect(await cancel({})).toBe(true);
+    nextAlarmAt.mockReturnValue(0);
+    expect(await cancel({}, true)).toBe(false);
+    expect(await cancel({})).toBe(true);
+    nextAlarmAt.mockRestore();
+  });
   it("the alarm and phone_info tools say they read state, in the model's own lines", () => {
     const alarm = TOOLS.find((t) => t.name === 'alarm')!;
     const info = TOOLS.find((t) => t.name === 'phone_info')!;
