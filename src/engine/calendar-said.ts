@@ -11,7 +11,14 @@ const plain = (t: string) => t.normalize('NFKC').toLowerCase().replace(/\s+/g, '
 
 export function calendarSaid(name: string, question: string): string {
   const said = plain(name);
-  // The app's own word for a calendar, in any of its languages, names none.
-  if (!said || namesInEveryLanguage('Calendar').some((w) => plain(w) === said)) return '';
+  // The app's own words for a calendar ("calendar", "my calendar"), in any of its languages, name none.
+  const own = (words: string, holds: (w: string) => boolean) =>
+    namesInEveryLanguage(words).some((w) => holds(plain(w)));
+  if (!said || own('Calendar', (w) => w === said)) return '';
+  if (
+    own('Calendar', (w) => said.includes(w)) &&
+    own('Calendar: Read my calendar', (w) => w.includes(said))
+  )
+    return '';
   return plain(question).includes(said) ? name : '';
 }
