@@ -70,6 +70,7 @@ const NOT_READ_AHEAD: Record<string, string> = {
 const FOR_ROOM: Record<string, string> = {
   CALLER_SYSTEM: 'only after a pick few requests go to (CALLER_STRAYS)',
   PAST_SYSTEM: 'only after that one says yes',
+  NAMING_SYSTEM: 'only after a pick a name given strays to (NAMING_STRAYS)',
   DROP_REMINDER_SYSTEM: 'only for a request that names a reminder on the list',
   EVERY_DAY_SYSTEM: 'only for a calendar event on a weekday named in words no reader here reads',
   HABIT_SYSTEM: 'only for a weekday named with no clear word for a repeat',

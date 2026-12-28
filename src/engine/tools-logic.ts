@@ -1189,7 +1189,7 @@ export const TOOLS: ToolSpec[] = [
     name: 'name_place',
     desc: 'name the place I am at',
     kind: 'action',
-    args: { name: req() },
+    args: { name: req('the new name alone, not the words for the place ("this place", "here")') },
   },
   {
     // The camera now, split from `look` so the sorter's own pick says "now": this tool has no

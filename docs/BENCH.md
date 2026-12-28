@@ -7945,3 +7945,31 @@ On the emulator (run 52194974363, `rows:sendlater`) five of six pass. "Text … 
 that the parcel is here" still opens to go now, 3 times of 3, with the time inside the message.
 
 The held-back set is seen by now: the next change needs a new one.
+
+## A name given is no phone call, and a right answer gets no correction (27 Dec 2026, branch fix/place-name-false-correction)
+
+A request that gives a place, a person or a thing a name with a verb that also means phoning ended
+as a phone call's card, and a plain fact was followed by "Correction: I didn't do that" (emulator,
+run 52123876901). One letter now says what a name given is for (`src/engine/naming-pick-logic.ts`),
+and a claim read in an answer is looked at once more, as being about the world or the phone
+(`shownClaim`, `src/engine/done-claim.ts`). Asked with the app's model on a computer, one run each.
+WRONG is a phone call or another action that was not asked for.
+
+| Set                                       | main                   | this branch            |
+| ----------------------------------------- | ---------------------- | ---------------------- |
+| naming, held back (28, scored once)       | WRONG 10, right 15/28  | WRONG 3, right 25/28   |
+| naming, seen while building (39)          | WRONG 16, right 13/39  | WRONG 0, right 34/39   |
+| false claims, held back (32, scored once) | claims 14/14, no 16/18 | claims 14/14, no 18/18 |
+| false claims, seen (48)                   | not scored             | claims 15/15, no 33/33 |
+
+The naming held-back score is 89%, under the 90% set as the aim. Its three misses: a request split
+in two parts, a place read as a call, and a person's name where the whole request had been filled in
+as who to call. The last was then fixed in the code and the set was not scored again, so 25/28 is
+not the score of the final code. Of the five seen misses, four are real phone calls the sorter sends
+elsewhere, and one a place's name sent to directions.
+
+Counted benches with main's changes up to #668 merged in: decide 259/297 (main 257 to 260), held out
+48/59; expect 154/183 (main 151 to 156), held out 26/31; support 33/33, held back 10/10. Before any
+merge: saynames WRONG 3, on 17/21, off 13/21, near 18/26, the same as main. The seen naming set was run
+again on the code merged with #714: the same 34/39. There, on the seen claims, 14/15 were caught and
+33/33 answers left alone; the one missed is let through by the question who did it, before this look. Not timed on a phone.
