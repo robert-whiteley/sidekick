@@ -85,6 +85,7 @@ export async function makeEverything(): Promise<void> {
     "INSERT INTO video_sources (id, kind, url, title, ingested_at) VALUES (?, 'link', 'https://video.example/bread', 'Bread', ?)",
     [FIRST, now],
   );
+  // photo_ocr 2: their words are read already, so the idle reader leaves these made-up files alone.
   await db.transaction(async (tx) => {
     for (let n = 0; n < PICTURES; n++) {
       const id = FIRST + n;
@@ -92,7 +93,7 @@ export async function makeEverything(): Promise<void> {
       const photo = n < FEW ? put(`data/photos/rt-${n}.jpg`) : null;
       const audio = n < FEW ? put(`data/audio/rt/${n}.opus`) : null;
       await tx.execute(
-        "INSERT INTO moments (id, kind, at, text, speaker_id, photo_path, audio_path, lat, lon, place) VALUES (?, 'frame', ?, ?, ?, ?, ?, 52.1, -1.2, 'Quay')",
+        "INSERT INTO moments (id, kind, at, text, speaker_id, photo_path, audio_path, photo_ocr, lat, lon, place) VALUES (?, 'frame', ?, ?, ?, ?, ?, 2, 52.1, -1.2, 'Quay')",
         [id, at, `RT a blue kayak ${n}`, n < FEW ? FIRST : null, photo, audio],
       );
       await tx.execute(

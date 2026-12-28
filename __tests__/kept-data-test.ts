@@ -31,6 +31,9 @@ const mockFolderCalls: string[] = [];
 const mockStops: string[] = [];
 /** What "Delete everything" ended, in order. */
 const mockEnds: string[] = [];
+/** Whether the system clears the app itself, and how long a busy model takes to stop. */
+let mockWipes = false;
+let mockModelStops: Promise<void> = Promise.resolve();
 let mockPassphrase: string | null = 'kept';
 
 jest.mock('../modules/sidekick-native', () => ({
@@ -48,7 +51,8 @@ jest.mock('../modules/sidekick-native', () => ({
       fileJob: () => ({ done: 40, total: 100 }),
       fileJobStop: (job: string) => void mockStops.push(job),
       journalDrain: () => '[]',
-      wipeAllData: () => false,
+      wipeAllData: () => mockWipes,
+      llmUnload: () => mockModelStops,
       cameraStop: () =>
         void mockEnds.push(`camera, ${mockKv.has('recentView') ? 'view kept' : 'view gone'}`),
       endProcess: () => void mockEnds.push('process'),
@@ -644,6 +648,17 @@ describe('what the export holds', () => {
     );
     expect(mockCacheGone).toEqual(['shared', 'share-out']);
   });
+
+  test('Android clears the app without waiting for a busy model to stop', async () => {
+    mockWipes = true;
+    mockModelStops = new Promise(() => {});
+    try {
+      await deleteAllData();
+    } finally {
+      mockWipes = false;
+      mockModelStops = Promise.resolve();
+    }
+  }, 5000);
 
   test('an iPhone that cannot restart the app ends it, so nothing stays in memory', async () => {
     Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });

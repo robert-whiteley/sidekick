@@ -7,8 +7,6 @@
  *   time field) means that operation; otherwise the missing field is asked for, never guessed.
  * Pure; tested in __tests__/tool-fit-test.ts.
  */
-import { marksIn, namesMonth } from '@/memory/moment-words';
-
 import { TOOLS, type ToolSpec } from './tools-logic';
 
 export type Fit =
@@ -118,11 +116,3 @@ export function fitCall(
   if (!op && !said && asksNextAlarm(question)) return { args };
   return { reply: ASK_ALARM_TIME };
 }
-
-/**
- * Whether [question] names a month or a day of the week, in any language the phone's locale data
- * knows. The date tool's "today" is then no answer to it: what comes before or after a month, or
- * whether it is that day, is about the calendar (phone, 27 Dec: such a question got today's date).
- */
-export const namesCalendar = (question: string): boolean =>
-  namesMonth(question) || marksIn(question).some((m) => m.kind === 'weekday' || m.kind === 'date');

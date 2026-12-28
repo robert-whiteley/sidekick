@@ -302,6 +302,9 @@ export async function deleteAllData(): Promise<void> {
   const { forgetMail } = require('@/integrations/mail') as typeof import('@/integrations/mail');
   /* eslint-enable @typescript-eslint/no-require-imports */
   await forgetMail().catch(() => {});
+  // Android clears the app and ends it at once, models and all. Waiting here for a busy model to stop
+  // took over 20 seconds on an emulator, and the app closed meanwhile would have deleted nothing.
+  if (Platform.OS !== 'ios' && SidekickNative.wipeAllData?.()) return;
   await SidekickNative.llmUnload().catch(() => {});
   await SidekickNative.embedUnload().catch(() => {});
   if (Platform.OS === 'ios') {
@@ -314,7 +317,6 @@ export async function deleteAllData(): Promise<void> {
     await restartApp();
     return;
   }
-  if (SidekickNative.wipeAllData?.()) return;
   await clearSmallStores();
   await deleteEverything();
   await setPassphrase(null).catch(() => {});

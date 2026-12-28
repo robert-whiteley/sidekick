@@ -1321,7 +1321,7 @@ rt_left() { # every file the app has on the phone, its own folder and the one on
   A shell "find /data/data/$PKG /data/user_de/0/$PKG $EXT -type f 2>/dev/null" | tr -d '\r'
 }
 flow_data_roundtrip() {
-  local z n fail=0 why
+  local z n t0 end fail=0 why
   # shellcheck source=scripts/emu-rows/run.sh
   . "$HERE/emu-rows/run.sh"
   why() { note "data_roundtrip: $1"; fail=1; }
@@ -1365,9 +1365,14 @@ flow_data_roundtrip() {
   type_text DELETE
   keyboard_down
   tap '(?-i:^Delete$)' || return 1
-  sleep 20
+  # The app ends itself with all it had. A person who sees nothing happen closes it, so it must be soon.
+  t0=$SECONDS
+  until [ -z "$(A shell pidof "$PKG" | tr -d '\r')" ] || [ $((SECONDS - t0)) -ge 90 ]; do sleep 1; done
+  note "Delete everything took $((SECONDS - t0)) s"
+  [ $((SECONDS - t0)) -lt 20 ] || why 'Delete everything was slow'
+  sleep 5
   rt_left >"$LOGS/rt-left.txt"
-  note "after Delete everything: $(wc -l <"$LOGS/rt-left.txt") files, process: $(A shell pidof "$PKG" | tr -d '\r')"
+  note "after Delete everything:$(wc -l <"$LOGS/rt-left.txt") files, process: $(A shell pidof "$PKG" | tr -d '\r')"
   head -20 "$LOGS/rt-left.txt" | sed 's/^/  left: /'
   grep -qiE '/(camera|edits|sheets|exports|backup-work|databases)/|/files/data/|\.(db|sqlite)|bench-links|models/' "$LOGS/rt-left.txt" && why 'something is left after Delete everything'
   A shell dumpsys alarm | grep -E "Alarm\{.*$PKG" | head -5 | grep . && why 'an alarm is left'

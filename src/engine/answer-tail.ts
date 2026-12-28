@@ -20,6 +20,19 @@ import {
 export const answerNotes = (question: string, whole?: string): string =>
   `${lengthPart(question)}${languageLine(languageSource(question, whole))}${longInputLine(question)}`;
 
+/** An answer longer than this is plainly the text a reply is about; a shorter one is quoted. */
+export const REPLIED_MAX_CHARS = 200;
+
+/**
+ * The short answer a message replies to, said again beside it. After a one-line answer "make it
+ * shorter" was answered with a request for the text to shorten, though the chat held it (Pixel 5,
+ * 27 Dec; 3 of 3 with the app's model): a single line did not look like a text. About 15 tokens.
+ */
+export const repliedLine = (answer: string): string => {
+  const a = answer.replace(/\s+/g, ' ').trim();
+  return a && a.length <= REPLIED_MAX_CHARS ? `Your last answer: "${a}"\n` : '';
+};
+
 /**
  * The question line itself: [asked] (the question, or what recall made of it) fitted to the
  * model's window and budgeted, with [extra] (a file's shape) after it.

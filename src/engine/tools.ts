@@ -53,7 +53,9 @@ import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
 import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
-import { asksNextAlarm, fitCall, namesCalendar, ROUTE_MARKS } from './tool-fit-logic';
+import { logWord } from './log';
+import { calendarFits, workedLine } from './calendar-fit';
+import { asksNextAlarm, fitCall, ROUTE_MARKS } from './tool-fit-logic';
 import { CALLER_SYSTEM, PAST_SYSTEM } from './caller-pick-logic';
 import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
 import { dayNamed, fillCall, type FillContext, type ToolPick } from './fill-call';
@@ -139,6 +141,8 @@ import { parkedAnswerData } from './parked-data';
 import { parkedUnknownRows } from './parked-rows';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
+import { HABIT_SYSTEM, REPEAT_PARTS_SYSTEM, SPACING_SYSTEM } from './repeat-parts-logic';
+import { REPEAT_END_SYSTEM } from './repeat-end-logic';
 import { EVERY_DAY_SYSTEM, SAID_DAY_SYSTEM } from './said-day';
 import { WHO_IN_CHAT_SYSTEM, WHO_NAMED_SYSTEM } from './who-named';
 import { settledArgs, SPOKEN_TIME_SYSTEM } from './spoken-when';
@@ -278,6 +282,8 @@ export type RouteOutcome =
        * put in the answer prompt for this one answer, and the model answers from them.
        */
       data?: string;
+      /** An exact line the phone worked out that may not be what was asked (calendar-fit.ts). */
+      worked?: string;
       /**
        * The rows are Sidekick's own records (its downloads): only the reading, with no warning or
        * checks from the second look.
@@ -331,6 +337,11 @@ export type RouteContext = {
   trouble?: boolean;
   /** The chat holds nothing a "there" or an "it" could mean (a new chat, nothing recent). */
   chatEmpty?: boolean;
+  /**
+   * The message replies to the exchange before; [dealtWith]: this tool was used lately in the chat.
+   * What it points at is then that, never something else on the phone.
+   */
+  pointsBack?: { dealtWith: boolean };
   /**
    * The chat's words a request may point back to (the exchange before and the recent things),
    * when known: a thing to act on that neither they nor the request name is a guess.
@@ -389,6 +400,10 @@ const defaultAsk = async (
         system === WHO_NAMED_SYSTEM ||
         system === WHO_IN_CHAT_SYSTEM ||
         system === THINGS_SYSTEM ||
+        system === REPEAT_END_SYSTEM ||
+        system === REPEAT_PARTS_SYSTEM ||
+        system === SPACING_SYSTEM ||
+        system === HABIT_SYSTEM ||
         system === CLOCK_PARTS_SYSTEM ||
         system === CLOCK_CHECK_SYSTEM ||
         system === FREE_SYSTEM ||
@@ -630,6 +645,27 @@ async function moveNextAlarm(
   return outcome;
 }
 
+/** Said to a "cancel that" when nothing of the chat's is left to cancel. */
+export const NOTHING_TO_CANCEL =
+  'There is nothing here waiting to be cancelled. To turn off an alarm, say which one.';
+
+/**
+ * Whether a call cancels an alarm nobody spoke of: it names none, and the message only replies to
+ * an exchange that set none ([RouteContext.pointsBack]), or the phone has none set. "Cancel that"
+ * with no card up put up a card to cancel an alarm in Clock (Pixel 5, 27 Dec). A request of its
+ * own ("turn off my alarm") goes to the Clock app as before, also while one rings.
+ */
+function cancelsNothing(tool: string, a: Record<string, unknown>, ctx: RouteContext): boolean {
+  if (tool !== 'alarm' || a.do !== 'cancel' || !ctx.pointsBack) return false;
+  if ([a.time, a.hour, a.label].some((v) => v != null && v !== '')) return false;
+  if (!ctx.pointsBack.dealtWith) return true;
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const status =
+    require('@/integrations/phone-status') as typeof import('@/integrations/phone-status');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  return status.nextAlarmAt() === 0;
+}
+
 /**
  * One validated call → what to do. Where every tool finishes: an action that was carried out
  * at once (or failed) is written to the record of what Sidekick did (activity.ts), unless the
@@ -699,6 +735,7 @@ export async function runTool(
   // A place, a thing or a person the request only points at, or that the model made up: asked
   // before any card, so a card never shows a guess (clarify-logic.ts askBeforeCall).
   if (!ctx.routine) {
+    if (cancelsNothing(name, a, ctx)) return { kind: 'reply', text: NOTHING_TO_CANCEL };
     const first = askBeforeCall(name, a, question, {
       chatEmpty: !!ctx.chatEmpty,
       ...(ctx.chatText !== undefined ? { chat: ctx.chatText } : {}),
@@ -1755,8 +1792,6 @@ async function toolOutcome(
         args.days = n[2].toLowerCase() === 'before' ? -Number(n[1]) : Number(n[1]);
       }
       if (args.ask === 'today' && /\b\d{1,2}\/\d{1,2}\/\d{4}\b/.test(question)) return null;
-      // A question about the calendar itself, not about today: answered in words.
-      if (args.ask === 'today' && namesCalendar(question)) return null;
       let monthFirst = false;
       try {
         monthFirst = MONTH_FIRST_COUNTRIES.has((currentRegion().country ?? '').toUpperCase());
@@ -1771,9 +1806,12 @@ async function toolOutcome(
         const line = await birthdayNamedIn(str(a.date).trim() || question, now).catch(() => null);
         if (line) return computed(line, '');
       }
-      return out === null || out.startsWith("I couldn't work out which date")
-        ? null
-        : computed(out, '');
+      if (out === null || out.startsWith("I couldn't work out which date")) return null;
+      // A sum the question did not ask for goes to the answer in words, never out as the answer.
+      if (await calendarFits(question, args.ask, out, ctx.ask ?? defaultAsk))
+        return computed(out, '');
+      console.log(`[decide] date: the ${logWord(args.ask)} line is not what was asked`);
+      return { kind: 'answer', worked: workedLine(out) };
     }
     case 'run_js': {
       const code = str(a.code).trim();

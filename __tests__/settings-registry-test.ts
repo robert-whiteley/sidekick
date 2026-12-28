@@ -122,6 +122,8 @@ describe('every setting is in the registry', () => {
    * registry (or listed as read-only / one item of the user's data).
    */
   const SCREEN_IMPORTS: Record<string, string> = {
+    // Words a repeat's rule for the to-do list's row.
+    repeatShown: 'read',
     // Changes a registry setting.
     updateSettings: 'settings',
     setSwitch: 'prefs',
