@@ -1,4 +1,4 @@
-import { nearestSeenFast } from '@/memory/frames';
+import { nearestSeen, nearestSeenFast } from '@/memory/frames';
 
 const mockExecute = jest.fn();
 jest.mock('@/memory/db', () => ({
@@ -28,6 +28,23 @@ describe('the fast frame vectors are searched in the table’s own form', () => 
     expect(hits).toEqual([
       expect.objectContaining({ id: 7, at: 1000, sim: 0.75, place: 'Mayfair' }),
     ]);
+  });
+
+  it('a frame the camera measured as black is never a match (Pixel 5, 27 Dec)', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
+    const sql = new DatabaseSync(':memory:');
+    sql.exec(`CREATE TABLE moments (id, at, photo_path, text, place, kind);
+      CREATE TABLE frame_meta (moment_id, dark);
+      INSERT INTO moments VALUES (1, 10, NULL, '', NULL, 'frame'), (2, 20, NULL, '', NULL, 'frame'), (3, 30, NULL, '', NULL, 'frame');
+      INSERT INTO frame_meta VALUES (1, 0.97), (2, 0.3), (3, NULL);`);
+    mockExecute.mockImplementation(async (q: string, p: number[] = []) => {
+      if (q.includes('FROM meta')) return { rows: [{ value: 'int8:512' }] };
+      if (q.includes('_vec')) return { rows: [1, 2, 3].map((id) => ({ id, distance: id / 10 })) };
+      return { rows: sql.prepare(q).all(...p) };
+    });
+    expect((await nearestSeenFast([1, 2], 10)).map((h) => h.id)).toEqual([2, 3]);
+    expect((await nearestSeen([1, 2], 10)).map((h) => h.id)).toEqual([2, 3]);
   });
 
   it('with no fast table there is nothing to search, and a failure is not an error', async () => {

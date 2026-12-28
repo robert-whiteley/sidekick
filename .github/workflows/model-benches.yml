@@ -47,8 +47,11 @@ on:
         default: ''
 permissions:
   contents: read
+env:
+  NO_PHONE_WORDS: ${{ inputs.no_phone_words }}
+  BENCH_NO_HELD: ${{ inputs.no_held }}
 concurrency:
-  group: model-benches-${{ github.ref }}-${{ inputs.ref }}-${{ inputs.bench }}-${{ inputs.step_model }}-${{ inputs.rescore }}
+  group: model-benches-${{ github.ref }}-${{ inputs.ref }}-${{ inputs.bench }}-${{ inputs.step_model }}-${{ inputs.no_phone_words }}-${{ inputs.no_held }}-${{ inputs.rescore }}
   cancel-in-progress: true
 jobs:
   plan:
@@ -72,11 +75,16 @@ jobs:
           # wipe: a request to forget everything, or the fact just answered from, through the whole
           # answer path (claims shown, wrong facts deleted, the right end reached). whodid: written
           # answers that tell of something done (the app's claims caught, others' acts left alone).
-          parts |= {'wipe': 2, 'whodid': 1, 'brands': 1, 'brands-fresh': 1}
+          parts |= {'wipe': 2, 'whodid': 1}
+          # daydone: a day summed up, only what was done is told. datednote: a fact with a date in
+          # it is saved, not made a reminder.
+          parts |= {'daydone': 1, 'datednote': 1, 'brands': 1, 'brands-fresh': 1}
           # "all": the benches of the app as built; the multi designs tried run only by name.
           every = ['decide', 'context', 'webno', 'fill', 'sheet', 'multi', 'honest', 'facts']
           parts.update({'homes': 6, 'homes-main': 6})
           raw = [b for b in re.split(r'[,\s]+', os.environ['BENCH'].strip()) if b]
+          # The day a request is for, on its card (bench/llm/saiddays.ts): away from the lines every new bench edits.
+          parts['saiddays'] = 1
           # video and hearing have their own jobs (below): video with all, and each by name alone.
           asked = [b for b in raw if b not in ('video', 'hearing')]
           benches = [] if raw and not asked else every if 'all' in asked or not asked else list(dict.fromkeys(asked))

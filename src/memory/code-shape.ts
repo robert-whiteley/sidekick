@@ -26,6 +26,7 @@
 import { LANGUAGES } from '@/i18n/language-logic';
 
 import { plainText, vocabulary } from './moment-words';
+import { currencyCodes, measureWords } from './phone-words';
 
 /** What stands in for a code left out of a text. */
 export const CODE_MARK = '•••';
@@ -58,9 +59,7 @@ let currencies: { codes: Set<string>; names: string[] } | null = null;
 /** Currency codes and their names in the app's languages, from the platform (asked for once). */
 function currencyWords(): { codes: Set<string>; names: string[] } {
   if (currencies) return currencies;
-  const supported = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] })
-    .supportedValuesOf;
-  const codes = new Set(tryOr(() => supported?.('currency') ?? [], [] as string[]));
+  const codes = new Set(currencyCodes());
   const names = new Set<string>();
   for (const l of LANGUAGES)
     for (const code of codes) {
@@ -70,12 +69,10 @@ function currencyWords(): { codes: Set<string>; names: string[] } {
         null,
       );
       for (const n of [1, 5]) {
-        const name = plainText(
-          tryOr(() => f?.formatToParts(n) ?? [], [])
-            .filter((p) => p.type === 'currency')
-            .map((p) => p.value)
-            .join(' '),
-        ).trim();
+        // The number taken out by hand: the iPhone's engine cannot say a number in parts.
+        const name = plainText(tryOr(() => f?.format(n) ?? '', ''))
+          .replace(/(?:\p{Nd}|[.,](?=\p{Nd}))+/gu, '')
+          .trim();
         if (!name || /\d/.test(name)) continue;
         names.add(name);
         // "US dollars" is said "dollars".
@@ -92,22 +89,12 @@ let measures: string[] | null = null;
 /** The platform's words for its units of measure in the app's languages (asked for once). */
 function unitWords(): string[] {
   if (measures) return measures;
-  const supported = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] })
-    .supportedValuesOf;
   const words = new Set<string>();
-  for (const unit of tryOr(() => supported?.('unit') ?? [], [] as string[]))
-    for (const l of LANGUAGES) {
-      // The long form only: a short one ("in", "to", "m") is also an everyday word.
-      const f = tryOr(() => new Intl.NumberFormat(l.code, { style: 'unit', unit, unitDisplay: 'long' }), null); // prettier-ignore
-      for (const n of [1, 5]) {
-        const word = plainText(
-          tryOr(() => f?.formatToParts(n) ?? [], [])
-            .filter((p) => p.type === 'unit')
-            .map((p) => p.value)
-            .join(' '),
-        ).trim();
-        if (word.length >= 3 && !/\d/.test(word)) words.add(word);
-      }
+  // The long form only: a short one ("in", "to", "m") is also an everyday word.
+  for (const l of LANGUAGES)
+    for (const said of measureWords(l.code)) {
+      const word = plainText(said).trim();
+      if (word.length >= 3 && !/\d/.test(word)) words.add(word);
     }
   measures = [...words].sort((a, b) => b.length - a.length);
   return measures;
