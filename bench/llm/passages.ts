@@ -19,6 +19,8 @@
  * PASSAGES_KIND=fact,none only those sets,
  * PASSAGES_ONLY=^fs-en only the ids it matches; PASSAGES_AFTER=1 asks the measure cases a second time
  * after an exchange about something else (UNRELATED_BEFORE), as a chat that goes on.
+ * PASSAGES_RULES=1 (the bench passages-rules): the search words come from the rules, as in the app
+ * when the model's are late (a slow phone, the emulator): the fact and none sets.
  * LOOKUP_WEB_CACHE shares one kept web between runs, so two designs read the same pages.
  */
 import { askLlm } from '@/engine/llm';
@@ -149,8 +151,10 @@ test(
         pagesRead += `\n${JSON.stringify(json)}`;
         return json;
       },
-      writeQuery: (question, known) =>
-        writeQueryWith(question, known, previous, NOW, llm.askLlmSide),
+      writeQuery: async (question, known) =>
+        process.env.PASSAGES_RULES
+          ? null
+          : writeQueryWith(question, known, previous, NOW, llm.askLlmSide),
       now: () => NOW,
     });
 

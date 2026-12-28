@@ -741,6 +741,26 @@ function factRows(facts: string[], terms: string[], title: string[], room: numbe
     .join('; ');
 }
 
+/**
+ * The question or its search writes [title] as it stands: the same words in another order can be
+ * another thing's page ("House of the Bridge", "Bridge House").
+ */
+function writtenAs(title: string, ...texts: string[]): boolean {
+  const plain = (t: string) =>
+    ` ${t
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter(Boolean)
+      .join(' ')} `;
+  const own = plain(title);
+  if (!own.trim()) return false;
+  // Japanese and the like put no space around a name.
+  const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(
+    own,
+  );
+  return texts.some((t) => plain(t).includes(unspaced ? own.trim() : own));
+}
+
 /** [title] names a year or other number, and none of the question's own. */
 function otherNumber(title: string[], terms: string[]): boolean {
   const numbers = (ws: string[]) => ws.filter((w) => /^\d+$/.test(w));
@@ -770,7 +790,11 @@ export function answerPassages(pages: ReadPage[], question: string, budget: numb
         ? terms.filter((a) => title.some((t) => sameWord(t, a))).length / terms.length
         : 0;
       // Another year's page of the same contest is not the page asked about.
-      const about = named + covered - (otherNumber(title, terms) ? 1 : 0);
+      const about =
+        named +
+        covered +
+        (writtenAs(p.source.title, question, p.query) ? 1 : 0) -
+        (otherNumber(title, terms) ? 1 : 0);
       const main = named === 1;
       if (!p.text)
         return {
@@ -993,6 +1017,7 @@ export function rankCandidates(
           1.5 * inQuestion +
           1.5 * pairsIn(`${c.title} ${c.text}`, pairs) -
           (otherNumber(titleTerms, terms) ? 3 : 0) +
+          (writtenAs(c.title, question, query) ? 1.5 : 0) +
           Math.max(0, 1 - i * 0.2),
       };
     })

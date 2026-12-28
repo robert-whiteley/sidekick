@@ -4,6 +4,7 @@ import {
   articleFacts,
   cleanArticle,
   passagesOf,
+  rankCandidates,
   type ReadPage,
   titledIn,
   wikipediaArticleFactsUrl,
@@ -60,6 +61,20 @@ describe('what an answer reads of a page about the thing asked', () => {
       q,
     );
     expect(got[0].title).toBe('1987 Marlow Lantern Cup');
+  });
+
+  test('a title written as in the question comes before the same words in another order', () => {
+    const q = 'When was the Aldorf Boat House built?';
+    const text = (y: number) =>
+      `It was built in ${y} by the river, and is still used every summer.`;
+    const pages = ['Boat House, Aldorf', 'Aldorf Boat House'].map((t, i) =>
+      page(t, text(1850 + i), 'Aldorf Boat House built'),
+    );
+    expect(given(pages, q)[0].title).toBe('Aldorf Boat House');
+    const hits = ['Boat House, Aldorf', 'Aldorf Boat House'].map((t) =>
+      src(t, 'boat house aldorf'),
+    );
+    expect(rankCandidates(hits, q, 'Aldorf Boat House built')[0].title).toBe('Aldorf Boat House');
   });
 
   test('the fact box is given for the first page alone, and all stays within the room', () => {
