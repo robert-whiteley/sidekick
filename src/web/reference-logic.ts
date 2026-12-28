@@ -137,7 +137,7 @@ const FOOD_FIELDS =
 
 /** Open Food Facts asks for a custom User-Agent naming the app (net.ts sends it) and no more
  * than 10 searches and 15 product reads a minute per user; one question makes one request. */
-function foodSearchUrl(words: string): string {
+export function foodSearchUrl(words: string): string {
   const p = new URLSearchParams({
     search_terms: words,
     search_simple: '1',
@@ -372,7 +372,12 @@ export function foodSource(p: Json): WebSource | null {
         .replace(/-/g, ' '),
     )
     .filter(Boolean);
-  if (allergens.length) bits.push(`Allergens: ${allergens.join(', ')}.`);
+  // Said when missing: silence about allergens would read as none.
+  bits.push(
+    allergens.length
+      ? `Allergens: ${allergens.join(', ')}.`
+      : 'Allergens: none entered, which does not mean it has none.',
+  );
   const ingredients = str(p.ingredients_text_en) || str(p.ingredients_text);
   if (ingredients) bits.push(`Ingredients: ${clipText(ingredients, 260)}`);
   bits.push('(Entered by volunteers from the label; may contain errors.)');

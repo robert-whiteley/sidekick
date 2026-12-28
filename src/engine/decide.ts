@@ -8,6 +8,7 @@
  */
 import { splitWhen } from '@/memory/followup-logic';
 import { marksIn, namesDayAhead, namesHour } from '@/memory/moment-words';
+import { PRODUCT_SYSTEM } from '@/web/product-logic';
 import { lastDeclined, notDeclined } from './outward-gate';
 import { seeksNobody } from './query-check';
 import {
@@ -264,7 +265,7 @@ import {
   verdictPrompt,
 } from './premise-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
-import { HABIT_SYSTEM, REPEAT_PARTS_SYSTEM, SPACING_SYSTEM } from './repeat-parts-logic';
+import { REPEAT_PARTS_SYSTEM, SPACING_SYSTEM } from './repeat-parts-logic';
 import { consentAgreed } from '@/memory/consent';
 import { SAID_DAY_SYSTEM } from './said-day';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
@@ -282,7 +283,7 @@ import {
   timeSettingsIn,
 } from './time-setting-logic';
 import { CALLER_STRAYS, callerArgs, readCaller } from './caller-pick-logic';
-import { ENGLISH_SYSTEM, FROM_SYSTEM, HOLD_SYSTEM, LATER_SYSTEM } from './notification-scope-logic';
+import { FROM_SYSTEM, HOLD_SYSTEM, LATER_SYSTEM } from './notification-scope-logic';
 import {
   mayBeOffline,
   OFFLINE_SYSTEM,
@@ -334,6 +335,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   ACT_SYSTEM,
   // Beside every card.
   TOLD_SYSTEM,
+  // Names the medicine or food a question is about, before its lookup (web/product.ts).
+  PRODUCT_SYSTEM,
   // Beside every lookup's search (claimOf), and before its answer when the question states
   // something the sources speak of (claimVerdict); not in the decision.
   CLAIM_SYSTEM,
@@ -381,7 +384,6 @@ export const CHECK_PROMPTS: readonly string[] = [
   // How often a reminder, a routine or an alarm repeats (tools.ts).
   REPEAT_PARTS_SYSTEM,
   SPACING_SYSTEM,
-  HABIT_SYSTEM,
   SAID_DAY_SYSTEM,
   // The checks of a held answer (done-claim.ts), in front of it.
   DONE_CLAIM_SYSTEM,
@@ -419,7 +421,6 @@ export const CHECK_PROMPTS: readonly string[] = [
   PLACE_NAME_SYSTEM,
   // On the way to the card of a clear or snooze, and of some settings (tools.ts).
   FROM_SYSTEM,
-  ENGLISH_SYSTEM,
   HOLD_SYSTEM,
   LATER_SYSTEM,
   WHOSE_SYSTEM,

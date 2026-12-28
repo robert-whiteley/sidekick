@@ -4,7 +4,7 @@
  * Pure; tested in __tests__/missed-test.ts.
  */
 import type { MessageThread } from '@/integrations/native';
-import { CODE_MARK, withoutCode } from '@/memory/code-shape';
+import { CODE_MARK, withoutCodes } from '@/memory/code-shape';
 import { matchApp } from '@/integrations/phone-controls-logic';
 
 export type MissedGroup = {
@@ -22,23 +22,6 @@ export type MissedGroup = {
 /** At most this many groups and characters per notification go to the model (small prompt). */
 export const MISSED_LIMITS = { groups: 12, textChars: 160, textsPerGroup: 3, answerTokens: 160 };
 
-/** The fewest digits of a code in a part of a text: a part has less around it to tell by. */
-const PART_CODE_DIGITS = 5;
-
-/**
- * A text without its one-time code. A long one, or one that says another number too ("order 48213,
- * your code is …"), is no code message as a whole: its sentences, and the last lines of a chat
- * (joined by " / "), are read one by one.
- */
-function codeless(text: string): string {
-  const whole = withoutCode(text);
-  if (whole !== text) return whole;
-  return text
-    .split(/(\s\/\s|(?<=[.!?,;:。！？、：])\s*)/)
-    .map((x) => withoutCode(x, PART_CODE_DIGITS))
-    .join('');
-}
-
 /**
  * Notifications per app and person (chat, sender or title), newest group first. The phone's own
  * notices about itself are left out, and a one-time code never gets as far as the model
@@ -48,12 +31,12 @@ export function groupMissed(threads: MessageThread[]): MissedGroup[] {
   const map = new Map<string, MissedGroup>();
   for (const t of threads) {
     if (t.system) continue;
-    const who = codeless((t.conversation || t.sender || '').trim());
+    const who = withoutCodes((t.conversation || t.sender || '').trim());
     const key = `${t.app}\u0000${who.toLowerCase()}`;
     const g = map.get(key) ?? { app: t.app, who, count: 0, at: 0, texts: [] };
     g.count++;
     g.at = Math.max(g.at, t.at);
-    const text = t.hidden ? '' : codeless(t.text.replace(/\s+/g, ' ').trim());
+    const text = t.hidden ? '' : withoutCodes(t.text.replace(/\s+/g, ' ').trim());
     if (t.hidden) g.hidden = true;
     else if (text.includes(CODE_MARK) || who.includes(CODE_MARK)) g.code = true;
     if (text) g.texts.push(text.slice(0, MISSED_LIMITS.textChars));

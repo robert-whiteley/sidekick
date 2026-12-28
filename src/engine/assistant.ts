@@ -3483,7 +3483,6 @@ async function answerRequest(
       lookupWanted = false;
       lookupOnPhone = true;
       newsWanted = false;
-      productWanted = false;
     }
     pickedAction =
       !!takenBack || (decision.kind === 'do' && toolByName(decision.tool)?.kind === 'action');
@@ -3943,6 +3942,9 @@ async function answerRequest(
   });
   const show = onText;
   if (hold.on) onText = () => {};
+  // Not an answer from the owner's notes, the app's own facts or a file: they may name a medicine.
+  const fromModel =
+    !aboutApp && !toolData && !memoryWanted && !opts?.attachedFile && !opts?.fileShape;
   // Online lookup (when on) sends only the question text; the prompt itself stays on the phone.
   const looked = await askWithLookup(
     question,
@@ -3976,7 +3978,13 @@ async function answerRequest(
     {
       force: lookupWanted,
       news: newsWanted,
-      product: productWanted,
+      // A question kept until back online is not sorted again: it may be about a product.
+      product: productWanted || !!opts?.forceLookup,
+      requeued: !!opts?.forceLookup,
+      careful: careKind === 'support' || careKind === 'unsafe',
+      medicine: opts?.harm === 'dose' && fromModel,
+      unread: opts?.harm === null && fromModel,
+      advice: careKind === 'advice' && (!careNeed || careNeed === 'dose') && fromModel,
       follows: continuesChat,
       // The sorter chose a lookup, answered on the phone with Online off (offlineFirst).
       sorted: lookupOnPhone,
@@ -4106,7 +4114,9 @@ async function answerRequest(
   }
   // Written in another language but answered in English: asked once more with the language named
   // (answer-tail.ts inQuestionLanguage). Not with a photo (its closer looks are their own turns).
-  if (text.trim() && !image && !answerStopped()) {
+  // Nor a product's answer: written from its sources or said by the app (product.ts), never again
+  // from what the model knows.
+  if (text.trim() && !image && !looked.product && !answerStopped()) {
     const lang = await inQuestionLanguage(
       languageSource(question, opts?.whole),
       text,
@@ -4227,7 +4237,7 @@ async function answerRequest(
     }
     const how = may ? offerOnline(opts?.asked ?? question) : null;
     if (how) {
-      text = `${LOOKUP_OFF_REPLY_CARD} ${how}`;
+      text = looked.product ? `${text}\n\n${how}` : `${LOOKUP_OFF_REPLY_CARD} ${how}`;
       onText(text);
     }
   }

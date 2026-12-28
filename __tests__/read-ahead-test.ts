@@ -50,6 +50,8 @@ const NOT_READ_AHEAD: Record<string, string> = {
   HALF_SYSTEM: 'a long input read in halves: each half is far longer than the prompt',
   // Not kept yet: read afresh at each use, on paths with work of their own in front of the person
   // (a photo, a file, a call, a search of memory). To be kept when one shows up in a phone's log.
+  CALENDAR_ENTRY_SYSTEM:
+    'only when a calendar deletion may also mean a saved fact; gave its place to PRODUCT_SYSTEM',
   CALL_SYSTEM: 'a call’s voice: asked while the call is set up',
   DOC_SYSTEM: 'saving a document: after the text is written',
   LOOK_BACK_SYSTEM: 'only for a request about a photo taken earlier',
@@ -66,15 +68,16 @@ const NOT_READ_AHEAD: Record<string, string> = {
  * often and none a safety check. Read when first needed, then kept on disk like the listed ones.
  */
 const FOR_ROOM: Record<string, string> = {
-  CALENDAR_ENTRY_SYSTEM: 'only when a delete may mean a calendar entry or a kept fact',
   CALLER_SYSTEM: 'only after a pick few requests go to (CALLER_STRAYS)',
   PAST_SYSTEM: 'only after that one says yes',
   DROP_REMINDER_SYSTEM: 'only for a request that names a reminder on the list',
   EVERY_DAY_SYSTEM: 'only for a calendar event on a weekday named in words no reader here reads',
+  HABIT_SYSTEM: 'only for a weekday named with no clear word for a repeat',
   OFFLINE_SYSTEM: 'only for a request with the app’s word for going online',
   REPEAT_END_SYSTEM: 'only for a repeat with words left over that may say when it ends',
   STRAY_SYSTEM: 'only for a clear or delete that names nothing',
   OWN_NAME_SYSTEM: 'only for a forecast of a place the offline list does not have by that name',
+  ENGLISH_SYSTEM: 'only for notifications of an app by a name the phone does not show it under',
 };
 
 type Ask = { name: string; at: string; kept: boolean };

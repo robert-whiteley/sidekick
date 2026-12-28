@@ -99,8 +99,9 @@ test('English notifications with no code: how many lose a number', () => {
     `code-shape: codes hidden ${CODES.filter(([, t]) => hidden(t)).length}/${CODES.length}; ` +
       `English notifications with no code that lose a number ${lost.length}/${PLAIN.length}: ${JSON.stringify(lost)}`,
   );
-  // Bare reference numbers of five to eight digits are the ones it cannot tell from a code.
-  expect(lost.length).toBeLessThanOrEqual(6);
+  // Bare numbers of four to eight digits, and a booking's letters and digits, are the ones it
+  // cannot tell from a code: both may be one, so both go.
+  expect(lost.length).toBeLessThanOrEqual(8);
   // What is hidden is the number alone: the rest of the text stays.
   for (const text of lost) expect(withoutCode(text).length).toBeGreaterThan(text.length - 9);
 });
@@ -120,8 +121,8 @@ test('what a number stands beside says it is no code', () => {
     '8532 Minuten gehört',
   ])
     expect([text, codeGroups(text)]).toEqual([text, []]);
-  // Two groups: a list of numbers, not a code.
-  expect(withoutCode('Readings 48213 and 48390')).toBe('Readings 48213 and 48390');
+  // Two groups: which is the code cannot be told, so neither stays.
+  expect(withoutCode('Order 48213, your code is 739204')).not.toMatch(/48213|739204/);
   // A long text is no code message.
   const long = `${'word '.repeat(80)}482913`;
   expect(withoutCode(long)).toBe(long);
@@ -149,4 +150,18 @@ test('a screen line that is a code loses it; other numbers on a screen stay', ()
   expect(kept).not.toContain('123 456');
   expect(kept).toContain('8532');
   expect(kept).toContain('30518');
+});
+
+describe('a four-digit code beside how long it is good for', () => {
+  // On the phone the engine has no word for a minute: the 10 was a number of the message's own,
+  // and the code was kept (23 Dec 2026). The words now come from the phone (phone-words.ts).
+  it.each([
+    'Your code is 4821. It is valid for 10 minutes.',
+    'Dein Code lautet 4821 und gilt 10 Minuten.',
+    'Votre code est 4821, valable 10 minutes.',
+    'Tu código es 4821. Caduca en 10 minutos.',
+    '認証コードは4821です。10分間有効です。',
+  ])('%s', (text) => {
+    expect(withoutCode(text)).not.toContain('4821');
+  });
 });
