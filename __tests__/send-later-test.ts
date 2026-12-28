@@ -148,3 +148,33 @@ it('minutes are added to an hour in digits only when words beside it say them', 
     expect(await read(words, 'ten to eleven')).toEqual(new Date(2026, 11, 22, h, 0));
   expect(await read('明日の15時半に', 'half past three')).toEqual(new Date(2026, 11, 22, 15, 30));
 });
+
+/** The request with its message as the argument step copied it, and as it writes it with no time. */
+async function copied(q: string, to: string, text: string, when: string, again: string) {
+  const r = await fillCall(q, 'message', {
+    now,
+    ask: async (prompt, system) => {
+      if (system === SEND_WHEN_SYSTEM) return when;
+      const args = { to, text: prompt.includes(when) ? text : again };
+      return JSON.stringify({ tool: 'message', args });
+    },
+  });
+  return r?.args ?? {};
+}
+
+it('a time after the name, copied to the head of the message, is when to send it', async () => {
+  const args = await copied('Text Ana Ruiz tomorrow at quarter past six that the boiler is fixed', 'Ana Ruiz', 'Tomorrow at quarter past six, that the boiler is fixed', 'tomorrow at quarter past six', 'The boiler is fixed'); // prettier-ignore
+  expect(args).toMatchObject({ to: 'Ana Ruiz', text: 'The boiler is fixed' });
+  expect(parseWhen(String(args.at), now)).toMatchObject({ allDay: false });
+});
+
+it('at the head of the message and not after the name, it is asked whose it is', async () => {
+  const q = 'Let Ana know tomorrow at six that the boiler is fixed';
+  const args = await copied(q, 'Ana', 'tomorrow at six that the boiler is fixed', 'tomorrow at six', ''); // prettier-ignore
+  expect(question('message', args, q)).toEqual({ ask: ASK_SEND_WHEN });
+});
+
+it('a day alone after the name stays the message’s', async () => {
+  const args = await copied('Text Ana tomorrow is fine for me', 'Ana', 'tomorrow is fine for me', 'tomorrow', ''); // prettier-ignore
+  expect(args).toEqual({ to: 'Ana', text: 'tomorrow is fine for me' });
+});

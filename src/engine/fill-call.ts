@@ -883,7 +883,10 @@ async function filledCall(
   }
   // A message's time to send is read, or asked about when it was lost, never sent now (send-when.ts).
   if (r.args && !r.error && !r.none && !r.asksCan) {
-    const args = await settledSend(tool, question, r.args, now, ask, HALF_PASS);
+    const args = await settledSend(tool, question, r.args, now, ask, HALF_PASS, async (q) => {
+      const again = (await tryOnce(fillAsk(q, now, spec).prompt, asked.system)).args;
+      return String(again?.[tool === 'email' ? 'body' : 'text'] ?? '');
+    });
     if (args !== r.args) r = { reply: r.reply, args };
   }
   if (

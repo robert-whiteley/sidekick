@@ -286,6 +286,8 @@ export async function settledSend(
   now: Date,
   ask: Ask,
   half: HalfPass,
+  /** The message the argument step writes for the request without its time. */
+  textOf?: (question: string) => Promise<string>,
 ): Promise<Args> {
   if (tool !== 'message' && tool !== 'email') return args;
   if (question.length > 400) return args;
@@ -322,13 +324,35 @@ export async function settledSend(
   const core = timeIn(there, now);
   const inner = !!place && plain.includes(there.slice(core.a, core.b)) && core.b > core.a;
   const both = !!words && plain.includes(words);
-  const its = inner && place ? belongsToText(plain, plainText(question), { a: place.a + core.a, b: place.a + core.b }, now) : false; // prettier-ignore
-  if (its) return at ? open : args;
-  if (its === null) return open;
+  const spot = place && { a: place.a + core.a, b: place.a + core.b };
+  const its = inner && spot ? belongsToText(plain, plainText(question), spot, now) : false;
+  // The argument step may copy the request from its time on, or whole ("Tomorrow at six, the shop
+  // is open"): the words beside the time are then the same in both and say nothing of whose it is.
+  // Right after the person's name it is when to send; elsewhere at the message's head it is asked.
+  const before = place ? wordsOf(plainText(question).slice(0, place.a)).at(-1) : undefined;
+  const named = !!before && before === wordsOf(String(args.to ?? '')).at(-1);
+  const copied = both && its !== false && !UNSPACED.test(there) && (named || !wordsOf(plain.slice(0, plain.indexOf(words))).length); // prettier-ignore
+  if (its && !copied) return at ? open : args;
+  if (its === null && !copied) return open;
   const read = await readSendWhen({ ...said, words }, question, now, ask, half);
+  if (copied && !named) return its && read && parseWhen(read, now)?.allDay ? args : open;
+  // A day with no hour after the name is as likely the message's ("Text Karl tomorrow is fine").
+  if (copied && its && (!read || parseWhen(read, now)?.allDay)) return read && !at ? args : open;
   const time = read && parseWhen(read, now);
   if (!time || args.attach) return open;
   if (filled && !own && Math.abs(filled.at - time.at) > 90_000 && !/\p{Nd}/u.test(words))
     return open;
-  return { ...rest, ...(both ? { [key]: without(text, words) } : {}), at: read };
+  let left = both ? without(text, words) : text;
+  if (copied && place && plainText(question).length === question.length) {
+    // The message alone, with none of the words that led to it; else what the request says after
+    // the time.
+    const after = question
+      .slice(place.b)
+      .replace(/^[\s,.:;]+/, '')
+      .trim();
+    const again = await textOf?.(`${question.slice(0, place.a).trimEnd()} ${question.slice(place.b).trimStart()}`); // prettier-ignore
+    const clean = again && !mayNameTime(again) && plainText(after).includes(plainText(again));
+    left = (clean ? again : after) || left;
+  }
+  return { ...rest, ...(left === text ? {} : { [key]: left }), at: read };
 }
