@@ -148,7 +148,20 @@ export function matchIosApp(name: string): { name: string; url: string } | null 
 
 /**
  * The schemes `canOpenURL` may be asked about (app.json infoPlist.LSApplicationQueriesSchemes;
- * a test keeps both the same): the maps and ride apps, to know which is installed. Opening a
+ * a test keeps both the same): the maps, ride, music and video apps, to know which is installed. Opening a
  * link by name needs none of them.
  */
-export const QUERY_SCHEMES = ['comgooglemaps', 'waze', 'uber', 'lyft', 'spotify'];
+export const QUERY_SCHEMES = [
+  'comgooglemaps',
+  'waze',
+  'uber',
+  'lyft',
+  'spotify',
+  'youtube',
+  'youtubemusic',
+  'nflx',
+  'twitch',
+  'deezer',
+  'soundcloud',
+  'tidal',
+];

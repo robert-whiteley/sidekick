@@ -13,6 +13,7 @@ import {
   rideUrl,
 } from '@/integrations/ios-links-logic';
 import { iosCall, iosExtra, iosNavigate, iosOpenApp, type Opener } from '@/integrations/ios-links';
+import { MEDIA_APP_LIST } from '@/integrations/media-apps-logic';
 
 jest.mock('@/engine/query-check', () => ({
   mayAsk: async () => true,
@@ -84,6 +85,12 @@ describe('iPhone links', () => {
     const declared: string[] = app.expo.ios.infoPlist.LSApplicationQueriesSchemes;
     expect([...declared].sort()).toEqual([...QUERY_SCHEMES].sort());
     expect(declared.length).toBeLessThanOrEqual(50);
+  });
+
+  it('declares the scheme of every music and video app it looks for', () => {
+    for (const a of MEDIA_APP_LIST) {
+      if (a.scheme && a.scheme !== 'built-in') expect(QUERY_SCHEMES).toContain(a.scheme);
+    }
   });
 });
 
