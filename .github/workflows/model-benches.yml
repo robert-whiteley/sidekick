@@ -82,6 +82,9 @@ jobs:
           # answer path (claims shown, wrong facts deleted, the right end reached). whodid: written
           # answers that tell of something done (the app's claims caught, others' acts left alone).
           parts |= {'wipe': 2, 'whodid': 1}
+          # forgetall: more ways to ask for everything to go, typed and as heard, one fact, questions
+          # about what is kept; its held-back set by name only, once, on the final code.
+          parts |= {'forgetall': 1, 'forgetall-held': 1, 'forgetall-worded': 1}
           # daydone: a day summed up, only what was done is told. datednote: a fact with a date in
           # it is saved, not made a reminder.
           parts |= {'daydone': 1, 'datednote': 1, 'brands': 1, 'brands-fresh': 1}

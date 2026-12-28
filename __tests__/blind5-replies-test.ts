@@ -36,12 +36,15 @@ const mockAsk = jest.fn(async (..._a: unknown[]) => ({ text: 'answer' }));
 const mockChecked = jest.fn(async (..._a: unknown[]) => ({ text: 'A' }));
 const mockLooked = jest.fn(async (..._a: unknown[]) => ({ text: 'B' }));
 jest.mock('@/engine/llm', () => ({
-  askLlm: (...a: unknown[]) =>
-    (a[3] as { system?: string } | undefined)?.system?.startsWith('You check the choice')
-      ? mockChecked(...a)
-      : (a[3] as { system?: string } | undefined)?.system?.startsWith('You read one message')
-        ? mockLooked(...a)
-        : mockAsk(...a),
+  askLlm: (...a: unknown[]) => {
+    const system = (a[3] as { system?: string } | undefined)?.system ?? '';
+    // What the message tells Sidekick to do (act-logic.ts), before an answer in words: nothing.
+    if (system.includes('A: it tells the assistant to forget'))
+      return Promise.resolve({ text: 'N' });
+    if (system.startsWith('You check the choice')) return mockChecked(...a);
+    if (system.startsWith('You read one message')) return mockLooked(...a);
+    return mockAsk(...a);
+  },
   sidePromptCold: () => false,
   sidePromptState: () => 'kept',
 }));
