@@ -3,12 +3,12 @@ import { getNetworkStateAsync, NetworkStateType } from 'expo-network';
 
 import SidekickNative from '../../modules/sidekick-native';
 import { batteryState } from './battery';
+import { driveZip } from './data-export';
 import { notices } from './notices';
 import { getSettings, updateSettings } from './settings';
 import { backupDue, backupToDrive } from '@/integrations/drive-backup';
 import { googleConfigured, OfflineError } from '@/integrations/google';
 import { isOn } from '@/integrations/prefs';
-import { exportEverything } from '@/memory/store';
 import { backupAvailable, BackupError, makeBackup, savedPassphrase } from '@/backup/backup';
 import { BACKUP_MIME, FAILURE_TEXT } from '@/backup/backup-logic';
 
@@ -34,7 +34,8 @@ export function backupNow(): Promise<boolean> {
         zip = made.path;
         await backupToDrive(zip, made.name, undefined, undefined, BACKUP_MIME);
       } else {
-        zip = await exportEverything();
+        // Not encrypted, so without where the phone was, the places or the messages waiting.
+        zip = await driveZip();
         await backupToDrive(zip);
       }
       updateSettings({ lastDriveBackupAt: Date.now() });

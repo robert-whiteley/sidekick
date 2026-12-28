@@ -39,6 +39,11 @@ export function trackAnswer(onText: (full: string) => void): (full: string) => v
   };
 }
 
+/** Delete everything: "repeat that" has nothing to repeat. */
+export function forgetSaid() {
+  lastAnswer = '';
+}
+
 /** Listening turned on or off by voice (the Ask screen follows it). */
 export function onListeningByVoice(l: (on: boolean) => void): () => void {
   listeningListeners.add(l);

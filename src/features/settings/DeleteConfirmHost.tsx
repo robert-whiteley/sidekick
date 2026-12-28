@@ -1,4 +1,3 @@
-import { friendlyMessage } from '@/engine/friendly-error';
 import { useState, useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -11,9 +10,10 @@ import {
   pendingDelete,
   typedConfirms,
 } from '@/engine/delete-confirm';
-import { exportAllData, exportedText } from '@/engine/data-export';
+import { exportAllData, exportedText, exportFailedText } from '@/engine/data-export';
 import { AppText, Button, Sheet, space, TextField } from '@/ui';
 import { t } from '@/i18n';
+import { ExportProgress, useExport } from './ExportProgress';
 
 /**
  * The delete confirmation (engine/delete-confirm.ts), mounted once at the root: what is deleted,
@@ -29,7 +29,8 @@ function DeleteSheet({ req }: { req: DeleteRequest }) {
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
-  const ok = typedConfirms(typed);
+  const exporting = useExport();
+  const ok = typedConfirms(typed) && !exporting;
   return (
     <Sheet
       visible
@@ -62,15 +63,17 @@ function DeleteSheet({ req }: { req: DeleteRequest }) {
           <Button
             variant="outlined"
             title="Export everything first"
+            disabled={!!exporting}
             onPress={() => {
               setNote(t('Choose a folder for the export…'));
               void exportAllData()
                 .then((r) => setNote(r ? exportedText(r) : ''))
-                .catch((e: unknown) => setNote(`${t('Export failed.')} ${friendlyMessage(e)}`));
+                .catch((e: unknown) => setNote(exportFailedText(e)));
             }}
           />
         ) : null}
-        {note ? (
+        <ExportProgress />
+        {note && !exporting ? (
           <AppText variant="bodySmall" tone="muted">
             {note}
           </AppText>

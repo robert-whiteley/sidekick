@@ -64,6 +64,13 @@ enum ShareInbox {
     return nil
   }
 
+  /// "Delete all my data": what was shared and not opened yet waits outside the app's own folders.
+  static func clear() -> Bool {
+    let fm = FileManager.default
+    guard let dir = inbox, fm.fileExists(atPath: dir.path) else { return true }
+    return (try? fm.removeItem(at: dir)) != nil
+  }
+
   /// Removes what is left of one share (its files all start with its id).
   private static func sweep(_ dir: URL, _ id: String) {
     let fm = FileManager.default

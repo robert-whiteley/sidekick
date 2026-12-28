@@ -1240,6 +1240,170 @@ flow_backup() {
   stage 'made'
 }
 
+# data_roundtrip: something of every kind the app keeps (src/engine/roundtrip-bench.ts, 5,500 pictures
+# in it) is exported, backed up, deleted and restored with the real screens, and compared: every file
+# and row in the zip, nothing left after "Delete everything" (files, database, alarms), a wrong
+# passphrase that changes nothing, and the same fingerprint of every column after the restore. By
+# name only; no question is asked, so it needs no model.
+rt_prints() { # rt_prints <roundtrip|prints> <name>: the fingerprints, in $LOGS/rt-<name>.txt
+  local n end
+  n=$(grep -ac '"step":"prints"' "$LOGS/app.log")
+  bench "run=flows&only=$1"
+  end=$((SECONDS + 600))
+  until [ "$(grep -ac '"step":"prints"' "$LOGS/app.log")" -gt "$n" ]; do
+    [ $SECONDS -ge $end ] && { note "no fingerprints ($2)"; return 1; }
+    sleep 3
+  done
+  sleep 2
+  grep -aoE '\{"step":"prints?".*' "$LOGS/app.log" | awk -v skip="$n" '/"step":"prints"/ {k++; if (k > skip) print; next} k == skip' >"$LOGS/rt-$2.txt"
+  grep -q '"step":"prints","ok":true' "$LOGS/rt-$2.txt" || { tail -1 "$LOGS/rt-$2.txt"; return 1; }
+}
+# rt_tap <regex>: scrolls the page until it stands well inside the screen, then taps it. What is just off
+# the screen is in the dump as well, at its edge, where a tap lands in the chat box at the foot.
+rt_tap() {
+  local w h x y was='' i
+  read -r w h < <(A shell wm size | tr -d '\r' | tail -1 | sed 's/.*: *//; s/x/ /')
+  for i in $(seq 1 25); do
+    y=''
+    read -r x y < <(where "$1")
+    # In view, or as far as the page goes.
+    if [ -n "$y" ] && { { [ "$y" -gt $((h / 7)) ] && [ "$y" -lt $((h * 7 / 10)) ]; } || { [ "$x $y" = "$was" ] && [ "$y" -lt $((h * 87 / 100)) ]; }; }; then
+      A shell input tap "$x" "$y"
+      return 0
+    fi
+    was="$x $y"
+    if [ -n "$y" ] && [ "$y" -le $((h / 7)) ]; then
+      A shell input swipe $((w / 2)) $((h * 4 / 10)) $((w / 2)) $((h * 6 / 10)) 400
+    else
+      A shell input swipe $((w / 2)) $((h * 6 / 10)) $((w / 2)) $((h * 4 / 10)) 400
+    fi
+    sleep 1.5
+  done
+  note "no '$1' in view on the page"
+  return 1
+}
+rt_box() { # rt_box <regex>: taps the text box of that name (its label has the same words and takes no text)
+  local c
+  c=$(dump && python3 "$UI" field "$DUMP" "$1") || { note "no box '$1'"; return 1; }
+  # shellcheck disable=SC2086
+  A shell input tap $c
+  sleep 2
+}
+rt_restore() { # rt_restore <passphrase>: on the Backup page, with the file chosen
+  rt_tap '^Passphrase of this backup$' || return 1
+  rt_box '^Passphrase of this backup$' || return 1
+  A shell input keyevent KEYCODE_MOVE_END
+  A shell input keyevent $(printf 'KEYCODE_DEL %.0s' $(seq 1 30))
+  type_text "$1"
+  keyboard_down
+  rt_tap '^Restore this backup$' || return 1
+  wait_for '^Replace what is on this phone' 30 || return 1
+  shot "rt-restore-asks-${1:0:5}"
+  # The dialog's own button is the last "Restore" on the screen: the page has a heading of that name.
+  local c
+  c=$(python3 "$UI" findlast "$DUMP" '(?-i:^Restore$)' | cut -d' ' -f1,2)
+  [ -n "$c" ] || return 1
+  # shellcheck disable=SC2086
+  A shell input tap $c
+}
+rt_pick() { # the newest backup file, chosen in the system's file picker
+  local p
+  A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/backup'" >/dev/null 2>&1
+  wait_for '^Backup and restore$' 90 || return 1
+  rt_tap '^Restore from a file$' || return 1
+  sleep 8
+  p=$(A shell 'ls -t /sdcard/Documents | grep -i "\.sidekick$" | head -1' | tr -d '\r')
+  [ -n "$p" ] || { note 'no backup file in Documents'; return 1; }
+  has "^${p//./\\.}\$" || { tap '^Show roots$'; sleep 2; tap '^sdk_gphone.*|^Documents$'; sleep 3; tap '^Documents$'; sleep 3; }
+  tap "^${p//./\\.}\$" || { note "the picker does not show $p"; texts | head -40; return 1; }
+}
+rt_left() { # every file the app has on the phone, its own folder and the one on the shared storage
+  A shell "find /data/data/$PKG /data/user_de/0/$PKG $EXT -type f 2>/dev/null" | tr -d '\r'
+}
+flow_data_roundtrip() {
+  local z n t0 end fail=0 why
+  # shellcheck source=scripts/emu-rows/run.sh
+  . "$HERE/emu-rows/run.sh"
+  why() { note "data_roundtrip: $1"; fail=1; }
+  A shell appops set "$PKG" SCHEDULE_EXACT_ALARM allow 2>/dev/null
+  # Root to look inside the app's folder (the release build has no run-as). The connection starts
+  # afresh with it, which ends the app's log: it is taken up again.
+  A root >/dev/null 2>&1 && sleep 5
+  A logcat -T 1 -v time ReactNativeJS:V AndroidRuntime:E SidekickFiles:W '*:S' >>"$LOGS/app.log" 2>&1 &
+  A logcat -T 1 -v time '*:W' >>"$LOGS/logcat.log" 2>&1 &
+  sleep 2
+  rt_prints roundtrip before || return 1
+  sed 's/^/  before: /' "$LOGS/rt-before.txt" | cut -c1-260
+  n=$(rt_left | wc -l)
+  note "files before: $n, alarms: $(A shell dumpsys alarm | grep -c "$PKG")"
+  [ "$n" -gt 5500 ] || why 'the made-up files are not there'
+  A shell dumpsys alarm | grep -q "$PKG" || why 'no alarm to look for later'
+
+  A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/privacy'" >/dev/null 2>&1
+  rt_tap '^Export everything$' || return 1
+  rows_step pick_folder || return 1
+  wait_log '\[export\] made: ' 300 || { texts | tr '\n' ' ' | tail -c 900; return 1; }
+  grep -a '\[export\]' "$LOGS/app.log" | tail -1 | cut -c1-200
+  z=$(A shell 'ls -d /sdcard/Documents/Sidekick\ export* | tail -1' | tr -d '\r')
+  A pull "$z" "$LOGS/rt-export.zip" >/dev/null 2>&1
+  python3 "$HERE/emu-rows/roundtrip.py" zip "$LOGS/rt-export.zip" || why 'the export is not complete'
+
+  flow_backup || { why 'no backup'; return 1; }
+  grep -a '\[backup\] made' "$LOGS/app.log" | tail -1 | cut -c1-200
+  sleep 5
+
+  # A wrong passphrase, with everything still there.
+  rt_pick && rt_restore 'not-the-passphrase' || { shot rt-stuck; texts | tr '\n' ' ' | tail -c 900; return 1; }
+  wait_for 'That passphrase doesn.t open this backup' 90 || why 'no word about the wrong passphrase'
+  shot rt-wrong-passphrase
+  rt_prints prints wrong && python3 "$HERE/emu-rows/roundtrip.py" same "$LOGS/rt-before.txt" "$LOGS/rt-wrong.txt" all || why 'a wrong passphrase changed something'
+
+  A shell "am start -a android.intent.action.VIEW -d 'sidekick://settings/privacy'" >/dev/null 2>&1
+  rt_tap '^Delete everything$' || return 1
+  wait_for '^Type DELETE to confirm' 30 || return 1
+  rt_box '^(DELETE|Type DELETE to confirm)$' || return 1
+  type_text DELETE
+  keyboard_down
+  tap '(?-i:^Delete$)' || return 1
+  # The app ends itself with all it had. A person who sees nothing happen closes it, so it must be soon.
+  t0=$SECONDS
+  until [ -z "$(A shell pidof "$PKG" | tr -d '\r')" ] || [ $((SECONDS - t0)) -ge 90 ]; do sleep 1; done
+  note "Delete everything took $((SECONDS - t0)) s"
+  [ $((SECONDS - t0)) -lt 20 ] || why 'Delete everything was slow'
+  sleep 5
+  rt_left >"$LOGS/rt-left.txt"
+  note "after Delete everything:$(wc -l <"$LOGS/rt-left.txt") files, process: $(A shell pidof "$PKG" | tr -d '\r')"
+  head -20 "$LOGS/rt-left.txt" | sed 's/^/  left: /'
+  grep -qiE '/(camera|edits|sheets|exports|backup-work|databases)/|/files/data/|\.(db|sqlite)|bench-links|models/' "$LOGS/rt-left.txt" && why 'something is left after Delete everything'
+  A shell dumpsys alarm | grep -E "Alarm\{.*$PKG" | head -5 | grep . && why 'an alarm is left'
+  A shell dumpsys notification --noredact | grep -E "NotificationRecord.*$PKG" | head -5 | grep . && why 'a notification is left'
+
+  # The app starts as new; the bench link needs its file again.
+  A shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1
+  end=$((SECONDS + 120))
+  until A shell ls -d "$EXT" >/dev/null 2>&1 || [ $SECONDS -ge $end ]; do sleep 2; done
+  sleep 15
+  A shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>/dev/null
+  A shell touch "$EXT/bench-links"
+  rt_prints prints empty || why 'no fingerprints of the emptied app'
+  grep -E '"rows":[1-9]' "$LOGS/rt-empty.txt" | cut -c1-200 | grep . && why 'rows are left after Delete everything'
+
+  rt_pick && rt_restore 'not-the-passphrase' || { shot rt-stuck; texts | tr '\n' ' ' | tail -c 900; return 1; }
+  wait_for 'That passphrase doesn.t open this backup' 90 || why 'no word about the wrong passphrase in the emptied app'
+  rt_restore emulatorpassphrase1 || { shot rt-stuck; return 1; }
+  wait_log '\[backup\] restored: ' 300 || {
+    shot rt-not-restored
+    texts | tr '\n' ' ' | tail -c 900
+    grep -a '\[backup\]' "$LOGS/app.log" | tail -12 | cut -c1-240
+    return 1
+  }
+  grep -a '\[backup\] \(opened\|restored\)' "$LOGS/app.log" | tail -2 | cut -c1-200
+  sleep 45 # it starts itself again
+  rt_prints prints after || return 1
+  python3 "$HERE/emu-rows/roundtrip.py" same "$LOGS/rt-before.txt" "$LOGS/rt-after.txt" backup || why 'the restored data is not the same'
+  return $fail
+}
+
 # The capture inbox ("Remember this", docs/retest/feat-capture.md): a written item and a shared text
 # are kept, listed in Memory with a screenshot of each stage, and asked about in the chat like any
 # memory. By name only (`Emu-Flows: capture_inbox`). The picker, the clipboard, the mic and the

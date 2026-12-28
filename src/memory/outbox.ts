@@ -4,6 +4,7 @@
  * handed to WhatsApp, Messages etc. never wait here: those apps queue their own sends.
  */
 import { getDb } from './db';
+import { OUTBOX_DDL } from './side-tables';
 
 export type OutboxRow = {
   id: string;
@@ -18,13 +19,7 @@ let ready = false;
 async function db() {
   const d = await getDb();
   if (!ready) {
-    await d.execute(`CREATE TABLE IF NOT EXISTS outbox (
-       id TEXT PRIMARY KEY,
-       draft TEXT NOT NULL,
-       tries INTEGER NOT NULL DEFAULT 0,
-       created_at INTEGER NOT NULL,
-       last_error TEXT
-     )`);
+    await d.execute(OUTBOX_DDL);
     ready = true;
   }
   return d;

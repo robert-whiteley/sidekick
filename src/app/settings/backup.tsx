@@ -9,6 +9,7 @@ import {
   restartAfterRestore,
   savedPassphrase,
   setPassphrase,
+  stopBackup,
 } from '@/backup/backup';
 import { t } from '@/i18n';
 import { FAILURE_TEXT, MIN_PASSPHRASE, passphraseProblem, sizeText } from '@/backup/backup-logic';
@@ -36,9 +37,11 @@ const stepText = (step: Parameters<Progress>[0]): string =>
     ? t('Collecting your data…')
     : step === 'sealing'
       ? t('Encrypting… keep Sidekick open.')
-      : step === 'opening'
-        ? t('Opening and checking the backup…')
-        : t('Restoring…');
+      : step === 'saving'
+        ? t('Saving the backup in the folder…')
+        : step === 'opening'
+          ? t('Opening and checking the backup…')
+          : t('Restoring…');
 
 /**
  * Settings → Privacy → Backup and restore: the backup passphrase, an encrypted backup file saved
@@ -51,6 +54,9 @@ export default function BackupSettings() {
   const [p1, setP1] = useState('');
   const [p2, setP2] = useState('');
   const [busy, setBusy] = useState('');
+  // Making, saving or opening a backup can be stopped; replacing what is on the phone can't.
+  // The step it is offered for: any other text in `busy` has no Stop beside it.
+  const [canStop, setCanStop] = useState('');
   const [msg, setMsg] = useState('');
   // A backup file shared into Sidekick arrives here ready to restore (each share opens the page anew).
   const shared = useLocalSearchParams<{ file?: string; name?: string }>();
@@ -64,8 +70,14 @@ export default function BackupSettings() {
     removeOldMadeBackups();
   }, []);
 
-  const onStep: Progress = (step, done) =>
-    setBusy(done ? `${stepText(step)} ${done.toLocaleString()}` : stepText(step));
+  const onStep: Progress = (step, done, total) => {
+    const far = done
+      ? ` ${done.toLocaleString()}${total ? ` / ${total.toLocaleString()}` : ''}`
+      : '';
+    const text = `${stepText(step)}${far}${far && step === 'saving' ? ' MB' : ''}`;
+    setCanStop(step === 'restoring' ? '' : text);
+    setBusy(text);
+  };
   const problem = passphraseProblem(p1, p2);
   const available = backupAvailable();
   const canDrive = Platform.OS === 'android' && driveBackupOn();
@@ -202,12 +214,12 @@ export default function BackupSettings() {
       <Section title="Backup">
         <AppText>
           {t(
-            'A backup is one encrypted file with your chat, memories, people and their voices, facts, notes, reminders, routines, settings, photos and audio. It needs no account.',
+            'A backup is one encrypted file with your chat, memories, people and their voices, facts, notes, reminders, routines, settings, photos and audio. Messages waiting to send are in it too: after a restore each one is a draft, sent only if you tap Send. It needs no account.',
           )}
         </AppText>
         <AppText variant="bodySmall" tone="muted">
           {t(
-            'Not in it: the AI models (they download again), video, sign-ins and the folders you picked for Phone search (pick them again after a restore).',
+            'Not in it: the AI models (they download again), video, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).',
           )}
         </AppText>
         {!available ? (
@@ -364,6 +376,15 @@ export default function BackupSettings() {
       </Section>
 
       {busy ? <AppText accessibilityLiveRegion="polite">{busy}</AppText> : null}
+      {busy && canStop === busy ? (
+        <Button
+          title={t('Stop')}
+          onPress={() => {
+            setCanStop('');
+            stopBackup();
+          }}
+        />
+      ) : null}
       {msg ? (
         <AppText variant="bodySmall" tone="muted" accessibilityLiveRegion="polite">
           {t(msg)}

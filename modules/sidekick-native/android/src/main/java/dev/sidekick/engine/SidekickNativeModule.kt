@@ -52,18 +52,6 @@ class LlmTuningRecord : Record {
   @Field val maxImageEdge: Int? = null
 }
 
-/** A backup step's outcome for JS: { ok, files } or { ok: false, code }. */
-private fun backupResult(work: () -> Int): Map<String, Any> =
-  try {
-    mapOf("ok" to true, "files" to work())
-  } catch (e: BackupFile.BackupError) {
-    mapOf("ok" to false, "code" to e.code)
-  } catch (e: Throwable) {
-    // The kind and message go to the app's log (never the passphrase or a file's content).
-    android.util.Log.w("SidekickBackup", "backup failed", e)
-    mapOf("ok" to false, "code" to "io", "detail" to "${e.javaClass.simpleName}: ${e.message ?: ""}".take(160))
-  }
-
 class SidekickNativeModule : Module() {
   private val context: Context
     get() = appContext.reactContext ?: throw IllegalStateException("No React context")
@@ -259,31 +247,8 @@ class SidekickNativeModule : Module() {
       am.clearApplicationUserData()
     }
 
-    // Data export: memory.json plus the original photos, in one zip.
-    AsyncFunction("exportZip") { json: String, files: List<String>, destPath: String ->
-      java.io.File(destPath).parentFile?.mkdirs()
-      java.util.zip.ZipOutputStream(java.io.FileOutputStream(destPath)).use { zip ->
-        zip.putNextEntry(java.util.zip.ZipEntry("memory.json"))
-        zip.write(json.toByteArray())
-        zip.closeEntry()
-        for (f in files.map { java.io.File(it) }.filter { it.isFile }) {
-          zip.putNextEntry(java.util.zip.ZipEntry("photos/${f.name}"))
-          f.inputStream().use { it.copyTo(zip) }
-          zip.closeEntry()
-        }
-      }
-      destPath
-    }
-
-    // The encrypted backup file (BackupFile.kt): sealing and opening run off the JS thread. What
-    // went wrong comes back as a code, never as an exception with a path in it.
-    AsyncFunction("backupWrite") { destPath: String, passphrase: String, names: List<String>, paths: List<String> ->
-      backupResult { BackupFile.write(java.io.File(destPath), passphrase, names.zip(paths.map { java.io.File(it) })) }
-    }
-
-    AsyncFunction("backupRead") { srcPath: String, passphrase: String, destDir: String ->
-      backupResult { BackupFile.read(java.io.File(srcPath), passphrase, java.io.File(destDir)) }
-    }
+    // The export, a backup, a restore (FileFunctions.kt).
+    fileFunctions { context }
 
     Function("readText") { path: String -> java.io.File(path).takeIf { it.isFile }?.readText() }
 

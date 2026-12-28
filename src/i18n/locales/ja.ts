@@ -21,8 +21,12 @@ const table: Record<string, string> = {
     '3. 新しいスマホで、受け取ったファイルを「ファイル」に保存し、下の「ファイルから復元」を使ってパスフレーズを入力します。Android と iPhone の間でも使えます。',
   '3. There, share the received file to Sidekick, or use “Restore from a file” below, and type your passphrase. It works between Android and iPhone.':
     '3. 新しいスマホで、受け取ったファイルを Sidekick に共有するか、下の「ファイルから復元」を使って、パスフレーズを入力します。Android と iPhone の間でも使えます。',
-  'A backup is one encrypted file with your chat, memories, people and their voices, facts, notes, reminders, routines, settings, photos and audio. It needs no account.':
-    'バックアップは、チャット、記憶、人とその声、事実、メモ、リマインダー、ルーティン、設定、写真、音声を入れた 1 つの暗号化ファイルです。アカウントは不要です。',
+  'A backup is one encrypted file with your chat, memories, people and their voices, facts, notes, reminders, routines, settings, photos and audio. Messages waiting to send are in it too: after a restore each one is a draft, sent only if you tap Send. It needs no account.':
+    'バックアップは、チャット、記憶、人とその声、事実、メモ、リマインダー、ルーティン、設定、写真、音声を入れた 1 つの暗号化ファイルです。送信待ちのメッセージも入ります。復元後はそれぞれ下書きになり、「送信」をタップしたときだけ送信されます。アカウントは不要です。',
+  'The export is not encrypted. Voiceprints, passwords, keys and sign-ins are not in it.':
+    '書き出したファイルは暗号化されません。声紋、パスワード、キー、ログイン情報は含まれません。',
+  'This was waiting to send when your backup was made. It has not been sent.':
+    'このメッセージは、バックアップの作成時に送信待ちでした。まだ送信されていません。',
   'A passphrase is set. It is kept in this phone’s secure keystore so backups can be made without typing it; a restore always asks for it.':
     'パスフレーズは設定済みです。入力なしでバックアップできるよう、このスマホの安全なキーストアに保管されます。復元のときは必ず入力が必要です。',
   'AI model': 'AI モデル',
@@ -176,8 +180,8 @@ const table: Record<string, string> = {
   'Next version': '次のバージョン',
   'No encrypted backups in Google Drive yet. Backups made before a passphrase was set can’t be restored in the app.':
     'Google ドライブに暗号化バックアップはまだありません。パスフレーズ設定前のバックアップはアプリ内で復元できません。',
-  'Not in it: the AI models (they download again), video, sign-ins and the folders you picked for Phone search (pick them again after a restore).':
-    '含まれないもの: AI モデル（再ダウンロードされます）、動画、ログイン情報、スマホ内検索用に選んだフォルダ（復元後に選び直してください）。',
+  'Not in it: the AI models (they download again), video, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
+    '含まれないもの: AI モデル（再ダウンロードされます）、動画、ログイン情報、位置情報の履歴と名前を付けた場所（記憶には作成した場所が残ります）、スマホ内検索用に選んだフォルダ（復元後に選び直してください）。',
   'Not now': '今はしない',
   'Not on iPhone yet.': 'iPhone ではまだ使えません。',
   Note: 'メモ',
@@ -642,7 +646,23 @@ const table: Record<string, string> = {
   'Everything works with no internet, even in airplane mode. Only web search goes online, and only if you turn it on.':
     'インターネットがなくても、機内モードでもすべて使えます。オンラインになるのはウェブ検索だけで、オンにした場合に限ります。',
   'Export everything first': '先にすべて書き出す',
-  'Export failed.': '書き出しに失敗しました。',
+  '1 file could not be read and is not in it.': '1個のファイルは読み取れず、含まれていません。',
+  '{n} files could not be read and are not in it.':
+    '{n}個のファイルは読み取れず、含まれていません。',
+  'Export stopped. Nothing was saved.': '書き出しを中止しました。何も保存されていません。',
+  'There is not enough free storage for the export, so nothing was saved. Free some space or pick another folder, then try again.':
+    '書き出しに必要な空き容量が足りないため、何も保存されませんでした。空き容量を増やすか別のフォルダを選んで、もう一度お試しください。',
+  'The export could not be written, so nothing was saved. Try again, or pick another folder.':
+    '書き出しを保存できなかったため、何も保存されませんでした。もう一度試すか、別のフォルダを選んでください。',
+  'Stopping the export…': '書き出しを中止しています…',
+  'Exporting: {done} of {total} files.': '書き出し中：{total}個中{done}個のファイル。',
+  'Keep Sidekick open until it is done: in the background the phone may pause or end the export.':
+    '終わるまでSidekickを開いたままにしてください。バックグラウンドでは、スマートフォンが書き出しを一時停止または終了することがあります。',
+  'Stop the export': '書き出しを中止',
+  'The last export was cut off because Sidekick was closed. Export again. If its folder has a file that ends in “.part”, delete that file.':
+    'Sidekickが閉じられたため、前回の書き出しは途中で終わりました。もう一度書き出してください。フォルダに「.part」で終わるファイルがあれば削除してください。',
+  'Stopped. Nothing was changed.': '中止しました。何も変更されていません。',
+  'Saving the backup in the folder…': 'バックアップをフォルダに保存しています…',
   'Exported {n} files to “{folder}”.': '{n}個のファイルを「{folder}」に書き出しました。',
   'Exported 1 file to “{folder}”.': '1個のファイルを「{folder}」に書き出しました。',
   'Filling it in…': '補完中…',

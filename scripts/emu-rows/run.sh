@@ -13,7 +13,7 @@
 ROWS_PY="$HERE/emu-rows/rows.py"
 CLOCK_PKGS='com.google.android.deskclock com.android.deskclock'
 # The lines of the app's log that say what was decided and done.
-ROWS_LOG='\[(hw|latency|receipts|outbox|net|erase|export|decide|ask|card|care|gate|lookup|web|research|places|picture|calendar|task|agent|multi|routines|reminder|save-as|look|view|memory|long|recap|entry|call|source|packs)\]|SidekickCall|not said'
+ROWS_LOG='\[(hw|latency|receipts|outbox|net|erase|export|decide|ask|card|care|gate|lookup|web|research|places|picture|calendar|task|agent|multi|routines|reminder|save-as|look|view|memory|long|recap|entry|call|source|packs|backup|wipe)\]|SidekickCall|not said'
 
 TYPE_MAX=45
 rows_fresh() { # a new chat, asked for as a person does and confirmed on its card: the menu has none
@@ -217,7 +217,13 @@ rows_step() {
       rows_find '^Restore this backup$' && tap '^Restore this backup$' || return 1
       sleep 3
       tap '(?-i:^Restore$)' || return 1
-      wait_log '\[backup\] restored: ' 240 || return 1
+      wait_log '\[backup\] restored: ' 240 || {
+        note 'not restored; the screen and what the app logged:'
+        texts | tr '\n' ' ' | cut -c1-900
+        grep -a '\[backup\]\|SidekickFiles' "$LOGS/app.log" | cut -c1-240 | tail -15
+        shot rows-restore-failed
+        return 1
+      }
       sleep 40 # it starts itself again
       ;;
     pin_on) A shell locksettings set-pin 4321; sleep 2 ;;
@@ -350,10 +356,11 @@ PY
       home >/dev/null
       ;;
     ringer) A shell dumpsys audio | tr -d '\r' | grep -m1 -i 'ringer mode' ;;
-    export) # what the newest Export everything folder holds, a line a thing
-      a=$(A shell 'ls -d /sdcard/Documents/Sidekick\ export* | tail -1' | tr -d '\r')
+    export) # what the newest Export everything zip holds, a line a thing
+      a=$(A shell 'ls -d /sdcard/Documents/Sidekick\ export*.zip | tail -1' | tr -d '\r')
       rm -rf "$LOGS/rows/export"
-      A pull "$a" "$LOGS/rows/export" >/dev/null 2>&1
+      mkdir -p "$LOGS/rows/export"
+      A pull "$a" "$LOGS/rows/export/export.zip" >/dev/null 2>&1
       python3 - "$LOGS/rows/export" <<'PY'
 import datetime, json, os, sys, zipfile
 flat = lambda x: ' '.join(str(x or '').split())[:300]

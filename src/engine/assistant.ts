@@ -30,7 +30,7 @@ import {
 } from '@/engine/actions';
 import { readBackOn } from './hands-free';
 import { readBackText } from './readback-logic';
-import { trackAnswer } from './quick-commands';
+import { forgetSaid, trackAnswer } from './quick-commands';
 import { postCodeCards, scanCodes } from './codes';
 import { codePromptLine } from './codes-logic';
 import {
@@ -171,7 +171,7 @@ import { urlsIn } from '@/web/link-logic';
 import { askWithLookup, type WebSource } from '@/web/lookup';
 import { research } from '@/web/research';
 import { RESEARCH_OFF_CARD } from '@/web/research-logic';
-import { noteRecord, recordOf } from './answer-record';
+import { clearRecord, noteRecord, recordOf } from './answer-record';
 import { deepAnswer, estimateAfterNothing } from './deep-answer';
 import { DEEP_ESTIMATE_MS } from '@/web/deep-research-logic';
 import { setAmbientHandoff } from './ambient-handoff';
@@ -806,40 +806,12 @@ export function leaveOffTheRecord() {
   offTurns = [];
 }
 
-/** Delete all data: the conversation, its summary and the model's chat are forgotten. */
-export function forgetConversation() {
-  conversation().reset();
-  clearChatState();
-  forgetShown();
-  prepareChat({ system: answerSystem(), turns: [] });
-  lastExchange = undefined;
-  askedOfFile = null;
-  lastUsedPicture = false;
-  lastFromView = false;
-  lastLookThing = '';
-  lastLookAsked = '';
-  referents = [];
-  lastAction = undefined;
-  lastPerson = undefined;
-}
-
-/** How many chats were started: a correction on its way to an older one is dropped. */
+/** How many chats were started, or deleted: a correction on its way to an older one is dropped. */
 let newChats = 0;
 
-/**
- * New chat (the chat screen's menu): the model starts a fresh context. The running summary and
- * recent turns go, so neither the chat nor the request sorter's "previous exchange" carries the
- * old conversation over; memories stay (questions still search all of them) and nothing saved is
- * deleted. The chat screen shows only exchanges from [now] on.
- */
-export function startNewChat(now = Date.now()) {
+/** What this chat left in the app's memory beside the conversation itself; nothing saved is touched. */
+function forgetChatLeftovers() {
   newChats++;
-  const c = conversation();
-  c.reset();
-  shown.markAllTold();
-  saveChatState(c.state);
-  saveChatStart(now);
-  prepareChat(chatPrompt(c.state));
   forgetDeclinedChat();
   lastExchange = undefined;
   lastUsedPicture = false;
@@ -869,6 +841,35 @@ export function startNewChat(now = Date.now()) {
   // request waiting on a card go with it; the app's own notices stay (notices.ts `app`).
   forgetChatCards();
   notices.newChat();
+}
+
+/** Delete all data: the conversation, its summary, the open drafts and the model's chat are forgotten. */
+export function forgetConversation() {
+  conversation().reset();
+  clearChatState();
+  forgetShown();
+  prepareChat({ system: answerSystem(), turns: [] });
+  forgetChatLeftovers();
+  askedOfFile = null;
+  clearRecord();
+  forgetSaid();
+  drafts.clear();
+}
+
+/**
+ * New chat (the chat screen's menu): the model starts a fresh context. The running summary and
+ * recent turns go, so neither the chat nor the request sorter's "previous exchange" carries the
+ * old conversation over; memories stay (questions still search all of them) and nothing saved is
+ * deleted. The chat screen shows only exchanges from [now] on.
+ */
+export function startNewChat(now = Date.now()) {
+  const c = conversation();
+  c.reset();
+  shown.markAllTold();
+  saveChatState(c.state);
+  saveChatStart(now);
+  prepareChat(chatPrompt(c.state));
+  forgetChatLeftovers();
 }
 
 /**

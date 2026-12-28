@@ -21,8 +21,12 @@ const table: Record<string, string> = {
     '3. Lá, salve o arquivo recebido em Arquivos, use “Restaurar de um arquivo” abaixo e digite sua frase secreta. Funciona entre Android e iPhone.',
   '3. There, share the received file to Sidekick, or use “Restore from a file” below, and type your passphrase. It works between Android and iPhone.':
     '3. Lá, compartilhe o arquivo recebido com o Sidekick, ou use “Restaurar de um arquivo” abaixo, e digite sua frase secreta. Funciona entre Android e iPhone.',
-  'A backup is one encrypted file with your chat, memories, people and their voices, facts, notes, reminders, routines, settings, photos and audio. It needs no account.':
-    'Um backup é um único arquivo criptografado com seu chat, memórias, pessoas e suas vozes, fatos, notas, lembretes, rotinas, configurações, fotos e áudio. Não precisa de conta.',
+  'A backup is one encrypted file with your chat, memories, people and their voices, facts, notes, reminders, routines, settings, photos and audio. Messages waiting to send are in it too: after a restore each one is a draft, sent only if you tap Send. It needs no account.':
+    'Um backup é um único arquivo criptografado com seu chat, memórias, pessoas e suas vozes, fatos, notas, lembretes, rotinas, configurações, fotos e áudio. As mensagens à espera de envio também estão nele: depois de restaurar, cada uma é um rascunho, enviado só se você tocar em Enviar. Não precisa de conta.',
+  'The export is not encrypted. Voiceprints, passwords, keys and sign-ins are not in it.':
+    'A exportação não é criptografada. Não inclui impressões de voz, senhas, chaves nem logins.',
+  'This was waiting to send when your backup was made. It has not been sent.':
+    'Esta mensagem estava à espera de envio quando o backup foi feito. Ela não foi enviada.',
   'A passphrase is set. It is kept in this phone’s secure keystore so backups can be made without typing it; a restore always asks for it.':
     'Há uma frase secreta definida. Ela fica no armazenamento seguro deste telefone para fazer backups sem digitá-la; uma restauração sempre a pede.',
   'AI model': 'Modelo de IA',
@@ -177,8 +181,8 @@ const table: Record<string, string> = {
   'Next version': 'Próxima versão',
   'No encrypted backups in Google Drive yet. Backups made before a passphrase was set can’t be restored in the app.':
     'Ainda não há backups criptografados no Google Drive. Backups feitos antes de definir a frase secreta não podem ser restaurados no app.',
-  'Not in it: the AI models (they download again), video, sign-ins and the folders you picked for Phone search (pick them again after a restore).':
-    'Não inclui: os modelos de IA (são baixados de novo), vídeo, logins e as pastas escolhidas para a busca no telefone (escolha-as de novo após restaurar).',
+  'Not in it: the AI models (they download again), video, sign-ins, the location history and the places you named (a memory still says where it was made), and the folders you picked for Phone search (pick them again after a restore).':
+    'Não inclui: os modelos de IA (são baixados de novo), vídeo, logins, o histórico de localização e os lugares que você nomeou (uma memória ainda diz onde foi criada), e as pastas escolhidas para a busca no telefone (escolha-as de novo após restaurar).',
   'Not now': 'Agora não',
   'Not on iPhone yet.': 'Ainda não no iPhone.',
   Note: 'Nota',
@@ -654,7 +658,23 @@ const table: Record<string, string> = {
   'Everything works with no internet, even in airplane mode. Only web search goes online, and only if you turn it on.':
     'Tudo funciona sem internet, até no modo avião. Só a busca na web usa a internet, e apenas se você ativar.',
   'Export everything first': 'Exportar tudo primeiro',
-  'Export failed.': 'A exportação falhou.',
+  '1 file could not be read and is not in it.': '1 arquivo não pôde ser lido e não está incluído.',
+  '{n} files could not be read and are not in it.':
+    '{n} arquivos não puderam ser lidos e não estão incluídos.',
+  'Export stopped. Nothing was saved.': 'Exportação interrompida. Nada foi salvo.',
+  'There is not enough free storage for the export, so nothing was saved. Free some space or pick another folder, then try again.':
+    'Não há espaço livre suficiente para a exportação, então nada foi salvo. Libere espaço ou escolha outra pasta e tente de novo.',
+  'The export could not be written, so nothing was saved. Try again, or pick another folder.':
+    'Não foi possível gravar a exportação, então nada foi salvo. Tente de novo ou escolha outra pasta.',
+  'Stopping the export…': 'Interrompendo a exportação…',
+  'Exporting: {done} of {total} files.': 'Exportando: {done} de {total} arquivos.',
+  'Keep Sidekick open until it is done: in the background the phone may pause or end the export.':
+    'Mantenha o Sidekick aberto até terminar: em segundo plano, o telefone pode pausar ou encerrar a exportação.',
+  'Stop the export': 'Interromper a exportação',
+  'The last export was cut off because Sidekick was closed. Export again. If its folder has a file that ends in “.part”, delete that file.':
+    'A última exportação foi interrompida porque o Sidekick foi fechado. Exporte de novo. Se houver na pasta um arquivo que termina em “.part”, apague-o.',
+  'Stopped. Nothing was changed.': 'Interrompido. Nada foi alterado.',
+  'Saving the backup in the folder…': 'Salvando o backup na pasta…',
   'Exported {n} files to “{folder}”.': '{n} arquivos exportados para “{folder}”.',
   'Exported 1 file to “{folder}”.': '1 arquivo exportado para “{folder}”.',
   'Filling it in…': 'Preenchendo…',

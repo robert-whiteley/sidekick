@@ -658,14 +658,14 @@ export async function ingestNotifications(): Promise<number> {
   return added;
 }
 
-const CODES_CLEANED = 'notifications.codes-cleaned';
+const CODES_CLEANED_KEY = 'notifications.codes-cleaned';
 
 /**
  * Once after an update: the notifications kept in memory lose the codes an older version left in
  * them (code-shape.ts). On the phone only; the vector is made again from the new text.
  */
 export async function cleanKeptCodes(): Promise<number> {
-  if (SidekickNative.kvGet(CODES_CLEANED)) return 0;
+  if (SidekickNative.kvGet(CODES_CLEANED_KEY)) return 0;
   const d = await db();
   const r = await d.execute("SELECT id, text FROM moments WHERE kind = 'notification'");
   let n = 0;
@@ -675,7 +675,7 @@ export async function cleanKeptCodes(): Promise<number> {
     await d.execute('UPDATE moments SET text = ?, embedded = 0 WHERE id = ?', [text, row.id]);
     n++;
   }
-  SidekickNative.kvSet(CODES_CLEANED, '1');
+  SidekickNative.kvSet(CODES_CLEANED_KEY, '1');
   return n;
 }
 

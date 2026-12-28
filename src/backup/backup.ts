@@ -13,6 +13,7 @@ import { Platform } from 'react-native';
 
 import SidekickNative from '../../modules/sidekick-native';
 import { errorLabel } from '@/engine/log';
+import { holdWhile } from '@/engine/tasks-hold';
 import { getDb } from '@/memory/db';
 import { framesVec2Shape } from '@/memory/timeline';
 import {
@@ -31,6 +32,7 @@ import {
   readManifest,
   relativePath,
   restoredPath,
+  restoredRow,
   restoredSettings,
   rowForBackup,
   ROWS_PER_PART,
@@ -50,11 +52,52 @@ export class BackupError extends Error {
 }
 
 export type Progress = (
-  step: 'reading' | 'sealing' | 'opening' | 'restoring',
+  step: 'reading' | 'sealing' | 'saving' | 'opening' | 'restoring',
   done?: number,
+  /** Of how many, where that is known. */
+  total?: number,
 ) => void;
 
+/** The person tapped Stop. Read only until a restore starts to replace what is on the phone. */
+let stopping = false;
+
+/** Ends the backup being made, or the restore still opening its file; nothing is changed. */
+export function stopBackup() {
+  stopping = true;
+  for (const job of ['backup', 'restore', 'save'] as const) SidekickNative.fileJobStop(job);
+}
+
+const checkStop = () => {
+  if (stopping) throw new BackupError('stopped');
+};
+
+/** Runs [work], one long native step, and tells how far it is. */
+export async function watched<T>(
+  job: 'backup' | 'restore' | 'save',
+  onStep: (done: number, total: number) => void,
+  work: () => Promise<T>,
+): Promise<T> {
+  const poll = setInterval(() => {
+    if (stopping) return SidekickNative.fileJobStop(job);
+    const p = SidekickNative.fileJob(job);
+    if (p?.done) onStep(p.done, p.total);
+  }, 500);
+  try {
+    return await work();
+  } finally {
+    clearInterval(poll);
+  }
+}
+
 const filesDir = () => SidekickNative.getDeviceInfo().filesDir.replace(/\/+$/, '');
+/** Where receipt sheets are: on an iPhone not in the app's files folder (engine/receipts.ts). */
+const sheetsDir = () =>
+  decodeURI(new Directory(Paths.document, 'sheets').uri)
+    .replace(/^file:\/\//, '')
+    .replace(/\/+$/, '');
+/** Files no row of the database points at: pictures the person edited, and the receipt sheets. */
+const LOOSE_FOLDERS = ['edits', 'sheets'] as const;
+const looseFolder = (name: string) => (name === 'sheets' ? sheetsDir() : `${filesDir()}/${name}`);
 const uri = (path: string) => `file://${encodeURI(path)}`;
 const workDir = () => `${filesDir()}/backup-work`;
 
@@ -129,22 +172,18 @@ function screenInBackup(): boolean {
   }
 }
 
-async function pageOf(table: Table, after: number, offset: number) {
+/** The column that carries the place in the table, when that is not one of its own (rowid). */
+const PAGE = 'page_rowid';
+
+async function pageOf(table: Table, after: number) {
   const db = await getDb();
   const by = PAGE_BY[table];
-  return by
-    ? (
-        await db.execute(
-          `SELECT * FROM ${table} WHERE ${by} > ?${backupRowFilter(table, screenInBackup())} ORDER BY ${by} LIMIT ?`,
-          [after, ROWS_PER_PART],
-        )
-      ).rows
-    : (
-        await db.execute(`SELECT * FROM ${table} ORDER BY rowid LIMIT ? OFFSET ?`, [
-          ROWS_PER_PART,
-          offset,
-        ])
-      ).rows;
+  return (
+    await db.execute(
+      `SELECT ${by === 'rowid' ? `rowid AS ${PAGE}, ` : ''}* FROM ${table} WHERE ${by} > ?${backupRowFilter(table, screenInBackup())} ORDER BY ${by} LIMIT ?`,
+      [after, ROWS_PER_PART],
+    )
+  ).rows as Record<string, unknown>[];
 }
 
 export type MadeBackup = { path: string; name: string; bytes: number; files: number; rows: number };
@@ -153,11 +192,16 @@ export type MadeBackup = { path: string; name: string; bytes: number; files: num
  * Writes everything into one encrypted file in the app's own folder and returns where it is.
  * The caller hands it on (a folder the user picks, the share sheet, Google Drive) and deletes it.
  */
-export async function makeBackup(
+export function makeBackup(
   passphrase: string,
   onStep: Progress = () => {},
   now = new Date(),
 ): Promise<MadeBackup> {
+  stopping = false;
+  return holdWhile(() => writeBackup(passphrase, onStep, now));
+}
+
+async function writeBackup(passphrase: string, onStep: Progress, now: Date): Promise<MadeBackup> {
   if (!backupAvailable() || !(await formatWorks())) throw new BackupError('needs-update');
   const work = `${workDir()}/make`;
   freshDir(work);
@@ -165,10 +209,10 @@ export async function makeBackup(
     onStep('reading');
     const root = filesDir();
     const kept: string[] = [];
+    const keptAt: string[] = [];
     const index = new Map<string, number>();
     let fileBytes = 0;
-    const keep = (path: string): number | null => {
-      const rel = relativePath(path, root);
+    const keep = (path: string, rel = relativePath(path, root)): number | null => {
       if (rel === null) return null;
       const had = index.get(rel);
       if (had !== undefined) return had;
@@ -177,6 +221,7 @@ export async function makeBackup(
       fileBytes += size;
       index.set(rel, kept.length);
       kept.push(rel);
+      keptAt.push(path);
       return kept.length - 1;
     };
     const names: string[] = [];
@@ -192,18 +237,17 @@ export async function makeBackup(
     let textBytes = 0;
     for (const table of TABLES) {
       let after = -1;
-      let offset = 0;
       let part = 0;
       let count = 0;
       for (;;) {
-        const page = await pageOf(table, after, offset);
+        checkStop();
+        const page = await pageOf(table, after);
         if (!page.length) break;
         const by = PAGE_BY[table];
-        if (by) after = Number(page[page.length - 1][by]);
-        offset += page.length;
+        after = Number(page[page.length - 1][by === 'rowid' ? PAGE : by]);
         count += page.length;
         const text = JSON.stringify(
-          page.map((r) => rowForBackup(table, r as Record<string, unknown>, keep)),
+          page.map(({ [PAGE]: _, ...r }) => rowForBackup(table, r, keep)),
         );
         textBytes += text.length;
         add(`db/${table}.${part++}.json`, text);
@@ -212,6 +256,17 @@ export async function makeBackup(
       }
       parts[table] = part;
       rows[table] = count;
+    }
+    for (const name of LOOSE_FOLDERS) {
+      const walk = (dir: Directory, rel: string) => {
+        if (!dir.exists) return;
+        for (const e of dir.list()) {
+          const at = `${rel}/${decodeURI(e.uri).replace(/\/+$/, '').split('/').pop()}`;
+          if (e instanceof Directory) walk(e, at);
+          else keep(`${looseFolder(name)}${at.slice(name.length)}`, at);
+        }
+      };
+      walk(new Directory(uri(looseFolder(name))), name);
     }
     if (freeBytes() < fileBytes + textBytes * 2 + SPARE_BYTES) throw new BackupError('no-space');
     const kv: Record<string, string> = {};
@@ -242,19 +297,18 @@ export async function makeBackup(
     }
     add('meta.json', JSON.stringify(meta));
     add('db/files.json', JSON.stringify(kept));
-    kept.forEach((rel, n) => {
+    kept.forEach((_, n) => {
       names.push(`f/${n}`);
-      paths.push(`${root}/${rel}`);
+      paths.push(keptAt[n]);
     });
     onStep('sealing');
     const name = backupFileName(now);
     const dest = `${root}/exports/${name}`;
     const t0 = Date.now();
-    const r = await SidekickNative.backupWrite!(
-      dest,
-      normalisePassphrase(passphrase),
-      names,
-      paths,
+    const r = await watched(
+      'backup',
+      (done, total) => onStep('sealing', done, total),
+      () => SidekickNative.backupWrite!(dest, normalisePassphrase(passphrase), names, paths),
     );
     if (!r.ok) throw new BackupError(failureCode(r.code));
     const total = Object.values(rows).reduce((a, b) => a + b, 0);
@@ -285,11 +339,16 @@ function readJson(path: string): unknown {
  * for a wrong passphrase, another kind of file, a damaged file, or one from a newer app. After
  * it returns the app must restart (restartAfterRestore): what is in memory is the old data.
  */
-export async function restoreBackup(
+export function restoreBackup(
   path: string,
   passphrase: string,
   onStep: Progress = () => {},
 ): Promise<Restored> {
+  stopping = false;
+  return holdWhile(() => restoreFile(path, passphrase, onStep));
+}
+
+async function restoreFile(path: string, passphrase: string, onStep: Progress): Promise<Restored> {
   if (!backupAvailable()) throw new BackupError('needs-update');
   // The work folder takes the whole backup once; its files are then moved, not copied.
   if (freeBytes() < fileSize(path) + SPARE_BYTES) throw new BackupError('no-space');
@@ -298,7 +357,11 @@ export async function restoreBackup(
   try {
     onStep('opening');
     const t0 = Date.now();
-    const opened = await SidekickNative.backupRead!(path, normalisePassphrase(passphrase), work);
+    const opened = await watched(
+      'restore',
+      (done) => onStep('opening', done),
+      () => SidekickNative.backupRead!(path, normalisePassphrase(passphrase), work),
+    );
     if (!opened.ok) throw new BackupError(failureCode(opened.code));
     const check = readManifest(SidekickNative.readText(`${work}/manifest.json`));
     if (!check.ok) throw new BackupError(check.code);
@@ -306,12 +369,18 @@ export async function restoreBackup(
     const keptRaw = readJson(`${work}/db/files.json`);
     const kept: unknown[] = Array.isArray(keptRaw) ? keptRaw : [];
     const root = filesDir();
-    const target = (n: number) =>
-      Number.isInteger(n) && n >= 0 && n < kept.length ? restoredPath(kept[n], root) : null;
+    const target = (n: number) => {
+      const rel = Number.isInteger(n) && n >= 0 && n < kept.length ? kept[n] : null;
+      return typeof rel === 'string' && rel.startsWith('sheets/')
+        ? restoredPath(rel.slice('sheets/'.length), sheetsDir())
+        : restoredPath(rel, root);
+    };
     console.log(
       `[backup] opened: ${opened.files} entries in ${Date.now() - t0} ms, data version ${manifest.dataVersion}`,
     );
 
+    // From here on the phone's data is replaced: it goes through to its end, whatever is tapped.
+    checkStop();
     onStep('restoring');
     try {
       SidekickNative.listenStop();
@@ -349,7 +418,7 @@ export async function restoreBackup(
           const page = readJson(`${work}/db/${table}.${part}.json`);
           if (!Array.isArray(page)) throw new BackupError('damaged');
           for (const row of page) {
-            const ins = insertFor(table, row, columns, target);
+            const ins = insertFor(table, restoredRow(table, row), columns, target);
             if (!ins) continue;
             await tx.execute(ins.sql, ins.params);
             rows++;
@@ -359,23 +428,21 @@ export async function restoreBackup(
       }
     });
 
-    let files = 0;
-    const restoredFiles = new Set<string>();
+    // In one native call: a call for each of thousands of files would leave a long moment in which
+    // the memories are the backup's and their pictures are not there yet.
+    const from: string[] = [];
+    const to: string[] = [];
     for (let n = 0; n < kept.length; n++) {
-      const to = target(n);
-      const from = `${work}/f/${n}`;
-      if (!to || !SidekickNative.fileExists(from)) continue;
-      try {
-        const dst = new File(uri(to));
-        if (dst.exists) dst.delete();
-        else dst.parentDirectory.create({ intermediates: true, idempotent: true });
-        await new File(uri(from)).move(dst);
-        restoredFiles.add(to);
-        files++;
-      } catch (e) {
-        console.log(`[backup] a file was not restored: ${errorLabel(e)}`);
-      }
+      const place = target(n);
+      if (!place) continue;
+      from.push(`${work}/f/${n}`);
+      to.push(place);
     }
+    const moved = await SidekickNative.moveFiles(from, to);
+    const restoredFiles = new Set(to.filter((_, i) => moved[i]));
+    const files = restoredFiles.size;
+    const lost = to.length - files;
+    if (lost) console.log(`[backup] files not restored: ${lost}`);
     for (const p of oldFiles) if (!restoredFiles.has(p)) SidekickNative.deleteFile(p);
 
     const kvRaw = readJson(`${work}/kv.json`);
@@ -386,6 +453,8 @@ export async function restoreBackup(
         SidekickNative.kvSet(k, restoredSettings(v, SidekickNative.kvGet(k)));
       else SidekickNative.kvSet(k, v);
     }
+    // The notifications of an older backup can hold sign-in codes: they are looked through again.
+    SidekickNative.kvSet('notifications.codes-cleaned', null);
     console.log(`[backup] restored: ${rows} rows, ${files} files, ${Date.now() - t0} ms`);
     return { rows, files, createdAt: manifest.createdAt, platform: manifest.platform };
   } catch (e) {

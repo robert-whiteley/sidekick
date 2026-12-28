@@ -41,6 +41,7 @@ enum Files {
     for item in (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] {
       if (try? fm.removeItem(at: item)) == nil { ok = false }
     }
+    if !ShareInbox.clear() { ok = false }
     let tmp = URL(fileURLWithPath: NSTemporaryDirectory())
     for item in (try? fm.contentsOfDirectory(at: tmp, includingPropertiesForKeys: nil)) ?? [] {
       try? fm.removeItem(at: item)
@@ -107,33 +108,10 @@ enum Files {
     return true
   }
 
-  /// Data export: memory.json plus the original photos in one zip. iOS has no zip API, so the
-  /// folder is zipped by the system file coordinator (the same thing the Files app does).
-  static func exportZip(json: String, files: [String], destPath: String) throws -> String {
-    let fm = FileManager.default
-    let staging = URL(fileURLWithPath: NSTemporaryDirectory())
-      .appendingPathComponent("sidekick-export-\(UUID().uuidString)", isDirectory: true)
-    let folder = staging.appendingPathComponent("Sidekick export", isDirectory: true)
-    let photos = folder.appendingPathComponent("photos", isDirectory: true)
-    defer { try? fm.removeItem(at: staging) }
-    try fm.createDirectory(at: photos, withIntermediateDirectories: true)
-    try json.data(using: .utf8)?.write(to: folder.appendingPathComponent("memory.json"))
-    for f in files where isFile(f) {
-      let src = URL(fileURLWithPath: f)
-      try? fm.copyItem(at: src, to: photos.appendingPathComponent(src.lastPathComponent))
-    }
-    var coordError: NSError?
-    var copyError: Error?
-    NSFileCoordinator().coordinate(readingItemAt: folder, options: [.forUploading], error: &coordError) {
-      zipURL in
-      do {
-        try copy(zipURL.path, destPath)
-      } catch {
-        copyError = error
-      }
-    }
-    if let e = coordError { throw e }
-    if let e = copyError { throw e }
-    return destPath
+  /// Puts a restored file in its place, over the one that is there; false when it could not be.
+  static func moveInto(_ from: String, _ to: String) -> Bool {
+    let dir = URL(fileURLWithPath: to).deletingLastPathComponent()
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    return rename(from, to) == 0
   }
 }
