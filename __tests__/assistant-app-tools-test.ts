@@ -515,6 +515,32 @@ describe('replies from tools', () => {
     );
   });
 
+  it('advice that depends on the forecast is written from it, or says it was not checked', async () => {
+    const advice = { kind: 'do', tool: 'weather', needed: true, advice: true };
+    const card = { type: 'weather', when: 'Tomorrow', unit: 'C', sky: 'rain', words: 'Rain', hours: [], days: [] }; // prettier-ignore
+    const web = [{ name: 'MET Norway', title: 'Forecast', url: 'https://www.met.no/en', text: '' }];
+    mockDecide.mockResolvedValue({ decision: advice, ms: 0, reply: 'advice', follow: false });
+    mockRunTool.mockResolvedValue({ kind: 'rules', text: "what's the weather tomorrow" });
+    mockLocation.mockResolvedValue({ text: 'Tomorrow in Ayr, GB: rain, 5°C.', card, web });
+    mockAskLlm.mockClear();
+    const r = await answer('which hat for tomorrow?', null, () => {});
+    const prompt = mockAskLlm.mock.calls.map((c) => c[0]).find((x) => /which hat/.test(x))!;
+    expect(prompt).toContain('Tomorrow in Ayr, GB: rain, 5°C.');
+    expect(r.text).toContain('model answer');
+    expect(r.card).toBeUndefined();
+    expect(r.web?.[0].name).toBe('MET Norway');
+    // The same forecast asked for itself keeps its card.
+    mockDecide.mockResolvedValue({ decision: { kind: 'do', tool: 'weather' }, ms: 0, reply: 'weather', follow: false }); // prettier-ignore
+    expect((await answer('weather tomorrow?', null, () => {})).card).toEqual(card);
+    // Online off: said first, by code, with the card that turns it on.
+    mockDecide.mockResolvedValue({ decision: advice, ms: 0, reply: 'advice', follow: false });
+    mockLocation.mockResolvedValue({ text: 'It needs Online lookup.', needs: 'online_lookup' });
+    mockAskLlm.mockClear();
+    const off = await answer('which hat for tomorrow?', null, () => {});
+    expect(off.text).toMatch(/^I haven't checked the forecast.*needs Online lookup.*Tap Approve/);
+    expect(mockAskLlm).not.toHaveBeenCalled();
+  });
+
   it('once the setting is on, the kept request goes straight to its tool: no sorting again', async () => {
     pendingRequests.remember(
       'when will it next rain',

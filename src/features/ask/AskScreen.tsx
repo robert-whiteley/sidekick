@@ -155,6 +155,9 @@ import { captionsOn } from '@/engine/captions-state';
 import { READ_BACK_REPLY_MS } from '@/engine/readback-logic';
 import { opensReplyWindow, replyWindowLabel } from '@/engine/reply-window';
 import { getSettings, onSettingsChange, updateSettings } from '@/engine/settings';
+import { LateCorrections } from '@/engine/late-correction';
+import { isSupportReply } from '@/engine/support-reply';
+import { answerGiven, noteCutAnswer } from '@/engine/last-answer';
 import { StreamingSpeaker } from '@/engine/speaker';
 import { Conversation } from '@/engine/conversation';
 import { IPHONE, platformText } from '@/engine/platform-text';
@@ -234,7 +237,13 @@ import {
   MEMORY_TICK_MS,
   nextMemoryTickMs,
 } from './chat-logic';
-import { turnOutcome, voiceChatIdle, voiceChatState } from './voice-chat-logic';
+import {
+  BARGE_EVENT_MS,
+  type ReadOut,
+  turnOutcome,
+  voiceChatIdle,
+  voiceChatState,
+} from './voice-chat-logic';
 import { onActionStarted } from '@/engine/action-started';
 import {
   askAgainOf,
@@ -585,6 +594,38 @@ export function AskScreen({
   const shootingRef = useRef(false);
   const scroll = useRef<ScrollViewInstance>(null);
   const speaker = useRef<StreamingSpeaker | null>(null);
+  /** Corrections of answers already spoken, said as well (late-correction.ts). */
+  const lateRef = useRef(new LateCorrections());
+  const sayLateRef = useRef((line: string) => {
+    const late = new StreamingSpeaker(true);
+    speaker.current = late;
+    late.finish(line);
+  });
+  /** The answer being read out now, and the finished one waiting behind it (Android). */
+  const readingRef = useRef<ReadOut | null>(null);
+  const heldRef = useRef<ReadOut | null>(null);
+  /** The voice was just stopped for an answer that could not wait: its own stop event is passed over. */
+  const interruptedRef = useRef(false);
+  /** An answer whose voice was stopped by talking over it: marked, and kept to be said again. */
+  const cutReading = useCallback((r: ReadOut | null, over: boolean) => {
+    if (!r) return;
+    if (over) noteCutAnswer(r.text);
+    setMessages((m) => patchMessage(m, r.id, { stopped: true }));
+    keepShown(r.momentId, { stopped: true }, r.q);
+  }, []);
+  /** Something new stops the voice: an answer that waited behind it is not read, and says so. */
+  const dropHeld = useCallback(
+    (cutOver = false) => {
+      // Talked over, the answer being read is still wanted: onBargeIn marks it (next event).
+      if (!cutOver) readingRef.current = null;
+      if (!speaker.current?.held) return;
+      speaker.current.drop();
+      console.log(`[voice] the answer waiting for the voice is not read out`);
+      cutReading(heldRef.current, false);
+      heldRef.current = null;
+    },
+    [cutReading],
+  );
   // A screen read aloud with Pause, Back and Skip (engine/read-aloud.ts).
   const reader = useRef<ReadAloud | null>(null);
   const [reading, setReading] = useState<ReadState | null>(null);
@@ -1256,6 +1297,11 @@ export function AskScreen({
           return;
         }
         if (!busyRef.current || e.source === 'question') setStatus(partialStatus(e.text));
+        // A spoken question is on its way: the model is free for it when it comes.
+        if (e.source === 'question' && !busyRef.current) {
+          if (e.text) holdBackground();
+          else if (!awaitingVoiceRef.current) releaseBackground();
+        }
         // Still talking after a barge-in: keep waiting for the question.
         if (bargeWaitRef.current) armBargeWait(bargeWaitRef.current.replyId);
       }),
@@ -1278,13 +1324,39 @@ export function AskScreen({
       SidekickNative.addListener('onBargeIn', () => {
         setStatus(t('Listening…'));
         console.log(`[ask] barge-in${busyRef.current ? ' while answering' : ''}`);
-        armBargeWait(lastReplyRef.current);
+        const over = readingRef.current;
+        readingRef.current = null;
+        cutReading(over, true);
+        armBargeWait(over?.id ?? lastReplyRef.current);
         if (busyRef.current) {
           bargedRef.current = true;
           stopRef.current('now');
         }
       }),
-      SidekickNative.addListener('onVoiceIdle', () => {
+      SidekickNative.addListener('onVoiceIdle', (e) => {
+        // The answer before was stopped for the one now being said: not the end of anything.
+        if (e?.stopped && interruptedRef.current) {
+          interruptedRef.current = false;
+          return;
+        }
+        // An answer waits behind the one just read out: it is read now. Every answer is, unless
+        // the voice was stopped, which drops the waiting one.
+        if (speaker.current?.held) {
+          if (!e?.stopped) {
+            console.log('[voice] the next answer is read out');
+            readingRef.current = heldRef.current;
+            heldRef.current = null;
+            setSpeakingId(lastReplyRef.current);
+            speaker.current.release();
+            setTimeout(() => pumpRef.current(), 0);
+            return;
+          }
+          dropHeld(true);
+        }
+        // The lines that waited go on; after a talk-over, once what was said over it is answered.
+        setTimeout(() => pumpRef.current(), e?.stopped ? BARGE_EVENT_MS : 0);
+        // Stopped by talking over it: onBargeIn comes next and marks the answer cut off.
+        if (!e?.stopped) readingRef.current = null;
         // Voice chat: Sidekick has finished speaking, it is the user's turn (a subtle cue).
         if (voiceChatRef.current) listenCue('turn');
         conversation.current.answered(Date.now());
@@ -1305,6 +1377,9 @@ export function AskScreen({
           awaitingVoiceRef.current = false;
           releaseBackground();
         }
+        // A correction that came while the answer was still being spoken (late-correction.ts).
+        const owedLine = lateRef.current.take(t('About the answer before:'));
+        if (owedLine) sayLateRef.current(owedLine);
         // Read back: the countdown starts now, and the mic listens for "yes / no / change it"
         // (with Listen on, its follow-up window hears the answer instead).
         const rb = readBackRef.current;
@@ -1374,7 +1449,7 @@ export function AskScreen({
       appState.remove();
       if (timer) clearTimeout(timer);
     };
-  }, [armBargeWait, clearBargeWait, setQuestion]);
+  }, [armBargeWait, clearBargeWait, cutReading, dropHeld, setQuestion]);
 
   // The widget's Capture opens the camera for that one photo.
   const captureEntry = entry?.kind === 'capture';
@@ -1564,6 +1639,7 @@ export function AskScreen({
     listenCue('start');
     // A reading in parts pauses (it can go on, or be told "next" by voice), not ends.
     pauseReading();
+    dropHeld();
     speaker.current?.stop();
     setSpeakingId(null);
     markAsk();
@@ -1683,6 +1759,7 @@ export function AskScreen({
       void holdEnd();
     }
     if (phase === 'thinking' || phase === 'answering') stop();
+    dropHeld();
     speaker.current?.stop();
     setSpeakingId(null);
     setStatus('');
@@ -2222,6 +2299,7 @@ export function AskScreen({
     } else cancelLlm();
     stopResearch();
     stopPicture();
+    dropHeld();
     speaker.current?.stop();
     setSpeakingId(null);
     awaitingVoiceRef.current = false;
@@ -2326,8 +2404,9 @@ export function AskScreen({
       if (photoNow) setPhoto(null);
       if (fileNow) setFilePending(false);
     };
-    // Sent while answering: queued, answered in turn.
-    if (busyRef.current) {
+    // Sent while answering: queued, answered in turn. A line heard while one answer is read out
+    // and the next waits behind it is queued too: one answer waits at a time.
+    if (busyRef.current || (!typed && !again && voiced && speaker.current?.held)) {
       const text =
         (typed ? questionRef.current : (spoken ?? '')).trim() || (fileNow ? 'Summarise this.' : '');
       // A queued message whose turn came while something else had just started: it goes back to
@@ -2404,6 +2483,20 @@ export function AskScreen({
     busyRef.current = true;
     bargedRef.current = false;
     stopReasonRef.current = null;
+    // When this line was heard (voice chat), for its timing line: it may have waited its turn.
+    const heardAtMs = from ? from.at : voiceHeardAtRef.current;
+    // The answer before it is still being read out: a queued or spoken question lets it finish and
+    // its own answer is read next. It used to stop the voice, so with lines queued only the last
+    // answer was heard (phone, 27 Dec). A question typed now still stops it.
+    const behind =
+      Platform.OS === 'android' &&
+      !typed &&
+      !again &&
+      (voiced || !!from) &&
+      awaitingVoiceRef.current &&
+      !speaker.current?.silenced
+        ? speaker.current
+        : null;
     // One given up on may still be ending: it stays stopped, and is waited for below.
     if (!windingRef.current) answerOver();
     // This is the question a Shortcut is waiting on: its answer is handed back when it ends.
@@ -2483,16 +2576,20 @@ export function AskScreen({
     setPhase('thinking');
     // A question while a screen is read in parts pauses it where it was (reading-now.ts).
     pauseReading();
-    speaker.current?.stop();
     const hf = handsFreeOn();
     const speak = shouldSpeak({
       spoken: voiced || hf,
       headphones: headphonesOn(),
       enabled: getSettings().speakAnswers || hf,
     });
-    const sp = new StreamingSpeaker(speak);
+    const waits = speak && behind;
+    if (!waits) {
+      dropHeld();
+      speaker.current?.stop();
+    }
+    const sp = waits ? new StreamingSpeaker(speak, behind) : new StreamingSpeaker(speak);
     speaker.current = sp;
-    setSpeakingId(speak ? replyId : null);
+    if (!waits) setSpeakingId(speak ? replyId : null);
     // Asked aloud and not answered aloud: why, for the log (vc21: a card's reply was not spoken
     // and nothing said so).
     if (voiced && !speak) {
@@ -2589,6 +2686,23 @@ export function AskScreen({
         STOP_WAIT_MS,
       );
       if (!passesEnded) console.log(`[ask] background passes still ending; asking anyway`);
+      // What was said aloud is put right aloud too; for a Shortcut waiting, in its answer.
+      const correctAloud = (line: string) => {
+        lateRef.current.add(line, {
+          of: replyId,
+          heard: speak,
+          // While an answer is read out, or waits to be (it would take that one's place), it is said
+          // at the voice's end.
+          busy: busyRef.current || !!readingRef.current || !!speaker.current?.held,
+          say: sayLateRef.current,
+        });
+        // Still waiting there: not read yet.
+        if (replyTo && SidekickNative.kvGet(answerKey(replyTo.token)) != null)
+          SidekickNative.kvSet(
+            answerKey(replyTo.token),
+            `${line}\n\n${written}`.slice(0, MAX_ANSWER_CHARS),
+          );
+      };
       // What a bubble shows is kept with its saved exchange (shown-keep.ts), so it is there after
       // the screen is made again or the app was closed. What comes before the answer is saved
       // waits for it.
@@ -2649,12 +2763,15 @@ export function AskScreen({
           }
         },
         // The answer said something was done and no tool did it: the correction goes under it.
-        onCorrected: (text: string) => {
+        onCorrected: (text: string, line: string) => {
           correctedText = text;
           if (shownFinal) setMessages((m) => patchMessage(m, replyId, { text }));
+          correctAloud(line);
         },
-        onPartCorrected: (i: number, text: string) =>
-          setMessages((m) => patchMessage(m, partId(i), { text })),
+        onPartCorrected: (i: number, text: string, line: string) => {
+          setMessages((m) => patchMessage(m, partId(i), { text }));
+          correctAloud(line);
+        },
         onPart: (i: number, of: number, question: string) => {
           inParts = true;
           const id = partId(i);
@@ -2962,7 +3079,7 @@ export function AskScreen({
         setProgress('');
         return;
       }
-      written = r.text;
+      written = correctedText ?? r.text;
       // A file behind a pasted link (a spreadsheet, a recording, a video) carries on as the
       // chat's attachment, like the same file attached.
       if (r.attach && !att) {
@@ -2978,10 +3095,26 @@ export function AskScreen({
       awaitingVoiceRef.current =
         (speak || readBack) &&
         Platform.OS === 'android' &&
+        !sp.silenced &&
         r.text.trim().length > 0 &&
         !(r.quiet && !voiced);
       readBackRef.current = r.readBackId && Platform.OS === 'android' ? r.readBackId : null;
-      if (!awaitingVoiceRef.current) setSpeakingId(null);
+      if (!awaitingVoiceRef.current && !sp.held) setSpeakingId(null);
+      if (!stopped) answerGiven();
+      // Talked over while it was written and read out: what it had said is what was cut off.
+      else if (stopReasonRef.current === 'now' && sp.firstSaidAt != null) noteCutAnswer(r.text);
+      const readOut = awaitingVoiceRef.current
+        ? { id: replyId, q, text: r.text, momentId: r.momentId ?? r.savedId }
+        : null;
+      // The reply to a person who may be at risk never waits for another answer's end.
+      if (sp.held && isSupportReply(r.text)) {
+        cutReading(readingRef.current, false);
+        interruptedRef.current = true;
+        setSpeakingId(replyId);
+        sp.interrupt();
+      }
+      if (sp.held) heldRef.current = readOut;
+      else if (readOut) readingRef.current = readOut;
       if (readBack && !speak) {
         if (awaitingVoiceRef.current) setSpeakingId(replyId);
         if (r.speakAloud) startReader(r.text);
@@ -2992,12 +3125,16 @@ export function AskScreen({
         }
       } else
         sp.finish(
-          r.parts
-            ? `${saidBefore}${skippedText(r.parts)}`.trimEnd()
-            : // A self-evident action typed or tapped is not read out; one asked aloud is.
-              r.quiet && !voiced
-              ? ''
-              : (card?.text ?? r.text),
+          lateRef.current.withOwed(
+            r.parts
+              ? `${saidBefore}${skippedText(r.parts)}`.trimEnd()
+              : // A self-evident action typed or tapped is not read out; one asked aloud is.
+                r.quiet && !voiced
+                ? ''
+                : (card?.text ?? r.text),
+            replyId,
+            t('About the answer before:'),
+          ),
         );
       // What is said next is taken as a reply, with no wake word (reply-window.ts): after a
       // spoken answer the voice's end opens the window; with nothing said (answers not spoken,
@@ -3094,8 +3231,8 @@ export function AskScreen({
       // log says how long after the speech ended the question arrived).
       const voiceMs = sp.firstSaidAt != null ? sp.firstSaidAt - at : null;
       const heardToWordMs =
-        voiceChatRef.current && sp.firstSaidAt != null && voiceHeardAtRef.current
-          ? sp.firstSaidAt - voiceHeardAtRef.current
+        voiceChatRef.current && sp.firstSaidAt != null && heardAtMs
+          ? sp.firstSaidAt - heardAtMs
           : null;
       console.log(
         `[ask] ${imagePath ? 'photo' : 'text'} ${r.ms} ms ttft ${r.ttftMs} ms${src}` +
@@ -3150,6 +3287,8 @@ export function AskScreen({
           (written || t(FAILED_TEXT)).slice(0, MAX_ANSWER_CHARS),
         );
       busyRef.current = false;
+      // It failed or was no question while it waited for the voice: nothing more of it comes.
+      if (sp.held) sp.end();
       // Nothing is being written now: no bubble keeps its "writing" dot (chat-logic.ts).
       setMessages(settlePending);
       if (newChatAfterRef.current) {
@@ -3158,6 +3297,11 @@ export function AskScreen({
       }
       // Spoken answers release on onVoiceIdle; nothing spoken (or an error) releases now.
       if (!awaitingVoiceRef.current) releaseBackground();
+      // A correction no answer said on its way (it failed, was stopped or came at its very end).
+      const owedLine = awaitingVoiceRef.current
+        ? null
+        : lateRef.current.take(t('About the answer before:'));
+      if (owedLine) sayLateRef.current(owedLine);
       setPhase('idle');
       setTimeout(() => pumpRef.current(), 0);
     }
@@ -3171,7 +3315,9 @@ export function AskScreen({
   const bargeQuiet = () => {
     const wait = bargeWaitRef.current;
     bargeWaitRef.current = null;
-    if (!wait || busyRef.current || queueRef.current.length) return;
+    if (!wait || busyRef.current) return;
+    // Nobody spoke after all: the lines that waited go on (with a stopped question still owed).
+    if (queueRef.current.length) return pumpRef.current();
     // A question the barge-in stopped before its first word is still owed: nobody spoke after the
     // interruption (noise, the phone's own voice), so it is answered now, never dropped.
     if (owedRef.current.length) {
@@ -3191,7 +3337,8 @@ export function AskScreen({
 
   /** Idle: the next queued message is answered (one being edited waits). */
   const pump = () => {
-    if (busyRef.current) return;
+    // One answer waits for the voice at a time; and what is said over an answer goes first.
+    if (busyRef.current || speaker.current?.held || bargeWaitRef.current) return;
     const { next, rest } = takeNext(queueRef.current, editingQueuedRef.current);
     if (!next) return;
     setQueue(() => rest);
@@ -3207,8 +3354,13 @@ export function AskScreen({
     }
     if (!queueRef.current.some((m) => m.id === id)) return;
     setQueue((qq) => toFront(qq, id));
-    if (busyRef.current) stop('now');
-    else pump();
+    if (busyRef.current) return stop('now');
+    // Now: not after the answers still being read out.
+    clearBargeWait();
+    dropHeld();
+    speaker.current?.stop();
+    awaitingVoiceRef.current = false;
+    pump();
   };
 
   const editQueuedMessage = (id: string) => {
@@ -3378,6 +3530,7 @@ export function AskScreen({
         mute();
         return;
       }
+      dropHeld();
       speaker.current?.stop();
       const sp = new StreamingSpeaker(true);
       speaker.current = sp;
@@ -3571,6 +3724,7 @@ export function AskScreen({
     setTimeout(() => (userStoppedVoiceRef.current = false), 2500);
     voiceChatQuietRef.current = true;
     readBackRef.current = null;
+    dropHeld();
     speaker.current?.stop();
     setSpeakingId(null);
     conversation.current.answered(Date.now());

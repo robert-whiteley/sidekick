@@ -43,7 +43,9 @@ test('a short file is read whole; of a long one its beginning and the passage ne
 test('a file with no words yet has nothing to read a question against', () => {
   const a = (x: Partial<Attachment>): Attachment => ({ kind: 'pdf', name: 'x', at: 0, ...x });
   expect(fileGist(a({ kind: 'audio', progress: 0.4 }), 'q')).toBeNull();
-  expect(fileGist(a({ kind: 'image', path: '/p.jpg' }), 'q')).toBeNull();
+  // A photo has no words, but a general question asked beside one is told apart from it.
+  expect(fileGist(a({ kind: 'image', path: '/p.jpg' }), 'q')).toMatchObject({ begins: 'A photo.' });
+  expect(fileGist(a({ kind: 'image', path: '/p.jpg', error: 'x' }), 'q')).toBeNull();
   expect(fileGist(a({ text: 'Hello', error: 'damaged' }), 'q')).toBeNull();
   expect(fileGist(a({ text: 'Hello' }), 'q')?.begins).toBe('Hello');
   expect(fileGist(a({ kind: 'sheet', summary: '3 rows', text: 'a | b' }), 'q')?.begins).toBe(

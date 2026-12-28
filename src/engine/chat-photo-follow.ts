@@ -65,3 +65,52 @@ export function supersededByPhoto(
   if (att.kind === 'image') return true;
   return att.kind === 'set' && !!att.photos?.length && att.photos.length === att.sections?.length;
 }
+
+/**
+ * Whether a message sent right after an answer about a picture asks to be shown that picture. It was
+ * looked for again among all the kept ones, by the words of the question before, and an almost black
+ * one came up; or the model said it cannot show pictures (Pixel 5, 27 Dec). The picture is state, so
+ * the app shows that very one. One letter, in any language; bench: bench/llm/showpicture.ts.
+ */
+const showCase = (question: string) => `Message: "${question}"\nLetter:`;
+
+// The worked cases are made up; none is a bench case or a request from a phone run.
+export const SHOW_SYSTEM =
+  'You do not answer messages. A phone assistant has just answered a question about a picture, and ' +
+  'the person sends a message. Say with one letter what it asks for. It may be in any language.\n' +
+  'A: to be shown that picture itself, on the screen\n' +
+  'B: anything else: a question about the picture or what the camera sees, another picture, something to do\n\n' +
+  [
+    ['Show me the photo you mean', 'A'],
+    ['What is that thing on the left?', 'B'],
+    ['Ich möchte das Bild sehen', 'A'],
+    ['Is it open?', 'B'],
+    ['Can you make it out?', 'B'],
+    ['Déjame ver la imagen', 'A'],
+    ['Show me what you saw yesterday', 'B'],
+    ['Montre voir', 'A'],
+    ['What do you see now?', 'B'],
+    ['Read out the label', 'B'],
+    ['Let me have a look at it', 'A'],
+    ['Send it to Ana', 'B'],
+  ]
+    .map(([q, x]) => `${showCase(q)} ${x}`)
+    .join('\n\n');
+
+export const SHOW_TOKENS = 2;
+
+export const showPrompt = (question: string) =>
+  showCase(question.length > 200 ? `${question.slice(0, 200)}…` : question);
+
+/**
+ * The same beside the question before, asked only after a yes: two questions about the picture of 20
+ * were read as requests to see it by the first reading alone (showpicture bench, 27 Dec).
+ */
+export const showAfterPrompt = (question: string, before: string) =>
+  `Message: "${question.slice(0, 200)}" (said right after "${before.slice(0, 120)}")\nLetter:`;
+
+/** True only for a clear A. */
+export const parseShow = (reply: string): boolean => /^\W*A\b/.test(reply.normalize('NFKC'));
+
+/** The picks such a request strays to: the camera's tools, and a search of the phone. */
+export const SHOW_PICKS: ReadonlySet<string> = new Set([...CAMERA_TOOLS, 'find_on_phone']);

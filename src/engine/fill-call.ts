@@ -266,20 +266,23 @@ export function needArgs(
   now: Date,
 ): Record<string, unknown> | null {
   if (Object.values(spec.args).some((a) => a.required)) return null;
-  if (!spec.args.day) return {};
+  const day = spec.args.day ? dayNamed(question, now) : null;
+  return day ? { day } : {};
+}
+
+/** The first day [question] names within the week, as the argument step writes one; else null. */
+export function dayNamed(question: string, now: Date): string | null {
   // The first day the request names, in any language (moment-words.ts), written as the argument
   // step writes a day: today, tomorrow, or the weekday's name.
   const at = momentsIn(question, now).find((m) => m.day !== null)?.day ?? null;
-  if (at === null) return {};
+  if (at === null) return null;
   const ahead = Math.round((at - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
-  if (ahead < 0 || ahead > 6) return {};
-  const day =
-    ahead === 0
-      ? 'today'
-      : ahead === 1
-        ? 'tomorrow'
-        : new Intl.DateTimeFormat('en', { weekday: 'long' }).format(new Date(at));
-  return { day };
+  if (ahead < 0 || ahead > 6) return null;
+  return ahead === 0
+    ? 'today'
+    : ahead === 1
+      ? 'tomorrow'
+      : new Intl.DateTimeFormat('en', { weekday: 'long' }).format(new Date(at));
 }
 
 /**
@@ -818,9 +821,9 @@ async function filledCall(
       if (v.ok) r = { reply: r.reply, args: repairArgs(tool, question, v.args, now) };
     }
   }
-  // A message whose time to send was left out is asked about, never sent now (send-when.ts).
+  // A message's time to send is read, or asked about when it was lost, never sent now (send-when.ts).
   if (r.args && !r.error && !r.none && !r.asksCan) {
-    const args = await settledSend(tool, question, r.args, ask);
+    const args = await settledSend(tool, question, r.args, now, ask, HALF_PASS);
     if (args !== r.args) r = { reply: r.reply, args };
   }
   if (

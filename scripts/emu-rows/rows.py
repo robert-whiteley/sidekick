@@ -362,6 +362,16 @@ GROUPS['drafts'] = [
     C('dr-t20', 'T20 R2', "Text Sam I'm running late", any=r'[Ww]hich Sam|Sam Lee', pre='contact:Sam Lee:+447700900415;contact:Sam Okafor:+447700900416', new=True),
     C('dr-t20b', 'T20 R2', 'Sam Lee', all=r'Sam Lee', any=r'late'),
 ]
+# A message with a time to send: its card waits for that time, and nothing goes or opens now.
+NOT_NOW = dict(nostate={'sms_sent': r'parcel|form|荷物|Paket'})
+GROUPS['sendlater'] = [
+    C('sl-1', 'fix-send-later:S1', 'Text Bruno Testperson at 23:47 that the parcel is here', all=(r'Bruno Testperson', r'Sends', pm(11, 47)), any=r'parcel is here', pre=PEOPLE, new=True, tap='Cancel', **NOT_NOW),
+    C('sl-2', 'fix-send-later:S2', 'Text Bruno Testperson tomorrow at half past six that the parcel is here', all=(r'Bruno Testperson', r'Sends', pm(6, 30)), any=r'parcel is here', new=True, tap='Cancel', **NOT_NOW),
+    C('sl-3', 'fix-send-later:S3', 'Text Bruno Testperson that the train leaves at 18:30', all=(r'Bruno Testperson', r'train leaves at'), none=(r'Sends ', r'When should it go'), new=True, tap='Cancel'),
+    C('sl-4', 'fix-send-later:S4', 'Tomorrow at 9 email Bruno Testperson that the form is signed', all=(r'Sends', am(9)), any=r'form', new=True, tap='Cancel', **NOT_NOW),
+    C('sl-5a', 'fix-send-later:S5', 'Schreib Bruno Testperson um 23:47, dass das Paket da ist', all=(r'Bruno Testperson', r'Sends', pm(11, 47)), new=True, tap='Cancel', **NOT_NOW),
+    C('sl-5b', 'fix-send-later:S5', '23時47分にBruno Testpersonに「荷物が届いた」と送って', all=(r'Bruno Testperson', r'Sends', pm(11, 47)), new=True, tap='Cancel', **NOT_NOW),
+]
 CAL = 'no_events;calendar_ready;event:1:10.00:60:Boiler visit;event:1:14.00:90:Walrus club'
 GROUPS['calendar'] = [
     C('ca-1', 'free-slots:1', 'When am I free tomorrow?', log=r'free: 2 events, 3 gaps', any=r'Free until|Free time', pre=CAL, new=True),

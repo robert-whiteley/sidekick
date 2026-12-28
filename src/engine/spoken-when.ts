@@ -246,6 +246,14 @@ function withClock(args: Args, clock: string, question: string, now: Date): Args
 /** English with no number word has no time in words to look at. */
 const COUNTS = /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half|quarter|noon|midday|midnight)\b/i; // prettier-ignore
 
+/** Reads what a time in words does not say; null is asked for. */
+export type OpenTime = {
+  /** The hour of the day for hour [h], with [face] the minutes on the clock face. */
+  hour: (h: number, face: number) => Promise<number | null>;
+  /** The start for [clock] when no day was read. */
+  day: (clock: string) => Promise<string | null>;
+};
+
 /**
  * [args] of a reminder with its time in words settled, or marked `unsure: 'time'` to be asked
  * (clarify-logic.ts askBeforeCall). As they were when the request says no clock time.
@@ -258,6 +266,8 @@ export async function settledWhen(
   ask: Ask,
   /** The start as the argument step first wrote it, before anything read it. */
   wrote = '',
+  /** Only a time's own words ([question]), for a message to send: what they leave open. */
+  open_?: OpenTime,
 ): Promise<Args> {
   if (tool !== 'reminder' || question.length > 300 || /\p{Nd}/u.test(question)) return args;
   const when = String(args.when ?? '').trim();
@@ -329,10 +339,17 @@ export async function settledWhen(
     const gap = f === null ? 12 : Math.abs((f % 12) - (h % 12));
     if (byWhen !== null) halves.add(byWhen);
     else if (f !== null && Math.min(gap, 12 - gap) <= 2) halves.add((h % 12) + (f >= 12 ? 12 : 0));
-    else return open();
+    else {
+      const hour = await open_?.hour(h, face);
+      if (hour == null) return open();
+      halves.add(hour);
+    }
   }
   const [hour] = halves;
-  return withClock(args, clockWords(hour * 60 + (face % 60)), question, now) ?? open();
+  const clock = clockWords(hour * 60 + (face % 60));
+  const at = withClock(args, clock, question, now);
+  const day = at ? null : await open_?.day(clock);
+  return at ?? (day ? { ...args, when: day } : open());
 }
 
 /** Whether [when] holds a word of four letters or more that neither reader of times knows. */

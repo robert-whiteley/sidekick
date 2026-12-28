@@ -26,6 +26,8 @@ let mockSystems: string[] = [];
 jest.mock('@/engine/llm', () => ({
   askLlm: async (_p: string, _i: unknown, _o: unknown, opts?: { system?: string }) => {
     const s = opts?.system ?? '';
+    // What the message tells Sidekick to do (act-logic.ts), asked before an answer in words: nothing.
+    if (s.includes('A: it tells the assistant to forget')) return { text: 'N' };
     mockSystems.push(s);
     const key = Object.keys(mockWords).find((k) => k !== 'sorter' && s === k);
     return { text: key ? mockWords[key] : mockWords.sorter };
@@ -50,7 +52,12 @@ describe('an answer that depends on the forecast (f-019)', () => {
   it('the look’s letter and the need check settle the pick, marked so the argument step cannot undo it', async () => {
     mockWords = { sorter: 'answer', [CARE_CHECK_SYSTEM]: 'W', [NEED_SYSTEM]: 'A' };
     const r = await decideRequest('Kann ich morgen die Tomaten rausstellen?', {});
-    expect(r.decision).toEqual({ kind: 'do', tool: 'weather', needed: true });
+    expect(r.decision).toEqual({
+      kind: 'do',
+      tool: 'weather',
+      needed: true,
+      advice: true,
+    });
     expect(asked(ASKED_SYSTEM)).toBe(0);
   });
 

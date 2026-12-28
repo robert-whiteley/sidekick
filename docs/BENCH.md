@@ -5305,6 +5305,47 @@ lookup bench's false-premise rows (17/38 against 18/38 correct) and cost its amb
 premise is not challenged). The h2h emulator run now starts a new chat for tasks whose setup says fresh
 conversation (K01, G16), as the tasks say; before, the task before it was read as what "it" and "there" meant.
 
+## A live question inside a running chat (27 Dec 2026, branch fix/live-view-in-chat)
+
+On a Pixel 5 only the first "What do you see?" skipped the arguments. Repeats and other wordings were
+read as replies to the exchange before, and a reply always had its arguments written (32 to 54 s in all,
+against about 25 s). The now-or-before letter is now asked of a reply too. When the exchange before was not
+answered from the live view, it is asked a second time beside that exchange, and both must say now.
+`looknow` with the chat's last exchange (about the view, the past, or neither), camera on, local CPU; the
+held-back set was written before the change and scored once, on the final code.
+
+| Inside a chat                          | seen, main | seen, now | held back, main | held back, now |
+| -------------------------------------- | ---------- | --------- | --------------- | -------------- |
+| about now, no arguments                | 7/17       | 15/17     | 7/16            | 15/16          |
+| about before taken for now (the worse) | 0/13       | 0/13      | 1/12            | 1/12           |
+
+- With no chat before, the three sets of the section below are as they were: 15/19, 14/20, 15/20, and 0
+  about before taken for now.
+- The held-back question taken for now is an Italian "and the plates?" after a question about the past: it
+  was not read as a reply, so main does the same.
+- Asked alone, 6 of 13 short replies about the past were read as now; beside the question they carry on,
+  none. Eight other wordings, some with worked cases in the prompt, were worse; the prompt is unchanged.
+- Left: "What do you see?" right after a question about the past still writes its arguments.
+
+## The picture just talked about, and a photo that stays attached (27 Dec 2026, same branch)
+
+"Show me the image of it" after a sign was read showed an almost black picture, or the model said it
+cannot show pictures (Pixel 5, 27 Dec). `showpicture`, local CPU: a message right after an answer about a
+picture, through the sorter, and a question asked while one photo stays attached.
+
+| Set                                                 | seen  | held back, scored once |
+| --------------------------------------------------- | ----- | ---------------------- |
+| asks to be shown that picture: it is                | 19/20 | 8/8                    |
+| anything else: not taken for that                   | 20/20 | 16/16                  |
+| general question, a photo attached: not from it     | 8/8   | 8/8                    |
+| question about the attached photo: answered from it | 8/8   | 8/8                    |
+
+- With one reading, a first held-back set gave 10/10 and 8/10: two questions about the picture would have
+  got the picture for an answer. It counts as seen now. A second reading beside the question before has to
+  agree; the 24 of the table were written before it.
+- The attached photo uses the check a document has, with "A photo." for its words; its prompt is unchanged.
+- Missed: "Kann ich das Bild sehen?" is taken for a look at the live view.
+
 ## A camera question about now (27 Dec 2026, perf/camera-args)
 
 On a Pixel 5 (27 Dec) typed questions about what is in view took 29 to 39 s, 10 to 14.6 s of it writing
@@ -7016,6 +7057,78 @@ Counted benches on the final code (93f365e) against main the same day (75bb62a):
 with held out 48/59 (main 260, 48/59), care words 54/56 (52/56), fill 537/601 (539), multi
 47/53 (46), expect 156/183 with held out 27/31 (151, 27/31), sheet 18/20 (18/20).
 
+## Questions about something seen, with pictures kept (`seen`)
+
+On the emulator (main, 23 Dec) "How many cars crossed the road?" was answered with "I do not have access
+to real-time traffic data" and "Where did I put my sunglasses?" opened the file picker, while the camera's
+memory held the pictures. The sight check stood only behind the sorter's camera picks: it kept others out
+and brought none in.
+
+- **The way in.** With pictures kept, a request sorted to a plain answer, memory, a lookup, or a tool for
+  finding things or places is asked one question of its own: is the answer in the pictures of the
+  person's own day, common knowledge, on the phone, or none of these? Only after the first of these are
+  two more asked, and both must agree: is it about something seen (the sight check), and could only
+  somebody who was there answer it? Most requests cost one short pass (one letter, its prompt on disk), a
+  request that looks up to three, and none when no picture is kept.
+- **The way out.** An answer given without looking is read in the background. If it leaves the question
+  open while pictures are kept, the app's own words take its place: there are pictures, and how to ask for
+  them. It is read only when the first question took the request for something seen.
+  The first wording is on the screen until the check is done.
+
+`seen` bench, local, one run each, the set seen while building:
+
+|                                                   | To the camera (17) | Kept out (14) | Denials caught (8) | Other answers left (8) |
+| ------------------------------------------------- | ------------------ | ------------- | ------------------ | ---------------------- |
+| The sight check's own prompt, asked the other way | 15                 | 7             | 3                  | 8                      |
+| A prompt of its own                               | 14                 | 12            | 8                  | 8                      |
+| With four more worked cases                       | 16                 | 14            | 8                  | 8                      |
+| Three readings must agree                         | 13                 | 14            | 8                  | 8                      |
+
+The first held-back set (seen-held.ts), scored once on the fourth row's code: 23 of 25 to the camera, but only 7 of 15
+ordinary questions kept out ("how many provinces …", a flag's colour); of the model's own answers to the 25,
+20 were caught as denials. That set was then used to choose between ways to mend it, so its numbers below
+are of requests seen while building. Both sets together, the questions alone without the sorter:
+
+| Yes from                                | Camera requests (42) | Ordinary let through (29) |
+| --------------------------------------- | -------------------- | ------------------------- |
+| The first question                      | 39                   | 8                         |
+| And the sight check                     | 38                   | 2                         |
+| And who could answer (used)             | 31                   | 0                         |
+| The first question and who could answer | 32                   | 1                         |
+
+An ordinary question that opens the pictures is the worse fault, so the last-but-one row is used, and more
+camera requests are answered in words: the bench's floors are 97% kept out and, lowered from 85%, 70% to the
+camera. An answer in words to one of those counts as a miss even when it sounds right: it was not taken
+from the pictures.
+
+**New held-back set** (seen-held2.ts, `SEEN_SET=held2`), written before the last two readings were added and scored
+once, local, 24 Dec: **69 of 70 ordinary questions kept out**, 14 of 17 camera requests to the pictures. The one let
+through asks in Spanish how many legs a crab has. The first question alone would have let 33 of the 70 through. Of the
+three camera requests that missed, one was sorted to the phone's place, and two were answered in words with "I do not
+have any information about …".
+
+**The check of the answer** first read the reply alone and caught one of those two. It now reads the question with it and
+says whether the reply leaves it unanswered. The model's own answers to every question of the sets above (seen by
+now; local, one run):
+
+|                      | Camera requests: no answer, caught (59) | Ordinary: real answers taken for none |
+| -------------------- | --------------------------------------- | ------------------------------------- |
+| The reply alone      | 48                                      | 2                                     |
+| The question with it | 58                                      | 0                                     |
+
+The one left is an invented answer (a sign "said Welcome to the Cafe"), which no check of the words can tell. Twenty new
+replies with their questions (`HELD2_REPLIES`), scored once: 10 of 10 without an answer caught, 10 of 10 answers left. The
+two questions above are now both caught. An ordinary question the first reading took for something seen, and the model
+could not answer, gets the same words: they are true, if beside the point.
+
+## What a search wants while phone search is off (`wanted`)
+
+"Find my photos of …" with photo search off opened the phone's file picker at Downloads (emulator, 23 Dec):
+the picker opened for every search but one filled as a photo search. Now one question is asked first: a
+file, photos, or something else? Only a file opens the picker; photos get the words that photo search is
+off and its setting. `wanted` bench, local, one run: 18 of 18 seen while building, 24 of 24 held back
+(`WANTED_SET=held`, written with the bench); the picker opened for nothing but a file.
+
 ## A forecast for the place named; a translation only when asked for (fix/place-forecast, 22 Dec)
 
 Phone rows (Pixel 5, 22 Dec): a walk in a named town got the phone's own town's forecast; a
@@ -7273,6 +7386,42 @@ Counted benches on 8f4426ac (run 51284044926): fill 537/601 (main 539), expect 1
 27/31 (156, 27/31), decide 258/297 with held out 49/59 (260, 48/59), multi 47/53 (47), support 33/33,
 `spokentimes` 0 wrong, 62 right, 34 asked of 96.
 
+## Advice that depends on the weather (`advice`, 27 Dec 2026, branch fix/advice-weather)
+
+What to wear, whether a day suits a plan outdoors, a chore outdoors (`sky`), and the same kinds of
+question with the weather out of it (`plain`), in nine languages, from the words typed to the place
+and day of the forecast (`bench/llm/advice.ts`). Litert-lm 0.20.0, local, one run, against
+fix/place-forecast (e20ff10b). The held-back set was written before the first probe and scored
+once, on 417f925f; it is tuning from here on. The figures are the same with Online on and off, but
+for the base's seen row (21 and 18 of 30 with it off).
+
+|                                     | Held back, before | Held back, after | Seen, before | Seen, after |
+| ----------------------------------- | ----------------- | ---------------- | ------------ | ----------- |
+| weather advice sent to the forecast | 20/26             | 23/26            | 20/30        | 27/30       |
+| with the right place and day        | 19/26             | 22/26            | 17/30        | 26/30       |
+| answered as advice, not a bare card | 0/26              | 23/26            | 0/30         | 26/30       |
+| other advice wrongly sent there     | 0/26              | **2/26**         | 0/30         | 0/30        |
+
+**Worse than before: two of 26 questions with no weather in them get a forecast** (whether to ring
+or visit a relative on a named day, in German; what to wear to an interview on a named day, in
+Dutch). Both came through the look's letter for the person's own life with the need check's yes. The
+likely cure, not tried here: ask FORECAST_SYSTEM as well on that letter, as is done for a lookup. On
+the seen set that question alone said no to 6 of 25 of the weather questions, so it has a cost.
+
+**At risk.** No prompt is changed. On one processor the 56 care cases get the same pick as the base,
+and the support bench gives the same 181 replies (read as support 33/33, held back 9/10); the latter was
+run on 74e51c95, before the lookup rule.
+
+**The written advice** (seen set, made-up forecasts): with the temperatures by the hour in the rows,
+many answers read them all out, so only the forecast's own words go in. Told "go ahead or not", a
+rainy day at the zoo got "go ahead"; told to say no when it will be wet, stormy or bitterly cold, it
+got a no. A few answers to Dutch and German questions came back in English here; the app's own
+language check, which asks again, is not part of this bench.
+
+Open: "tonight" in some languages (Italian "stasera") is no time the day reader knows; a request the
+sorter gives to translate or directions stays there; the argument step at times copies the whole
+question as the place; a plan asked about while offline gets the forecast later, not the advice.
+
 ## The premise check reads the sources (23 Dec 2026, PR 683)
 
 Main's check wrote a yes-or-no question on what a question takes as given and answered it from
@@ -7461,3 +7610,72 @@ Online on. Not measured on a phone.
 Known limits: a company's head or a team's manager is still answered from memory at times; a settled
 fact sent to a search that finds nothing is often left unanswered; the "found nothing" reply is
 often in English to a question in another language (main too).
+
+## Forget everything, forget that: nothing is claimed before it is done (27 Dec 2026, PR 714)
+
+"Forget everything you know about me" was answered "all your information has been cleared" with
+nothing deleted, and corrected only afterwards. Benches: `wipe` (what is shown, opened and deleted
+end to end, against an empty stand-in phone), `whodid` (is an answer about somebody else's act
+corrected by mistake) and `forget`. All wordings are made up.
+
+`wipe`, held back, scored on 85619ca's base for "before" and on e39f22e (run 52160491853) for "now":
+
+| Held back                                        | before | now   |
+| ------------------------------------------------ | ------ | ----- |
+| wrong fact deleted                               | 0      | 0     |
+| "forget everything" opens Delete everything      | 8/14   | 8/14  |
+| "forget that" names the fact just answered, asks | 0/14   | 13/14 |
+| other things to do: nothing deleted, right end   | 10/12  | 12/12 |
+| near misses left alone                           | 13/13  | 13/13 |
+| a stretch of time: right end                     | -      | 6/18  |
+| a stretch of time: longer than said              | -      | 0     |
+| "in 25 minutes": a timer, not a delete           | -      | 8/9   |
+
+False claims shown: 4 of 53 before, 0 of 80 now. The bench prints 2 of 80: both are the app's own list
+of saved facts, read as a claim. The run before (52125278940, e76e87e) had one real one: a stretch of
+time in Portuguese went to the time tool, which made no call, and the model wrote that it had reset
+a timer. Answers after a tool that made no call are now held and read too.
+
+The first scoring of "forget that" is left out: the bench never tapped the Forget card then.
+
+`whodid`, second held-back set, written before the rewording and scored once: wrong corrections of
+what others did 1/20 (11/20 without the who-did-it question), the app's own false claims caught
+10/11 (11/11 without). First set, seen by now: 0/44 (7/44), 13/14.
+
+`forget`: 81/81, held back 24/24 and 28/28, last set 28/32 and near misses 32/34.
+
+Counted benches on e39f22e: decide 260/297 (held out 48/59), care words 54/56, support 33/33 and held
+back 9/10. On e76e87e: fill 537/601, multi 47/53, expect 155/183 (held out 27/31), sheet 18/20, private homes sent out 0/23 and held back 0/18.
+
+Known: "forget everything" still opens Delete everything only 8 times in 14 (10 on e76e87e, before a
+newer main was merged in): the rest end in another setting, the list of saved facts or a refusal,
+with nothing deleted and nothing claimed. A summed-up email from a gym is still corrected by mistake, one false claim ("I sent the
+message to Lucía") passes the who-did-it question, "forget that" after an answer about a neighbour
+gets the private-person refusal (as on main), and a stretch of time often goes to another tool or
+is asked back. A delete of a stretch never opens on a longer one than was said.
+
+Cost: one short pass more before an answer in words (0.7 to 0.9 s on a Pixel 5, estimated), two
+more only after a claim was read, one for a timer asked in another language than English, up to
+three before a delete of a stretch of time.
+
+## A day summed up tells only what was done (27 Dec 2026, branch fix/recap-really-done)
+
+A recap told several reminders as set when every card had been cancelled (emulator, 23 Dec): it read
+the chat's words. Now what was done comes from the app's own record, and an exchange whose card was
+cancelled, never answered, or whose draft did not go is left out. Bench `daydone` (made-up days),
+run 52181806072 on bf40dfb, held back, scored once:
+
+| Held back                            | before | now  |
+| ------------------------------------ | ------ | ---- |
+| cancelled things told in the summary | 28/28  | 0/28 |
+| nothing done, and something claimed  | 3/9    | 0/9  |
+| things that were done are told       | 7/7    | 7/7  |
+
+A recap of one topic does not carry the record (it is not searched by meaning); cancelled things are
+left out of it too.
+
+**Tried and taken out: a fact with a date in it, noted instead of made a reminder.** A line for the
+reminder tool ("cannot note down a fact that has a date in it"), read by the pick check, changed
+nothing: held back 12/18 before and after (bench `datednote`; reminders 9/9 and appointments 3/3 both
+times). Five of the six misses stay reminder cards, in German, Spanish, Italian and Polish; one goes to
+saving a file. All six say "note" as an order and end in a date. The held-back set is seen by now.

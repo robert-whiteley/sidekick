@@ -32,7 +32,7 @@ gh api -X POST repos/robert-whiteley/sidekick/actions/workflows/android-emu.yml/
   -f ref=main -f 'inputs[flows]=rows:home rows:brands rows:care rows:snooze rows:alarms'
 ```
 
-`rows` alone runs all 19 groups, which is most of the shared runners for an hour or two: the five release blocker
+`rows` alone runs all 28 groups, which is most of the shared runners for an hour or two: the five release blocker
 groups first, the rest after. Changing the rows never rebuilds the app.
 
 Each case is scored on the texts on screen after its own question, on the app's log lines written while it
@@ -204,6 +204,7 @@ not measurements. Stop after any block; each stands alone.
 | fix-forget-facts (#665)              | 10       | `rows:forget`; `rows:more`                  | 11          | 10                |
 | fix-place-forecast (#663)            | 19       | `rows:forecast`; `rows:more`; `rows:advice` | -           | R19               |
 | perf-first-ask (#656)                | 1        | `rows:safety`                               | -           | F1-11 F14-18; F13 |
+| fix-send-later (#734)                | 5        | `rows:sendlater`                            | -           | -                 |
 | fix-phone-misroute (fix/state-lines) | 1        | `video_walk`                                | -           | -                 |
 
 ### C. Fails and rows left from the 22 Dec run (group C onwards and before)

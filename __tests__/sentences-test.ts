@@ -49,13 +49,29 @@ test('a long first sentence: its first clause is spoken before the full stop', (
   // Short so far, a sentence already ended, no clause mark, numbers, or a list: wait.
   expect(takeFirstPart('Canberra, the capital.')).toBeNull();
   expect(takeFirstPart(`${long}. Melbourne`)).toBeNull();
-  expect(
-    takeFirstPart('It costs 1,000,000 dollars and more and more and more and more and more and'),
-  ).toBeNull();
-  expect(
-    takeFirstPart('Yes, it is a very long sentence that goes on and on and on and on and on'),
-  ).toBeNull();
+  expect(takeFirstPart('It costs 1,000,000 dollars and more and more')).toBeNull();
+  expect(takeFirstPart('Yes, it is a very long sentence that goes on and on')).toBeNull();
   expect(
     takeFirstPart('Here are the steps you need:\n- one thing, then another, then a third one'),
+  ).toBeNull();
+});
+
+test('the voice starts with the first clause as soon as there is one, not after 50 characters', () => {
+  expect(takeFirstPart('In most of the country, it')).toEqual({
+    part: 'In most of the country,',
+    rest: ' it',
+  });
+});
+
+test('a long first sentence with no clause mark: its whole words so far are spoken', () => {
+  const said = 'Bees collect nectar from flowers and turn it into honey that feeds';
+  expect(takeFirstPart(said)).toEqual({
+    part: 'Bees collect nectar from flowers and turn it into honey that',
+    rest: ' feeds',
+  });
+  expect(takeFirstPart(said.slice(0, 55))).toBeNull();
+  // Never inside a link, whose address would be read out.
+  expect(
+    takeFirstPart('The timetable for the trains is on this page and [the summer one for'),
   ).toBeNull();
 });

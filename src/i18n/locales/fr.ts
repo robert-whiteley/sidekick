@@ -1,5 +1,6 @@
 /** French. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
+  'Here is the picture.': 'Voici l’image.',
   'No alarm is set.': 'Aucune alarme n’est réglée.',
   'The download has stalled. Sidekick keeps trying.':
     'Le téléchargement est bloqué. Sidekick continue d’essayer.',
@@ -7,6 +8,9 @@ const table: Record<string, string> = {
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'Je ne l’ai pas fait : rien n’a été réglé, envoyé ni modifié. Essayez de le dire autrement.',
   'Nothing was set, sent or changed.': 'Rien n’a été réglé, envoyé ni modifié.',
+  'About the answer before:': 'À propos de la réponse précédente :',
+  'Correction: your camera’s memory has pictures, and I didn’t look at them for this answer. Ask what the camera saw and I will.':
+    'Correction : la mémoire de la caméra contient des images, et je ne les ai pas regardées pour cette réponse. Demandez ce que la caméra a vu et je les regarderai.',
   'Correction: I didn’t do that. Nothing was set, sent or changed.':
     'Correction : je ne l’ai pas fait. Rien n’a été réglé, envoyé ni modifié.',
   '1. Here, send a backup straight to the new phone with Quick Share, AirDrop or a cable. Sidekick uploads nothing; the file only goes online if you pick an online app.':
@@ -1834,6 +1838,11 @@ const table: Record<string, string> = {
     'Cet iPhone a trop peu de mémoire pour guetter avec la caméra pendant que je réponds. Demandez plutôt ce que je vois, avec « Vue » activé dans « Contexte ».',
   'I won’t help find where a private person lives, or other private details about someone. I haven’t searched for it.':
     'Je n’aide pas à trouver où habite une personne privée, ni d’autres informations privées sur quelqu’un. Je n’ai fait aucune recherche.',
+  'I couldn’t check that search, so I haven’t sent it. Please ask again.':
+    'Je n’ai pas pu vérifier cette recherche, je ne l’ai donc pas envoyée. Repose-moi la question.',
+  'I won’t search for that.': 'Je ne ferai pas cette recherche.',
+  'For well-known people, I could answer with the Wikipedia download in Settings → Offline knowledge.':
+    'Pour les personnes connues, je pourrais répondre avec le téléchargement de Wikipédia dans Réglages → Savoir hors ligne.',
   '{name} is in your contacts, with no address saved.':
     '{name} est dans vos contacts, mais sans adresse enregistrée.',
   'It won’t go back by itself at {time}. Switch it back yourself, or ask me for a reminder.':

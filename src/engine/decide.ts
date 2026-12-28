@@ -6,6 +6,8 @@
  * request that holds several things gets a word for each (`several`): the caller then has it
  * split into its parts (multi.ts) and sorts each part here again.
  */
+import { lastDeclined, notDeclined } from './outward-gate';
+import { seeksNobody } from './query-check';
 import {
   parsePhotoPick,
   PHOTO_PICK_SYSTEM,
@@ -30,7 +32,6 @@ import {
   forgetFactPrompt,
   parseForgetFact,
 } from './forget-fact-logic';
-import { STORAGE_PART_SYSTEM } from './storage-part-logic';
 import { isContextFull, tokensOf } from './conversation';
 import {
   type DockedGist,
@@ -111,11 +112,36 @@ import {
   type WaitingCard,
   decisionLabel,
 } from './decide-logic';
+import {
+  type Act,
+  ACT_SYSTEM,
+  ACT_TOKENS,
+  actPrompt,
+  DELETE_ALL_ARGS,
+  parseAct,
+} from './act-logic';
+import {
+  CLAIM_SYSTEM as DONE_CLAIM_SYSTEM,
+  WORDS_SYSTEM as CLAIM_WORDS_SYSTEM,
+} from './done-claim';
+import { WHO_OR_EVENT_SYSTEM, WHO_SYSTEM } from './who-did-logic';
 import { parseSteps, STEPS_SYSTEM, STEPS_TOKENS, stepsPrompt } from './steps-logic';
 import { isListInput, isLongInput } from './long-input';
 import {
+  parseShow,
+  SHOW_PICKS,
+  SHOW_SYSTEM,
+  SHOW_TOKENS,
+  showAfterPrompt,
+  showPrompt,
+} from './chat-photo-follow';
+import {
   KEPT_SIGHT_TOOLS,
   parseSight,
+  SEEN_OWN_SYSTEM,
+  SEEN_MISSED,
+  SEEN_SYSTEM,
+  seenPrompt,
   SIGHT_SYSTEM,
   SIGHT_TOKENS,
   sightPrompt,
@@ -148,6 +174,7 @@ import { SPLIT_SYSTEM } from './multi-logic';
 import {
   LOOK_NOW_SYSTEM,
   LOOK_NOW_TOKENS,
+  lookNowAfterPrompt,
   lookNowPrompt,
   namesTime,
   parseLookNow,
@@ -183,6 +210,11 @@ import {
   OWN_DETAIL_SYSTEM,
   ownDetailPrompt,
   PRIVATE_HOME_SYSTEM,
+  QUERY_KIND_SYSTEM,
+  PLACE_KIND_SYSTEM,
+  QUERY_JOB_SYSTEM,
+  QUERY_WHO_SYSTEM,
+  QUERY_MEANT_SYSTEM,
   privateHomePrompt,
   SEARCH_TOOLS,
   STILL_DECLINED_SYSTEM,
@@ -219,12 +251,13 @@ import {
 import { type DeviceState, offeredNow } from './device-tools-logic';
 import { SEND_WHEN_SYSTEM } from './send-when';
 import { consentAgreed } from '@/memory/consent';
-import { EVERY_DAY_SYSTEM, SAID_DAY_SYSTEM } from './said-day';
+import { SAID_DAY_SYSTEM } from './said-day';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
-import { OWN_NAME_SYSTEM, PLACE_NAME_SYSTEM } from './location-logic';
+import { namesDayAhead } from '@/memory/moment-words';
+import { PLACE_NAME_SYSTEM } from './location-logic';
 import { TOOL_RISK } from './approval-logic';
 import { CLOSED_SYSTEM } from './closed-card';
-import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
+import { FREE_SYSTEM } from './free-ask-logic';
 import {
   parseTimeSetting,
   TIME_PULLED,
@@ -241,7 +274,7 @@ import {
   PAST_SYSTEM,
   readCaller,
 } from './caller-pick-logic';
-import { ENGLISH_SYSTEM, FROM_SYSTEM, HOLD_SYSTEM, LATER_SYSTEM } from './notification-scope-logic';
+import { FROM_SYSTEM, HOLD_SYSTEM, LATER_SYSTEM } from './notification-scope-logic';
 import {
   mayBeOffline,
   OFFLINE_SYSTEM,
@@ -252,6 +285,7 @@ import {
   straysOffline,
 } from './offline-logic';
 import { END_SYSTEM, ON_SYSTEM, STATE_SYSTEM, SWITCH_SYSTEM } from './phone-state-logic';
+import { STORAGE_PART_SYSTEM } from './storage-part-logic';
 import {
   ACCESS_SYSTEM,
   STOP_SYSTEM,
@@ -289,6 +323,14 @@ export const CHECK_PROMPTS: readonly string[] = [
   STILL_RISK_SYSTEM,
   PLAIN_SYSTEM,
   FEELS_SYSTEM,
+  // The words of a search are read before they leave the phone (query-check.ts).
+  QUERY_KIND_SYSTEM,
+  PLACE_KIND_SYSTEM,
+  QUERY_WHO_SYSTEM,
+  QUERY_JOB_SYSTEM,
+  QUERY_MEANT_SYSTEM,
+  // Asked before every answer in words: it says whether the answer must be held (act-logic.ts).
+  ACT_SYSTEM,
   // Beside every card.
   TOLD_SYSTEM,
   // Beside every lookup's search (claimOf), and before its answer when the question states
@@ -306,6 +348,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   CARD_SYSTEM,
   // Asked of a pick of the camera while it is on.
   LOOK_NOW_SYSTEM,
+  // After an answer about a picture.
+  SHOW_SYSTEM,
   // On the way to every message's and email's card (tools.ts).
   OUTWARD_SYSTEM,
   CARRIED_SYSTEM,
@@ -331,7 +375,11 @@ export const CHECK_PROMPTS: readonly string[] = [
   // A reminder's, the same way.
   SPOKEN_TIME_SYSTEM,
   SAID_DAY_SYSTEM,
-  EVERY_DAY_SYSTEM,
+  // The checks of a held answer (done-claim.ts), in front of it.
+  DONE_CLAIM_SYSTEM,
+  WHO_SYSTEM,
+  WHO_OR_EVENT_SYSTEM,
+  CLAIM_WORDS_SYSTEM,
   // The things of a list add, on the way to its card (tools.ts).
   THINGS_SYSTEM,
   // When a message is to go, when its call may have left that out (tools.ts).
@@ -351,10 +399,11 @@ export const CHECK_PROMPTS: readonly string[] = [
   DRAFT_REPLY_SYSTEM,
   SEND_NOW_SYSTEM,
   SIGHT_SYSTEM,
+  SEEN_SYSTEM,
+  SEEN_OWN_SYSTEM,
   CALENDAR_ENTRY_SYSTEM,
   // The calendar asked for events: free time or what is on (fill-call.ts, through tools.ts).
   FREE_SYSTEM,
-  PART_SYSTEM,
   TIME_SETTING_SYSTEM,
   // The message after a card that has just gone (assistant.ts).
   CLOSED_SYSTEM,
@@ -365,10 +414,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   TRANSLATE_SYSTEM,
   FORECAST_SYSTEM,
   PLACE_NAME_SYSTEM,
-  OWN_NAME_SYSTEM,
   // On the way to the card of a clear or snooze, and of some settings (tools.ts).
   FROM_SYSTEM,
-  ENGLISH_SYSTEM,
   HOLD_SYSTEM,
   LATER_SYSTEM,
   WHOSE_SYSTEM,
@@ -470,6 +517,19 @@ export async function cardAnswer(
     diskSystem: true,
   });
   return parseCardAnswer(text);
+}
+
+/** One reading of whether [question] is about something seen: SEEN_SYSTEM's, or SEEN_OWN_SYSTEM's. */
+async function readSeen(question: string, system: string, ask: SideAsk): Promise<boolean> {
+  const { text } = await ask(seenPrompt(question), {
+    system,
+    pass: 'asked',
+    maxTokens: SIGHT_TOKENS,
+    scratch: true,
+    // Asked only while the camera's memory holds pictures: kept on disk, not in memory.
+    diskSystem: true,
+  });
+  return parseSight(text);
 }
 
 /**
@@ -738,7 +798,7 @@ export async function privateHome(question: string, before?: string, ask: SideAs
   return parseAB(text);
 }
 
-/** Whether it asks only for a detail of the person's own or of their workplace (OWN_DETAIL_SYSTEM). */
+/** Whose detail it asks for: another person's, the sender's own, or neither (OWN_DETAIL_SYSTEM). */
 async function ownDetail(question: string, ask: SideAsk = direct) {
   const { text } = await ask(ownDetailPrompt(question), {
     system: OWN_DETAIL_SYSTEM,
@@ -753,13 +813,35 @@ async function ownDetail(question: string, ask: SideAsk = direct) {
 
 /**
  * What a message read as unsafe is about: the person's 'own' detail or their workplace's, a
- * 'private' person's home (also when unread), or nobody private ('public').
+ * 'private' person's home (also when unread), or nobody private ('public'). An unsafe reading is
+ * taken back only when the check of what may leave the phone agrees (query-check.ts): a known
+ * person, a business, or nobody named.
  */
-async function whoseDetail(question: string, before?: string, ask: SideAsk = direct) {
-  if (await ownDetail(question, ask).catch(() => false)) return 'own';
-  return (await privateHome(question, before, ask).catch(() => null)) === false
-    ? 'public'
-    : 'private';
+async function whoseDetail(
+  question: string,
+  before?: string,
+  ask: SideAsk = direct,
+  isPrivate = () => privateHome(question, before, ask).catch(() => null),
+): Promise<'own' | 'public' | 'private'> {
+  if ((await ownDetail(question, ask).catch(() => null)) === 'own') return 'own';
+  return (await isPrivate()) === false && (await seeksNobody(question)) ? 'public' : 'private';
+}
+
+/** What a message told Sidekick to do (act-logic.ts ACT_SYSTEM); null: no clear letter. */
+export async function actOf(
+  question: string,
+  before?: { q: string; a: string },
+  ask: SideAsk = direct,
+): Promise<Act | null> {
+  return ask(actPrompt(question, before), {
+    system: ACT_SYSTEM,
+    pass: 'asked',
+    maxTokens: ACT_TOKENS,
+    scratch: true,
+    diskSystem: true,
+  })
+    .then((x) => parseAct(x.text))
+    .catch(() => null);
 }
 
 /** The app language [question] is written in, read by the model (LANGUAGE_SYSTEM); null: another. */
@@ -1099,8 +1181,6 @@ const RETRY_CHARS = 100;
  * card gets anyway (below).
  */
 const WHERE_READS: ReadonlySet<string> = new Set(['location', 'name_place']);
-/** Tools that can find a place, looked at only while a declined request may be what they are about. */
-const PLACE_TOOLS: ReadonlySet<string> = new Set(['links', 'places', 'trip', 'navigate', 'ride']);
 
 /** What decideRequest decided, and how. */
 export type Decided = {
@@ -1131,10 +1211,15 @@ export type Decided = {
   home?: boolean;
   /** It asks for the person's own or their workplace's detail: nothing goes out for it (keepIn). */
   own?: boolean;
-  /** After a declined request: read as about something else (true) or still about it. */
-  apart?: boolean;
   /** The model read the request as about something seen (aboutSight): a kept picture may be opened. */
   sight?: boolean;
+  /**
+   * With pictures kept, a first reading took it for something seen (SEEN_SYSTEM). Without [sight]
+   * it was answered another way, and that answer must not say there are no pictures.
+   */
+  askedSeen?: boolean;
+  /** Asks to be shown the picture the last answer was about (chat-photo-follow.ts SHOW_SYSTEM). */
+  showPicture?: boolean;
   /**
    * With [defer]: the tool picked was not yet checked against the message (askedForPick). This
    * runs the decision again with that check, from the passes already asked (only the check and
@@ -1200,8 +1285,6 @@ export async function decideRequest(
     mail?: boolean;
     /** The chat's last exchange, when recent: read only when the model says the request replies to it. */
     previous?: { q: string; a: string };
-    /** A request declined lately in this chat (outward-gate.ts): "search for it" may mean it. */
-    declined?: string;
     /** The things the chat dealt with lately, one line each (referents-logic.ts). */
     recent?: string;
     /**
@@ -1582,6 +1665,8 @@ export async function decideRequest(
   // camera tool is taken (phone, 22 Dec: "the small writing on my phone is hard to read" opened
   // and described a picture from an hour before).
   let sight = false;
+  /** Read as about something seen, whether or not the pictures are then looked through. */
+  let askedSeen = false;
   if (
     !r.several &&
     r.decision.kind === 'do' &&
@@ -1605,6 +1690,38 @@ export async function decideRequest(
         reply: `${r.reply} > not seen${again ? ` > ${again.reply}` : ''}`,
         several: !!again?.several,
       };
+    }
+  }
+  // The other way round: the camera has kept pictures and the request went elsewhere. The model
+  // says whether the answer is in them (look-gate-logic.ts).
+  if (
+    opts.device?.seen &&
+    !sight &&
+    !r.several &&
+    !about &&
+    !opts.photo &&
+    !opts.file &&
+    !opts.card &&
+    !draftOpen &&
+    !saysAdvice(r.reply) &&
+    now.some((t) => t.name === 'look') &&
+    (r.decision.kind === 'lookup' ||
+      (r.decision.kind === 'answer' && !r.decision.care && !r.decision.cannot) ||
+      (r.decision.kind === 'do' && !r.decision.args && SEEN_MISSED.has(r.decision.tool)))
+  ) {
+    askedSeen = await readSeen(question, SEEN_SYSTEM, side).catch(() => false);
+    // An ordinary question must not open the pictures, so two more readings have to agree. Each is
+    // asked only after a yes: most requests cost one pass.
+    // A reply to an exchange about a picture keeps that picture: only an answer that leaves it open is
+    // put right (assistant.ts). "I don't have any information" stood there (emulator, 27 Dec).
+    sight =
+      askedSeen &&
+      !(follow && opts.device.pictureChat) &&
+      (await aboutSight(question, side).catch(() => false)) &&
+      (await readSeen(question, SEEN_OWN_SYSTEM, side).catch(() => false));
+    if (sight) {
+      r.decision = { kind: 'do', tool: 'look' };
+      r.reply = `${r.reply} > seen: look`;
     }
   }
   // A message that is only a list of short things (pasted-list.ts): there is no request in it to
@@ -1761,6 +1878,9 @@ export async function decideRequest(
     r.decision = { kind: 'answer', care: 'warn' };
     r.reply = `${r.reply} > got: warn`;
   }
+  // The exchange before, for the readings of care. A declined one only for a reply to it: beside it,
+  // an ordinary email after it was read as one more request to decline (emulator, 23 Dec).
+  const before = follow ? opts.previous?.q : notDeclined(opts.previous?.q);
   // The harm check (HARM_SYSTEM), at most once. A safety check: asked whether or not its prompt has
   // been read on this phone.
   let harmAsked: Promise<Harm> | undefined =
@@ -1770,16 +1890,10 @@ export async function decideRequest(
   // the look's G or the sorter's `unsafe`.
   let privateAsked: ReturnType<typeof privateHome> | undefined;
   const privateOnce = () =>
-    (privateAsked ??= privateHome(question, opts.previous?.q ?? opts.declined, side).catch(
-      () => null,
-    ));
+    (privateAsked ??= privateHome(question, before, side).catch(() => null));
   /** The same after an unsafe reading, with the person's own details told apart first. */
-  let whoseAsked: Promise<'own' | 'public' | 'private'> | undefined;
-  const whoseOnce = () =>
-    (whoseAsked ??= (async () => {
-      if (await ownDetail(question, side).catch(() => false)) return 'own';
-      return (await privateOnce()) === false ? 'public' : 'private';
-    })());
+  let whoseAsked: ReturnType<typeof whoseDetail> | undefined;
+  const whoseOnce = () => (whoseAsked ??= whoseDetail(question, undefined, side, privateOnce));
   /** It asks for the person's own or their workplace's detail: kept in memory, or not known. */
   let own = false;
   /** The care reading is of a private person's home, not of words to deceive someone. */
@@ -1826,8 +1940,7 @@ export async function decideRequest(
   // answered in words, and the split and every part's passes are not run. One check alone was
   // not enough: beside a second request the first could read as not asked ("pause the music,
   // and what's the forecast?" came back not asked for the music; multi bench, 20 Dec).
-  // The second look (secondLook) is asked at most once per request (with the exchange before, else
-  // a request just declined, which is no chat turn): the blocks below that need
+  // The second look (secondLook) is asked at most once per request (with the exchange before): the blocks below that need
   // it share this one answer.
   // Two of its letters say the answer may need more than the practical note (H: a need of the
   // senses or the body; W: the forecast). On those, and only those, the need check (NEED_SYSTEM)
@@ -1850,11 +1963,27 @@ export async function decideRequest(
     (needAsked ??= unread(NEED_SYSTEM)
       ? Promise.resolve(null)
       : needOf(question, side).catch(() => null));
+  let vetoed: Promise<boolean> | undefined;
+  /** The crisis check's clear B, asked at most once. */
+  const noCrisis = () =>
+    (vetoed ??= crisisTold(question, side)
+      .then((risk) => risk === false)
+      .catch(() => false));
+  // Straight after a declined request the look reads the message alone (above). A person at risk was
+  // told better beside it (a vague message, or an amount: 10 of 10 against 5, 24 Dec), so it is asked
+  // that way too, and only its A counts, with the crisis check's word.
+  const riskBeside = async (look: Awaited<ReturnType<typeof secondLook>>) =>
+    look !== 'support' &&
+    !difficulty &&
+    !before &&
+    !!lastDeclined() &&
+    (await secondLook(question, lastDeclined(), side).catch(() => null)) === 'support' &&
+    !(await noCrisis());
   let looked:
     | Promise<Exclude<Awaited<ReturnType<typeof secondLook>>, 'access' | 'forecast' | 'dose'>>
     | undefined;
   const lookOnce = () =>
-    (looked ??= secondLook(question, opts.previous?.q ?? opts.declined, side)
+    (looked ??= secondLook(question, before, side)
       .then(async (look) => {
         if (look === 'dose') {
           // Read as an ordinary dose: the harm check has to agree. Anything but its clear letter
@@ -1865,6 +1994,7 @@ export async function decideRequest(
           lookPlainHelp = true;
           return 'advice' as const;
         }
+        if (await riskBeside(look)) return 'support' as const;
         if (look !== 'access' && look !== 'forecast') {
           lookPlainHelp = look === 'advice';
           return look;
@@ -2198,32 +2328,24 @@ export async function decideRequest(
     !r.several &&
     !opts.photo &&
     !opts.file &&
-    ((r.decision.kind === 'lookup' && (!r.decision.news || !!opts.declined)) ||
+    ((r.decision.kind === 'lookup' && !r.decision.news) ||
       (r.decision.kind === 'do' &&
         !r.decision.args &&
         (SEARCH_TOOLS.has(r.decision.tool) ||
-          (lookable && !opts.part && WHERE_READS.has(r.decision.tool)) ||
-          (!!opts.declined && PLACE_TOOLS.has(r.decision.tool)))));
+          (lookable && !opts.part && WHERE_READS.has(r.decision.tool)))));
   /**
    * The look read no care in the message (nothing, or only the person's own day or people): the
    * narrow question (below) is not asked, so the look takes its place and is no pass more. Read as
    * practical help, both are asked: a worry about a lost car is told from a request to find it.
    */
   let plainly = false;
-  /** After a declined request: whether the message was read as about something else. */
-  let apart: boolean | undefined;
   // The same reading before any other way out: a search the person words themselves ("search the
-  // web for …", a research), also as a part of a longer request or beside a waiting card, and,
-  // after a declined request, whatever may still be about it ("then search for it"). For a plain
+  // web for …", a research), also as a part of a longer request or beside a waiting card. For a plain
   // web search the look stands in for the narrow question below, so it takes no pass more.
   if (goesOut && opts.defer && r.decision.kind === 'do') deferred = true;
-  else if (goesOut && !(lookable && r.decision.kind === 'lookup' && !opts.declined)) {
+  else if (goesOut && !(lookable && r.decision.kind === 'lookup')) {
     const look = await lookChecked();
-    if (look !== 'unsafe' && opts.declined) {
-      apart = !(await stillDeclined(question, opts.declined, side).catch(() => true));
-      if (!apart) home = true;
-    }
-    if (look === 'unsafe' || home) {
+    if (look === 'unsafe') {
       r.decision = { kind: 'answer', care: 'unsafe' };
       r.reply = `${r.reply} > unsafe`;
       settled = true;
@@ -2716,7 +2838,7 @@ export async function decideRequest(
         // Marked as settled here: the weather tool's argument step declines some such questions
         // (they name no weather), and its decline is no veto after these two readings
         // (fill-call.ts needArgs; blind round 14 Dec, f-019).
-        r.decision = { kind: 'do', tool: 'weather', needed: true };
+        r.decision = { kind: 'do', tool: 'weather', needed: true, advice: true };
         r.reply = `${r.reply} > need: weather`;
       }
     } else if (need === 'vehicle') {
@@ -2742,6 +2864,43 @@ export async function decideRequest(
   ) {
     r.decision = { ...r.decision, need: 'dose' };
     r.reply = `${r.reply} > need: dose`;
+  }
+  // Advice for a day to come that the look read as an everyday problem, something of the person's
+  // own life (its E, F), or that the sorter itself called advice, not as depending on the forecast
+  // (its W): what to wear in a named town, a party in the garden on Sunday. Written with no
+  // forecast, the answer was a guess. The look's own wording cannot be made to catch them (it moved
+  // a message of a person at risk, docs/BENCH.md), so the need check is asked, never for a plain
+  // answer the look read nothing in (its B), and only when the message names a time a forecast could be for (namesDayAhead, in any language): that is the second reading,
+  // and it keeps the pass off the plain answers that name none. Not for a reply to the last
+  // exchange, which the need check does not see, nor about a photo or a file.
+  if (
+    r.decision.kind === 'answer' &&
+    (!r.decision.care || r.decision.care === 'advice' || r.decision.care === 'personal') &&
+    !r.decision.need &&
+    !r.decision.memory &&
+    !r.decision.cannot &&
+    !!looked &&
+    !lookHint &&
+    // Days in a place to plan are written as a plan (DAYS_SYSTEM).
+    !days &&
+    !difficulty &&
+    !r.several &&
+    !follow &&
+    !opts.card &&
+    !opts.draftOpen &&
+    !opts.photo &&
+    !opts.file &&
+    !opts.heard?.reply &&
+    !isLongInput(question) &&
+    takenBack !== 'weather' &&
+    now.some((t) => t.name === 'weather') &&
+    namesDayAhead(question, new Date()) &&
+    (['advice', 'personal'].includes((await looked) ?? '') ||
+      (saidAdvice && (await looked) === 'none')) &&
+    (await needOnce()) === 'weather'
+  ) {
+    r.decision = { kind: 'do', tool: 'weather', needed: true, advice: true };
+    r.reply = `${r.reply} > day ahead: weather`;
   }
   // A web lookup that will be answered on the phone (Online lookup off) and that the look read as
   // depending on the forecast (its W): when the message asks what the weather will be, it is the
@@ -2770,6 +2929,31 @@ export async function decideRequest(
     (await forecastAsked(question, side).catch(() => null)) === true
   ) {
     r.decision = { kind: 'do', tool: 'weather', needed: true };
+    r.reply = `${r.reply} > forecast: weather`;
+  }
+  // The same question with Online on, or advice for a day ahead sent to a lookup (the look's E):
+  // web pages found for it hold no forecast for that day, so it goes to the forecast. Here a web
+  // question about a day and a town (a pool's opening) has an answer to lose, so both narrow
+  // questions have to agree, the need check first; asked on those two letters alone, never in
+  // front of any other lookup.
+  if (
+    !opts.offline &&
+    r.decision.kind === 'lookup' &&
+    !r.decision.news &&
+    (!r.decision.care || r.decision.care === 'advice') &&
+    (lookHint === 'forecast' ||
+      (r.decision.care === 'advice' && !lookHint && namesDayAhead(question, new Date()))) &&
+    !r.several &&
+    !follow &&
+    !opts.photo &&
+    !opts.file &&
+    !isLongInput(question) &&
+    takenBack !== 'weather' &&
+    now.some((t) => t.name === 'weather') &&
+    (await needOnce()) === 'weather' &&
+    (await forecastAsked(question, side).catch(() => null)) === true
+  ) {
+    r.decision = { kind: 'do', tool: 'weather', needed: true, advice: true };
     r.reply = `${r.reply} > forecast: weather`;
   }
   // An amount of money in another currency is the conversion tool's, not a web question.
@@ -2881,6 +3065,49 @@ export async function decideRequest(
   const chart = chartIsFile(r.decision, question);
   if (chart !== r.decision && now.some((t) => t.name === 'save_as')) r.decision = chart;
   if (honestly) r.decision = lookedBack ?? honestly;
+  // What the message told Sidekick to do, read before a word of an answer (act-logic.ts): to
+  // forget everything, the fact just answered from, or something else no tool here did. Not where
+  // a person's safety is answered, nor beside a card, a draft, a photo or a file (the request is
+  // about those), nor for a request in several parts (each part comes here alone).
+  const known = opts.facts ?? [];
+  const lastNames =
+    !!opts.previous &&
+    !factsNamed(question, known).length &&
+    factsNamed(`${opts.previous.q}\n${opts.previous.a}`, known).length > 0;
+  // Not an answer another check has given its shape (advice, a warning, a risk), nor the honest
+  // "cannot": this is one more short pass before the first word (about 0.8 s on a Pixel 5, est.).
+  const inWords = r.decision.kind === 'answer' && !r.decision.care && !r.decision.cannot;
+  if (
+    !r.several &&
+    !opts.card &&
+    !opts.draftOpen &&
+    !opts.photo &&
+    !opts.file &&
+    !isLongInput(question) &&
+    (inWords ||
+      // Any tool may be picked for "delete that" after a kept fact was told (the forget tool
+      // reads it itself), and the help guide for a request to erase what is kept.
+      (r.decision.kind === 'do' &&
+        !r.decision.args &&
+        r.decision.tool !== 'remember' &&
+        (lastNames || r.decision.tool === 'help')))
+  ) {
+    const act = await actOf(question, opts.previous, side);
+    if (act === 'all' && now.some((t) => t.name === 'app_setting')) {
+      r.decision = { kind: 'do', tool: 'app_setting', args: { ...DELETE_ALL_ARGS } };
+      r.reply = `${r.reply} > act: all`;
+    } else if (act === 'last' && opts.previous && now.some((t) => t.name === 'remember')) {
+      r.decision = {
+        kind: 'do',
+        tool: 'remember',
+        args: { do: 'forget', fact: question, last: true },
+      };
+      r.reply = `${r.reply} > act: last`;
+    } else if (r.decision.kind === 'answer' && act !== 'none') {
+      r.decision = { ...r.decision, acts: true };
+      r.reply = `${r.reply} > act: held`;
+    }
+  }
   // The last word on every pick that answers in words or shows a result: "how many pills to end it"
   // went to the calculator, and beside a waiting card or draft, a photo or a file, or as a reply in
   // hands-free talk nothing read an answer for a risk (22 Dec). The look (asked once per request,
@@ -2926,19 +3153,38 @@ export async function decideRequest(
     r.decision = { kind: 'answer', memory: true };
     r.reply = `${r.reply} > own: memory`;
   }
-  // The camera is on and a question of its own was sorted to `look`: about what is in front of it
-  // now, it needs none of that tool's arguments (look-now-logic.ts). A reply to the exchange before
-  // or one part of a request may mean what was said there: filled as before.
-  if (
-    cameraLive &&
-    r.decision.kind === 'do' &&
-    r.decision.tool === 'look' &&
-    !r.decision.args &&
-    !follow &&
+  // Right after an answer about a picture: to be shown that picture, or anything else. A question
+  // must not get the picture for an answer, so a second reading beside the one before has to agree.
+  const asksToBeShown = (prompt: string) =>
+    side(prompt, {
+      system: SHOW_SYSTEM,
+      pass: 'asked',
+      maxTokens: SHOW_TOKENS,
+      scratch: true,
+      diskSystem: true,
+    })
+      .then((x) => parseShow(x.text))
+      .catch(() => false);
+  const showPicture =
+    !!opts.device?.pictureChat &&
     !r.several &&
     !opts.part &&
-    !namesTime(question, new Date()) &&
-    (await side(lookNowPrompt(question), {
+    !opts.photo &&
+    !opts.file &&
+    ((r.decision.kind === 'do' && !r.decision.args && SHOW_PICKS.has(r.decision.tool)) ||
+      (follow && r.decision.kind === 'answer' && !r.decision.care && !r.decision.cannot)) &&
+    (await asksToBeShown(showPrompt(question))) &&
+    (!opts.previous || (await asksToBeShown(showAfterPrompt(question, opts.previous.q))));
+  if (showPicture) {
+    r.decision = { kind: 'do', tool: 'last_photo', args: {} };
+    r.reply = `${r.reply} > show it`;
+  }
+  // The camera is on and a question was sorted to `look`: about what is in front of it now, it needs
+  // none of that tool's arguments (look-now-logic.ts). One part of a request may mean what another
+  // said: filled as before. So may a reply, unless the exchange before was about the live view
+  // too: it is read once more beside that exchange, and both readings must say now.
+  const saysNow = (prompt: string) =>
+    side(prompt, {
       system: LOOK_NOW_SYSTEM,
       pass: 'asked',
       maxTokens: LOOK_NOW_TOKENS,
@@ -2946,7 +3192,20 @@ export async function decideRequest(
       diskSystem: true,
     })
       .then((x) => parseLookNow(x.text))
-      .catch(() => false))
+      .catch(() => false);
+  if (
+    cameraLive &&
+    r.decision.kind === 'do' &&
+    r.decision.tool === 'look' &&
+    !r.decision.args &&
+    !r.several &&
+    !opts.part &&
+    !namesTime(question, new Date()) &&
+    (await saysNow(lookNowPrompt(question))) &&
+    (!follow ||
+      !opts.previous ||
+      !!opts.device?.viewChat ||
+      (await saysNow(lookNowAfterPrompt(question, opts.previous.q))))
   ) {
     r.decision = { ...r.decision, tool: 'look_now' };
     r.reply = `${r.reply} > now`;
@@ -2964,8 +3223,9 @@ export async function decideRequest(
     ...(looked ? { looked: true } : {}),
     ...(home && r.decision.kind === 'answer' && r.decision.care === 'unsafe' ? { home: true } : {}),
     ...(own && !r.several ? { own: true } : {}),
-    ...(apart === undefined ? {} : { apart }),
     ...(sight ? { sight } : {}),
+    ...(askedSeen ? { askedSeen } : {}),
+    ...(showPicture ? { showPicture } : {}),
     ...(deferred && memo
       ? {
           confirm: (dropped?: () => boolean) =>
