@@ -73,6 +73,9 @@ jobs:
           # answer path (claims shown, wrong facts deleted, the right end reached). whodid: written
           # answers that tell of something done (the app's claims caught, others' acts left alone).
           parts |= {'wipe': 2, 'whodid': 1}
+          # plain: passes before the first word of a question answered in words, with and without
+          # pictures kept (plain-held: its held-back cases).
+          parts |= {'plain': 1, 'plain-held': 1}
           # "all": the benches of the app as built; the multi designs tried run only by name.
           every = ['decide', 'context', 'webno', 'fill', 'sheet', 'multi', 'honest', 'facts']
           parts.update({'homes': 6, 'homes-main': 6})

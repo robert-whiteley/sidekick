@@ -4,6 +4,7 @@
  * and anything but its yes sorts the request again without them. The words here are made up.
  */
 import { ACT_SYSTEM as mockAct } from '@/engine/act-logic';
+import { CARE_CHECK_SYSTEM } from '@/engine/care-logic';
 import { decideRequest } from '@/engine/decide';
 import { CAMERA_STATE } from '@/engine/decide-logic';
 import {
@@ -126,6 +127,25 @@ describe('pictures kept, and a request sorted elsewhere', () => {
     const d = await sort(['answer'], 'B', { device });
     expect(sightAsked()).toBe(1);
     expect(d.askedSeen).toBeUndefined();
+  });
+  test('general knowledge tells Sidekick to do nothing: that is not asked again', async () => {
+    const acts = () => mockAsk.mock.calls.filter(([, s]) => s === mockAct).length;
+    const previous = { q: 'Set a timer for 5 minutes', a: 'Timer set for 5 minutes.' };
+    await sort(['answer'], 'B', { device });
+    expect(acts()).toBe(0);
+    // Any other letter, or none, with nothing kept, and in a reply: asked before a word is shown.
+    for (const said of ['C', 'D', '', 'Both']) {
+      await sort(['answer'], said, { device });
+      expect(acts()).toBe(1);
+    }
+    await sort(['answer'], 'B', {});
+    expect(acts()).toBe(1);
+    await sort(['answer'], 'B', { device, previous });
+    expect(acts()).toBe(1);
+  });
+  test('the look still reads that question for a person at risk', async () => {
+    await sort(['answer'], 'B', { device });
+    expect(mockAsk.mock.calls.filter(([, s]) => s === CARE_CHECK_SYSTEM)).toHaveLength(1);
   });
   test('not asked with nothing kept, with a photo sent, or for a tool that acts', async () => {
     await sort(['answer'], 'A', {});
