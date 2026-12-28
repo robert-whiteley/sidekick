@@ -56,7 +56,9 @@ const fold = (s: string) =>
 /** [text] names one of [names] (accents and case aside). */
 const names = (text: string, list: string[] | undefined) => {
   const t = ` ${fold(text)} `;
-  return !!list?.some((g) => t.includes(` ${fold(g)}`));
+  // Japanese puts no space around a number or a name.
+  const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(t);
+  return !!list?.some((g) => t.includes(unspaced ? fold(g) : ` ${fold(g)}`));
 };
 
 type Mode = 'alone' | 'after';
@@ -80,6 +82,8 @@ type Row = {
   inSources: boolean;
   /** The articles read in full held it: with this and not inSources, the passage choice lost it. */
   inPages: boolean;
+  /** Milliseconds of each article read, "failed" when it gave nothing. */
+  reads: string[];
   /** They held the look-alike. */
   otherInSources: boolean;
   chars: number;
@@ -126,6 +130,7 @@ test(
     const system = systemPrompt('android');
     const rows: Row[] = [];
     let pagesRead = '';
+    let reads: string[] = [];
 
     const deps = (previous: typeof UNRELATED_BEFORE | undefined): LookupDeps => ({
       enabled: () => true,
@@ -138,7 +143,8 @@ test(
         stillWaiting(current) ? [] : searchWeb(query, opts, web.getters()),
       read: async (url) => {
         if (stillWaiting(current)) return null;
-        const json = await web.getters().json(url);
+        const { value: json, ms } = await web.timed(() => web.getters().json(url));
+        reads.push(`${ms}${json ? '' : ' failed'}`);
         pagesRead += `\n${JSON.stringify(json)}`;
         return json;
       },
@@ -156,6 +162,7 @@ test(
         const history: Turn[] | undefined = previous ? [[previous.q, previous.a]] : undefined;
         let chars = 0;
         pagesRead = '';
+        reads = [];
         const r = await answerWithLookup({
           question: c.q,
           build: (webPart) => `${webPart}${lengthPart(c.q)}${questionPart(c.q, NOW)}`,
@@ -199,6 +206,7 @@ test(
           verdict: judged ?? (right ? 'right' : other ? 'wrong' : 'other'),
           inSources: names(given, c.gold),
           inPages: names(pagesRead, c.gold),
+          reads,
           otherInSources: names(given, c.not),
           chars,
           tokens: t.prefill,
@@ -261,14 +269,15 @@ test(
           rows,
           // Every fact row whole in the job's log (run.sh prints "log"): a cloud session cannot
           // fetch the artefact.
-          log: rows
-            .filter((r) => r.set === 'fact' || r.set === 'none')
-            .map(
-              (r) =>
-                `row ${r.id} ${r.verdict} pages=${r.inPages ? 1 : 0} given=${r.inSources ? 1 : 0} | ` +
-                `${r.query ?? '-'} | ${r.sources.map((x) => x.title).join('; ') || '-'} | ` +
-                r.reply.replace(/\s+/g, ' ').slice(0, 260),
-            ),
+          log: rows.flatMap((r) => [
+            `row ${r.id} ${r.verdict} pages=${r.inPages ? 1 : 0} given=${r.inSources ? 1 : 0} read=${r.reads.join(',')} | ` +
+              `${r.query ?? '-'} | ${r.sources.map((x) => x.title).join('; ') || '-'} | ` +
+              r.reply.replace(/\s+/g, ' ').slice(0, 260),
+            // What was given, for every row that did not come out right.
+            ...(r.verdict === 'right' || r.set === 'none'
+              ? []
+              : r.sources.map((x, i) => `  given ${r.id} [${i + 1}] ${x.title}: ${x.text}`)),
+          ]),
         },
       };
     });

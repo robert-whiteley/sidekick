@@ -401,6 +401,8 @@ export function articleFacts(json: unknown): string[] {
         const value = plainWiki(part.slice(eq + 1));
         if (!key || !value || /\.\p{L}{3,4}$/u.test(value) || /:\/\/|\d\.\d{4,}/.test(value))
           return [];
+        // A flag template's code ("GRE") stands for a name only a reader of the page sees.
+        if (/^[A-Z]{2,3}$/.test(value)) return [];
         return [`${key}: ${clipText(value, FACT_CHARS)}`];
       });
     if (rows.length > best.length) best = rows;
@@ -672,12 +674,20 @@ function matchWords(text: string): string[] {
   );
 }
 
-/** A quick lookup's share of the room for the page most about the question, of all of it. */
-const MAIN_PAGE_SHARE = 0.7;
-/** The opening sentences given of that page, whatever they match. */
-const LEAD_CHARS = 420;
-/** Its fact box's rows, the ones that match the question first. */
-const FACTS_CHARS = 420;
+/**
+ * A quick lookup's share of the room for the page most about the question: more when that page is
+ * titled by what the question names, less when it is only the nearest found.
+ */
+const NAMED_PAGE_SHARE = 0.75;
+const MAIN_PAGE_SHARE = 0.55;
+/** A word in fewer passages than this weighs no more: one chance mention is not the subject. */
+const RARE_IN = 3;
+/** The head start of an article's opening over the rest of it. */
+const LEAD_BONUS = 2;
+/** The opening of each page, whatever it matches: what the page is about. */
+const LEAD_CHARS = 200;
+/** The named page's fact box: the rows that match the question first. */
+const FACTS_CHARS = 330;
 
 /** The rows of a fact box within [room]: those that hold the question's words, then in order. */
 function factRows(facts: string[], terms: string[], room: number): string {
@@ -730,9 +740,11 @@ export function answerPassages(pages: ReadPage[], question: string, budget: numb
         : 0;
       // Another year's page of the same contest is not the page asked about.
       const about = named + covered - (otherNumber(title, terms) ? 1 : 0);
+      const main = named === 1;
       if (!p.text)
         return {
           p,
+          main,
           order,
           terms,
           about,
@@ -746,29 +758,30 @@ export function answerPassages(pages: ReadPage[], question: string, budget: numb
       const weight = new Map(
         terms.map((t) => {
           const n = words.filter((ws) => ws.some((w) => sameWord(w, t))).length;
-          return [t, n ? Math.log((pieces.length + 1) / n) : 0] as const;
+          return [t, n ? Math.log((pieces.length + 1) / Math.max(n, RARE_IN)) : 0] as const;
         }),
       );
       const scored = pieces
         .map((text, i) => {
           const hit = terms.reduce(
-            (sum, t) => sum + (words[i].some((w) => sameWord(w, t)) ? weight.get(t)! : 0),
+            (sum, t) => sum + (words[i].some((w) => sameWord(w, t)) ? (weight.get(t) ?? 0) : 0),
             0,
           );
-          return { text, i, s: hit * (/\d/.test(text) ? 1.1 : 1) + (i < leads ? 1.5 : 0) };
+          return { text, i, s: hit * (/\d/.test(text) ? 1.1 : 1) + (i < leads ? LEAD_BONUS : 0) };
         })
         .sort((a, b) => b.s - a.s || a.i - b.i);
-      return { p, order, terms, about, lead: pieces[0] ?? '', scored };
+      return { p, main, order, terms, about, lead: pieces[0] ?? '', scored };
     })
     .filter((x) => x.lead || x.scored[0].text)
     .sort((a, b) => b.about - a.about || a.order - b.order);
   let used = 0;
   const picked: Picked[] = [];
   all.forEach((x, k) => {
-    const room = k === 0 && all.length > 1 ? budget * MAIN_PAGE_SHARE : budget;
+    const share = x.main ? NAMED_PAGE_SHARE : MAIN_PAGE_SHARE;
+    const room = k === 0 && all.length > 1 ? budget * share : budget;
     const passages: string[] = [];
     if (x.lead && used + 120 < budget) {
-      const lead = clipText(x.lead, Math.min(k === 0 ? LEAD_CHARS : LEAD_CHARS / 2, budget - used));
+      const lead = clipText(x.lead, Math.min(LEAD_CHARS, budget - used));
       passages.push(lead);
       used += lead.length;
     }
