@@ -11,12 +11,6 @@ type TableExport = {
   as: string;
   /** Columns left out, each with the reason. */
   omit?: Record<string, string>;
-  /**
-   * The columns of the plain zip that "Back up to Google Drive" uploads when no passphrase is set.
-   * That file is not encrypted and leaves the phone, so it holds only these; a table without them
-   * is not in it (where the phone was, the places, the messages waiting).
-   */
-  drive?: string[];
 };
 
 const DONE_MARK = 'an internal mark: which step has read the row';
@@ -24,58 +18,18 @@ const DONE_MARK = 'an internal mark: which step has read the row';
 export const EXPORTED_TABLES: Record<string, TableExport> = {
   activity: {
     as: 'activity',
-    drive: ['at', 'tool', 'kind', 'app', 'item', 'status', 'note', 'by'],
   },
   frame_meta: {
     as: 'frames',
-    drive: [
-      'moment_id',
-      'src',
-      'lens',
-      'w',
-      'h',
-      'sharp',
-      'dark',
-      'motion',
-      'ocr_text',
-      'caption',
-      'scene_id',
-      'video_source',
-      'video_ms',
-    ],
   },
   scenes: {
     as: 'scenes',
-    drive: [
-      'id',
-      'start_at',
-      'end_at',
-      'place',
-      'lat',
-      'lon',
-      'key_moment_id',
-      'n_frames',
-      'caption',
-      'kind',
-    ],
   },
   video_sources: {
     as: 'videos',
-    drive: [
-      'id',
-      'kind',
-      'url',
-      'title',
-      'channel',
-      'duration_ms',
-      'ingested_at',
-      'captions',
-      'state',
-    ],
   },
   video_segments: {
     as: 'videoSegments',
-    drive: ['moment_id', 'source_id', 't_start_ms', 't_end_ms'],
   },
   moments: {
     as: 'moments',
@@ -85,7 +39,6 @@ export const EXPORTED_TABLES: Record<string, TableExport> = {
       facts_scanned: DONE_MARK,
       followups_scanned: DONE_MARK,
     },
-    drive: ['id', 'kind', 'at', 'text', 'speaker_id', 'photo_path'],
   },
   moment_people: { as: 'momentPeople' },
   photo_descriptions: { as: 'photoDescriptions' },
@@ -95,22 +48,10 @@ export const EXPORTED_TABLES: Record<string, TableExport> = {
       centroid:
         'the voice as numbers, which can recognise a person: it stays in the encrypted backup and out of a file anyone can read',
     },
-    drive: ['id', 'name', 'is_owner', 'consented_at', 'label_no', 'description', 'notes'],
   },
-  facts: { as: 'facts', drive: ['id', 'text', 'status', 'at', 'speaker_id'] },
+  facts: { as: 'facts' },
   followups: {
     as: 'followups',
-    drive: [
-      'id',
-      'kind',
-      'title',
-      'due_at',
-      'all_day',
-      'when_text',
-      'status',
-      'created_at',
-      'person_id',
-    ],
   },
   named_places: { as: 'namedPlaces' },
   location_track: { as: 'locationTrack' },

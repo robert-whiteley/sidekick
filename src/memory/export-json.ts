@@ -60,14 +60,10 @@ export type ExportPhoto = { name: string; path: string };
 
 /**
  * Writes memory.json with [write], a page of rows at a time, and returns the photos that go with it.
- * [forDrive]: the plain zip uploaded to Google Drive when no backup passphrase is set. It is not
- * encrypted, so it holds what it always held and nothing of where the phone was, the named places,
- * the settings or the messages waiting.
  */
 export async function writeExport(
   from: ExportFrom,
   write: (text: string) => void,
-  forDrive = false,
 ): Promise<ExportPhoto[]> {
   // A photo is often in memory twice (taken, then asked about) and goes in once; two photos of one
   // name both go in. One in a folder that is exported whole is there, not under photos too.
@@ -78,7 +74,7 @@ export async function writeExport(
     const had = placed.get(path);
     if (had) return had;
     const base = path.split('/').pop()!;
-    let to = forDrive ? `photos/${base}` : exportedPath(path, from.folders);
+    let to = exportedPath(path, from.folders);
     if (to.startsWith('photos/')) {
       for (let n = 2; taken.has(to); n++) to = `photos/${n}-${base}`;
       taken.add(to);
@@ -91,14 +87,13 @@ export async function writeExport(
   const entry = (name: string, value: unknown) =>
     write(`,\n${JSON.stringify(name)}: ${JSON.stringify(value)}`);
   for (const [table, how] of Object.entries(EXPORTED_TABLES)) {
-    if (forDrive && !how.drive) continue;
     const omit = { ...how.omit, [PAGE]: '' };
     const screen = table === 'moments' && !from.withScreen ? " AND kind != 'screen'" : '';
     write(`,\n${JSON.stringify(how.as)}: [`);
     let after = -1;
     for (let first = true; ; first = false) {
       const rows = await from.rows(
-        `SELECT rowid AS ${PAGE}, ${forDrive ? how.drive!.join(', ') : '*'} FROM ${table} WHERE rowid > ?${screen} ORDER BY rowid LIMIT ?`,
+        `SELECT rowid AS ${PAGE}, * FROM ${table} WHERE rowid > ?${screen} ORDER BY rowid LIMIT ?`,
         [after, ROWS_AT_ONCE],
       );
       if (!rows.length) break;
@@ -116,14 +111,12 @@ export async function writeExport(
     }
     write('\n]');
   }
-  if (!forDrive) {
-    for (const [key, name] of Object.entries(EXPORTED_KV)) {
-      const raw = from.kv(key);
-      if (key !== 'settings.v1' && raw != null) entry(name, parsed(raw));
-    }
-    entry('settings', settingsToExport(from.settings));
-    if (from.appsNotRead?.length) entry('notificationAppsNotRead', from.appsNotRead);
+  for (const [key, name] of Object.entries(EXPORTED_KV)) {
+    const raw = from.kv(key);
+    if (key !== 'settings.v1' && raw != null) entry(name, parsed(raw));
   }
+  entry('settings', settingsToExport(from.settings));
+  if (from.appsNotRead?.length) entry('notificationAppsNotRead', from.appsNotRead);
   write('\n}\n');
   return photos;
 }

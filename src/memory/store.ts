@@ -1867,28 +1867,27 @@ export async function applyRetention(now = Date.now()) {
 /**
  * Gives the words of "Export everything" (memory.json) to [write], a piece at a time, and returns the
  * photos that go with it. What is in it, and what is not and why: kept-data.ts. [folders]: where the
- * exported folders are on this phone. [forDrive]: the smaller one for the plain zip in Google Drive.
+ * exported folders are on this phone.
  */
 export async function writeMemoryJson(
   write: (text: string) => void,
   folders: Record<string, string>,
-  opts: { forDrive?: boolean; check?: () => void } = {},
+  check: () => void = () => {},
 ): Promise<ExportPhoto[]> {
   const db = await getDb();
   return writeExport(
     {
       rows: async (sql, params) => {
-        opts.check?.();
+        check();
         return (await db.execute(sql, params)).rows as Record<string, unknown>[];
       },
       kv: (k) => SidekickNative.kvGet(k),
       settings: getSettings(),
       folders,
       withScreen: getSettings().screenInBackup,
-      appsNotRead: opts.forDrive ? [] : appsNotRead(),
+      appsNotRead: appsNotRead(),
     },
     write,
-    opts.forDrive,
   );
 }
 

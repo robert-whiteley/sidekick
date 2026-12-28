@@ -197,7 +197,6 @@ async function writeExportZip(
   folder: string,
   name: string,
   check: () => void,
-  forDrive = false,
 ): Promise<NonNullable<ExportResult>> {
   const work = workDir();
   SidekickNative.deleteFile(work);
@@ -207,29 +206,21 @@ async function writeExportZip(
     const file = new File(`file://${encodeURI(json)}`);
     file.create({ intermediates: true });
     const write = (text: string) => file.writeSync(text, { append: true });
-    const photos = await writeMemoryJson(write, folders, { forDrive, check });
+    const photos = await writeMemoryJson(write, folders, check);
     check();
     const r = await SidekickNative.exportZip({
       folder,
       name,
       names: ['memory.json', ...photos.map((p) => p.name)],
       paths: [json, ...photos.map((p) => p.path)],
-      dirNames: forDrive ? [] : Object.keys(folders),
-      dirs: forDrive ? [] : Object.values(folders),
+      dirNames: Object.keys(folders),
+      dirs: Object.values(folders),
     });
     if (!r.ok) throw new ExportError(r.code === 'stopped' || r.code === 'no-space' ? r.code : 'io');
     return { folder: r.name, files: r.files ?? 0, missing: r.missing ?? 0 };
   } finally {
     SidekickNative.deleteFile(work);
   }
-}
-
-/** The plain zip for Google Drive (no passphrase set), in the app's own folder; returns its path. */
-export async function driveZip(): Promise<string> {
-  const dir = `${filesDir()}/exports`;
-  const name = `sidekick-export-${Date.now()}.zip`;
-  const r = await writeExportZip(`file://${encodeURI(dir)}`, name, () => {}, true);
-  return `${dir}/${r.folder}`;
 }
 
 async function restartApp() {
