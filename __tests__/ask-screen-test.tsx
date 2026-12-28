@@ -386,6 +386,7 @@ test('a spoken answer put right afterwards: the correction is spoken too', async
       return { text: 'I have muted the group.', usedPhoto: null, sources: [] };
     },
   );
+  mockAnswer.mockResolvedValueOnce({ text: 'Next.', usedPhoto: null, sources: [] });
   mockPtt.stop.mockResolvedValueOnce({ text: 'hush the group', voice: null });
   await render(<AskScreen />);
   await screen.findByText('Level 2, by the lift.');
@@ -396,6 +397,15 @@ test('a spoken answer put right afterwards: the correction is spoken too', async
   expect(mockSpeakerFinish.mock.calls.map((c) => c[0])).toEqual([
     'I have muted the group.',
     'Not done.',
+  ]);
+  // One that comes after the next answer (a look through the pictures) says which it is about.
+  await fireEvent.changeText(screen.getByPlaceholderText('Ask Sidekick'), 'and the next');
+  await fireEvent.press(screen.getByLabelText('Send'));
+  await screen.findAllByText('Next.');
+  mockSpeakerFinish.mockClear();
+  await act(async () => putRight!('Seven geese.', 'Seven geese.'));
+  expect(mockSpeakerFinish.mock.calls.map((c) => c[0])).toEqual([
+    'About the answer before: Seven geese.',
   ]);
 });
 

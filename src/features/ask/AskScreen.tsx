@@ -2700,6 +2700,12 @@ export function AskScreen({
           // at the voice's end.
           busy: busyRef.current || !!readingRef.current || !!speaker.current?.held,
           say: sayLateRef.current,
+          // A look through the pictures may end after the next question was answered.
+          before: messagesRef.current
+            .slice(messagesRef.current.findIndex((m) => m.id === replyId) + 1)
+            .some((m) => m.role === 'assistant' && !m.id.startsWith(replyId))
+            ? t('About the answer before:')
+            : undefined,
         });
         // Still waiting there: not read yet.
         if (replyTo && SidekickNative.kvGet(answerKey(replyTo.token)) != null)

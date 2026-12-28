@@ -2403,6 +2403,19 @@ diag_memory() {
   grep -a '\[index\]' "$VLOG" 2>/dev/null | tail -3 | cut -c1-260 | sed "s/^/MEMDIAG $1: /"
   grep -aE '\[frames\] captioned|\[bg\] photos pass' "$LOGS/app.log" 2>/dev/null | tail -5 | cut -c1-200 | sed "s/^/MEMDIAG $1: /"
 }
+# wait_behind <first log line> [seconds]: an answer in words that may leave a question about something
+# seen open is read again behind itself, and the app then looks through its pictures and puts what
+# it found in the answer's place (assistant.ts, "read behind"). What a person is left with is what
+# is scored, so its end is waited for; an answer that is not read so waits for nothing.
+wait_behind() {
+  local end=$((SECONDS + ${2:-300})) new
+  while :; do
+    new=$(tail -n +"$(($1 + 1))" "$LOGS/app.log" 2>/dev/null)
+    [ "$(grep -ac '\[ask\] read behind for' <<<"$new")" -le "$(grep -ac '\[ask\] read behind: ' <<<"$new")" ] && return 0
+    [ $SECONDS -ge $end ] && { note 'the look behind the answer did not end in time'; return 1; }
+    sleep 3
+  done
+}
 video_ask() {
   local id=$1 q=$2 before from vfrom
   note "ask $id: $q"
@@ -2410,12 +2423,13 @@ video_ask() {
   from=$(wc -l <"$LOGS/app.log" 2>/dev/null || echo 0)
   vfrom=$(wc -l <"$VLOG" 2>/dev/null || echo 0)
   ask "$q" || { note "$id: no answer in time"; STEP_FAIL=1; }
+  wait_behind "$from" || true
   sleep 4
   capture_answer "$id" "$q" "$before"
   # How this question went (routing, arguments, frames found, the answer's time), so each miss can
   # be put down to its cause from the job log alone.
   tail -n +"$((from + 1))" "$LOGS/app.log" 2>/dev/null |
-    grep -aE '\[(decide|look|recall|wake|stages|video|ask\] (text|the answer))' | cut -c1-240 | sed "s/^/  how $id: /"
+    grep -aE '\[(decide|look|recall|wake|stages|video|ask\] (text|the answer|read behind|looking through))' | cut -c1-240 | sed "s/^/  how $id: /"
   # The glances searched by their picture vectors (native, the capture log).
   tail -n +"$((vfrom + 1))" "$VLOG" 2>/dev/null | grep -a '\[glance\] search' | cut -c1-240 | sed "s/^/  how $id: /"
   # The video second the replay was at when the question was sent (for reading the log).

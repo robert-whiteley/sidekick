@@ -13,10 +13,20 @@ export class LateCorrections {
    * [line] corrects the answer [of], of which something was (or is being) spoken. Said now, or
    * kept while another answer is being given: two voices would talk over each other.
    */
-  add(line: string, o: { of: string; heard: boolean; busy: boolean; say: (text: string) => void }) {
+  add(
+    line: string,
+    o: {
+      of: string;
+      heard: boolean;
+      busy: boolean;
+      say: (text: string) => void;
+      /** Another answer came since: which one the line is about is said first. */
+      before?: string;
+    },
+  ) {
     if (!o.heard || !line.trim()) return;
     if (o.busy) this.owed.push({ line, of: o.of });
-    else o.say(line);
+    else o.say(o.before ? `${o.before} ${line}` : line);
   }
 
   /**

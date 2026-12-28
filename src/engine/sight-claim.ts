@@ -2,8 +2,8 @@
  * An answer in words that leaves a question about something seen unanswered, while the camera's
  * memory holds pictures ("I cannot see anything, so I do not know how many sheep you saw", with 28 pictures
  * stored; main emulator runs, 21 to 23 Dec). Whether there are pictures is the app's own state, so
- * the app decides when an answer is read for this, and shows its own words in place of the answer:
- * nothing false is left standing (putRight). A request sorted to memory, a lookup or a finding tool is
+ * the app decides when an answer is read for this, looks through the pictures itself and puts what it
+ * found in the answer's place: nothing false is left standing (putRight). A request sorted to memory, a lookup or a finding tool is
  * sent to the pictures before that (look-gate-logic.ts SEEN_MISSED); this is the second line, and the
  * only one for a plain answer, which waits for no such reading. No words of any
  * language are matched here. Pure but for the model call it is given.
@@ -47,7 +47,7 @@ export const leavesUnanswered = async (
     await ask(noAnswerPrompt(question, reply), NO_ANSWER_SYSTEM, NO_ANSWER_TOKENS).catch(() => ''),
   );
 
-/** Shown in place of such an answer. */
+/** Shown in place of such an answer when the pictures could not be looked through now. */
 export const picturesKept = () =>
   t(
     'Correction: your camera’s memory has pictures, and I didn’t look at them for this answer. Ask what the camera saw and I will.',
@@ -68,26 +68,52 @@ async function readFully(read: () => Promise<string>, gone: () => boolean): Prom
   return null;
 }
 
+/** What putRight shows ([text], the whole bubble) and says aloud ([line], never the denial again). */
+export type PutRight<T> = { text: string; line: string; looked: T | null };
+
 /**
- * What becomes of [reply], given in words while pictures are kept and none was looked at: a question
- * about something seen never ends as a flat denial. First whether it leaves the question open; most
- * answers do not, and cost one pass. Then whether the question is about something seen:
- *  - SEEN_SYSTEM's yes (54 of 59 made-up ones): the app's words take the denial's place;
+ * What becomes of [reply], given in words while pictures are kept and none that could answer was
+ * looked at: a question about something seen never ends as a flat denial. First whether it leaves the
+ * question open; most answers do not, and cost one pass. Then whether the question is about
+ * something seen:
+ *  - SEEN_SYSTEM's yes (54 of 59 made-up ones): the pictures are looked through ([look]) and what
+ *    they gave takes the denial's place, also when that is that nothing was found;
  *  - only the wider SIGHT_SYSTEM's yes (with it, 59 of 59; it takes some ordinary questions too): the
- *    app's words come under the answer, which stays.
+ *    same, but only what was found and answers the question; else the answer stands.
+ * The look could not be made (cut short each time): the app's words say that there are pictures.
  * [keep]: the answer has something of its own to keep (web sources): never replaced.
+ * [surely]: only SEEN_SYSTEM's yes counts (a picture was looked at for the answer already).
  */
-export async function putRight(
+export async function putRight<T extends { text: string; found: boolean }>(
   question: string,
   reply: string,
   ask: Ask,
-  o: { keep?: boolean; gone?: () => boolean } = {},
-): Promise<string | null> {
+  o: {
+    look: () => Promise<T | null>;
+    keep?: boolean;
+    surely?: boolean;
+    gone?: () => boolean;
+  },
+): Promise<PutRight<T> | null> {
   const gone = o.gone ?? (() => false);
   const yes = async (prompt: string, system: string) =>
     parseSight((await readFully(() => ask(prompt, system, SIGHT_TOKENS), gone)) ?? '');
   if (!(await yes(noAnswerPrompt(question, reply), NO_ANSWER_SYSTEM))) return null;
-  const under = `${reply.trimEnd()}\n\n${picturesKept()}`;
-  if (await yes(seenPrompt(question), SEEN_SYSTEM)) return o.keep ? under : picturesKept();
-  return (await yes(sightPrompt(question), SIGHT_SYSTEM)) ? under : null;
+  const seen = await yes(seenPrompt(question), SEEN_SYSTEM);
+  if (!seen && (o.surely || !(await yes(sightPrompt(question), SIGHT_SYSTEM)))) return null;
+  const looked = await o.look().catch(() => null);
+  if (gone()) return null;
+  const under = (line: string) => `${reply.trimEnd()}\n\n${line}`;
+  if (!looked) {
+    const line = picturesKept();
+    return { text: seen && !o.keep ? line : under(line), line, looked: null };
+  }
+  const line = looked.text.trim();
+  // An ordinary question, or an answer with sources: only a real answer is worth changing it for.
+  if (
+    (!seen || o.keep) &&
+    (!looked.found || (await yes(noAnswerPrompt(question, line), NO_ANSWER_SYSTEM)))
+  )
+    return null;
+  return { text: o.keep ? under(line) : line, line, looked };
 }
