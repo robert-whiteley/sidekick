@@ -87,6 +87,9 @@ jobs:
           parts |= {'daydone': 1, 'datednote': 1, 'brands': 1, 'brands-fresh': 1}
           # "all": the benches of the app as built; the multi designs tried run only by name.
           every = ['decide', 'context', 'webno', 'fill', 'sheet', 'multi', 'honest', 'facts']
+          # closedagain: the message after a card that closed as the person wrote again, a request of
+          # the same kind, a refusal, a change or a yes (`held` scores its held-back set too).
+          parts['closedagain'] = 1
           parts.update({'homes': 6, 'homes-main': 6})
           raw = [b for b in re.split(r'[,\s]+', os.environ['BENCH'].strip()) if b]
           # The day a request is for, on its card (bench/llm/saiddays.ts): away from the lines every new bench edits.

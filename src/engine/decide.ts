@@ -119,6 +119,7 @@ import {
   REPLY_SYSTEM,
   replyPrompt,
   saysSeveral,
+  goneCardMayTake,
   tapYesFits,
   SORTER_WORDS,
   sorterSystem,
@@ -1608,22 +1609,28 @@ export async function decideRequest(
   // Asked before the reply pass, which a yes or no to the card has no use for: that pass ran
   // first and held the card's answer back by its length (Pixel 5, 22 Dec: `pass=reply` 1.3 s in
   // front of `pass=card`).
-  if (opts.card && cardReplyFits(question)) {
+  /** Read as a yes to a card that has closed: only if the message alone asks for nothing. */
+  let goneYes = false;
+  const cardSaid = (said: 'yes' | 'no', how = ''): Decided => ({
+    decision: { kind: 'do', tool: 'card', args: { do: said } },
+    ms: Date.now() - t0,
+    reply: `${how}card ${said}`,
+    follow: false,
+    several: false,
+    cold,
+    sorter,
+  });
+  if (
+    opts.card &&
+    cardReplyFits(question) &&
+    (!opts.card.gone || goneCardMayTake(question, new Date()))
+  ) {
     const read = await cardAnswer(question, opts.card, side).catch(() => null);
     // A yes in words never allows a tap-only card: a longer reply read as its yes is sorted as
     // the new request it is (tapYesFits), and the card lapses as for any other request.
     const said = read === 'yes' && opts.card.tapOnly && !tapYesFits(question) ? null : read;
-    if (said) {
-      return {
-        decision: { kind: 'do', tool: 'card', args: { do: said } },
-        ms: Date.now() - t0,
-        reply: `card ${said}`,
-        follow: false,
-        several: false,
-        cold,
-        sorter,
-      };
-    }
+    goneYes = said === 'yes' && !!opts.card.gone;
+    if (said && !goneYes) return cardSaid(said);
   }
   // With a recent exchange, the model first says whether the request replies to it (REPLY_SYSTEM).
   if (opts.previous) {
@@ -1663,6 +1670,16 @@ export async function decideRequest(
     follow ? opts.previous : undefined,
     follow && opts.heard?.reply ? undefined : opts.heard,
   );
+  // A yes to a card that has closed, and nothing asked for in it: said so. A pick means the message
+  // is a request of its own, which gets its own card.
+  // (A tool that only gives words back asks for nothing either: a Dutch yes went to the translator.)
+  if (
+    goneYes &&
+    !r.several &&
+    ((r.decision.kind === 'answer' && !r.decision.care) ||
+      (r.decision.kind === 'do' && WORDS_BACK_TOOLS.has(r.decision.tool)))
+  )
+    return cardSaid('yes', `${r.reply} > `);
   // Read as a no, and sorted to a tool that would write a new draft: a refusal, never a new one.
   if (refused && !r.several && r.decision.kind === 'do' && DRAFTING_TOOLS.has(r.decision.tool))
     return toDraft(`${r.reply} > draft refused`);
