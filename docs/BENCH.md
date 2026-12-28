@@ -3,6 +3,46 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## Alarms at half past, and a text to a person with two names, 28 Dec 2026 (branch fix/half-past-times, `bench=halfpast`)
+
+On the emulator an alarm "at half past" was asked "Which days should the alarm ring on?", and a text to a
+contact with two names and a time in words was asked for the time, told it had no words, or put up to go
+now. Both came back on main with no emulator, by chance from seed to seed.
+
+- **Alarms.** The pass that takes a repeat apart (#668) wrote "0" for no rhythm, where "once" was asked for,
+  or a rhythm nobody said ("daily", "every two weeks"); a line it could not read was asked about. English
+  "at seven" never reaches that pass, which is why it looked like the half hour alone. A "0" is now a
+  one-off when a second look says once, and an unread line gets the two looks an unasked rhythm had.
+  `spokentimes` never saw it: it does not ask the app's questions before the card, `halfpast` does.
+- **Texts.** The argument step gave the first name alone and put the second at the head of the message, with
+  the time after it; or it worded the request again; or the words were found to be the instruction. The name
+  is now made whole from the contacts, a time right after it is when to send, and the message is what
+  follows. A clock time at the head of the message that the readings disagree about is asked, never sent now.
+- Also found: Polish "o piątej" and "o czwartej" (at five, at four) were read as Friday and Thursday; two
+  readings of a half that name different hours were set all the same; "Friday at ten to six", copied as
+  "Friday at ten", went at ten.
+
+Local CPU, the same rows on main ad3253a0 and here, four seeds together:
+
+| Rows                            | main right | asked | wrong | sent now | here right | asked | wrong | sent now |
+| ------------------------------- | ---------- | ----- | ----- | -------- | ---------- | ----- | ----- | -------- |
+| alarm once (23 rows)            | 43/92      | 49    | 0     |          | 79/92      | 13    | 0     |          |
+| alarm that repeats (14)         | 41/56      | 12    | 3     |          | 43/56      | 12    | 1     |          |
+| text with a time (14)           | 42/56      | 6     | 4     | 4        | 45/56      | 10    | 1     | 0        |
+| text with none to send at (10)  | 40/40      | 0     | 0     | 0        | 40/40      | 0     | 0     | 0        |
+| held back, one seed: alarm once | 10/15      | 5     | 0     |          | 15/15      | 0     | 0     |          |
+| held back: alarm that repeats   | 6/7        | 1     | 0     |          | 6/7        | 1     | 0     |          |
+| held back: text with a time     | 7/9        | 1     | 1     | 0        | 7/9        | 1     | 1     | 0        |
+| held back: text with none       | 6/6        | 0     | 0     | 0        | 6/6        | 0     | 0     | 0        |
+
+The held-back set was scored once. Its one wrong text ("Wednesday at ten to three" at ten) was mended after
+that, so that set is spent.
+
+Known limits: some alarms in words are still asked for their time; a Dutch "elke dinsdag" alarm was once set
+for one day, here and on main; Japanese "に" after a time does not say whose the time is, so such a text is
+asked about, a plain one too ("I'll be there in 10 minutes", which main drafts with no question); Swedish, which the app does not have, can lose
+"i morgon".
+
 ## A closed card takes no new request (`closedagain`, 27 Dec 2026, branch fix/closed-card-new-request)
 
 "Wake me at 7", written while an earlier alarm's card was up, was read as that card's yes and answered
