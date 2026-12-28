@@ -6,6 +6,7 @@
  * request that holds several things gets a word for each (`several`): the caller then has it
  * split into its parts (multi.ts) and sorts each part here again.
  */
+import { PRODUCT_SYSTEM } from '@/web/product-logic';
 import { lastDeclined, notDeclined } from './outward-gate';
 import { seeksNobody } from './query-check';
 import {
@@ -273,7 +274,7 @@ import {
   PAST_SYSTEM,
   readCaller,
 } from './caller-pick-logic';
-import { ENGLISH_SYSTEM, FROM_SYSTEM, HOLD_SYSTEM, LATER_SYSTEM } from './notification-scope-logic';
+import { FROM_SYSTEM, HOLD_SYSTEM, LATER_SYSTEM } from './notification-scope-logic';
 import {
   mayBeOffline,
   OFFLINE_SYSTEM,
@@ -332,6 +333,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   ACT_SYSTEM,
   // Beside every card.
   TOLD_SYSTEM,
+  // Names the medicine or food a question is about, before its lookup (web/product.ts).
+  PRODUCT_SYSTEM,
   // Beside every lookup's search (claimOf), and before its answer when the question states
   // something the sources speak of (claimVerdict); not in the decision.
   CLAIM_SYSTEM,
@@ -398,7 +401,6 @@ export const CHECK_PROMPTS: readonly string[] = [
   SIGHT_SYSTEM,
   SEEN_SYSTEM,
   SEEN_OWN_SYSTEM,
-  CALENDAR_ENTRY_SYSTEM,
   // The calendar asked for events: free time or what is on (fill-call.ts, through tools.ts).
   FREE_SYSTEM,
   PART_SYSTEM,
@@ -414,7 +416,6 @@ export const CHECK_PROMPTS: readonly string[] = [
   PLACE_NAME_SYSTEM,
   // On the way to the card of a clear or snooze, and of some settings (tools.ts).
   FROM_SYSTEM,
-  ENGLISH_SYSTEM,
   HOLD_SYSTEM,
   LATER_SYSTEM,
   WHOSE_SYSTEM,
