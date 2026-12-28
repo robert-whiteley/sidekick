@@ -26,9 +26,10 @@ export async function cardOf(
   q: string,
   now: Date,
   ask: Ask,
+  previous?: { q: string; a: string },
 ): Promise<{ got: string; args: unknown; asked?: string }> {
   // prettier-ignore
-  const g = await fillCall(q, tool, { ask, now });
+  const g = await fillCall(q, tool, { ask, now, ...(previous ? { previous } : {}) });
   if (!g?.args || g.error) return { got: '', args: g?.args, asked: g?.error ?? 'no call' };
   const a = g.args as Record<string, unknown>;
   const str = (k: string) => (typeof a[k] === 'string' ? (a[k] as string).trim() : '');

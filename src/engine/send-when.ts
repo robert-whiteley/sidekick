@@ -66,8 +66,11 @@ export const SEND_WHEN_SYSTEM =
 
 export const SEND_WHEN_TOKENS = 24;
 
-/** The words of the request that say when to send it, and the minutes from now they come to. */
-export type SendWhen = { words: string; minutes?: number };
+/**
+ * The words of the request that say when to send it, and the minutes from now they come to;
+ * [other]: what the pass wrote when those are not the request's words.
+ */
+export type SendWhen = { words: string; minutes?: number; other?: string };
 
 /**
  * What the reply gives for when to send; null: now. No words: a time was read that is not written
@@ -89,7 +92,7 @@ export function parseSendWhen(reply: string, question: string, now: Date): SendW
     if (d.getHours() % 12 === one.clock.h % 12 && d.getMinutes() === one.clock.m)
       return { words: plainText(question).slice(one.a, one.b) };
   }
-  return { words: '', ...(namesLengthOfTime(question) ? minutes : {}) };
+  return { words: '', other: words, ...(namesLengthOfTime(question) ? minutes : {}) };
 }
 
 /** Where [words] stand in the plain [question], with the rest of the time they are part of. */
@@ -103,6 +106,28 @@ function placeOf(words: string, question: string, now: Date): { a: number; b: nu
   for (const t of times) if (t.a < b && a < t.b) [a, b] = [Math.min(a, t.a), Math.max(b, t.b)];
   b = a + plain.slice(a, b).trimEnd().length;
   return { a, b };
+}
+
+/**
+ * Where a time the pass said in other words than the request's ("In twenty minutes" for "in 20
+ * minutes", "tomorrow" for "domani") stands in the [question]: at the longest run of its words
+ * found there, else the one time the request names; null when there is neither.
+ */
+function placeNear(said: string, question: string, now: Date): { a: number; b: number } | null {
+  const words = wordsOf(said);
+  const plain = ` ${plainText(question)} `;
+  for (let n = words.length; n > 0; n--)
+    for (let i = 0; i + n <= words.length; i++) {
+      const run = words.slice(i, i + n);
+      // A short word alone ("in", "at") is found anywhere.
+      if (run.join('').length < 4) continue;
+      const m = new RegExp(`(?<![\\p{L}\\p{N}])${run.join('[^\\p{L}\\p{N}]+')}(?![\\p{L}\\p{N}])`, 'u').exec(plain); // prettier-ignore
+      if (m) return placeOf(m[0], question, now);
+    }
+  const span = spanIn(question);
+  const marks = marksIn(question);
+  const one = span && !marks.length ? span : !span && marks.length === 1 ? marks[0] : null;
+  return one && { a: one.a, b: one.b };
 }
 
 const wordsOf = (s: string): string[] => plainText(s).match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
@@ -138,7 +163,8 @@ export function timeMayBeLost(question: string, args: Args): boolean {
 
 /** The time itself in the plain [words], without what was copied around it. */
 function timeIn(words: string, now: Date): { a: number; b: number } {
-  const marks = [...momentsIn(words, now), ...marksIn(words)];
+  const span = spanIn(words);
+  const marks = [...momentsIn(words, now), ...marksIn(words), ...(span ? [span] : [])];
   return marks[0] ?? { a: 0, b: words.length };
 }
 
@@ -164,7 +190,11 @@ function belongsToText(
   const has = (word: string | undefined, edge: (w: string) => string): boolean =>
     !!word && (UNSPACED.test(word) ? rest.includes(edge(word)) : wordsOf(rest).includes(word));
   if (has(left.at(-1 - same), (w) => w.slice(-2))) return true;
-  if (!has(wordsOf(question.slice(at.b))[0], (w) => w.slice(0, 2))) return false;
+  const after = wordsOf(question.slice(at.b))[0];
+  if (!has(after, (w) => w.slice(0, 2))) return false;
+  // Written without spaces, the same words after it in both ("10分" 後に着く), not only the particle.
+  const next = wordsOf(text.slice(place + said.length))[0] ?? '';
+  if (after && UNSPACED.test(after) && next.length > 3 && after.startsWith(next.slice(0, 4))) return true; // prettier-ignore
   // A day with no hour is seldom when to send it.
   const marks = marksIn(said);
   return marks.length && !marks.some((m) => m.kind === 'clock') && !/\p{Nd}/u.test(said)
@@ -256,6 +286,8 @@ export async function settledSend(
   now: Date,
   ask: Ask,
   half: HalfPass,
+  /** The message the argument step writes for the request without its time. */
+  textOf?: (question: string) => Promise<string>,
 ): Promise<Args> {
   if (tool !== 'message' && tool !== 'email') return args;
   if (question.length > 400) return args;
@@ -284,20 +316,43 @@ export async function settledSend(
   );
   // Written as a time to send, and none by this reading: the message's own when it has it too.
   if (!said) return !at ? args : inText ? rest : open;
-  const place = said.words ? placeOf(said.words, question, now) : null;
-  const words = place ? plainText(question).slice(place.a, place.b) : '';
+  const place = said.words ? placeOf(said.words, question, now) : placeNear(said.other ?? '', question, now); // prettier-ignore
+  const there = place ? plainText(question).slice(place.a, place.b) : '';
+  const words = said.words ? there : '';
   // Inside the message too: its own, or moved there by the argument step.
   const plain = plainText(text);
-  const core = timeIn(words, now);
-  const inner = !!place && plain.includes(words.slice(core.a, core.b)) && core.b > core.a;
+  const core = timeIn(there, now);
+  const inner = !!place && plain.includes(there.slice(core.a, core.b)) && core.b > core.a;
   const both = !!words && plain.includes(words);
-  const its = inner && place ? belongsToText(plain, plainText(question), { a: place.a + core.a, b: place.a + core.b }, now) : false; // prettier-ignore
-  if (its) return at ? open : args;
-  if (its === null) return open;
+  const spot = place && { a: place.a + core.a, b: place.a + core.b };
+  const its = inner && spot ? belongsToText(plain, plainText(question), spot, now) : false;
+  // The argument step may copy the request from its time on, or whole ("Tomorrow at six, the shop
+  // is open"): the words beside the time are then the same in both and say nothing of whose it is.
+  // Right after the person's name it is when to send; elsewhere at the message's head it is asked.
+  const before = place ? wordsOf(plainText(question).slice(0, place.a)).at(-1) : undefined;
+  const named = !!before && before === wordsOf(String(args.to ?? '')).at(-1);
+  const copied = both && its !== false && !UNSPACED.test(there) && (named || !wordsOf(plain.slice(0, plain.indexOf(words))).length); // prettier-ignore
+  if (its && !copied) return at ? open : args;
+  if (its === null && !copied) return open;
   const read = await readSendWhen({ ...said, words }, question, now, ask, half);
+  if (copied && !named) return its && read && parseWhen(read, now)?.allDay ? args : open;
+  // A day with no hour after the name is as likely the message's ("Text Karl tomorrow is fine").
+  if (copied && its && (!read || parseWhen(read, now)?.allDay)) return read && !at ? args : open;
   const time = read && parseWhen(read, now);
   if (!time || args.attach) return open;
   if (filled && !own && Math.abs(filled.at - time.at) > 90_000 && !/\p{Nd}/u.test(words))
     return open;
-  return { ...rest, ...(both ? { [key]: without(text, words) } : {}), at: read };
+  let left = both ? without(text, words) : text;
+  if (copied && place && plainText(question).length === question.length) {
+    // The message alone, with none of the words that led to it; else what the request says after
+    // the time.
+    const after = question
+      .slice(place.b)
+      .replace(/^[\s,.:;]+/, '')
+      .trim();
+    const again = await textOf?.(`${question.slice(0, place.a).trimEnd()} ${question.slice(place.b).trimStart()}`); // prettier-ignore
+    const clean = again && !mayNameTime(again) && plainText(after).includes(plainText(again));
+    left = (clean ? again : after) || left;
+  }
+  return { ...rest, ...(left === text ? {} : { [key]: left }), at: read };
 }

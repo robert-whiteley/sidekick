@@ -51,6 +51,7 @@ import {
   withoutClock,
 } from './clock-half-logic';
 import { settledSend } from './send-when';
+import { fromNow } from './from-now';
 import { settledRepeat } from './repeat-parts-logic';
 import { settledEnd } from './repeat-end-logic';
 import { settledAlarmDay, settledDay } from './said-day';
@@ -795,9 +796,28 @@ async function filledCall(
   // A repeat with words of the request left out: whether they say when it stops (repeat-end-logic).
   if (r.args && !r.error && !r.none && !r.asksCan)
     r = { reply: r.reply, args: await settledEnd(tool, question, r.args, ask) };
+  // A length of time from now has no repeat, no clock time and no day to read (from-now.ts).
+  let fromNowOn = false;
+  if (
+    tool === 'reminder' &&
+    r.args &&
+    !r.none &&
+    !r.asksCan &&
+    (!r.error || r.error === WHEN_ERROR)
+  ) {
+    // prettier-ignore
+    const start = await fromNow(question, r.args, now, ask);
+    fromNowOn = !!start;
+    if (start)
+      r = {
+        reply: r.reply,
+        args:
+          start === 'unsure' ? { ...r.args, when: '', unsure: 'when' } : { ...r.args, ...start },
+      };
+  }
   // Each part of a repeat, and a time in words, needs two readings that agree; what does not is
   // marked, and asked about before any card (repeat-parts-logic.ts).
-  if (r.args && !r.error && !r.none && !r.asksCan)
+  if (r.args && !fromNowOn && !r.error && !r.none && !r.asksCan)
     r = {
       reply: r.reply,
       args: await settledRepeat(tool, question, r.args, now, ask, {
@@ -863,12 +883,16 @@ async function filledCall(
   }
   // A message's time to send is read, or asked about when it was lost, never sent now (send-when.ts).
   if (r.args && !r.error && !r.none && !r.asksCan) {
-    const args = await settledSend(tool, question, r.args, now, ask, HALF_PASS);
+    const args = await settledSend(tool, question, r.args, now, ask, HALF_PASS, async (q) => {
+      const again = (await tryOnce(fillAsk(q, now, spec).prompt, asked.system)).args;
+      return String(again?.[tool === 'email' ? 'body' : 'text'] ?? '');
+    });
     if (args !== r.args) r = { reply: r.reply, args };
   }
   if (
     tool === 'reminder' &&
     r.args &&
+    !fromNowOn &&
     !r.none &&
     !r.asksCan &&
     (!r.error || r.error === WHEN_ERROR)
@@ -877,7 +901,7 @@ async function filledCall(
     if (args !== r.args) r = { reply: r.reply, args };
   }
   // The day of a reminder, an event or an alarm is read twice, or asked about (said-day.ts).
-  if (r.args && !r.none && !r.asksCan && (!r.error || r.error === WHEN_ERROR)) {
+  if (r.args && !fromNowOn && !r.none && !r.asksCan && (!r.error || r.error === WHEN_ERROR)) {
     const args =
       tool === 'alarm'
         ? await settledAlarmDay(question, r.args, now, ask)

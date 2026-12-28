@@ -100,6 +100,53 @@ const CASES: Case[] = [
   ['sv', 'message', 'Skriv till Lars i morgon klockan 8: grattis på födelsedagen', '22 08:00'],
 ];
 
+/**
+ * A time to send said in words with no half of the day, mostly with a day before it: the argument
+ * step puts it at the head of the message ("Tomorrow at …, the parcel is here"). "|": either half.
+ */
+const IN_WORDS: Case[] = [
+  ['en', 'message', 'Text Rob Fielding tomorrow at half past seven that the van is loaded', '22 07:30|22 19:30'],
+  ['en', 'message', 'Text Priya tomorrow at quarter to five that her coat is dry', '22 04:45|22 16:45'],
+  ['en', 'message', 'Message Rob on Thursday at ten past eight that the keys are in the shed', '24 08:10|24 20:10'],
+  ['en', 'message', 'Tell Priya Nolan tomorrow at half past two that the bread is baked', '22 02:30|22 14:30'],
+  ['en', 'message', 'Send Rob a text on Friday at quarter past nine that the lawn is mown', '25 09:15|25 21:15'],
+  ['en', 'message', 'Let Priya know tomorrow at five that the room is free', '22 05:00|22 17:00'],
+  ['en', 'message', 'Text Rob the day after tomorrow at half past eight that the fence is painted', '23 08:30|23 20:30'],
+  ['en', 'email', 'Email Priya tomorrow at quarter to eight that the form is signed', '22 07:45|22 19:45'],
+  ['en', 'message', 'Tomorrow at half past three text Rob that the bikes are back', '22 03:30|22 15:30'],
+  ['de', 'message', 'Schreib Uwe Kern morgen um halb sieben, dass das Zelt trocken ist', '22 06:30|22 18:30'],
+  ['de', 'message', 'Schreib Heike am Donnerstag um Viertel nach acht, dass die Lampe geht', '24 08:15|24 20:15'],
+  ['fr', 'message', 'Écris à Luc demain à sept heures et demie que la salle est prête', '22 07:30|22 19:30'],
+  ['es', 'message', 'Escribe a Pepe mañana a las ocho y media que la tele funciona', '22 08:30|22 20:30'],
+  ['it', 'message', 'Scrivi a Gino domani alle sette e mezza che la bici è pronta', '22 07:30|22 19:30'],
+  ['pt', 'message', 'Escreve ao Rui amanhã às oito e meia que a mesa está posta', '22 08:30|22 20:30'],
+  ['nl', 'message', 'App Joris morgen om half acht dat de tent droog is', '22 07:30|22 19:30'],
+  ['pl', 'message', 'Napisz do Olka jutro o wpół do ósmej, że rower jest gotowy', '22 07:30|22 19:30'],
+  ['ja', 'message', '健太に明日の七時半に部屋が空いたと送って', '22 07:30|22 19:30'],
+  ['en', 'message', 'Text Rob that the choir sings tomorrow at half past seven', 'now'],
+  ['en', 'message', 'Tell Priya the plumber comes on Thursday at quarter past nine', 'now'],
+  ['en', 'message', 'Text Rob that tomorrow at half past seven the choir sings', 'now'],
+  ['de', 'message', 'Schreib Uwe, dass der Chor morgen um halb acht singt', 'now'],
+  ['fr', 'message', 'Écris à Luc que la chorale chante demain à sept heures et demie', 'now'],
+  ['nl', 'message', 'App Joris dat het koor morgen om half acht zingt', 'now'],
+]; // prettier-ignore
+
+/** The same, held back: scored once. */
+const IN_WORDS_HELD: Case[] = [
+  ['en', 'message', 'Text Owen Marsh tomorrow at half past five that the curry is on', '22 05:30|22 17:30'],
+  ['en', 'message', 'Message Owen on Wednesday at quarter past seven that the car is washed', '23 07:15|23 19:15'],
+  ['en', 'message', 'Tell Owen tomorrow at ten to nine that the gate is open', '22 08:50|22 20:50'],
+  ['en', 'email', 'Email Owen Marsh on Friday at half past ten that the plans are ready', '25 10:30|25 22:30'],
+  ['de', 'message', 'Schreib Anke morgen um halb neun, dass der Keller leer ist', '22 08:30|22 20:30'],
+  ['fr', 'message', 'Écris à Hugo demain à huit heures et quart que le four est réparé', '22 08:15|22 20:15'],
+  ['es', 'message', 'Escribe a Iker mañana a las nueve y cuarto que la moto está lista', '22 09:15|22 21:15'],
+  ['nl', 'message', 'App Bram morgen om kwart voor negen dat de schuur leeg is', '22 08:45|22 20:45'],
+  ['it', 'message', 'Scrivi a Dario domani alle otto e un quarto che il forno è caldo', '22 08:15|22 20:15'],
+  ['en', 'message', 'Text Owen that the ferry sails tomorrow at half past five', 'now'],
+  ['en', 'message', 'Let Owen know that on Friday at half past ten the band plays', 'now'],
+  ['de', 'message', 'Schreib Anke, dass der Film morgen um halb neun anfängt', 'now'],
+]; // prettier-ignore
+
 /** Held back: scored once, on the code settled on the rows above, and on main's. */
 const HELD: Case[] = [
   ['en', 'message', 'Message Owen at 13:25 that his order is ready', '21 13:25'],
@@ -194,7 +241,7 @@ const HELD: Case[] = [
   ['tr', 'message', 'Deniz’e perşembe geleceğimi yaz', 'now'],
 ];
 
-type Row = { id: string; held: boolean; lang: string; q: string; want: string; got: string; how: 'right' | 'asked' | 'wrong'; args: Record<string, unknown> }; // prettier-ignore
+type Row = { id: string; held: boolean; words: boolean; lang: string; q: string; want: string; got: string; how: 'right' | 'asked' | 'wrong'; args: Record<string, unknown> }; // prettier-ignore
 
 const two = (n: number) => String(n).padStart(2, '0');
 
@@ -202,11 +249,17 @@ test('sendlater', async () => {
   const rp = new Replay();
   const now = new Date(2026, 11, 21, 10, 0); // a Monday
   const rows: Row[] = [];
-  const all = [
+  const all: { c: Case; held: boolean; words?: boolean }[] = [
     ...CASES.map((c) => ({ c, held: false })),
     ...(process.env.BENCH_NO_HELD ? [] : HELD).map((c) => ({ c, held: true })),
+    ...IN_WORDS.map((c) => ({ c, held: false, words: true })),
+    ...(process.env.BENCH_NO_HELD ? [] : IN_WORDS_HELD).map((c) => ({
+      c,
+      held: true,
+      words: true,
+    })),
   ];
-  for (const [n, { c, held }] of all.entries()) {
+  for (const [n, { c, held, words = false }] of all.entries()) {
     const [lang, tool, q, want] = c;
     const id = `${held ? 'held-' : ''}${lang}-${n}`;
     const model = rp.ask(id);
@@ -223,7 +276,7 @@ test('sendlater', async () => {
       const d = new Date(at.at);
       got = `${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
     } else got = 'now';
-    rows.push({ id, held, lang, q, want, got, how: got === want ? 'right' : got === 'asked' ? 'asked' : 'wrong', args }); // prettier-ignore
+    rows.push({ id, held, words, lang, q, want, got, how: want.split('|').includes(got) ? 'right' : got === 'asked' ? 'asked' : 'wrong', args }); // prettier-ignore
   }
   const line = (rs: Row[]) => {
     const n = (how: Row['how'], x = rs) => x.filter((r) => r.how === how).length;
@@ -234,7 +287,9 @@ test('sendlater', async () => {
     );
   };
   rp.finish(() => ({
-    line: `sendlater: held out ${line(rows.filter((r) => r.held))}; seen ${line(rows.filter((r) => !r.held))}`,
+    line:
+      `sendlater: held out ${line(rows.filter((r) => r.held && !r.words))}; seen ${line(rows.filter((r) => !r.held && !r.words))}; ` +
+      `time in words: held out ${line(rows.filter((r) => r.held && r.words))}; seen ${line(rows.filter((r) => !r.held && r.words))}`,
     result: { wrong: rows.filter((r) => r.how !== 'right'), log: rows.map((r) => `case ${r.id}: ${r.how} ${r.got} (want ${r.want}) ${r.q}`), rows }, // prettier-ignore
   }));
 });
