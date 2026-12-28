@@ -16,6 +16,7 @@ import {
   spanIn,
 } from '@/memory/moment-words';
 
+import { clockInDigits } from './clock-half-logic';
 import { parseSaidDay, SAID_DAY_SYSTEM, SAID_DAY_TOKENS, saidDayPrompt } from './said-day';
 import {
   clockWords,
@@ -185,7 +186,8 @@ async function dayOf(words: string, now: Date, ask: Ask): Promise<number | null 
 async function withMinutes(when: string, words: string, now: Date, ask: Ask): Promise<string> {
   const at = parseWhen(when, now);
   if (!at || at.allDay || /^in /.test(when) || new Date(at.at).getMinutes()) return when;
-  if (/\d\s?[:.h]\s?\d\d(?!\d)/.test(plainText(words))) return when;
+  // Nothing said beside the hour ("um 10 Uhr"): a reading with minutes made them up.
+  if (clockInDigits(words)) return when;
   const said = parseSpokenTime(
     await ask(spokenTimePrompt(words), SPOKEN_TIME_SYSTEM, SPOKEN_TIME_TOKENS).catch(() => ''),
   );

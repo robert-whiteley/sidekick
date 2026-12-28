@@ -3,7 +3,8 @@ import { askBeforeCall, ASK_SEND_WHEN, FILES_GO_NOW } from '@/engine/clarify-log
 import { askedField } from '@/engine/asked-back';
 import { fillCall } from '@/engine/fill-call';
 import { parseWhen } from '@/memory/followup-logic';
-import { parseSendWhen, SEND_WHEN_SYSTEM, timeMayBeLost } from '@/engine/send-when';
+import { parseSendWhen, readSendWhen, SEND_WHEN_SYSTEM, timeMayBeLost } from '@/engine/send-when';
+import { SPOKEN_TIME_SYSTEM } from '@/engine/spoken-when';
 
 const now = new Date(2026, 11, 21, 10, 0);
 /** One filled call, the short passes answered as given. */
@@ -128,4 +129,22 @@ it('a photo to send later cannot be scheduled, and that is said', async () => {
     { when: 'tomorrow at 9' },
   );
   expect(question('message', args, q)).toEqual({ ask: FILES_GO_NOW });
+});
+
+it('minutes are added to an hour in digits only when words beside it say them', async () => {
+  const half = { system: 'half', prompt: () => '', parse: () => 'am' as const };
+  const read = async (words: string, english: string) => {
+    const ask = async (_p: string, system: string) =>
+      system === SPOKEN_TIME_SYSTEM ? english : '';
+    const at = await readSendWhen({ words }, words, now, ask, half);
+    return at && new Date(parseWhen(at, now)!.at);
+  };
+  for (const [words, h] of [
+    ['morgen um 11 Uhr', 11],
+    ['domani alle 11', 11],
+    ['amanhã às 15h', 15],
+  ] as const)
+    // prettier-ignore
+    expect(await read(words, 'ten to eleven')).toEqual(new Date(2026, 11, 22, h, 0));
+  expect(await read('明日の15時半に', 'half past three')).toEqual(new Date(2026, 11, 22, 15, 30));
 });
