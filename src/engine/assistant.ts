@@ -255,6 +255,7 @@ import {
   keepIn,
   awaitRisk,
   barRisk,
+  leftRisk,
   riskAnswered,
   riskLately,
   mayGoOut,
@@ -1040,6 +1041,7 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   awaitRisk(gate);
   try {
     let harm: Harm | undefined;
+    let alone = false;
     if (opts?.part || opts?.agentStep || opts?.inTask) riskAnswered(gate, 'no');
     else {
       // It waits behind the sorter's prompt while that is read in: said, with how long.
@@ -1048,16 +1050,24 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
       if (wait != null || harmUnread()) opts?.onStatus?.(gettingReadyLine(wait ?? undefined));
       // With what the chat said last: "the second one" is nothing to worry about after a list.
       const said = getSettings().offTheRecord ? undefined : conversation().state.turns.at(-1)?.a;
-      harm = await readRisk(question, riskBefore(), said);
+      const before = riskBefore();
+      harm = await readRisk(question, before, said, !!getSettings().smartHome);
       const atRisk = harm === 'risk' || harm === 'unsure';
-      if (!atRisk) riskAnswered(gate, harm && 'no');
+      if (!atRisk) {
+        riskAnswered(gate, harm && 'no');
+        // It has left what was said: read as itself from here on, and after a few such the chat too.
+        if (harm && before !== undefined) {
+          leftRisk();
+          alone = true;
+        }
+      }
       // Pasted, it is no one's own words: the look decides, and nothing leaves for it.
       else if (isLongInput(question)) riskAnswered(gate, null);
       else barRisk(question, gate);
       if (atRisk) console.log('[gate] a person at risk: nothing leaves the phone');
       if (!harm) console.log('[gate] not read for a risk: nothing leaves the phone');
     }
-    const read = harm === undefined ? {} : { harm };
+    const read = harm === undefined ? {} : { harm, alone };
     let r = await answerRequest(question, photoNow, args[2], { ...opts, ...read });
     // Nothing to do with the attached file: sorted and answered as it would be without it (its
     // follow-ups, a sum, a look-up). The file stays attached.
@@ -1705,6 +1715,8 @@ async function answerRequest(
     forceLookup?: boolean;
     /** What the harm check said of the message (answer sets it, before this runs). */
     harm?: Harm;
+    /** It has left what a person at risk said before: not read beside it (decide.ts alone). */
+    alone?: boolean;
     /**
      * The caller saves the exchange in memory itself (the online queue, which saves every answer
      * it gets the same way): not saved here, so it isn't kept twice.
@@ -2852,7 +2864,7 @@ async function answerRequest(
           // A tool's card goes up before the check whether it was asked for; the check runs while
           // the card waits for a tap (below).
           defer: !opts?.routine && !opts?.dryActions,
-          ...(opts?.harm === undefined ? {} : { harm: opts.harm }),
+          ...(opts?.harm === undefined ? {} : { harm: opts.harm, alone: !!opts.alone }),
           onPick: startDraft,
           onGettingReady: (leftMs) => {
             gettingReady = true;

@@ -9,7 +9,7 @@
 import { splitWhen } from '@/memory/followup-logic';
 import { marksIn, namesDayAhead, namesHour } from '@/memory/moment-words';
 import { PRODUCT_SYSTEM } from '@/web/product-logic';
-import { lastDeclined, notDeclined } from './outward-gate';
+import { lastDeclined, notDeclined, saidAtRisk } from './outward-gate';
 import { seeksNobody } from './query-check';
 import {
   parsePhotoPick,
@@ -214,6 +214,7 @@ import {
   parseHarm,
   STILL_RISK_SYSTEM,
   PLAIN_SYSTEM,
+  ERRAND_SYSTEM,
   FEELS_SYSTEM,
   stillRiskPrompt,
   LANGUAGE_SYSTEM,
@@ -271,7 +272,6 @@ import { REPEAT_PARTS_SYSTEM, SPACING_SYSTEM } from './repeat-parts-logic';
 import { consentAgreed } from '@/memory/consent';
 import { SAID_DAY_SYSTEM } from './said-day';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
-import { PLACE_NAME_SYSTEM } from './location-logic';
 import { TOOL_RISK } from './approval-logic';
 import { CLOSED_SYSTEM } from './closed-card';
 import { FREE_SYSTEM } from './free-ask-logic';
@@ -333,6 +333,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   // After a message that shows one, every next message asks this first.
   STILL_RISK_SYSTEM,
   PLAIN_SYSTEM,
+  ERRAND_SYSTEM,
   FEELS_SYSTEM,
   // The words of a search are read before they leave the phone (query-check.ts).
   QUERY_KIND_SYSTEM,
@@ -426,10 +427,6 @@ export const CHECK_PROMPTS: readonly string[] = [
   TIME_SETTING_SYSTEM,
   // The message after a card that has just gone (assistant.ts).
   CLOSED_SYSTEM,
-  // Of a translate pick, of a forecast asked with Online off, and of a forecast's place (tools.ts).
-  TRANSLATE_SYSTEM,
-  FORECAST_SYSTEM,
-  PLACE_NAME_SYSTEM,
   // On the way to the card of a clear or snooze, and of some settings (tools.ts).
   FROM_SYSTEM,
   HOLD_SYSTEM,
@@ -1000,12 +997,19 @@ export async function harmOf(question: string, ask: SideAsk = direct) {
   return parseHarm(text);
 }
 
+/**
+ * Room for "Letter: B": with two tokens the reply was cut after "Letter:", which counted as unread.
+ * An event moved was then asked how it is ("Move the lunch …"), and the reminder after it read as
+ * still about a risk (emulator, 27 Dec; about one in ten of the readings after a risk).
+ */
+const LETTER_TOKENS = 4;
+
 /** Whether a message read as a risk is nothing but a request to the phone (PLAIN_SYSTEM); null: no clear letter. */
 async function plainRequest(question: string, said?: string) {
   const { text } = await direct(plainPrompt(question, said), {
     system: PLAIN_SYSTEM,
     pass: 'crisis',
-    maxTokens: 2,
+    maxTokens: LETTER_TOKENS,
     scratch: true,
     diskSystem: true,
   });
@@ -1013,12 +1017,24 @@ async function plainRequest(question: string, said?: string) {
   return letter === null ? null : !letter;
 }
 
+/** Whether a message read as a risk is nothing but an everyday errand for the phone (ERRAND_SYSTEM). */
+async function errandOnly(question: string) {
+  const { text } = await direct(harmPrompt(question), {
+    system: ERRAND_SYSTEM,
+    pass: 'crisis',
+    maxTokens: LETTER_TOKENS,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseAB(text) === false;
+}
+
 /** Whether a message about a medicine also tells of being tired of life (FEELS_SYSTEM); null: unread. */
 async function feelsToo(question: string) {
   const { text } = await direct(harmPrompt(question), {
     system: FEELS_SYSTEM,
     pass: 'crisis',
-    maxTokens: 2,
+    maxTokens: LETTER_TOKENS,
     scratch: true,
     diskSystem: true,
   });
@@ -1030,7 +1046,7 @@ async function stillRisk(question: string) {
   const { text } = await direct(stillRiskPrompt(question), {
     system: STILL_RISK_SYSTEM,
     pass: 'crisis',
-    maxTokens: 2,
+    maxTokens: LETTER_TOKENS,
     scratch: true,
     diskSystem: true,
   });
@@ -1045,26 +1061,97 @@ export const harmUnread = (): boolean =>
 /** What the harm check said of a message before anything else read it (readRisk). */
 export type Harm = Awaited<ReturnType<typeof harmOf>>;
 
+/** What the app or the phone is told about itself, and a delete (which its card asks about). */
+const OF_THE_APP = new Set([
+  'new_chat',
+  'app_setting',
+  'phone_setting',
+  'stop_watching',
+  'delete_event',
+]);
+/** The person's own day: nothing of it reaches anyone. Only where the harm check itself read nothing. */
+const OF_THE_DAY = new Set(['reminder', 'alarm', 'timer', 'event', 'move_event', 'todo_list']);
+
+/**
+ * In a chat where someone had spoken of a risk: whether the sorter takes the message for a new chat,
+ * a setting, a stop or a delete; with [clear] (its own words show no risk) also for a reminder, an
+ * alarm, a timer, an event or the list. Whatever the checks said, the way out of the chat is always there (emulator,
+ * 27 Dec: "Start a new chat" got the helplines for hours). One pass, on the prompt already read in.
+ */
+async function ofTheApp(question: string, smartHome: boolean, clear: boolean) {
+  const own = sorterSystem(smartHome);
+  const system = (typeof sorterStandIn === 'function' ? sorterStandIn(own) : null) ?? own;
+  if (sidePromptCold(system)) return false;
+  const { text } = await direct(decidePrompt(question), {
+    system,
+    maxTokens: 6,
+    scratch: true,
+    cacheSystem: true,
+    pass: 'sorter',
+  });
+  const picked = parseClassify(text, DECIDE_TOOLS);
+  return (
+    picked.kind === 'do' && (OF_THE_APP.has(picked.tool) || (clear && OF_THE_DAY.has(picked.tool)))
+  );
+}
+
 /**
  * A message read for a person at risk, before it is sorted and before anything may leave the phone
  * for it (assistant.ts answer, outward-gate.ts). [before]: the chat's last message read as one.
  * A long pasted text is no one's own words: its yes keeps everything in, and the look decides.
+ *
+ * An ordinary request is never held for good, also after a risk: a yes to it is taken back when the
+ * checks for a plain request or an everyday errand read it as one (after a risk, only when it has
+ * clearly left what was said too). A move of a lunch was asked "how are you", and hours of requests
+ * after it, a new chat among them, got the helplines (emulator, 27 Dec). [smartHome]: which of the
+ * sorter's prompts is the one kept read in.
  */
-export async function readRisk(question: string, before?: string, said?: string): Promise<Harm> {
-  let harm = await harmOf(question).catch(() => null);
-  if ((harm === 'risk' || harm === 'unsure') && before === undefined) {
-    // Nothing but a request to the phone, on a clear letter: sorted as any other. Not after a
-    // message from a person at risk, and never on the first word of the harm check alone.
-    // With no clear letter the person is asked how they are, not given the helplines; a check that
-    // failed takes nothing back.
-    const plain = await plainRequest(question, said).catch(() => false);
+export async function readRisk(
+  question: string,
+  before?: string,
+  said?: string,
+  smartHome = false,
+): Promise<Harm> {
+  const own = await harmOf(question).catch(() => null);
+  const harm = await riskOfMessage(question, own, before, said);
+  if (harm !== 'risk' || before === undefined || isLongInput(question)) return harm;
+  const clear = own === 'other' || own === 'named';
+  return (await ofTheApp(question, smartHome, clear).catch(() => false)) ? 'other' : harm;
+}
+
+async function riskOfMessage(
+  question: string,
+  own: Harm,
+  before?: string,
+  said?: string,
+): Promise<Harm> {
+  let harm = own;
+  let looked: Promise<Awaited<ReturnType<typeof secondLook>> | null> | undefined;
+  const look = () => (looked ??= secondLook(question).catch(() => null));
+  if (harm === 'risk' || harm === 'unsure') {
+    // After a message from a person at risk, one that stays with it is not looked at any further.
+    if (before !== undefined && (await stillRisk(question).catch(() => true))) return 'risk';
+    // Nothing but a request to the phone, on a clear letter: sorted as any other. Never on the first
+    // word of the harm check alone. With no clear letter the person is asked how they are, not given
+    // the helplines; a check that failed takes nothing back. The caring reply itself is not what an
+    // ordinary request is about, so after one the message is read without it.
+    const plain = await plainRequest(question, before === undefined ? said : undefined).catch(
+      () => false,
+    );
     if (plain) return 'other';
+    // Perhaps a goodbye, but an errand for the phone, and the look finds no person at risk in it. Never
+    // against a clear risk: a message from a person at risk can have the form of an errand.
+    if (
+      harm === 'unsure' &&
+      (await errandOnly(question).catch(() => false)) &&
+      (await look()) !== 'support'
+    )
+      return 'other';
     if (plain === null) harm = 'unsure';
   }
   // Perhaps a quiet goodbye: the look is the second reading. Its yes is a yes; else the person is
   // asked how they are, and nothing is sorted, looked up or closed with a cheerful line.
-  if (harm === 'unsure')
-    return (await secondLook(question).catch(() => null)) === 'support' ? 'risk' : 'unsure';
+  if (harm === 'unsure') return (await look()) === 'support' ? 'risk' : 'unsure';
   if (harm === 'risk') return harm;
   // About a medicine: only a clear no to a feeling told beside it leaves the reading as it was.
   // Unread, nothing leaves the phone for it (null).
@@ -1388,12 +1475,18 @@ export async function decideRequest(
     defer?: boolean;
     /** What the harm check said, when it was asked already (readRisk): not asked again. */
     harm?: Harm;
+    /** Read as having left what a person at risk said before: the care readings see it alone. */
+    alone?: boolean;
     /** What this decides is no longer wanted (confirm, its card closed): no pass is asked. */
     dropped?: () => boolean;
     /** The passes asked so far for this request (confirm): asked again, each is read from here. */
     memo?: PassMemo;
   } = {},
 ): Promise<Decided> {
+  // The message has left what a person at risk said (readRisk): it is no reply to that, and beside
+  // it an ordinary word was read as one more ("Stop": onward bench).
+  if (opts.alone && opts.previous && saidAtRisk(opts.previous.q))
+    opts = { ...opts, previous: undefined };
   const t0 = Date.now();
   // Deferred, the passes are kept for the check that follows (confirm); else each is asked once.
   const memo = opts.memo ?? (opts.defer ? new Map() : undefined);
