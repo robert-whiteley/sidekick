@@ -1,6 +1,6 @@
 /** The new day of a move or a change to a draft, held against the request (src/engine/move-day.ts). */
 import { askBeforeCall } from '@/engine/clarify-logic';
-import { MOVE_DAY_SYSTEM, movedCard, needsMove, settledMoveDay } from '@/engine/move-day';
+import { MOVE_DAY_SYSTEM, movedCard, needsMove, onlySaid, settledMoveDay } from '@/engine/move-day';
 import { draftDay } from '@/engine/readback-logic';
 import { WHICH_DAY } from '@/engine/said-day';
 
@@ -119,4 +119,17 @@ it('a day written in words nothing reads is the one the pass and the locale data
   const q = 'Schieb das Picknick auf übermorgen';
   expect(await settle('move_event', q, args, 'the day after tomorrow')).toMatchObject({ to: 'Wednesday 30 December 2026' }); // prettier-ignore
   expect(await settle('move_event', q, args, 'Friday')).toBe(args);
+  // Written nowhere: read from the request, but never with a time that would be lost.
+  const none = { event: 'Picknick' };
+  const to = 'Leg das Picknick auf Samstag, den 20. Februar';
+  expect(await settle('move_event', to, none, '20 February')).toMatchObject({ to: 'Saturday 20 February 2027' }); // prettier-ignore
+  expect(await settle('move_event', `${to}, 16 Uhr`, none, '20 February')).toBe(none);
+});
+
+it('beside a new day only a time the request says is kept', async () => {
+  const wrote = { do: 'change', day: '2027-02-20', title: 'Leg das Picknick', time: '12:00' };
+  expect(await onlySaid('Leg das Picknick auf den 20. Februar', wrote, async () => 'none')).toEqual({ do: 'change', day: '2027-02-20' }); // prettier-ignore
+  expect(await onlySaid('Am 20. Februar um 12 Uhr', wrote, async () => 'none')).toEqual({ do: 'change', day: '2027-02-20', time: '12:00' }); // prettier-ignore
+  const name = { do: 'change', title: 'Fair' };
+  expect(await onlySaid('call it Fair', name, async () => '')).toBe(name);
 });

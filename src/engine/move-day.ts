@@ -107,10 +107,13 @@ export async function settledMoveDay(
   const str = (k: string) => (typeof args[k] === 'string' ? (args[k] as string).trim() : '');
   const value = str(draft ? 'day' : 'to');
   // No day written: it may have been lost beside a new time, never beside new words or a new name.
-  if (!value && !(draft && str('time') && !['text', 'subject', 'title', 'place'].some(str)))
+  if (draft && !value && (!str('time') || ['text', 'subject', 'title', 'place'].some(str)))
     return args;
   const own = draft || !value ? null : parseWhen(value, now);
-  if (!draft && !own) return (await unreadDay(question, value, args, now, ask)) ?? args;
+  // No new day written ("Mets le déjeuner après-demain" filled as the event alone), or one in words
+  // nothing reads ("overmorrow"): read from the request, or left to be asked for.
+  const unread = !draft && !own;
+  if (unread && !value && (str('title') || str('place'))) return args;
   if (!draft && /^in\b(?! the\b)/i.test(value)) return args;
   const clock = own && !own.allDay ? clockWords(new Date(own.at).getHours() * 60 + new Date(own.at).getMinutes()) : ''; // prettier-ignore
   const which = (unsure: string): Args => ({ ...args, ...(draft ? { day: '' } : { to: clock }), unsure }); // prettier-ignore
@@ -131,7 +134,7 @@ export async function settledMoveDay(
     date !== undefined && beside?.weekday === falls && falls === new Date(at).getDay()
       ? date
       : dayStart(at);
-  const read = draft ? (value ? draftDay(value, now) : null) : onlyTimeOfDay(value, now) ? null : own!.at; // prettier-ignore
+  const read = draft ? (value ? draftDay(value, now) : null) : unread || onlyTimeOfDay(value, now) ? null : own!.at; // prettier-ignore
   const written = read === null ? undefined : dated(read);
   const named = [...(date === undefined ? [] : [date]), ...marks.map((m) => dated(dayOfMark(m, now)))]; // prettier-ignore
   if (written === undefined && !named.length) return args;
@@ -147,6 +150,10 @@ export async function settledMoveDay(
   ) {
     const reply = await ask(moveDayPrompt(question), MOVE_DAY_SYSTEM, MOVE_DAY_TOKENS).catch(() => ''); // prettier-ignore
     const said = parseSaidDay(reply, now, local === null);
+    if (unread) {
+      const day = typeof said === 'number' ? dated(said) : null;
+      return day !== null && named.includes(day) && !timeLeft(question, stated) ? { ...args, to: dayWords(day) } : args; // prettier-ignore
+    }
     if (said === undefined) return which(WHICH_DAY);
     if (said === null) {
       // No new day, only a new time: the event keeps its own.
@@ -161,24 +168,14 @@ export async function settledMoveDay(
   return { ...args, ...(draft ? { day: isoDay(day) } : { to: `${dayWords(day)} ${clock}`.trim() }) }; // prettier-ignore
 }
 
-/**
- * A move's new day written in words nothing reads ("overmorrow" for "übermorgen"): the one the pass
- * says, when the locale data reads the same in the request and no number is left that may be a time.
- */
-async function unreadDay(
-  question: string,
-  value: string,
-  args: Args,
-  now: Date,
-  ask: Ask,
-): Promise<Args | null> {
-  const days = marksIn(question).flatMap((m) =>
-    m.kind === 'weekday' || m.kind === 'relative' ? [dayOfMark(m, now)] : [],
+/** Whether the request has a time of day, or a number that is no part of its date. */
+function timeLeft(question: string, d: { a: number; b: number } | null): boolean {
+  const marks = marksIn(question);
+  if (marks.some((m) => m.kind === 'clock' || m.kind === 'period')) return true;
+  const dates = [...marks.filter((m) => m.kind === 'date'), ...(d ? [d] : [])];
+  return [...plainText(question).matchAll(/\p{Nd}+/gu)].some(
+    (n) => !dates.some((m) => n.index >= m.a && n.index < m.b),
   );
-  if (!value || !days.length || /\p{Nd}/u.test(question)) return null;
-  const reply = await ask(moveDayPrompt(question), MOVE_DAY_SYSTEM, MOVE_DAY_TOKENS).catch(() => ''); // prettier-ignore
-  const said = parseSaidDay(reply, now);
-  return typeof said === 'number' && days.includes(said) ? { ...args, to: dayWords(said) } : null;
 }
 
 /** A day the request has words for, as the locale data or the date's own reader has it. */
@@ -195,6 +192,27 @@ export function needsMove(question: string, args: Args, failed: boolean): boolea
   if (failed) return true;
   const has = (k: string) => typeof args[k] === 'string' && !!(args[k] as string).trim();
   return !has('time') || ['day', 'title', 'place', 'text', 'to'].some(has) || saysDay(question);
+}
+
+/**
+ * A change only the draft tool read ([args]), with a new day in it: what it wrote beside the day is
+ * the request copied or made up as often as not, so only a time the request says is kept.
+ */
+export async function onlySaid(question: string, args: Args, ask: Ask): Promise<Args> {
+  if (!args.day) return args;
+  const { title: _t, place: _p, text: _x, to: _o, subject: _s, time, ampm, ...rest } = args;
+  const c = draftClock(typeof time === 'string' ? time : '');
+  return c && (await says(question, ((c.h % 12) * 60 + c.m) % 720, ask))
+    ? { ...rest, time, ...(ampm ? { ampm } : {}) }
+    : rest;
+}
+
+/** Whether the request says the clock time [face] (minutes on the clock face), in any words. */
+async function says(question: string, face: number, ask: Ask): Promise<boolean> {
+  const clocks = marksIn(question).flatMap((m) => (m.kind === 'clock' ? [m.clock] : []));
+  if (clocks.some((c) => ((c.h % 12) * 60 + c.m) % 720 === face)) return true;
+  const said = parseSpokenTime(await ask(spokenTimePrompt(question), SPOKEN_TIME_SYSTEM, SPOKEN_TIME_TOKENS).catch(() => '')); // prettier-ignore
+  return !!said && said.at % 720 === face;
 }
 
 /**
@@ -230,6 +248,5 @@ export async function movedCard(
     return { ...out, ...(same ? own : { time: `${d.getHours()}:${two(d.getMinutes())}`, ampm: d.getHours() < 12 ? 'am' : 'pm' }) }; // prettier-ignore
   }
   if (face === null) return out;
-  const said = parseSpokenTime(await ask(spokenTimePrompt(question), SPOKEN_TIME_SYSTEM, SPOKEN_TIME_TOKENS).catch(() => '')); // prettier-ignore
-  return said && said.at % 720 === face ? { ...out, ...own } : out;
+  return (await says(question, face, ask)) ? { ...out, ...own } : out;
 }

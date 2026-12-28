@@ -55,7 +55,7 @@ import { fromNow } from './from-now';
 import { settledRepeat } from './repeat-parts-logic';
 import { settledEnd } from './repeat-end-logic';
 import { settledAlarmDay, settledDay } from './said-day';
-import { movedCard, needsMove, settledMoveDay } from './move-day';
+import { movedCard, needsMove, onlySaid, settledMoveDay } from './move-day';
 import { handedTo, settledCarried, textKey } from './carried';
 import {
   ASK_WHICH,
@@ -360,8 +360,7 @@ export async function fillCall(
   ctx: FillContext,
 ): Promise<ToolPick | null> {
   const filled = await filledCall(question, tool, ctx);
-  if (tool === 'draft' && ctx.eventCard && filled?.tool === 'draft')
-    return eventChange(question, filled, ctx);
+  if (tool === 'draft' && ctx.eventCard && filled) return eventChange(question, filled, ctx);
   const odd =
     !!filled?.tool &&
     !ctx.previous &&
@@ -486,16 +485,24 @@ async function eventChange(
   ctx: FillContext,
 ): Promise<ToolPick> {
   const now = ctx.now ?? new Date();
-  if (!needsMove(question, filled.args, !!filled.error)) return filled;
+  // Declined, or refused for its form: the message is about the card all the same.
+  const failed = !!filled.error || filled.tool !== 'draft';
+  if (!needsMove(question, filled.args ?? {}, failed)) return filled;
   const { previous: _p, recent: _r, onArgs: _o, eventCard: _e, ...own } = ctx;
   const m = await filledCall(question, 'move_event', own).catch(() => null);
   const moved = m && !m.error && m.tool === 'move_event' ? m.args : null;
   const args =
-    (moved && (await movedCard(question, filled.args, moved, now, ctx.ask))) ||
-    (filled.error ? null : await settledMoveDay('draft', question, filled.args, now, ctx.ask));
+    (moved && (await movedCard(question, filled.args ?? {}, moved, now, ctx.ask))) ||
+    (failed
+      ? null
+      : await onlySaid(
+          question,
+          await settledMoveDay('draft', question, filled.args, now, ctx.ask),
+          ctx.ask,
+        ));
   if (!args) return filled;
   const { error: _error, ...rest } = filled;
-  return { ...rest, args, ms: filled.ms + (m?.ms ?? 0) };
+  return { ...rest, tool: 'draft', args, ms: filled.ms + (m?.ms ?? 0) };
 }
 
 async function filledCall(

@@ -164,3 +164,8 @@ it('a new day that could not be settled is asked for, and the reply is still abo
   expect(p).toMatchObject({ kind: 'reply', text: 'Which day?' });
   expect(closedCard.take()).toMatchObject({ how: 'cancelled', draft: d.id });
 });
+
+it('a time the request has in digits is not taken for its date’s number', async () => {
+  const got = { do: 'change', day: '2027-03-06', time: '14:00', ampm: 'pm' };
+  expect(await closedArgs('plutôt samedi 6 mars à 14 h', got, async () => 'six')).toEqual(got);
+});
