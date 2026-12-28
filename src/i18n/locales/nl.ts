@@ -1,5 +1,6 @@
 /** Dutch. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
+  'Here is the picture.': 'Hier is de foto.',
   'No alarm is set.': 'Er staat geen wekker.',
   'The download has stalled. Sidekick keeps trying.':
     'De download staat stil. Sidekick blijft het proberen.',
@@ -1842,6 +1843,9 @@ const table: Record<string, string> = {
   'every week: {day}': 'elke week: {day}',
   'first {when}': 'eerste keer {when}',
   'Sends {when}': 'Wordt verzonden: {when}',
+  'Set up this routine?': 'Deze routine instellen?',
+  'until {when}': 'tot en met {when}',
+  '(or its last day)': '(of de laatste dag)',
   'no day or time, so I won’t remind you': 'geen dag of tijd, dus ik herinner je er niet aan',
   'This version of Sidekick can’t see your call history.':
     'Deze versie van Sidekick kan je belgeschiedenis niet zien.',

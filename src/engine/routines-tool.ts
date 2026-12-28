@@ -17,20 +17,18 @@ import { answerFromData, pickFromList, type Ask } from './data-answer';
 import { notices } from './notices';
 import { IPHONE } from './platform-text';
 import {
-  type ParseResult,
   type Routine,
   describeWhen,
   inReplyVoice,
   isSchedule,
   nextTime,
-  parseRoutine,
-  scheduleOf,
   type When,
 } from './routines-logic';
-import { reminderRequest } from '@/integrations/reminders-logic';
+import { readRoutine } from './routine-read';
 import { ASK_ROUTINE_STOP } from './clarify-logic';
-import { parseReminderRequest, readUntil, untilText } from '@/memory/followup-logic';
-import { parseRepeat } from '@/memory/repeat-logic';
+import { fullTime, readUntil, untilText } from '@/memory/followup-logic';
+import { t } from '@/i18n';
+import { daysShown, repeatShown } from './approval-logic';
 import {
   addRoutine,
   deleteRoutine,
@@ -71,31 +69,6 @@ function withoutWords(text: string, words: string): string {
 }
 
 /**
- * The schedule and action of a routine to set up, from the argument step's when and instruction,
- * else the request. A repeat rule the routine reader does not read ("on the 1st of every month")
- * is read as a reminder's is (repeat-logic.ts) and its first time by the reminder reader.
- */
-function readRoutine(when: string, instruction: string, question: string, now: Date): ParseResult {
-  const action = instruction.trim();
-  const byRepeat = (): ParseResult => {
-    const rep = parseRepeat(when);
-    if (!rep || !action) return null;
-    const r = parseReminderRequest(reminderRequest(action, when), now);
-    const sched = r?.repeat && r.dueAt != null ? scheduleOf(r.repeat, r.dueAt) : null;
-    return sched ? { ok: true, when: sched, action } : null;
-  };
-  // A monthly rule first: the routine reader has no monthly schedule, so it would read the rest
-  // of the words as something else.
-  const rule = parseRepeat(when)?.repeat;
-  if (rule && (rule === 'monthly' || rule.startsWith('monthly:'))) {
-    const p = byRepeat();
-    if (p) return p;
-  }
-  const words = `${when} ${instruction}`.trim();
-  return (words ? parseRoutine(words, now) : null) ?? parseRoutine(question, now) ?? byRepeat();
-}
-
-/**
  * An end the argument step left in when ("every morning at 7 until the end of March", until
  * empty): the when words the schedule reader did not use, which came back in the action ahead of
  * the instruction. Taken as the end only when they read as a time after the first run; else null
@@ -123,9 +96,33 @@ export function routineLine(r: Pick<Routine, 'when' | 'action' | 'paused'>, now 
 
 const count = (n: number) => (n === 1 ? '1 routine' : `${n} routines`);
 
+/** A schedule in the person's language, with the first day it runs in full; a trigger as described. */
+export function whenShown(w: When, now = new Date()): string {
+  if (w.type === 'once') return fullTime(w.at, false);
+  if (w.type !== 'daily' && w.type !== 'weekly' && w.type !== 'monthly')
+    return describeWhen(w, now);
+  const workdays = w.type === 'weekly' && [...w.days].sort().join() === '1,2,3,4,5';
+  const rule =
+    w.type === 'monthly'
+      ? `${repeatShown(`monthly:${w.day}`)}${w.day > 28 ? ` ${t('(or its last day)')}` : ''}`
+      : w.type === 'daily'
+        ? t('every day')
+        : workdays
+          ? repeatShown('weekdays')
+          : daysShown([...w.days].sort());
+  const first = nextTime({ when: w, lastRunAt: null, createdAt: now.getTime() }, now.getTime());
+  return [
+    rule,
+    first != null ? t('first {when}', { when: fullTime(first, false) }) : '',
+    w.until != null ? t('until {when}', { when: fullTime(w.until, true) }) : '',
+  ]
+    .filter(Boolean)
+    .join('; ');
+}
+
 /** The card before one is set up: the schedule and the action, as they will be saved. */
 export function setUpCard(when: When, action: string, now = new Date()): string {
-  return `Set up this routine? ${describeWhen(when, now)}: ${action}.`;
+  return `${t('Set up this routine?')} ${whenShown(when, now)}: ${action}.`;
 }
 
 /**

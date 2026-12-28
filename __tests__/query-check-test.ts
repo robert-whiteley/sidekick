@@ -271,8 +271,9 @@ describe('mayAsk', () => {
     expect(asked).toHaveLength(2);
   });
 
-  it('its prompts are read in ahead', () => {
-    for (const p of [QUERY_KIND_SYSTEM, QUERY_JOB_SYSTEM, QUERY_WHO_SYSTEM, QUERY_MEANT_SYSTEM])
+  it('its prompts are read in ahead, the rare ones aside', () => {
+    expect(CHECK_PROMPTS).not.toContain(QUERY_MEANT_SYSTEM);
+    for (const p of [QUERY_KIND_SYSTEM, QUERY_JOB_SYSTEM, QUERY_WHO_SYSTEM, OTHERS_NOTE_SYSTEM])
       expect(CHECK_PROMPTS).toContain(p);
   });
 });

@@ -106,6 +106,10 @@ export const imageHits = (hasTimeWindow: boolean) => (hasTimeWindow ? 200 : 3);
 
 /** Photos embedded per catch-up call: each takes ~1 s on an older phone, and a question waits. */
 export const PHOTO_EMBED_BATCH = 8;
+/** Notes given a vector in one native call, which nothing can cut short (~0.34 s each on a Pixel 5). */
+export const TEXT_EMBED_BATCH = 4;
+/** Notes, newest first, given theirs in front of a question's own search. */
+export const QUESTION_CATCH_UP = 4;
 
 /**
  * The known name (a place like "Leeds, GB" or a person like "Sam") the question is about, matched

@@ -76,9 +76,6 @@ test('the day the request names stands, and one nobody read is asked for', async
   // The day only the when has, within two days of now.
   const soon = await settle('Herinner me donderdagavond om tien over zeven aan de les', { what: 'de les', when: 'Thursday evening at 7:10' }, 'ten past seven in the evening', 'nl; 7; 10 after', 'Dutch; minutes'); // prettier-ignore
   expect(soon.when).toBe('Thursday 24 December 2026 at 7:10pm');
-  const w = { what: 'de vis', when: 'every Friday at 5:15 PM', repeat: 'weekly' };
-  const fri = await settle('Iedere vrijdag om tien voor vijf de vis voeren', w, 'ten to five in the afternoon', 'nl; 5; 10 before', 'Dutch; minutes'); // prettier-ignore
-  expect(fri.when).toBe('Friday at 4:50pm');
 });
 
 test('words of the start that nobody read are asked about', async () => {
@@ -100,12 +97,11 @@ test('a request with no clock time, or one in digits, is as it was', async () =>
   expect(await settledWhen('reminder', 'Erinnere mich um 8:30 an Brot', args, NOW, never)).toBe(args); // prettier-ignore
 });
 
-test('a weekly rule keeps its day', async () => {
-  const q = 'Elke zaterdag om kwart voor drie ’s middags de hond wassen';
-  const args = { what: 'de hond wassen', when: 'Saturday at 3:15 PM', repeat: 'weekly' };
-  const r = await settle(q, args, 'quarter to three in the afternoon', 'nl; 3; 15 before', 'Dutch; minutes'); // prettier-ignore
-  expect(r).toEqual({ ...args, when: 'Saturday at 2:45pm' });
-  expect(due(r)?.dueAt).toBe(at(26, 14, 45));
+test('a repeat is left to repeat-parts-logic.ts, and an hour nobody read is asked for', async () => {
+  const args = { what: 'de hond wassen', when: 'Saturday at 2:45pm', repeat: 'weekly' };
+  expect(await settledWhen('reminder', 'Elke zaterdag om kwart voor drie de hond wassen', args, NOW, async () => '')).toBe(args); // prettier-ignore
+  const lost = await settle('明日の夕方七時半に犬を散歩させて', { what: '犬を散歩させる', when: '23 December 2026' }, 'none'); // prettier-ignore
+  expect(lost.unsure).toBe('time');
 });
 
 test('the reply to the question goes with the day kept', async () => {

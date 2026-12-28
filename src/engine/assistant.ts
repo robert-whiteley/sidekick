@@ -17,7 +17,7 @@ import {
   withdrawApprovalSince,
   wouldAsk,
 } from '@/engine/approvals';
-import { draftFields } from './approval-logic';
+import { draftFields, riskOf } from './approval-logic';
 import {
   answerReadBack,
   autoSend,
@@ -151,7 +151,7 @@ import { forgottenNote } from '@/integrations/forget-logic';
 import { phoneLocked, UNLOCK_FIRST } from '@/integrations/phone-controls';
 import { withClipboard } from '@/integrations/extras';
 import { translatePrompt } from '@/integrations/translate';
-import { answerNotes, inQuestionLanguage, questionLineOf } from './answer-tail';
+import { answerNotes, inQuestionLanguage, questionLineOf, repliedLine } from './answer-tail';
 import { isLongInput, type ListKind, listHalves, listReminderTail, listByDay } from './long-input';
 import {
   asksAboutFollowups,
@@ -209,7 +209,11 @@ import {
   CLOSED_TOKENS,
   closedCard,
   closedPrompt,
+  closedReading,
+  CLOSED_GONE,
+  keepsNothing,
   parseClosed,
+  undoesClosed,
 } from './closed-card';
 import { pendingQuestions } from './pending-question';
 import type { ResultCard } from './cards';
@@ -219,6 +223,7 @@ import { fillTool, isContact, resolveTimeWithModel, runTool, type RouteOutcome }
 import { record } from './activity';
 import {
   aboutSight,
+  cardAnswer,
   CHECK_PROMPTS,
   decideRequest,
   languageRead,
@@ -229,6 +234,7 @@ import {
   sorterWaitMs,
   privateHome,
   seeksPrivateHome,
+  agreesTo,
   repliesTo,
   startPrompts,
   type Harm,
@@ -297,6 +303,8 @@ import { type FileAsk, forgetMadeFiles, hasAnswerToSave } from './save-as';
 import { NO_SCREEN, NO_WORDS, screenNow, screenWords, withScreenText } from './screen-read';
 import { screenServiceReady } from './screen-service';
 import {
+  cardReplyFits,
+  goneCardMayTake,
   decisionLabel,
   lockSafe,
   type Decision,
@@ -493,6 +501,8 @@ let lastExchange: { q: string; a: string } | undefined;
  * in the next request, ahead of any older picture memory may hold. Cleared by a new chat.
  */
 let lastUsedPicture = false;
+/** The latest exchange was answered from the live camera's view of that moment, not from before. */
+let lastFromView = false;
 /** What the last camera look was about ("the towel"): "show me the image of it" finds it again. */
 let lastLookThing = '';
 /**
@@ -532,6 +542,8 @@ function recordExchange(x: {
   /** A model-written answer: a turn of the chat. Else a tool's reply or result (a last action). */
   chat?: boolean | { promptChars: number; notes?: string; tokens?: number };
   photo?: string | null;
+  /** Answered from the live camera's view of that moment. */
+  view?: boolean;
   kind?: string;
   routine?: boolean;
   stopped?: boolean;
@@ -539,6 +551,7 @@ function recordExchange(x: {
   noReferent?: boolean;
 }): void {
   recordSeq++;
+  lastFromView = !!x.view;
   const keep = !x.offRecord && !x.routine && !x.stopped;
   if (x.chat) {
     lastExchange = { q: x.q, a: x.a };
@@ -615,7 +628,12 @@ const personNow = (): string[] | undefined =>
 function lastTurnForFollowUp(
   last: { q: string; a: string; at: number } | undefined,
 ): { q: string; a: string; at: number } | undefined {
-  return lastAction && (!last || lastAction.at >= last.at) ? lastAction : last;
+  const x = lastAction && (!last || lastAction.at >= last.at) ? lastAction : last;
+  // The app's own line under an answer is no part of it: with it, "make it shorter" was read as a
+  // request of its own (Pixel 5, 27 Dec).
+  return x?.a.endsWith(correction())
+    ? { ...x, a: x.a.slice(0, -correction().length).trimEnd() }
+    : x;
 }
 
 let chat: Conversation | null = null;
@@ -797,6 +815,7 @@ export function forgetConversation() {
   lastExchange = undefined;
   askedOfFile = null;
   lastUsedPicture = false;
+  lastFromView = false;
   lastLookThing = '';
   lastLookAsked = '';
   referents = [];
@@ -820,6 +839,7 @@ export function startNewChat(now = Date.now()) {
   forgetDeclinedChat();
   lastExchange = undefined;
   lastUsedPicture = false;
+  lastFromView = false;
   lastLookThing = '';
   lastLookAsked = '';
   referents = [];
@@ -994,7 +1014,13 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   // task is run again from its Tasks list instead (tasks.ts).
   beginRequest(
     question,
-    !photoNow && !opts?.routine && !opts?.attached && !opts?.callerSaves && !taskContext(),
+    !photoNow &&
+      !opts?.routine &&
+      !opts?.attached &&
+      !opts?.callerSaves &&
+      !opts?.agentStep &&
+      !opts?.inTask &&
+      !taskContext(),
   );
   // A one-off "Just this once" given for this question opens for this request only.
   beginOnlineOnce(opts?.asked ?? question);
@@ -1908,7 +1934,16 @@ async function answerRequest(
       if (said) [text, readBackId] = [said, draftId];
     }
     // A task never sends on a timer: its drafts wait for the user's tap, whatever the setting.
-    if (draftId && !readBackId && !again && !opts?.routine && !taskContext()) autoSend(draftId);
+    if (
+      draftId &&
+      !readBackId &&
+      !again &&
+      !opts?.routine &&
+      !opts?.agentStep &&
+      !opts?.inTask &&
+      !taskContext()
+    )
+      autoSend(draftId);
     if (!opts?.routine && !opts?.agentStep && !opts?.inTask) noteAction(question, text);
     onText(text);
     return {
@@ -1978,6 +2013,8 @@ async function answerRequest(
   // Rows a tool read for this question (what Sidekick did, the places around here): in this
   // answer's prompt only, and the model answers from them.
   let toolData = opts?.rows?.data ?? '';
+  /** A line worked out for this question that may not be what it asks (calendar-fit.ts). */
+  let worked = '';
   let toolWeb: WebSource[] = opts?.rows?.web ?? [];
   // The forecast is asked for as the ground of advice (decide.ts `advice`).
   let forAdvice = false;
@@ -2133,6 +2170,7 @@ async function answerRequest(
           lookWanted = { ...lookWanted, earlier: true };
         lastPhotoWanted = !!o.lastPhoto && !photoNow;
         toolData = o.data ?? '';
+        worked = o.worked ?? '';
         toolWeb = o.web ?? [];
         toolWithMemory = !!o.withMemory;
         toolOwn = !!o.own;
@@ -2542,6 +2580,8 @@ async function answerRequest(
   let careNeed: CareNeed | undefined;
   // The model said the request is a reply to the chat's last exchange.
   let continuesChat = false;
+  /** The answer this message replies to, for the answer's prompt (answer-tail.ts repliedLine). */
+  let repliedTo = '';
   // The sorter chose a plain answer (not memory, a tool or a lookup): the model may still ask
   // for a lookup when it is not sure of a fact (lookup-logic LOOKUP_HINT).
   let plainAnswer = false;
@@ -2621,6 +2661,7 @@ async function answerRequest(
     if (asked && !phoneLocked()) {
       const finished = await finishAsked(asked, question, {
         isReply: (previous) => repliesTo(question, previous),
+        agrees: (said) => agreesTo(said, question),
         fill: async (previous) => {
           const f = await fillTool(question, asked.tool, {
             previous,
@@ -2632,11 +2673,17 @@ async function answerRequest(
       }).catch(() => null);
       console.log(`[decide] ${finished ? 'answers' : 'no answer to'} what a tool asked`);
       if (finished) {
-        if (opts?.dryActions) return done(`[dry] ${asked.tool} ${JSON.stringify(finished.args)}`);
-        const outcome = await runTool(asked.tool, finished.args, finished.question, {
-          offRecord,
-          chatText: `${finished.question}\n${(personNow() ?? []).join('\n')}`,
-        }).catch(() => null);
+        if (opts?.dryActions)
+          return done(`[dry] ${finished.tool ?? asked.tool} ${JSON.stringify(finished.args)}`);
+        const outcome = await runTool(
+          finished.tool ?? asked.tool,
+          finished.args,
+          finished.question,
+          {
+            offRecord,
+            chatText: `${finished.question}\n${(personNow() ?? []).join('\n')}`,
+          },
+        ).catch(() => null);
         if (outcome?.kind === 'reply' && outcome.asks)
           askedBack.set(outcome.asks.tool, outcome.asks.args, finished.question, outcome.text);
         const r = outcome ? await routed(outcome) : null;
@@ -2752,6 +2799,10 @@ async function answerRequest(
           ...(opts?.routine
             ? {}
             : {
+                // eslint-disable-next-line @typescript-eslint/no-require-imports
+                reminders: await (require('./reminders-tool') as typeof import('./reminders-tool'))
+                  .openTitles()
+                  .catch(() => []),
                 facts: await savedFacts()
                   .then((f) => f.filter((x) => x.status === 'saved').map((x) => x.text))
                   .catch(() => []),
@@ -2763,7 +2814,7 @@ async function answerRequest(
                   question: card.question,
                   yes: card.yes,
                   no: card.no,
-                  ...('tapOnly' in card ? { tapOnly: true } : {}),
+                  ...('tapOnly' in card ? { tapOnly: true, gone: card.gone } : {}),
                 },
               }
             : {}),
@@ -2784,6 +2835,7 @@ async function answerRequest(
             seen: picturesStored,
             // The chat's last exchange was about a picture that is still kept.
             pictureChat: !opts?.routine && !opts?.part && !!chatPicture(offRecord),
+            viewChat: !opts?.routine && !opts?.part && lastFromView,
             ...(view ? { view } : {}),
             ...(captionsNote ? { captions: captionsNote } : {}),
           },
@@ -2898,6 +2950,27 @@ async function answerRequest(
       own = !!final.own;
       wasRead ||= !!final.looked;
     };
+    // Asked to see the picture the last answer was about: that very one, by the app itself.
+    const seenPicture =
+      'showPicture' in sorted && sorted.showPicture && !phoneLocked()
+        ? chatPicture(offRecord)
+        : null;
+    if (seenPicture) {
+      const final = await confirmNow(false);
+      if (final?.decision.kind === 'answer' && final.decision.care) take(final);
+      else {
+        draft.card?.end();
+        // The copy saved with the exchange, where there is one: the kept view goes sooner.
+        const saved = offRecord ? null : await latestPhoto().catch(() => null);
+        const path =
+          (saved && saved.at >= seenPicture.at && keptFile(saved.photoPath)) || seenPicture.path;
+        console.log('[view] the picture just talked about is shown');
+        return {
+          ...done(t('Here is the picture.')),
+          media: [{ momentAt: seenPicture.at, kind: 'photo', path }],
+        };
+      }
+    }
     // A card has just gone, and nothing else waits: whether this message is about it comes before
     // anything the sorter picked, so a change to it never goes on to a search (closed-card.ts).
     if (
@@ -2918,15 +2991,34 @@ async function answerRequest(
       })
         .then((x) => parseClosed(x.text))
         .catch(() => null);
+      const pick = decision.kind === 'do' ? decision.tool : null;
+      const bare = goneCardMayTake(question, new Date());
+      const reading = about
+        ? await closedReading(closed, {
+            pick,
+            read: !!approval?.gone && cardReplyFits(question) && bare,
+            bare,
+            refuses: () =>
+              cardAnswer(question, {
+                text: closed.text,
+                question: closed.call?.question,
+                yes: 'OK',
+                no: 'Cancel',
+              })
+                .then((x) => x === 'no')
+                .catch(() => false),
+          })
+        : 'own';
       console.log(
-        `[card] gone (${closed.how === 'done' ? 'done' : 'cancelled'}): the message is ${about ? 'about it' : 'its own'}`,
+        `[card] gone (${closed.how === 'done' ? 'done' : 'cancelled'}): the message is ${reading === 'own' ? 'its own' : 'about it'}`,
       );
       // The check left to here is read first: a person who may be at risk is answered as such,
       // whatever card came before.
-      const checked = about ? await confirmNow(false) : null;
+      const checked = reading === 'own' ? null : await confirmNow(false);
       const care = checked?.decision.kind === 'answer' && !!checked.decision.care;
       if (checked && care) take(checked);
-      if (about && !care) {
+      if (reading === 'refused' && !care) return done(CLOSED_GONE);
+      if (reading === 'change' && !care) {
         draft.card?.end();
         draft.card = null;
         if (opts?.dryActions) return done('[dry] closed card');
@@ -2950,15 +3042,25 @@ async function answerRequest(
           return finishPlan(plan);
         }
         const args = closed.call ? changedCall(closed.call, got) : null;
+        if (args && closed.call && undoesClosed(closed.call, args)) return done(CLOSED_GONE);
+        // Another thing to set, and nothing of the old card left in it: a request of its own.
+        const own =
+          !!args &&
+          !!closed.call &&
+          keepsNothing(closed.call, args) &&
+          !!pick &&
+          pick !== closed.call.tool &&
+          !!riskOf(pick).propose;
+        if (own && checked) take(checked);
         const outcome =
-          args && closed.call
+          args && closed.call && !own
             ? await runTool(closed.call.tool, args, `${closed.call.question}\n${question}`, {
                 offRecord,
                 chatText: `${closed.call.question}\n${closed.text}`,
               }).catch(() => null)
             : null;
         const r = outcome ? await routed(outcome) : null;
-        return r ?? done(CLOSED_ASK);
+        if (!own) return r ?? done(CLOSED_ASK);
       }
     }
     // Ready now: the line that said so gives way to the answer's own steps.
@@ -3298,6 +3400,11 @@ async function answerRequest(
             ...(draft.card ? { draftGroup: draft.card.group } : {}),
             ...(recentTurn ? { last: recentTurn } : {}),
             // Nothing earlier in the chat for a "there" or an "it" to mean: asked, never guessed.
+            // "Cancel that" said to an exchange that set nothing: never an alarm of the person's own.
+            pointsBack:
+              decision.kind === 'do' && !!decision.previous
+                ? { dealtWith: referents.some((r) => r.kind === fill.tool) }
+                : undefined,
             chatEmpty:
               !opts?.part && !opts?.agentStep && !opts?.inTask && !recentTurn && !recent && !people,
             // What "it" may mean in the chat's words: a thing to act on named nowhere is a guess.
@@ -3429,7 +3536,6 @@ async function answerRequest(
       lookupWanted = false;
       lookupOnPhone = true;
       newsWanted = false;
-      productWanted = false;
     }
     pickedAction =
       !!takenBack || (decision.kind === 'do' && toolByName(decision.tool)?.kind === 'action');
@@ -3460,6 +3566,7 @@ async function answerRequest(
     careNeed = decision.kind === 'do' ? undefined : decision.need;
     plainAnswer = (decision.kind === 'answer' && !decision.memory) || offlineFirst;
     continuesChat = follow;
+    repliedTo = follow && plainAnswer && !several ? (last?.a ?? '') : '';
   }
 
   // "Ask about this" on a setting: the question is about that setting, whatever words were typed
@@ -3772,6 +3879,11 @@ async function answerRequest(
             (liveFrame
               ? bundlePrompt({ mode: 'live', at: [], frames: 1, lines: [] }, Date.now())
               : '')) +
+    // The app puts the pictures it found under the answer: told, or the model said that it cannot show
+    // any (Pixel 5, 27 Dec).
+    (recall?.mode === 'recall' && recall.chat?.length
+      ? 'The app shows the picture to me under your answer.\n'
+      : '') +
     (other?.line ?? '') +
     // Not with the feed's last picture: its open questions ("what was in front of me?") got a "No."
     // in front of a right answer (recent-view-logic.ts viewLine).
@@ -3897,12 +4009,15 @@ async function answerRequest(
   });
   const show = onText;
   if (hold.on) onText = () => {};
+  // Not an answer from the owner's notes, the app's own facts or a file: they may name a medicine.
+  const fromModel =
+    !aboutApp && !toolData && !memoryWanted && !opts?.attachedFile && !opts?.fileShape;
   // Online lookup (when on) sends only the question text; the prompt itself stays on the phone.
   const looked = await askWithLookup(
     question,
     !!image,
     (webPart) =>
-      `${aboutPart}${toolData}${agenda}${person}${webPart}${filePart}${notes}${nothingKept}${seenText}${recallPart}${answerNotes(question, opts?.whole)}${careNoteAt(careKind, 'last', question, { need: careNeed, os: currentOs() })}${questionLine}`,
+      `${aboutPart}${toolData}${agenda}${person}${webPart}${filePart}${notes}${nothingKept}${seenText}${recallPart}${answerNotes(question, opts?.whole)}${careNoteAt(careKind, 'last', question, { need: careNeed, os: currentOs() })}${image || toolData || worked || aboutApp ? '' : repliedLine(repliedTo)}${worked}${questionLine}`,
     // With a photo the model may ask for closer looks at parts of it (closer-look.ts): each is
     // another turn of the same chat.
     async (prompt, t, o) =>
@@ -3930,7 +4045,13 @@ async function answerRequest(
     {
       force: lookupWanted,
       news: newsWanted,
-      product: productWanted,
+      // A question kept until back online is not sorted again: it may be about a product.
+      product: productWanted || !!opts?.forceLookup,
+      requeued: !!opts?.forceLookup,
+      careful: careKind === 'support' || careKind === 'unsafe',
+      medicine: opts?.harm === 'dose' && fromModel,
+      unread: opts?.harm === null && fromModel,
+      advice: careKind === 'advice' && (!careNeed || careNeed === 'dose') && fromModel,
       follows: continuesChat,
       // The sorter chose a lookup, answered on the phone with Online off (offlineFirst).
       sorted: lookupOnPhone,
@@ -4060,7 +4181,9 @@ async function answerRequest(
   }
   // Written in another language but answered in English: asked once more with the language named
   // (answer-tail.ts inQuestionLanguage). Not with a photo (its closer looks are their own turns).
-  if (text.trim() && !image && !answerStopped()) {
+  // Nor a product's answer: written from its sources or said by the app (product.ts), never again
+  // from what the model knows.
+  if (text.trim() && !image && !looked.product && !answerStopped()) {
     const lang = await inQuestionLanguage(
       languageSource(question, opts?.whole),
       text,
@@ -4181,7 +4304,7 @@ async function answerRequest(
     }
     const how = may ? offerOnline(opts?.asked ?? question) : null;
     if (how) {
-      text = `${LOOKUP_OFF_REPLY_CARD} ${how}`;
+      text = looked.product ? `${text}\n\n${how}` : `${LOOKUP_OFF_REPLY_CARD} ${how}`;
       onText(text);
     }
   }
@@ -4246,6 +4369,7 @@ async function answerRequest(
       ? true
       : { promptChars, notes: appNotes || undefined, tokens: stats.contextTokens },
     photo: image,
+    view: lookNow && !!image && recall?.mode !== 'recall' && liveNow(),
     kind: opts?.attachedFile
       ? `file ${opts.attachedFile.name}`
       : image

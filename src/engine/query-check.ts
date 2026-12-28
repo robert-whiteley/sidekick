@@ -62,6 +62,7 @@ export type QueryDeps = {
 
 // Each is loaded when first used: this file is asked by pure ones, and these need the phone.
 /* eslint-disable @typescript-eslint/no-require-imports */
+const RARE: readonly string[] = [KEPT_NOTE_SYSTEM, QUERY_MEANT_SYSTEM];
 const phone: QueryDeps = {
   ask: async (prompt, system, maxTokens) =>
     (
@@ -71,7 +72,8 @@ const phone: QueryDeps = {
         maxTokens,
         scratch: true,
         // Read in ahead, in the background after an install (decide.ts CHECK_PROMPTS).
-        diskSystem: true,
+        // The rare ones are read when asked: the room is for the others.
+        diskSystem: !RARE.includes(system),
       })
     ).text,
   nameIn: async (q) => (require('./decide') as typeof import('./decide')).nameIn(q),

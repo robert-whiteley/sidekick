@@ -299,10 +299,12 @@ export function lapseApproval(now = Date.now()): boolean {
 }
 
 /** The card the next message may be answering: the one waiting, or one that just lapsed. */
-export function approvalCard(now = Date.now()): ApprovalCard | null {
+export function approvalCard(now = Date.now()): (ApprovalCard & { gone: boolean }) | null {
   if (lapsed && now >= lapsed.until) lapsed = null;
   const c = shown ?? lapsed;
-  return c ? { text: c.text, question: c.question, yes: c.yes, no: c.no, at: c.at } : null;
+  return c
+    ? { text: c.text, question: c.question, yes: c.yes, no: c.no, at: c.at, gone: !shown }
+    : null;
 }
 
 /** Said when a "yes" in words answers an approval card: only a tap allows (module header). */
@@ -313,6 +315,15 @@ export const LAPSED_YES =
 export const LAPSED_NO = 'Cancelled. Nothing was done.';
 /** The request's reply when its card was cancelled, or lapsed when the person wrote again. */
 export const DENIED_TEXT = 'Okay, I didn’t do that.';
+/** The same when nobody answered the card. */
+export const NO_ANSWER_TEXT = 'No answer, so I didn’t do that.';
+/** The replies that say an action asked for was not carried out (a day's recap leaves them out). */
+export const NOT_DONE_TEXTS: readonly string[] = [
+  LAPSED_YES,
+  LAPSED_NO,
+  DENIED_TEXT,
+  NO_ANSWER_TEXT,
+];
 
 /**
  * The card pass's yes or no for an approval card (the waiting one, or one that just lapsed): no
@@ -480,7 +491,7 @@ export async function gateTool(
     });
   return {
     ok: false,
-    text: d === 'denied' ? DENIED_TEXT : 'No answer, so I didn’t do that.',
+    text: d === 'denied' ? DENIED_TEXT : NO_ANSWER_TEXT,
   };
 }
 

@@ -1,5 +1,6 @@
 /** Japanese. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
+  'Here is the picture.': 'この写真です。',
   'No alarm is set.': 'アラームは設定されていません。',
   'The download has stalled. Sidekick keeps trying.':
     'ダウンロードが止まっています。Sidekickは引き続き試します。',
@@ -1807,6 +1808,9 @@ const table: Record<string, string> = {
   'every week: {day}': '毎週：{day}',
   'first {when}': '初回 {when}',
   'Sends {when}': '送信日時: {when}',
+  'Set up this routine?': 'このルーティンを設定しますか？',
+  'until {when}': '{when}まで',
+  '(or its last day)': '（または月の最終日）',
   'no day or time, so I won’t remind you': '日時がないため、お知らせはしません',
   'This version of Sidekick can’t see your call history.':
     'このバージョンのSidekickは通話履歴を見ることができません。',

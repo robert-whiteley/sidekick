@@ -1,5 +1,6 @@
 /** French. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
+  'Here is the picture.': 'Voici l’image.',
   'No alarm is set.': 'Aucune alarme n’est réglée.',
   'The download has stalled. Sidekick keeps trying.':
     'Le téléchargement est bloqué. Sidekick continue d’essayer.',
@@ -1859,6 +1860,9 @@ const table: Record<string, string> = {
   'every week: {day}': 'chaque semaine : {day}',
   'first {when}': 'la première fois {when}',
   'Sends {when}': 'Envoi : {when}',
+  'Set up this routine?': 'Configurer cette routine ?',
+  'until {when}': 'jusqu’au {when}',
+  '(or its last day)': '(ou le dernier jour)',
   'no day or time, so I won’t remind you': 'ni jour ni heure, donc pas de rappel',
   'This version of Sidekick can’t see your call history.':
     'Cette version de Sidekick ne peut pas voir votre historique d’appels.',

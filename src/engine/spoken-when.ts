@@ -10,7 +10,14 @@
  * Tested in __tests__/spoken-when-test.ts.
  */
 import { namesSeveralDays, parseWhen, splitWhen } from '@/memory/followup-logic';
-import { dayOfMark, marksIn, namesMonth, namesWeeks, type Mark } from '@/memory/moment-words';
+import {
+  dayOfMark,
+  namesHour,
+  marksIn,
+  namesMonth,
+  namesWeeks,
+  type Mark,
+} from '@/memory/moment-words';
 import { parseRepeat } from '@/memory/repeat-logic';
 
 import {
@@ -155,12 +162,12 @@ export const settledHere = (args: Args): boolean => {
 
 /** [args] without the mark for what was open: the question is asked, the rest is kept. */
 export function settledArgs(args: Args): Args {
-  const { unsure: _unsure, ...rest } = args;
+  const { unsure: _unsure, once: _once, ...rest } = args;
   return rest;
 }
 
 const minutesOf = (at: number) => new Date(at).getHours() * 60 + new Date(at).getMinutes();
-const dayWords = (at: number) => {
+export const dayWords = (at: number) => {
   const d = new Date(at);
   return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 };
@@ -170,7 +177,7 @@ export const inFull = (at: number, allDay: boolean): string =>
   allDay ? dayWords(at) : `${dayWords(at)} ${clockWords(minutesOf(at))}`;
 
 /** A when's own words with no repeat in them, as the time reader has it. */
-const readWhen = (when: string, now: Date) => {
+export const readWhen = (when: string, now: Date) => {
   const rule = parseRepeat(when);
   return parseWhen(rule ? when.replace(rule.words, ' ') : when, now);
 };
@@ -180,7 +187,7 @@ const NO_DAY = /^(?:(?:at|by|around|to|past|half|quarter|this|in|the|tonight|tod
 
 type DayMark = Parameters<typeof dayOfMark>[0];
 /** A day [when] names: a day alone, or one beside a clock. */
-const dayIn = (when: string, own: ReturnType<typeof readWhen>): number | undefined =>
+export const dayIn = (when: string, own: ReturnType<typeof readWhen>): number | undefined =>
   own && (own.allDay || !NO_DAY.test(when.trim())) ? own.at : undefined;
 
 /**
@@ -189,11 +196,16 @@ const dayIn = (when: string, own: ReturnType<typeof readWhen>): number | undefin
  * Null: a week or a month beside it says which one ("viernes de la semana que viene"), and the
  * start written ([own]) is not on that weekday, or is only its next one: asked.
  */
-function dayNamed(question: string, own: number | undefined, now: Date): number | null | undefined {
+export function dayNamed(
+  question: string,
+  own: number | undefined,
+  now: Date,
+): number | null | undefined {
   const english = splitWhen(question).whenText;
   if (english && !namesSeveralDays(question, now)) return dayIn(english, readWhen(english, now));
   const marks = marksIn(question).filter((m) => m.kind === 'weekday' || m.kind === 'date' || (m.kind === 'relative' && !m.hours)); // prettier-ignore
   const at = marks.map((m) => dayOfMark(m as DayMark, now));
+  if (at.some(Number.isNaN)) return null;
   if (!at.length || new Set(at.map((d) => new Date(d).toDateString())).size > 1) return undefined;
   const beside = namesWeeks(question) || (namesMonth(question) && !marks.some((m) => m.kind === 'date')); // prettier-ignore
   if (!beside) return at[0];
@@ -254,6 +266,8 @@ export async function settledWhen(
   /** The start as the argument step first wrote it, before anything read it. */
   wrote = '',
 ): Promise<Args> {
+  // A repeat, and what is asked about already, is repeat-parts-logic.ts's.
+  if (args.repeat || args.unsure || args.once) return args;
   if (tool !== 'reminder' || question.length > 300 || /\p{Nd}/u.test(question)) return args;
   const when = String(args.when ?? '').trim();
   // A span from now ("in two hours") is no time on the clock.
@@ -277,6 +291,8 @@ export async function settledWhen(
     // A day in words nobody read ("segunda", "torsdag"), or a week or month beside it: asked,
     // or the reminder would have no date.
     if (day.unsure) return day;
+    // An hour's own word ("七時半") that nobody read: its time is asked for.
+    if (!english && (!own || own.allDay) && namesHour(question)) return open();
     if (day === args && !own && (when || wrote)) return { ...args, when: '', unsure: 'when' };
     if (day !== args || own) return wordsUnread(wrote || when, now) ? open() : day;
     return args;
@@ -361,4 +377,16 @@ export function timeAnswered(kept: Args, got: Args, now = new Date()): Args | nu
   const clock = clockWords(minutesOf(own.at));
   if (day || kept.repeat) return { ...kept, when: `${day} ${clock}`.trim() };
   return { ...kept, when: `${dayWords(own.at)} ${clock}` };
+}
+
+/** The reply to a question for the day ([got]), with the clock time already said kept; null: no day or time. */
+export function dayAnswered(kept: Args, got: Args, now = new Date()): Args | null {
+  const said = String(got.when ?? '').trim();
+  if (!said || typeof got.unsure === 'string') return null;
+  const read = readWhen(said, now);
+  const clock = String(kept.when ?? '').trim();
+  const when = read?.allDay && isSettledWhen(clock) ? `${dayWords(read.at)} ${clock}` : said;
+  const { when: _when, ...rest } = kept;
+  const had = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined && v !== null && v !== '')); // prettier-ignore
+  return { ...got, ...had, when };
 }

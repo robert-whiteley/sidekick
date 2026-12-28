@@ -9,11 +9,14 @@
  * view (docs/BENCH.md).
  *
  * So the sorter's pick stays, and one letter is asked of it here. Only a clear "present" of a
- * request that names no time is taken as now; anything else gets its arguments as before.
+ * request that names no time is taken as now; anything else gets its arguments as before. In a
+ * running chat the same: the reply pass calls most repeats and rewordings of a live question
+ * replies, and those wrote arguments again (32 to 54 s against about 25 s; Pixel 5, 27 Dec).
  * Pure; the call is decide.ts's. Tested in __tests__/look-now-test.ts, bench: bench/llm/looknow.ts.
  */
 import { LANGUAGES } from '@/i18n/language-logic';
 import { momentsIn, namesLengthOfTime, plainText } from '@/memory/moment-words';
+import { localeWords } from '@/memory/phone-words';
 import { parseTimeRange } from '@/memory/time-range';
 
 export const LOOK_NOW_TOKENS = 2;
@@ -57,31 +60,34 @@ export const LOOK_NOW_SYSTEM =
     .map(([q, x]) => `${nowCase(q)} ${x}`)
     .join('\n\n');
 
-export const lookNowPrompt = (question: string) =>
-  nowCase(question.length > 300 ? `${question.slice(0, 300)}…` : question);
+const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
+export const lookNowPrompt = (question: string) => nowCase(cut(question, 300));
+
+/**
+ * The same, for a reply to an exchange that was not about the live view: a few words that carry a
+ * question about the past on ("and the lorries?") say no time by themselves, and alone 6 of 13 were
+ * read as now. Beside the question they carry on, none was (looknow bench, 27 Dec).
+ */
+export const lookNowAfterPrompt = (question: string, before: string) =>
+  `Message: "${cut(question, 300)}" (said right after "${cut(before, 120)}")\nLetter:`;
 
 /** True only for a clear B: no letter, or another one, is filled as before. */
 export const parseLookNow = (reply: string): boolean => /^\W*B\b/.test(reply.normalize('NFKC'));
 
-/** Yesterday and the day before, as the platform says them in the app's languages. */
+/** Yesterday and the day before, as the phone says them in the app's languages. */
 let pastDays: RegExp[] | undefined;
 const pastDayWords = (): RegExp[] =>
-  (pastDays ??= LANGUAGES.flatMap(({ code }) => {
-    try {
-      const days = new Intl.RelativeTimeFormat(code, { numeric: 'auto' });
-      return [-1, -2]
-        .map((n) => plainText(days.format(n, 'day')))
-        .filter((w) => w && !/\d/.test(w))
-        .map((w) =>
-          // Japanese writes no space between words.
-          /[\p{L}]/u.test(w) && !/[\p{Script=Han}\p{Script=Hiragana}]/u.test(w)
-            ? new RegExp(`(^|[^\\p{L}])${w}($|[^\\p{L}])`, 'u')
-            : new RegExp(w, 'u'),
-        );
-    } catch {
-      return []; // no locale data on this phone: the other readers and the model remain
-    }
-  }));
+  (pastDays ??= LANGUAGES.flatMap(({ code }) =>
+    localeWords(code)
+      .past.day.map((w) => plainText(w))
+      .filter((w) => w && !/\d/.test(w))
+      .map((w) =>
+        // Japanese writes no space between words.
+        /[\p{L}]/u.test(w) && !/[\p{Script=Han}\p{Script=Hiragana}]/u.test(w)
+          ? new RegExp(`(^|[^\\p{L}])${w}($|[^\\p{L}])`, 'u')
+          : new RegExp(w, 'u'),
+      ),
+  ));
 
 /**
  * Whether [question] names a day, a clock time or a stretch of time, in any of the app's languages
