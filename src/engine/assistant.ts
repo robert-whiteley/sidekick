@@ -234,6 +234,7 @@ import {
   sorterWaitMs,
   privateHome,
   seeksPrivateHome,
+  agreesTo,
   repliesTo,
   startPrompts,
   type Harm,
@@ -500,6 +501,8 @@ let lastExchange: { q: string; a: string } | undefined;
  * in the next request, ahead of any older picture memory may hold. Cleared by a new chat.
  */
 let lastUsedPicture = false;
+/** The latest exchange was answered from the live camera's view of that moment, not from before. */
+let lastFromView = false;
 /** What the last camera look was about ("the towel"): "show me the image of it" finds it again. */
 let lastLookThing = '';
 /**
@@ -539,6 +542,8 @@ function recordExchange(x: {
   /** A model-written answer: a turn of the chat. Else a tool's reply or result (a last action). */
   chat?: boolean | { promptChars: number; notes?: string; tokens?: number };
   photo?: string | null;
+  /** Answered from the live camera's view of that moment. */
+  view?: boolean;
   kind?: string;
   routine?: boolean;
   stopped?: boolean;
@@ -546,6 +551,7 @@ function recordExchange(x: {
   noReferent?: boolean;
 }): void {
   recordSeq++;
+  lastFromView = !!x.view;
   const keep = !x.offRecord && !x.routine && !x.stopped;
   if (x.chat) {
     lastExchange = { q: x.q, a: x.a };
@@ -809,6 +815,7 @@ export function forgetConversation() {
   lastExchange = undefined;
   askedOfFile = null;
   lastUsedPicture = false;
+  lastFromView = false;
   lastLookThing = '';
   lastLookAsked = '';
   referents = [];
@@ -832,6 +839,7 @@ export function startNewChat(now = Date.now()) {
   forgetDeclinedChat();
   lastExchange = undefined;
   lastUsedPicture = false;
+  lastFromView = false;
   lastLookThing = '';
   lastLookAsked = '';
   referents = [];
@@ -2635,6 +2643,7 @@ async function answerRequest(
     if (asked && !phoneLocked()) {
       const finished = await finishAsked(asked, question, {
         isReply: (previous) => repliesTo(question, previous),
+        agrees: (said) => agreesTo(said, question),
         fill: async (previous) => {
           const f = await fillTool(question, asked.tool, {
             previous,
@@ -2646,11 +2655,17 @@ async function answerRequest(
       }).catch(() => null);
       console.log(`[decide] ${finished ? 'answers' : 'no answer to'} what a tool asked`);
       if (finished) {
-        if (opts?.dryActions) return done(`[dry] ${asked.tool} ${JSON.stringify(finished.args)}`);
-        const outcome = await runTool(asked.tool, finished.args, finished.question, {
-          offRecord,
-          chatText: `${finished.question}\n${(personNow() ?? []).join('\n')}`,
-        }).catch(() => null);
+        if (opts?.dryActions)
+          return done(`[dry] ${finished.tool ?? asked.tool} ${JSON.stringify(finished.args)}`);
+        const outcome = await runTool(
+          finished.tool ?? asked.tool,
+          finished.args,
+          finished.question,
+          {
+            offRecord,
+            chatText: `${finished.question}\n${(personNow() ?? []).join('\n')}`,
+          },
+        ).catch(() => null);
         if (outcome?.kind === 'reply' && outcome.asks)
           askedBack.set(outcome.asks.tool, outcome.asks.args, finished.question, outcome.text);
         const r = outcome ? await routed(outcome) : null;
@@ -2798,6 +2813,7 @@ async function answerRequest(
             seen: picturesStored,
             // The chat's last exchange was about a picture that is still kept.
             pictureChat: !opts?.routine && !opts?.part && !!chatPicture(offRecord),
+            viewChat: !opts?.routine && !opts?.part && lastFromView,
             ...(view ? { view } : {}),
             ...(captionsNote ? { captions: captionsNote } : {}),
           },
@@ -2912,6 +2928,27 @@ async function answerRequest(
       own = !!final.own;
       wasRead ||= !!final.looked;
     };
+    // Asked to see the picture the last answer was about: that very one, by the app itself.
+    const seenPicture =
+      'showPicture' in sorted && sorted.showPicture && !phoneLocked()
+        ? chatPicture(offRecord)
+        : null;
+    if (seenPicture) {
+      const final = await confirmNow(false);
+      if (final?.decision.kind === 'answer' && final.decision.care) take(final);
+      else {
+        draft.card?.end();
+        // The copy saved with the exchange, where there is one: the kept view goes sooner.
+        const saved = offRecord ? null : await latestPhoto().catch(() => null);
+        const path =
+          (saved && saved.at >= seenPicture.at && keptFile(saved.photoPath)) || seenPicture.path;
+        console.log('[view] the picture just talked about is shown');
+        return {
+          ...done(t('Here is the picture.')),
+          media: [{ momentAt: seenPicture.at, kind: 'photo', path }],
+        };
+      }
+    }
     // A card has just gone, and nothing else waits: whether this message is about it comes before
     // anything the sorter picked, so a change to it never goes on to a search (closed-card.ts).
     if (
@@ -3806,6 +3843,11 @@ async function answerRequest(
             (liveFrame
               ? bundlePrompt({ mode: 'live', at: [], frames: 1, lines: [] }, Date.now())
               : '')) +
+    // The app puts the pictures it found under the answer: told, or the model said that it cannot show
+    // any (Pixel 5, 27 Dec).
+    (recall?.mode === 'recall' && recall.chat?.length
+      ? 'The app shows the picture to me under your answer.\n'
+      : '') +
     (other?.line ?? '') +
     // Not with the feed's last picture: its open questions ("what was in front of me?") got a "No."
     // in front of a right answer (recent-view-logic.ts viewLine).
@@ -4280,6 +4322,7 @@ async function answerRequest(
       ? true
       : { promptChars, notes: appNotes || undefined, tokens: stats.contextTokens },
     photo: image,
+    view: lookNow && !!image && recall?.mode !== 'recall' && liveNow(),
     kind: opts?.attachedFile
       ? `file ${opts.attachedFile.name}`
       : image

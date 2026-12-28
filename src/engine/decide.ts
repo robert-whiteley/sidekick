@@ -32,7 +32,6 @@ import {
   forgetFactPrompt,
   parseForgetFact,
 } from './forget-fact-logic';
-import { STORAGE_PART_SYSTEM } from './storage-part-logic';
 import { isContextFull, tokensOf } from './conversation';
 import {
   type DockedGist,
@@ -130,6 +129,14 @@ import { WHO_OR_EVENT_SYSTEM, WHO_SYSTEM } from './who-did-logic';
 import { parseSteps, STEPS_SYSTEM, STEPS_TOKENS, stepsPrompt } from './steps-logic';
 import { isListInput, isLongInput } from './long-input';
 import {
+  parseShow,
+  SHOW_PICKS,
+  SHOW_SYSTEM,
+  SHOW_TOKENS,
+  showAfterPrompt,
+  showPrompt,
+} from './chat-photo-follow';
+import {
   KEPT_SIGHT_TOOLS,
   parseSight,
   SEEN_OWN_SYSTEM,
@@ -168,6 +175,7 @@ import { SPLIT_SYSTEM } from './multi-logic';
 import {
   LOOK_NOW_SYSTEM,
   LOOK_NOW_TOKENS,
+  lookNowAfterPrompt,
   lookNowPrompt,
   namesTime,
   parseLookNow,
@@ -242,9 +250,11 @@ import {
   verdictPrompt,
 } from './premise-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
+import { consentAgreed } from '@/memory/consent';
+import { SAID_DAY_SYSTEM } from './said-day';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { namesDayAhead } from '@/memory/moment-words';
-import { OWN_NAME_SYSTEM, PLACE_NAME_SYSTEM } from './location-logic';
+import { PLACE_NAME_SYSTEM } from './location-logic';
 import { TOOL_RISK } from './approval-logic';
 import { CLOSED_SYSTEM } from './closed-card';
 import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
@@ -275,6 +285,7 @@ import {
   straysOffline,
 } from './offline-logic';
 import { END_SYSTEM, ON_SYSTEM, STATE_SYSTEM, SWITCH_SYSTEM } from './phone-state-logic';
+import { STORAGE_PART_SYSTEM } from './storage-part-logic';
 import {
   ACCESS_SYSTEM,
   STOP_SYSTEM,
@@ -361,6 +372,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   CLOCK_CHECK_SYSTEM,
   // A reminder's, the same way.
   SPOKEN_TIME_SYSTEM,
+  SAID_DAY_SYSTEM,
   // The checks of a held answer (done-claim.ts), in front of it.
   DONE_CLAIM_SYSTEM,
   WHO_SYSTEM,
@@ -399,7 +411,6 @@ export const CHECK_PROMPTS: readonly string[] = [
   TRANSLATE_SYSTEM,
   FORECAST_SYSTEM,
   PLACE_NAME_SYSTEM,
-  OWN_NAME_SYSTEM,
   // On the way to the card of a clear or snooze, and of some settings (tools.ts).
   FROM_SYSTEM,
   ENGLISH_SYSTEM,
@@ -1205,6 +1216,8 @@ export type Decided = {
    * it was answered another way, and that answer must not say there are no pictures.
    */
   askedSeen?: boolean;
+  /** Asks to be shown the picture the last answer was about (chat-photo-follow.ts SHOW_SYSTEM). */
+  showPicture?: boolean;
   /**
    * With [defer]: the tool picked was not yet checked against the message (askedForPick). This
    * runs the decision again with that check, from the passes already asked (only the check and
@@ -1232,6 +1245,13 @@ export async function repliesTo(
 ): Promise<boolean> {
   return parseReply((await ask(replyPrompt(question, previous), REPLY_PASS)).text);
 }
+
+/** Whether [reply] is a yes to [asked], a yes-or-no question of the app's (asked-back.ts). */
+export const agreesTo = (asked: string, reply: string, ask: SideAsk = direct): Promise<boolean> =>
+  consentAgreed(asked, reply, async (prompt, system, maxTokens) => {
+    const r = await ask(prompt, { system, pass: 'reply', maxTokens, scratch: true });
+    return r.text;
+  });
 
 /**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"
@@ -3147,19 +3167,38 @@ export async function decideRequest(
     r.decision = { kind: 'answer', memory: true };
     r.reply = `${r.reply} > own: memory`;
   }
-  // The camera is on and a question of its own was sorted to `look`: about what is in front of it
-  // now, it needs none of that tool's arguments (look-now-logic.ts). A reply to the exchange before
-  // or one part of a request may mean what was said there: filled as before.
-  if (
-    cameraLive &&
-    r.decision.kind === 'do' &&
-    r.decision.tool === 'look' &&
-    !r.decision.args &&
-    !follow &&
+  // Right after an answer about a picture: to be shown that picture, or anything else. A question
+  // must not get the picture for an answer, so a second reading beside the one before has to agree.
+  const asksToBeShown = (prompt: string) =>
+    side(prompt, {
+      system: SHOW_SYSTEM,
+      pass: 'asked',
+      maxTokens: SHOW_TOKENS,
+      scratch: true,
+      diskSystem: true,
+    })
+      .then((x) => parseShow(x.text))
+      .catch(() => false);
+  const showPicture =
+    !!opts.device?.pictureChat &&
     !r.several &&
     !opts.part &&
-    !namesTime(question, new Date()) &&
-    (await side(lookNowPrompt(question), {
+    !opts.photo &&
+    !opts.file &&
+    ((r.decision.kind === 'do' && !r.decision.args && SHOW_PICKS.has(r.decision.tool)) ||
+      (follow && r.decision.kind === 'answer' && !r.decision.care && !r.decision.cannot)) &&
+    (await asksToBeShown(showPrompt(question))) &&
+    (!opts.previous || (await asksToBeShown(showAfterPrompt(question, opts.previous.q))));
+  if (showPicture) {
+    r.decision = { kind: 'do', tool: 'last_photo', args: {} };
+    r.reply = `${r.reply} > show it`;
+  }
+  // The camera is on and a question was sorted to `look`: about what is in front of it now, it needs
+  // none of that tool's arguments (look-now-logic.ts). One part of a request may mean what another
+  // said: filled as before. So may a reply, unless the exchange before was about the live view
+  // too: it is read once more beside that exchange, and both readings must say now.
+  const saysNow = (prompt: string) =>
+    side(prompt, {
       system: LOOK_NOW_SYSTEM,
       pass: 'asked',
       maxTokens: LOOK_NOW_TOKENS,
@@ -3167,7 +3206,20 @@ export async function decideRequest(
       diskSystem: true,
     })
       .then((x) => parseLookNow(x.text))
-      .catch(() => false))
+      .catch(() => false);
+  if (
+    cameraLive &&
+    r.decision.kind === 'do' &&
+    r.decision.tool === 'look' &&
+    !r.decision.args &&
+    !r.several &&
+    !opts.part &&
+    !namesTime(question, new Date()) &&
+    (await saysNow(lookNowPrompt(question))) &&
+    (!follow ||
+      !opts.previous ||
+      !!opts.device?.viewChat ||
+      (await saysNow(lookNowAfterPrompt(question, opts.previous.q))))
   ) {
     r.decision = { ...r.decision, tool: 'look_now' };
     r.reply = `${r.reply} > now`;
@@ -3187,6 +3239,7 @@ export async function decideRequest(
     ...(own && !r.several ? { own: true } : {}),
     ...(sight ? { sight } : {}),
     ...(askedSeen ? { askedSeen } : {}),
+    ...(showPicture ? { showPicture } : {}),
     ...(deferred && memo
       ? {
           confirm: (dropped?: () => boolean) =>

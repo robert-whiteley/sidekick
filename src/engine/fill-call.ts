@@ -63,6 +63,7 @@ import {
   type ScopeNote,
   settledNotifications,
 } from './notification-scope-logic';
+import { settledAlarmDay, settledDay } from './said-day';
 import {
   asksEvents,
   FREE_SYSTEM,
@@ -513,7 +514,11 @@ async function filledCall(
               ask,
             ),
           }
-        : checked;
+        : checked.ok && tool === 'event'
+          ? // A repeat of an event the request may not ask for (emulator, 23 Dec: "el sábado" was
+            // put in the calendar every week).
+            { ...checked, args: await withAskedRepeat(checked.args, question, ask) }
+          : checked;
     // A time or day copied from the prompt's clock, never said: asked again with the reason.
     // An alarm's hour and minute are read as the time they make (clock-half-logic.ts).
     const copied = v.ok
@@ -823,6 +828,14 @@ async function filledCall(
     (!r.error || r.error === WHEN_ERROR)
   ) {
     const args = await settledWhen(tool, question, r.args, now, ask, wroteWhen);
+    if (args !== r.args) r = { reply: r.reply, args };
+  }
+  // The day of a reminder, an event or an alarm is read twice, or asked about (said-day.ts).
+  if (r.args && !r.none && !r.asksCan && (!r.error || r.error === WHEN_ERROR)) {
+    const args =
+      tool === 'alarm'
+        ? await settledAlarmDay(question, r.args, now, ask)
+        : await settledDay(tool, question, r.args, now, ask);
     if (args !== r.args) r = { reply: r.reply, args };
   }
   if (
