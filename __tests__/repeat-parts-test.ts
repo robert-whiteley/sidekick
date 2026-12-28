@@ -103,11 +103,15 @@ describe('an alarm with no repeat said', () => {
   });
 });
 
-test('a reminder with its start left out is asked when, not kept with none', async () => {
-  const ask = async (_p: string, s: string) => (s === REPEAT_PARTS_SYSTEM ? '0; 0; 0' : s === HABIT_SYSTEM ? 'once' : 'none'); // prettier-ignore
+test('a reminder with no start that can be read is asked when, not kept with none', async () => {
   const q = 'Herinner me over 3 uur aan de was';
-  for (const o of [{}, { reply: true }])
-    expect(await settledRepeat('reminder', q, { what: 'de was' }, NOW, ask, o)).toMatchObject({ unsure: 'when' }); // prettier-ignore
+  for (const line of ['0; 0; 0', 'hourly; 0; 0'])
+    for (const when of [undefined, 'over 3 uur'])
+      for (const o of [{}, { reply: true }]) {
+        const ask = async (_p: string, s: string) => (s === REPEAT_PARTS_SYSTEM ? line : s === HABIT_SYSTEM ? 'once' : 'none'); // prettier-ignore
+        const args = { what: 'de was', ...(when ? { when } : {}) };
+        expect((await settledRepeat('reminder', q, args, NOW, ask, o)).unsure).toBe('when');
+      }
 });
 
 describe('a wrong day or time is never set', () => {

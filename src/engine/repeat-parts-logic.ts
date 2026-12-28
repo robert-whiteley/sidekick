@@ -526,7 +526,7 @@ export async function settledRepeat(
     // ("every two weeks", "daily", "clock" for a bare "halb sieben", 28 Dec): the same two looks.
     if (unseen && parts?.often !== 'once') {
       if ((await spacing()) === 'every' || (await habit()) !== 'once') return unsure('repeat');
-      parts = { part: null, clock: true, ...parts, often: 'once', days: [], date: null };
+      parts = { part: null, clock: true, ...(parts ?? { none: true }), often: 'once', days: [], date: null }; // prettier-ignore
     }
     if (!parts) return unsure('repeat');
     // One day named and no word for each one: the parts pass and the English both write a rule for
@@ -544,9 +544,15 @@ export async function settledRepeat(
       // No rhythm found is less than once said: a second look must read it as once too.
       if (parts.none && (await habit()) !== 'once' && (await spacing()) !== 'once')
         return unsure('repeat');
-      // A reminder filled with no start although the request may name one ("over 2 uur"): asked
-      // when. No rhythm found is no answer "just once" either.
-      if (parts.none && tool === 'reminder' && !str('when') && mayNameTime(question))
+      // A reminder with no start that can be read, although the request may name one ("over 2
+      // uur"): asked when. No rhythm found is no answer "just once" either.
+      if (
+        parts.none &&
+        tool === 'reminder' &&
+        !parseWhen(str('when'), now) &&
+        mayNameTime(question)
+      )
+        // prettier-ignore
         return { ...args, when: '', unsure: 'when' };
       // The argument step wrote a repeat that the check then took out: a third reading settles it.
       if (o.repeatDropped && (await spacing()) !== 'once') return unsure('repeat');
