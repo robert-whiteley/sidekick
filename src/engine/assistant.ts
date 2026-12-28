@@ -20,6 +20,7 @@ import {
 import { draftFields } from './approval-logic';
 import {
   answerReadBack,
+  namesDraft,
   autoSend,
   beginReadBack,
   closedDraftPlan,
@@ -28,6 +29,7 @@ import {
   holdWaitingDraft,
   planLens,
 } from '@/engine/actions';
+import { asksBack, forgetOffers, lastOffer, noteOffer } from './offered';
 import { readBackOn } from './hands-free';
 import { readBackText } from './readback-logic';
 import { forgetSaid, trackAnswer } from './quick-commands';
@@ -839,6 +841,8 @@ function forgetChatLeftovers() {
   pendingQuestions.clear();
   askedBack.clear();
   closedCard.clear();
+  // Its drafts, and a message read aloud in it, are no longer what a yes or "reply" means.
+  forgetOffers();
   // The old chat's cards and lines (an Allow card, "Deleted 1 reminder", Listen notes) and the
   // request waiting on a card go with it; the app's own notices stay (notices.ts `app`).
   forgetChatCards();
@@ -1033,6 +1037,7 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   beginOnlineOnce(opts?.asked ?? question);
   // What the user allows for this request ends with it; a photo sent with it is theirs to share.
   beginApprovalRequest([photoNow], opts?.routine ? null : question);
+  const offers = lastOffer();
   const seq = recordSeq;
   // Declined, nothing leaves the phone for it from then on, on any path (outward-gate.ts).
   const gate = beginGate(question, !opts?.routine);
@@ -1080,6 +1085,8 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
         fileGist: undefined,
       });
     else if (r.notTool) askedOfFile = { q: question, seq: recordSeq };
+    // A reply that asks something back is now what a yes is for, not an older draft or card.
+    if (!opts?.dryActions && lastOffer() === offers && asksBack(r.text)) noteOffer();
     return keptResult(
       await keepToolReply(gate.barred || gate.risk ? withNoWayOut(r) : r, question, opts),
       question,
@@ -2711,7 +2718,6 @@ async function answerRequest(
     // The draft waiting in the chat, as it is read back: the sorter is told one waits, and the
     // message is read against these words after the sorter's pick (decide.ts situationOf).
     const openDraft = drafts.latestOpen();
-    const draftOpen = !!openDraft;
     // A confirmation card waiting for the user's OK ("Delete 1 reminder…?"): the sorter reads its
     // words with the `card` tool, so "yes" or "no, keep it" answers it. Not for a routine's text,
     // nor a part of a longer request (the card the part before it made is not its reply).
@@ -2722,6 +2728,13 @@ async function answerRequest(
     const approval = opts?.routine || opts?.part || waiting ? null : approvalCard();
     // An approval card is tap-only: a yes in words never allows it (decide-logic.ts tapYesFits).
     const card = waiting ?? (approval ? { ...approval, tapOnly: true } : null);
+    // A card shown after the draft takes the yes: the sorter is then not told a draft waits,
+    // unless the message names it.
+    const toldDraft =
+      openDraft && (!card || drafts.inFront() || namesDraft(openDraft, question))
+        ? openDraft
+        : undefined;
+    const draftOpen = !!toldDraft;
     const chatNow = conversation();
     const last = lastTurnForFollowUp(chatNow.state.turns.at(-1));
     const recent = opts?.routine || opts?.part ? '' : referentsLine(referents, Date.now());
@@ -2809,7 +2822,7 @@ async function answerRequest(
           // goes to its argument step (recentTurn below).
           previous: offeredPrevious,
           draftOpen,
-          ...(openDraft ? { draft: readBackText(openDraft) } : {}),
+          ...(toldDraft ? { draft: readBackText(toldDraft) } : {}),
           recent: recentSorted,
           // The facts the owner told Sidekick to keep: a request that shares the words of one is
           // asked whether it tells Sidekick to forget it (decide.ts, forget-fact-logic.ts). Not

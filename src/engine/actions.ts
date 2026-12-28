@@ -126,6 +126,7 @@ import { getSettings } from './settings';
 import { parseTime } from './place-logic';
 import { noteDraft, record } from './activity';
 import { errorLabel } from './log';
+import { chatNo, draftPlace, lastOffer, offerDraft } from './offered';
 
 export type { Draft, PlannedAction } from '@/integrations/types';
 
@@ -143,11 +144,33 @@ class Drafts {
   get(id: string): Draft | undefined {
     return this.items.find((d) => d.id === id);
   }
-  /** The newest draft still waiting for Send ("send it" acts on this one); a held one needs its tap. */
+  /**
+   * This chat's drafts still waiting for Send, newest offered last (offered.ts). One from before
+   * New chat or a restart has its card's buttons only; a held one needs its tap.
+   */
+  private openHere(): Draft[] {
+    return this.items
+      .filter((d) => d.status === 'draft' && !d.held && draftPlace(d.id) !== undefined)
+      .sort((a, b) => draftPlace(a.id)! - draftPlace(b.id)!);
+  }
   latestOpen(): Draft | undefined {
-    return [...this.items].reverse().find((d) => d.status === 'draft' && !d.held);
+    return this.openHere().at(-1);
+  }
+  /** The draft a bare yes means: the thing just offered, with no card or question after it. */
+  inFront(): Draft | undefined {
+    const d = this.latestOpen();
+    return d && draftPlace(d.id) === lastOffer() ? d : undefined;
+  }
+  /** The draft a send or cancel in [said] is for: one it names, else the one just offered. */
+  meantBy(said: string): Draft | undefined {
+    return (
+      this.openHere()
+        .filter((d) => namesDraft(d, said))
+        .at(-1) ?? this.inFront()
+    );
   }
   put(d: Draft) {
+    if (!this.get(d.id) && d.status === 'draft' && !d.held) offerDraft(d.id);
     this.items = [...this.items.filter((x) => x.id !== d.id), d];
     this.emit();
     keptDraftChanged(d.id, d);
@@ -197,6 +220,37 @@ class Drafts {
 }
 
 export const drafts = new Drafts();
+
+/** Scripts written with no spaces between words: a name is found inside the run of them. */
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
+const wordsOf = (s: string) =>
+  s
+    .normalize('NFKC')
+    .toLocaleLowerCase()
+    .split(/[^\p{L}\p{M}\p{N}]+/u)
+    .filter(Boolean);
+
+/** Whether [said] names [d]: its person, address or number, or its whole title or subject. */
+export function namesDraft(d: Draft, said: string): boolean {
+  const words = wordsOf(said);
+  const all = ` ${words.join(' ')} `;
+  const has = (phrase: string) =>
+    !!phrase && (all.includes(` ${phrase} `) || (UNSPACED.test(phrase) && all.includes(phrase)));
+  const f = d.fields as { name?: string; to?: string; subject?: string; title?: string };
+  const person = wordsOf(f.name ?? '').filter((w) => w.length > 1 || UNSPACED.test(w));
+  return (
+    person.some(has) || [f.to, f.subject, f.title].some((x) => has(wordsOf(x ?? '').join(' ')))
+  );
+}
+
+/** What is said when a send or cancel finds no draft it is for. */
+export const NO_DRAFT_HERE = 'There is no draft waiting in this chat, so nothing was sent.';
+const notMeant = (d: Draft) =>
+  `Nothing was sent or cancelled. “${d.title}” is still waiting: name it, or tap its button.`;
+const noTarget = () => {
+  const d = drafts.latestOpen();
+  return { kind: 'reply' as const, text: d ? notMeant(d) : NO_DRAFT_HERE, done: false };
+};
 
 /** The card just gone, for the next message (closed-card.ts). */
 function noteClosed(d: Draft, how: 'cancelled' | 'done') {
@@ -384,8 +438,8 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
   const t = now.getTime();
   switch (intent.type) {
     case 'sendIt': {
-      const d = drafts.latestOpen();
-      if (!d) return null;
+      const d = intent.id ? drafts.get(intent.id) : drafts.inFront();
+      if (!d) return noTarget();
       const done = await runAction(d.id);
       return {
         kind: 'reply',
@@ -393,8 +447,8 @@ async function fromIntent(intent: Intent, now: Date): Promise<PlannedAction | nu
       };
     }
     case 'cancelIt': {
-      const d = drafts.latestOpen();
-      if (!d) return null;
+      const d = intent.id ? drafts.get(intent.id) : drafts.inFront();
+      if (!d) return noTarget();
       drafts.cancel(d.id);
       return { kind: 'reply', text: 'Cancelled.' };
     }
@@ -1132,13 +1186,13 @@ export function scheduleDraft(plan: PlannedAction | null, at: number): PlannedAc
 
 // --- Read back before sending ---
 
-let lastRead: MessageThread | null = null;
+let lastRead: (MessageThread & { chat: number }) | null = null;
 /** The message last read aloud (engine/hands-free.ts): a bare "reply …" answers it. */
 export function noteThreadRead(t: MessageThread | null) {
-  lastRead = t;
+  lastRead = t && { ...t, chat: chatNo() };
 }
 function lastReadThread(now: number): MessageThread | null {
-  return lastRead && now - lastRead.at < 5 * 60_000 ? lastRead : null;
+  return lastRead && lastRead.chat === chatNo() && now - lastRead.at < 5 * 60_000 ? lastRead : null;
 }
 
 /** The draft just read aloud, waiting for "yes" / "no" / a change. */
@@ -1148,6 +1202,8 @@ let readBackFallback: ReturnType<typeof setTimeout> | null = null;
 /** The draft being read back, if any (the chat opens the mic for the answer). */
 export function awaitingReadBack(now = Date.now()): string | null {
   if (!awaiting || now > awaiting.until) return null;
+  // Not once a card or a question came after it, or the chat it was read in is left.
+  if (draftPlace(awaiting.id) !== lastOffer()) return null;
   return drafts.get(awaiting.id)?.status === 'draft' ? awaiting.id : null;
 }
 
@@ -1161,6 +1217,7 @@ export function beginReadBack(id: string, now = Date.now()): string | null {
   // Photos can't be checked by ear: no read-back for a draft with files.
   if (hasFiles(d)) return null;
   holdDraft(id);
+  offerDraft(id);
   const text = readBackText(d);
   awaiting = { id, until: now + READ_BACK_TTL_MS, text };
   if (readBackFallback) clearTimeout(readBackFallback);
@@ -1352,6 +1409,7 @@ export async function changeOpenDraft(
   const wrong = await changeDraft(d.id, c, now);
   if (wrong === ALREADY_SO && send) return null;
   if (wrong) return { kind: 'reply', text: wrong };
+  offerDraft(d.id);
   const next = drafts.get(d.id)!;
   return { kind: 'reply', text: `Changed. ${readBackText(next)}` };
 }

@@ -212,8 +212,8 @@ describe('a confirmation card answered in words (the card tool)', () => {
       no: 'Cancel',
       at: 1000,
     });
-    // Nor a card left tap-only (opening a door, smart-home.ts), nor a permission card (the tap
-    // asks the phone, not the user's OK).
+    // A card left tap-only (opening a door, smart-home.ts) or a permission card shown after it takes
+    // the yes: the words no longer reach the older card, which keeps its own buttons.
     continueAfter({
       key: 'smart-home',
       text: 'Unlock Front door?',
@@ -222,6 +222,8 @@ describe('a confirmation card answered in words (the card tool)', () => {
       noRerun: true,
       run: async () => true,
     });
+    expect(waitingCard(2000)).toBeNull();
+    confirm(async () => true);
     expect(waitingCard(2000)?.text).toBe(words);
     continueAfter({
       key: 'access:calendar',
@@ -229,7 +231,7 @@ describe('a confirmation card answered in words (the card tool)', () => {
       label: 'Allow',
       run: async () => true,
     });
-    expect(waitingCard(2000)?.text).toBe(words);
+    expect(waitingCard(2000)).toBeNull();
   });
 
   it('the card a request left waiting is the one asked since it began (said aloud, AskScreen)', () => {

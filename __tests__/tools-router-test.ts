@@ -38,6 +38,7 @@ const mockTold = jest.fn(async (_said: string): Promise<string | null> => 'send'
 jest.mock('@/engine/actions', () => ({
   saidOfDraft: (said: string) => mockTold(said),
   LEFT_WAITING: 'left waiting',
+  drafts: { meantBy: () => undefined },
   planIntent: jest.fn(),
   contactNumber: jest.fn(async (n: string) => ({
     kind: 'reply',

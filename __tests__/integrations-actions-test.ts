@@ -1,4 +1,4 @@
-import { drafts, flushOutbox, planIntent, runAction } from '../src/engine/actions';
+import { drafts, flushOutbox, NO_DRAFT_HERE, planIntent, runAction } from '../src/engine/actions';
 import { setIntegrationsNative } from '../src/integrations/native';
 import { setPrefsStore, setSwitch } from '../src/integrations/prefs';
 import { Platform } from 'react-native';
@@ -109,7 +109,7 @@ it('"send it" runs the newest open draft; cancel cancels', async () => {
   });
   expect(drafts.all().at(-1)?.status).toBe('cancelled');
   expect(native.openMessage).not.toHaveBeenCalled();
-  expect(await planIntent({ type: 'sendIt' }, now)).toBeNull();
+  expect(await planIntent({ type: 'sendIt' }, now)).toMatchObject({ text: NO_DRAFT_HERE });
 });
 
 it('replies through the notification', async () => {
