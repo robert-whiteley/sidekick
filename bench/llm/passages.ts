@@ -143,7 +143,8 @@ test(
         stillWaiting(current) ? [] : searchWeb(query, opts, web.getters()),
       read: async (url) => {
         if (stillWaiting(current)) return null;
-        const { value: json, ms } = await web.timed(() => web.getters().json(url));
+        const json = await web.getters().json(url);
+        const { ms } = await web.get(url);
         reads.push(`${ms}${json ? '' : ' failed'}`);
         pagesRead += `\n${JSON.stringify(json)}`;
         return json;
