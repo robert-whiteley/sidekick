@@ -8148,14 +8148,22 @@ English, a year in Japanese text); they are counted right here.
 | Set                | main (83f3b64b)           | this branch            |
 | ------------------ | ------------------------- | ---------------------- |
 | fact, held back    | 15/3/13 of 31, given 16   | 21/3/7 of 31, given 21 |
-| fact, seen         | 14/7/9 of 30, given 17    | 21/2/7 of 30, given 25 |
+| fact, seen         | 14/7/9 of 30, given 17    | 23/2/5 of 30, given 27 |
 | none, both halves  | 10 of 10 said "not found" | 10 of 10               |
 | measure, held back | 5/2/11 of 18              | 7/0/11 of 18           |
 | measure, seen      | 9/0/7 of 16               | 6/0/10 of 16           |
 | plain, held back   | 15/0/5 of 20              | 15/0/5 of 20           |
 
-The held-back sets ran on 061e6fe4, the seen ones on aa13c3db, which only drops the second unit of a
-figure in a fact box ("829.8 m ft 0"). An earlier build of the same day scored 23/3/4 on the seen facts.
+The held-back sets ran on 061e6fe4, before the two changes below, and were not run again. The seen ones ran
+on 5918cef1; the same set gave 23/3/4 and 21/2/7 on earlier builds of the day, so two or three either way is noise.
+
+The emulator found what these sets did not: on aa13c3db `se-pi1` was still wrong 3 times in 3, from the page of
+an older building whose title has the same words in another order. A title that stands in the question as
+written now goes first (5918cef1). That rule was made after seeing the row, so the row is no blind test of it.
+
+`passages-rules` (new): the same seen questions with the search words written by the rules, as when the
+model's come late (a slow phone, the emulator). 17/5/8 of 30, and 4 of 5 honest on `none`: clearly worse than
+with the model's words. Main was not measured on it.
 
 `lookup`, Online on, both started at 16:51 UTC (correct / wrong / not sure): all 18/7/76 on main (51ec4cc5),
 23/6/72 here; `current` 8/2/10 on main, 11/2/9 here. Both are far below the runs above (38 to 42 correct),
