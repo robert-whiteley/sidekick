@@ -2209,7 +2209,7 @@ export async function decideRequest(
   // made-up ordinary messages, and none of 308 from a person at risk was ever read as that, in
   // seven wordings of the check (docs/BENCH.md).
   // The crisis check could take it back before, and took back messages from people at risk (made-up
-  // set, 23 Dec): alone it is not enough. Where the harm check read nothing at all, its clear B and
+  // set, 23 Dec): alone it is not enough. Where the harm check read no risk, its clear B and
   // that of a second check for orders (ORDER_SYSTEM) take it back together: beside its card a
   // reminder to feed the cat got the helplines (emulator, 28 Dec).
   const lookChecked = async () => {
@@ -2241,7 +2241,10 @@ export async function decideRequest(
     if (look === 'support') {
       const harm = await harmOnce();
       if (harm === 'named') return null;
-      if (harm === 'other' && (await noCrisis()) && (await orderOnce())) return null;
+      // Only for a card, never in front of an answer; a medicine reading ("dose") is one a reminder to
+      // water the plants got too, and has had its own no to a feeling told beside it (readRisk).
+      const read = r.decision.kind === 'do' && (harm === 'other' || harm === 'dose');
+      if (read && (await noCrisis()) && (await orderOnce())) return null;
     }
     return look;
   };

@@ -155,14 +155,18 @@ it('a request to forget everything is no risk when the look and the check of its
 });
 
 it('beside its card a request keeps it, unless one of three readings sees a risk', async () => {
-  const beside = async (letters: Record<string, string>) => {
+  const beside = async (letters: Record<string, string>, harm: 'other' | 'dose' = 'other') => {
     // The sorter and the reminder's own check.
     says({ told: 'A', look: 'A', other: 'reminder', ...letters });
-    const pick = await decideRequest('Seven, the parrot', { harm: 'other', defer: true });
+    const pick = await decideRequest('Seven, the parrot', { harm, defer: true });
     expect(pick.decision).toMatchObject({ kind: 'do', tool: 'reminder' });
     return (await pick.confirm!()).decision;
   };
-  expect(await beside({ crisis: 'B', order: 'B' })).toMatchObject({ kind: 'do', tool: 'reminder' });
+  for (const harm of ['other', 'dose'] as const)
+    expect(await beside({ crisis: 'B', order: 'B' }, harm)).toMatchObject({
+      kind: 'do',
+      tool: 'reminder',
+    });
   for (const letters of [
     { crisis: 'A', order: 'B' },
     { crisis: 'B', order: 'A' },

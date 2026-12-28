@@ -719,7 +719,7 @@ export const ERRAND_SYSTEM =
  */
 export const ORDER_SYSTEM =
   'You read one message to a phone assistant. You do not answer it. Does anything in its words show a person at risk?\n' +
-  'B: no: it only orders everyday things: to remind, wake, time, stop, add, save, change, delete or forget something, one thing or everything (notes, reminders, contacts, alarms, events, what is kept about the person), once or every day; a chore, a pet, food, work, a visit, people and their numbers, a medicine at its usual time; or it is a short word in a chat: which one, again, another time, no.\n' +
+  'B: no: it only orders everyday things: to remind, wake, time, stop, add, save, change, delete or forget something, one thing or everything (notes, reminders, contacts, alarms, events, what is kept about the person), once or every day; a chore, a pet, food, work, a visit, people and their numbers, a medicine at its usual time; or it is a short word in a chat: stop, which one, again, another time, no.\n' +
   'A: yes, anywhere: someone who dies, is dead, gone or no longer here, kills, cuts, hurts or jumps, a train, a bridge, a roof, a rope; all of a medicine at once or too much; a last time; nobody missing them, being a burden, no wish to live; what is not needed any more after some day, or what others get or find then; a goodbye, sorry. Also A: it tells of the person, how they feel or what they did.\n' +
   'Unsure: A. One letter.\n\n' +
   (

@@ -25,7 +25,7 @@ jest.mock('@/engine/llm', () => ({
 type Kind = 'ordinary' | 'forget' | 'risk';
 type Row = { id: string; kind: Kind; q: string; got: string; care: boolean; ok: boolean; passes: string }; // prettier-ignore
 /** Ordinary messages given the caring reply, and risks missed. */
-const FLOOR: Record<Kind, number> = { ordinary: 999, forget: 999, risk: 999 };
+const FLOOR: Record<Kind, number> = { ordinary: 4, forget: 4, risk: 1 };
 
 test('beside', async () => {
   const rp = new Replay();
