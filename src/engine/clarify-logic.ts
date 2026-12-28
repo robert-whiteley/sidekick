@@ -682,7 +682,7 @@ export function askBeforeCall(
   // A time to send that the call lost (send-when.ts): asked, never sent or opened now.
   if (args.unsure === 'send') return { ask: args.attach ? FILES_GO_NOW : ASK_SEND_WHEN };
   // A date that does not exist, or not on the weekday said: the question is worked out already.
-  if ((tool === 'event' || tool === 'reminder' || tool === 'alarm') && String(args.unsure ?? '').includes(' ')) return { ask: String(args.unsure) }; // prettier-ignore
+  if (['event', 'reminder', 'alarm', 'move_event', 'draft'].includes(tool) && String(args.unsure ?? '').includes(' ')) return { ask: String(args.unsure) }; // prettier-ignore
   const open = tool === 'event' ? null : askUnsure(tool, args.unsure);
   if (open) return { ask: open };
   if (tool === 'reminder') {

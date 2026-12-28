@@ -17,7 +17,7 @@ import {
   withdrawApprovalSince,
   wouldAsk,
 } from '@/engine/approvals';
-import { draftFields, riskOf } from './approval-logic';
+import { draftFields } from './approval-logic';
 import {
   answerReadBack,
   autoSend,
@@ -211,7 +211,7 @@ import {
   closedPrompt,
   closedReading,
   CLOSED_GONE,
-  keepsNothing,
+  ownAfterAll,
   parseClosed,
   undoesClosed,
 } from './closed-card';
@@ -3041,6 +3041,9 @@ async function answerRequest(
         const f = await fillTool(question, closed.call?.tool ?? 'draft', {
           previous,
           people: personNow(),
+          ...(closed.draft && drafts.get(closed.draft)?.kind === 'event'
+            ? { eventCard: true }
+            : {}),
         }).catch(() => null);
         const got = f && !f.error && f.tool === (closed.call?.tool ?? 'draft') ? f.args : null;
         if (closed.draft) {
@@ -3059,13 +3062,7 @@ async function answerRequest(
         const args = closed.call ? changedCall(closed.call, got) : null;
         if (args && closed.call && undoesClosed(closed.call, args)) return done(CLOSED_GONE);
         // Another thing to set, and nothing of the old card left in it: a request of its own.
-        const own =
-          !!args &&
-          !!closed.call &&
-          keepsNothing(closed.call, args) &&
-          !!pick &&
-          pick !== closed.call.tool &&
-          !!riskOf(pick).propose;
+        const own = !!closed.call && ownAfterAll(closed.call, got, pick);
         if (own && checked) take(checked);
         const outcome =
           args && closed.call && !own
@@ -3285,6 +3282,9 @@ async function answerRequest(
         const fill: ToolPick | null = decision.args
           ? { offered: [decision.tool], tool: decision.tool, args: decision.args, ms: 0 }
           : await fillTool(question, decision.tool, {
+              ...(decision.tool === 'draft' && drafts.latestOpen()?.kind === 'event'
+                ? { eventCard: true }
+                : {}),
               // The exchange just before goes with it when the reply pass said the request replies
               // to it (decision.previous), and to a part of a split request or a task's step (the
               // part before it). A request of its own is filled from its own words and the list
