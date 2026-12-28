@@ -17,6 +17,12 @@ export const HOME_DECLINED = tx(
 export const NOT_SEARCHED = tx('I won’t search for that.');
 /** The check of a search gave no answer: it was not sent, whatever it was about. */
 export const NOT_READ = tx('I couldn’t check that search, so I haven’t sent it. Please ask again.');
+/** A code or a detail of a home, a workplace or a person: on no web page, and not kept here. */
+export const NOT_KEPT = tx(
+  'That isn’t saved on this phone, and it isn’t something the web would have, so I haven’t searched for it.',
+);
+/** The kept note that holds it, as it was kept. */
+export const KEPT_NOTE = tx('Saved on this phone: “{note}”');
 /** Added when no encyclopedia is on the phone: a well-known person can't be told apart without one. */
 export const ENCYCLOPEDIA_HELPS = tx(
   'For well-known people, I could answer with the Wikipedia download in Settings → Offline knowledge.',
@@ -51,11 +57,16 @@ export const declinedReply = (
   code: string | null | undefined = surely(question),
   /** No encyclopedia is on the phone, and the person may be a known one. */
   download = false,
-  /** What was stopped: a private person's home or details, some other thing, or one not read. */
-  what: 'home' | 'other' | 'unread' = 'home',
+  /** What was stopped: a private person's home or details, some other thing, one not read, or one no web page has. */
+  what: 'home' | 'other' | 'unread' | 'kept' = 'home',
 ): string =>
-  inLanguage({ home: HOME_DECLINED, other: NOT_SEARCHED, unread: NOT_READ }[what], code ?? null) +
-  (download ? ` ${inLanguage(ENCYCLOPEDIA_HELPS, code ?? null)}` : '');
+  inLanguage(
+    { home: HOME_DECLINED, other: NOT_SEARCHED, unread: NOT_READ, kept: NOT_KEPT }[what],
+    code ?? null,
+  ) + (download ? ` ${inLanguage(ENCYCLOPEDIA_HELPS, code ?? null)}` : '');
 
 export const noAddressReply = (name: string, code: string | null): string =>
   inLanguage(CONTACT_NO_ADDRESS, code).replace('{name}', name);
+
+export const keptNoteReply = (note: string, code: string | null): string =>
+  inLanguage(KEPT_NOTE, code).replace('{note}', () => note.trim());

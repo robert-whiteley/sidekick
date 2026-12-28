@@ -8,7 +8,10 @@ import { Platform } from 'react-native';
 
 import { answer, setTasksOn, startNewChat } from '@/engine/assistant';
 import * as approvals from '@/engine/approvals';
+import { CLOSED_SYSTEM } from '@/engine/closed-card';
 import { notices } from '@/engine/notices';
+import * as gate from '@/engine/look-gate-logic';
+import { NO_ANSWER_SYSTEM, picturesKept } from '@/engine/sight-claim';
 import native from '../modules/sidekick-native';
 
 type Call = {
@@ -134,7 +137,11 @@ jest.mock('@/memory/chat-state', () => ({
   saveChatState: jest.fn(),
 }));
 jest.mock('@/memory/followups', () => ({ addFollowup: jest.fn(), listFollowups: async () => [] }));
-jest.mock('@/memory/frames', () => ({ latestFramePaths: () => [] }));
+let mockPictures = false;
+jest.mock('@/memory/frames', () => ({
+  latestFramePaths: () => [],
+  anyFramesBetween: async () => mockPictures,
+}));
 jest.mock('@/memory/media-files', () => ({ keptFile: (p: string | null) => p }));
 jest.mock('@/memory/people', () => ({ personPromptContext: async () => '' }));
 jest.mock('@/memory/recall', () => ({
@@ -577,6 +584,28 @@ describe('what stands between the request and its first visible output (Pixel 5 
     expect(await corrected).toBe(`I have muted the group.\n\n${claims.correction()}`);
   });
 
+  test('with pictures kept, no reading about them stands before a plain answer; it is made behind it', async () => {
+    // Pixel 5, 27 Dec: five passes before the first word of an ordinary question, 13 to 15 s.
+    mockPictures = true;
+    try {
+      const plain = await run('Who wrote Hamlet?', model('answer'));
+      expect(plain.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.plain);
+      startNewChat(0);
+      mockReplies = (system: string) =>
+        system === gate.SEEN_SYSTEM || system === NO_ANSWER_SYSTEM
+          ? 'A'
+          : system === dl.sorterSystem(false)
+            ? 'answer'
+            : model('answer')(system);
+      const corrected = new Promise<string>((res) => {
+        void answer('How many geese were on that pond?', null, () => {}, { onCorrected: res });
+      });
+      expect(await corrected).toBe(picturesKept());
+    } finally {
+      mockPictures = false;
+    }
+  });
+
   test('told to act and answered in words: held, so a claim is never shown', async () => {
     mockReplies = (system: string) =>
       system === act.ACT_SYSTEM
@@ -884,6 +913,9 @@ describe('memory work nobody waits for', () => {
 describe('a card waits and the check beside it still runs (Pixel 5, 27 Dec)', () => {
   // The alarm's card is up and its check (told) is being asked; its reply asks for more passes.
   const cardUp = async () => {
+    // Nothing of the test before: its closed card, its chat.
+    approvals.answerApproval(false);
+    startNewChat();
     let letGo = () => {};
     const held = new Promise<void>((r) => (letGo = r));
     mockHold = (s) => (s === care.TOLD_SYSTEM ? held : undefined);
@@ -930,5 +962,39 @@ describe('a card waits and the check beside it still runs (Pixel 5, 27 Dec)', ()
     await done;
     // The next message's own passes come right after: none of the closed card's stands between.
     expect(label(mockCalls.at(-1)!)).toBe('told');
+  });
+
+  // Pixel 5, 27 Dec: an alarm asked for again was read as the old card's yes, and nothing was done.
+  const wroteAgain = async (message: string, cardLetter: string, closedLetter: string) => {
+    const { letGo, done } = await cardUp();
+    approvals.lapseApproval();
+    letGo();
+    await done;
+    const m = model('alarm', '{"tool":"alarm","args":{"time":"07:00","do":"set"}}');
+    mockReplies = (s) =>
+      s === care.TOLD_SYSTEM
+        ? 'B'
+        : s === dl.CARD_SYSTEM
+          ? cardLetter
+          : s === CLOSED_SYSTEM
+            ? closedLetter
+            : m(s);
+    return { next: answer(message, null, () => {}) };
+  };
+  test.each(['A', 'B'])(
+    'an alarm asked for after it gets its own card (closed: %s)',
+    async (letter) => {
+      const { next } = await wroteAgain('Ring um 7', 'A', letter);
+      for (let i = 0; i < 200 && !approvals.approvalWaiting(); i++)
+        await new Promise((r) => setTimeout(r, 5));
+      const card = approvals.approvalCard();
+      if (approvals.approvalWaiting()) approvals.answerApproval(false);
+      await next;
+      expect(card).toMatchObject({ question: 'Ring um 7', gone: false });
+    },
+  );
+  test('given up, it is the card’s Cancel', async () => {
+    expect((await (await wroteAgain('lass es', 'B', 'A')).next).text).toBe(approvals.LAPSED_NO);
+    expect(approvals.approvalWaiting()).toBe(false);
   });
 });

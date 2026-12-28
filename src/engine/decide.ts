@@ -119,6 +119,7 @@ import {
   REPLY_SYSTEM,
   replyPrompt,
   saysSeveral,
+  goneCardMayTake,
   tapYesFits,
   SORTER_WORDS,
   sorterSystem,
@@ -230,7 +231,7 @@ import {
   PLACE_KIND_SYSTEM,
   QUERY_JOB_SYSTEM,
   QUERY_WHO_SYSTEM,
-  QUERY_MEANT_SYSTEM,
+  OTHERS_NOTE_SYSTEM,
   privateHomePrompt,
   SEARCH_TOOLS,
   STILL_DECLINED_SYSTEM,
@@ -265,6 +266,7 @@ import {
   verdictPrompt,
 } from './premise-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
+import { SEND_WHEN_SYSTEM } from './send-when';
 import { REPEAT_PARTS_SYSTEM, SPACING_SYSTEM } from './repeat-parts-logic';
 import { consentAgreed } from '@/memory/consent';
 import { SAID_DAY_SYSTEM } from './said-day';
@@ -272,7 +274,7 @@ import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { PLACE_NAME_SYSTEM } from './location-logic';
 import { TOOL_RISK } from './approval-logic';
 import { CLOSED_SYSTEM } from './closed-card';
-import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
+import { FREE_SYSTEM } from './free-ask-logic';
 import {
   parseTimeSetting,
   TIME_PULLED,
@@ -337,7 +339,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   PLACE_KIND_SYSTEM,
   QUERY_WHO_SYSTEM,
   QUERY_JOB_SYSTEM,
-  QUERY_MEANT_SYSTEM,
+  // Whose a kept code is, before it is read out.
+  OTHERS_NOTE_SYSTEM,
   // Asked before every answer in words: it says whether the answer must be held (act-logic.ts).
   ACT_SYSTEM,
   // Beside every card.
@@ -399,6 +402,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   CLAIM_WORDS_SYSTEM,
   // The things of a list add, on the way to its card (tools.ts).
   THINGS_SYSTEM,
+  // When a message is to go, when its call may have left that out (tools.ts).
+  SEND_WHEN_SYSTEM,
   // A request in several parts (multi.ts).
   SPLIT_SYSTEM,
   NOTIFIED_SYSTEM,
@@ -418,7 +423,6 @@ export const CHECK_PROMPTS: readonly string[] = [
   SEEN_OWN_SYSTEM,
   // The calendar asked for events: free time or what is on (fill-call.ts, through tools.ts).
   FREE_SYSTEM,
-  PART_SYSTEM,
   TIME_SETTING_SYSTEM,
   // The message after a card that has just gone (assistant.ts).
   CLOSED_SYSTEM,
@@ -838,7 +842,7 @@ export async function privateHome(question: string, before?: string, ask: SideAs
 }
 
 /** Whose detail it asks for: another person's, the sender's own, or neither (OWN_DETAIL_SYSTEM). */
-async function ownDetail(question: string, ask: SideAsk = direct) {
+export async function ownDetail(question: string, ask: SideAsk = direct) {
   const { text } = await ask(ownDetailPrompt(question), {
     system: OWN_DETAIL_SYSTEM,
     pass: 'look',
@@ -1615,22 +1619,28 @@ export async function decideRequest(
   // Asked before the reply pass, which a yes or no to the card has no use for: that pass ran
   // first and held the card's answer back by its length (Pixel 5, 22 Dec: `pass=reply` 1.3 s in
   // front of `pass=card`).
-  if (opts.card && cardReplyFits(question)) {
+  /** Read as a yes to a card that has closed: only if the message alone asks for nothing. */
+  let goneYes = false;
+  const cardSaid = (said: 'yes' | 'no', how = ''): Decided => ({
+    decision: { kind: 'do', tool: 'card', args: { do: said } },
+    ms: Date.now() - t0,
+    reply: `${how}card ${said}`,
+    follow: false,
+    several: false,
+    cold,
+    sorter,
+  });
+  if (
+    opts.card &&
+    cardReplyFits(question) &&
+    (!opts.card.gone || goneCardMayTake(question, new Date()))
+  ) {
     const read = await cardAnswer(question, opts.card, side).catch(() => null);
     // A yes in words never allows a tap-only card: a longer reply read as its yes is sorted as
     // the new request it is (tapYesFits), and the card lapses as for any other request.
     const said = read === 'yes' && opts.card.tapOnly && !tapYesFits(question) ? null : read;
-    if (said) {
-      return {
-        decision: { kind: 'do', tool: 'card', args: { do: said } },
-        ms: Date.now() - t0,
-        reply: `card ${said}`,
-        follow: false,
-        several: false,
-        cold,
-        sorter,
-      };
-    }
+    goneYes = said === 'yes' && !!opts.card.gone;
+    if (said && !goneYes) return cardSaid(said);
   }
   // With a recent exchange, the model first says whether the request replies to it (REPLY_SYSTEM).
   if (opts.previous) {
@@ -1670,6 +1680,16 @@ export async function decideRequest(
     follow ? opts.previous : undefined,
     follow && opts.heard?.reply ? undefined : opts.heard,
   );
+  // A yes to a card that has closed, and nothing asked for in it: said so. A pick means the message
+  // is a request of its own, which gets its own card.
+  // (A tool that only gives words back asks for nothing either: a Dutch yes went to the translator.)
+  if (
+    goneYes &&
+    !r.several &&
+    ((r.decision.kind === 'answer' && !r.decision.care) ||
+      (r.decision.kind === 'do' && WORDS_BACK_TOOLS.has(r.decision.tool)))
+  )
+    return cardSaid('yes', `${r.reply} > `);
   // Read as a no, and sorted to a tool that would write a new draft: a refusal, never a new one.
   if (refused && !r.several && r.decision.kind === 'do' && DRAFTING_TOOLS.has(r.decision.tool))
     return toDraft(`${r.reply} > draft refused`);
@@ -1746,9 +1766,16 @@ export async function decideRequest(
     }
   }
   // The other way round: the camera has kept pictures and the request went elsewhere. The model
-  // says whether the answer is in them (look-gate-logic.ts).
+  // says whether the answer is in them (look-gate-logic.ts). Not in front of a plain answer (or a
+  // lookup answered on the phone): it was one more pass, about 1.5 s, before the first word of every
+  // ordinary question once a picture was kept (Pixel 5, 27 Dec). It is read behind that answer
+  // instead, which is put right when it says it cannot see (assistant.ts, sight-claim.ts).
+  const plainPick =
+    (r.decision.kind === 'answer' && !r.decision.memory) ||
+    (r.decision.kind === 'lookup' && !!opts.offline);
   if (
     opts.device?.seen &&
+    !plainPick &&
     !sight &&
     !r.several &&
     !about &&

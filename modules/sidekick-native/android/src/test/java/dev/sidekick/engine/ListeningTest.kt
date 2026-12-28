@@ -801,6 +801,40 @@ class PreRollFromBurstTest {
   }
 }
 
+class LookBackTest {
+  private val sec = 16_000L
+  private val max = LookBack.MS * 16
+
+  @Test
+  fun aSoftFirstWordHeardBeforeTheDetectorOpenedIsWithinReach() {
+    // Opened 800 ms late, the latest seen in bench/voice/onset.py: the usual 400 ms do not reach it.
+    val said = 10 * sec
+    val segStart = said + 12_800
+    val from = PreRoll.start(segStart, 0, PreRoll.MS * 16)
+    assertTrue(from > said)
+    assertTrue(LookBack.start(from, segStart, 0, -1, max) <= said)
+  }
+
+  @Test
+  fun neverIntoTheLineBeforeNorSidekicksOwnVoice() {
+    val from = 10 * sec - 6_400
+    assertEquals(9 * sec, LookBack.start(from, 10 * sec, 9 * sec, 8 * sec, max))
+    assertEquals(9 * sec + 100, LookBack.start(from, 10 * sec, 8 * sec, 9 * sec + 100, max))
+    // Nothing to add: the line's own start.
+    assertEquals(from, LookBack.start(from, 10 * sec, from, -1, max))
+    assertEquals(0L, LookBack.start(0, 4_000, 0, -1, max))
+  }
+
+  @Test
+  fun aJoinedLineKeepsWhatWasBeforeItsFirstPart() {
+    val hold = TurnHold()
+    hold.hold(floatArrayOf(1f), 5, false, 100, lead = floatArrayOf(9f))
+    val joined = hold.join(TurnHold.Held(floatArrayOf(2f), 6, false, floatArrayOf(8f)))
+    assertArrayEquals(floatArrayOf(1f, 2f), joined.audio, 0f)
+    assertArrayEquals(floatArrayOf(9f), joined.lead, 0f)
+  }
+}
+
 class TurnLineOutTest {
   @Test
   fun aVerdictAfterTheVadsOwnLineCutsNothingAgain() {
@@ -870,6 +904,34 @@ class SpeechBurstTest {
     b.run(2, 0.6f) // 64 ms
     b.run(20, 0.4f) // said quietly, under the threshold and over the quiet one
     assertTrue(b.run(30, 0.1f).single().missed)
+  }
+
+  @Test
+  fun aQuestionScoredAsSpeechForAMomentOnlyIsALineWhenItsSoundGoesOn() {
+    val b = SpeechBurst()
+    b.run(3, 0.6f) // 96 ms
+    // Then 1.2 s said just as loud, scored low: not ended in the middle of it.
+    assertTrue((1..38).mapNotNull { b.feed(0.2f, lineCut = false, loud = true) }.isEmpty())
+    assertTrue(b.run(30, 0.1f).single().missed)
+  }
+
+  @Test
+  fun aShortLoudNoiseOrALoudOneNeverScoredAsSpeechIsNotALine() {
+    val b = SpeechBurst()
+    b.run(2, 0.6f)
+    (1..18).forEach { b.feed(0.2f, lineCut = false, loud = true) } // a squeak of 0.6 s
+    assertTrue(b.run(200, 0.1f).none { it.missed })
+    (1..60).forEach { assertTrue(b.feed(0.3f, lineCut = false, loud = true) == null) }
+    assertEquals(0, b.waitingMs)
+  }
+
+  @Test
+  fun theRoomsOwnSoundIsNotLoudAndSpeechOverItIs() {
+    val room = RoomLevel()
+    repeat(100) { assertFalse(room.loud(0.002f)) }
+    repeat(90) { assertTrue(room.loud(0.02f)) } // three seconds of it
+    assertFalse(room.loud(0.002f))
+    assertFalse(RoomLevel().loud(0.0005f))
   }
 
   @Test

@@ -50,6 +50,7 @@ import {
   withAlarmHalf,
   withoutClock,
 } from './clock-half-logic';
+import { settledSend } from './send-when';
 import { settledRepeat } from './repeat-parts-logic';
 import { settledEnd } from './repeat-end-logic';
 import { settledAlarmDay, settledDay } from './said-day';
@@ -859,6 +860,11 @@ async function filledCall(
       const v = validateCall({ tool, args: { ...r.args, when: read } }, [spec]);
       if (v.ok) r = { reply: r.reply, args: repairArgs(tool, question, v.args, now) };
     }
+  }
+  // A message's time to send is read, or asked about when it was lost, never sent now (send-when.ts).
+  if (r.args && !r.error && !r.none && !r.asksCan) {
+    const args = await settledSend(tool, question, r.args, now, ask, HALF_PASS);
+    if (args !== r.args) r = { reply: r.reply, args };
   }
   if (
     tool === 'reminder' &&

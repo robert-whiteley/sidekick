@@ -52,6 +52,15 @@ object KvPersist {
   const val MAX_SIDE_BYTES = 1792L * 1024 * 1024
 
   /**
+   * The part of the side prompts' room (one of so many) that the unnamed states used last keep, ahead
+   * of the last of the named ones: a tool's argument prompt is read in front of the person each time
+   * its tool is used. When the fixed prompts filled the room by themselves (62 files, 1.25 GB:
+   * Pixel 5, 27 Dec), every tool's was deleted as the next one was saved, so a timer's and a sum's
+   * were read and saved again at each use (`base read ... savedMemory=saved`, 1.4 s and more).
+   */
+  const val RECENT_SHARE = 16
+
+  /**
    * Saved states of the chat's system prompt kept at once: it changes with the chat's summary, so
    * only the newest is worth keeping, and it never pushes a side prompt's file out.
    */
@@ -180,7 +189,7 @@ object KvPersist {
    * ([MAX_SIDE_FILES], [MAX_CHAT_FILES]) or the side prompts' size together ([maxSideBytes]);
    * and leftovers of an interrupted save or other files. Of the side prompts' the ones not named
    * in [first] go before any that is, least recently used first (a tool's argument prompt, a
-   * prompt of an older version of the app); of those named, the last named goes first, so the
+   * prompt of an older version of the app), but for the few used last ([RECENT_SHARE]); of those named, the last named goes first, so the
    * first of them (the sorter's, the risk check's) stay longest. App data only. Returns what it
    * deleted, for the log.
    */
@@ -193,8 +202,15 @@ object KvPersist {
         if (f.delete()) gone += f.name
       }
     }
-    // The order they go in: not named first (least recently used first), then the last named.
-    val order = compareBy<File>({ if (first.indexOf(it.name) < 0) 0 else 1 }, { -first.indexOf(it.name) }, { it.lastModified() })
+    // The unnamed ones used last, as many as fit their share of the room.
+    var recentBytes = 0L
+    val recent = all.filter { it.isFile && kindOf(it) == Kind.SIDE && it.name !in first }
+      .sortedByDescending { it.lastModified() }
+      .takeWhile { recentBytes += it.length(); recentBytes <= maxSideBytes / RECENT_SHARE }
+      .mapTo(HashSet()) { it.name }
+    // The order they go in: not named first (least recently used first), then the last named; those
+    // used last after them.
+    val order = compareBy<File>({ if (it.name in recent) 2 else if (first.indexOf(it.name) < 0) 0 else 1 }, { -first.indexOf(it.name) }, { it.lastModified() })
     for ((kind, max) in listOf(Kind.SIDE to MAX_SIDE_FILES, Kind.CHAT to MAX_CHAT_FILES)) {
       val states = all.filter { it.isFile && it.exists() && kindOf(it) == kind }
       val excess = states.size - max

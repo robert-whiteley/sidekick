@@ -109,6 +109,8 @@ import { notEnglish } from './language-logic';
 import {
   ASK_REMINDER_STOP,
   ASK_ROUTINE_STOP,
+  ASK_SEND_WHEN,
+  FILES_GO_NOW,
   ASK_WHO,
   askBeforeCall,
   askEventTime,
@@ -140,6 +142,7 @@ import { phoneRows } from './phone-rows';
 import { NO_PHONE_ROWS } from './phone-rows-logic';
 import { parkedAnswerData } from './parked-data';
 import { parkedUnknownRows } from './parked-rows';
+import { SEND_WHEN_SYSTEM } from './send-when';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { HABIT_SYSTEM, REPEAT_PARTS_SYSTEM, SPACING_SYSTEM } from './repeat-parts-logic';
@@ -339,6 +342,11 @@ export type RouteContext = {
   /** The chat holds nothing a "there" or an "it" could mean (a new chat, nothing recent). */
   chatEmpty?: boolean;
   /**
+   * The message replies to the exchange before; [dealtWith]: this tool was used lately in the chat.
+   * What it points at is then that, never something else on the phone.
+   */
+  pointsBack?: { dealtWith: boolean };
+  /**
    * The chat's words a request may point back to (the exchange before and the recent things),
    * when known: a thing to act on that neither they nor the request name is a guess.
    */
@@ -396,6 +404,7 @@ const defaultAsk = async (
         system === WHO_NAMED_SYSTEM ||
         system === WHO_IN_CHAT_SYSTEM ||
         system === THINGS_SYSTEM ||
+        system === SEND_WHEN_SYSTEM ||
         system === REPEAT_END_SYSTEM ||
         system === REPEAT_PARTS_SYSTEM ||
         system === SPACING_SYSTEM ||
@@ -642,6 +651,27 @@ async function moveNextAlarm(
   return outcome;
 }
 
+/** Said to a "cancel that" when nothing of the chat's is left to cancel. */
+export const NOTHING_TO_CANCEL =
+  'There is nothing here waiting to be cancelled. To turn off an alarm, say which one.';
+
+/**
+ * Whether a call cancels an alarm nobody spoke of: it names none, and the message only replies to
+ * an exchange that set none ([RouteContext.pointsBack]), or the phone has none set. "Cancel that"
+ * with no card up put up a card to cancel an alarm in Clock (Pixel 5, 27 Dec). A request of its
+ * own ("turn off my alarm") goes to the Clock app as before, also while one rings.
+ */
+function cancelsNothing(tool: string, a: Record<string, unknown>, ctx: RouteContext): boolean {
+  if (tool !== 'alarm' || a.do !== 'cancel' || !ctx.pointsBack) return false;
+  if ([a.time, a.hour, a.label].some((v) => v != null && v !== '')) return false;
+  if (!ctx.pointsBack.dealtWith) return true;
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const status =
+    require('@/integrations/phone-status') as typeof import('@/integrations/phone-status');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  return status.nextAlarmAt() === 0;
+}
+
 /**
  * One validated call → what to do. Where every tool finishes: an action that was carried out
  * at once (or failed) is written to the record of what Sidekick did (activity.ts), unless the
@@ -711,6 +741,7 @@ export async function runTool(
   // A place, a thing or a person the request only points at, or that the model made up: asked
   // before any card, so a card never shows a guess (clarify-logic.ts askBeforeCall).
   if (!ctx.routine) {
+    if (cancelsNothing(name, a, ctx)) return { kind: 'reply', text: NOTHING_TO_CANCEL };
     const first = askBeforeCall(name, a, question, {
       chatEmpty: !!ctx.chatEmpty,
       ...(ctx.chatText !== undefined ? { chat: ctx.chatText } : {}),
@@ -1008,12 +1039,12 @@ async function toolOutcome(
       // "Text Sam at 6pm …": the draft waits in the outbox until then.
       const at = str(a.at) ? parseWhen(str(a.at), now) : null;
       if (str(a.at) && (!at || at.at <= now.getTime()))
-        return { kind: 'reply', text: 'When should it go? Say a time later today or after.' };
+        return { kind: 'reply', text: ASK_SEND_WHEN, asks: { tool: name, args: a } };
       // Photos and files: only what the model's word stands for (share.ts resolveAttach); the
       // card then shows each one, and nothing is counted down or read back (actions.ts).
       let attachments: ShareItem[] | undefined;
       if (isAttachChoice(a.attach) || a.attach === GATHERED) {
-        if (at) return { kind: 'reply', text: "I can't schedule a photo or file to send later." };
+        if (at) return { kind: 'reply', text: FILES_GO_NOW };
         const got = await resolveAttach(a.attach, ctx.attach ?? {});
         if ('refusal' in got) return { kind: 'reply', text: got.refusal, done: false };
         attachments = got.items;
