@@ -8108,8 +8108,9 @@ The rest is asked about. The main column (run 52328395197) did not yet count a c
 branch column (run 52336342970) does. The held-back rows were looked at after a first score on the branch
 (21 of 26 right, 3 WRONG: a time or title nobody said), so they no longer count as unseen. A change to an
 event's card takes one more argument pass, unless it only gives a time: 2.89 passes a request over all
-rows, 1.75 on main. `closedcard` went from 11 to 14 of 15 changes right (WRONG 2 to 0); `closedagain` stays at 19 of 20 new
-requests with six whole reminders added, one of them made an event with the right day and time.
+rows, 1.75 on main. On the branch `closedcard` has 14 of 15 changes right, 0 WRONG; `closedagain` has 19 of
+20 new requests right with six whole reminders added, the other one made an event with the right day and
+time. Neither was run on main for this.
 
 Still asked: "vom Dienstag auf den 9. März" (two days named), and a few translated names of the event. "The
 14th" with no month is counted from today, not from the event's month.
