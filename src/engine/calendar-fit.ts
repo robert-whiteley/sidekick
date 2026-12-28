@@ -13,6 +13,8 @@
 import { parseAB } from './care-logic';
 
 /** On made-up questions held back until the end, in several languages: 18 of 20 right (docs/BENCH.md). */
+// Read when it is asked, not kept ahead: rarely asked, short, and the room for saved prompts is full
+// (KvPersist MAX_SIDE_BYTES).
 export const CALENDAR_FIT_SYSTEM =
   'A person asked a question, in any language, and a calendar calculator returned a line. Decide if that line is the answer. Reply A if it is the answer to exactly what was asked: how long until or since a day, the date some time from now or ago, or a fact about the one month, year or date asked about. Reply B if the person asked for something the line does not say, such as which month or day comes before or after another, how many days or weeks something has, or what a word means, even if both are about days or dates. One letter.';
 export const CALENDAR_FIT_TOKENS = 2;

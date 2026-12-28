@@ -1,5 +1,6 @@
 /** Japanese. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
+  'Here is the picture.': 'この写真です。',
   'No alarm is set.': 'アラームは設定されていません。',
   'The download has stalled. Sidekick keeps trying.':
     'ダウンロードが止まっています。Sidekickは引き続き試します。',
@@ -7,6 +8,7 @@ const table: Record<string, string> = {
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     '実行していません。何も設定、送信、変更していません。別の言い方で試してください。',
   'Nothing was set, sent or changed.': '何も設定、送信、変更していません。',
+  'About the answer before:': '前の回答について：',
   'Correction: your camera’s memory has pictures, and I didn’t look at them for this answer. Ask what the camera saw and I will.':
     '訂正：カメラの記憶には画像がありますが、この回答では確認していません。「カメラに何が映っていたか」と聞いていただければ確認します。',
   'Correction: I didn’t do that. Nothing was set, sent or changed.':

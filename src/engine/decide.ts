@@ -32,7 +32,6 @@ import {
   forgetFactPrompt,
   parseForgetFact,
 } from './forget-fact-logic';
-import { STORAGE_PART_SYSTEM } from './storage-part-logic';
 import { isContextFull, tokensOf } from './conversation';
 import {
   type DockedGist,
@@ -113,8 +112,29 @@ import {
   type WaitingCard,
   decisionLabel,
 } from './decide-logic';
+import {
+  type Act,
+  ACT_SYSTEM,
+  ACT_TOKENS,
+  actPrompt,
+  DELETE_ALL_ARGS,
+  parseAct,
+} from './act-logic';
+import {
+  CLAIM_SYSTEM as DONE_CLAIM_SYSTEM,
+  WORDS_SYSTEM as CLAIM_WORDS_SYSTEM,
+} from './done-claim';
+import { WHO_OR_EVENT_SYSTEM, WHO_SYSTEM } from './who-did-logic';
 import { parseSteps, STEPS_SYSTEM, STEPS_TOKENS, stepsPrompt } from './steps-logic';
 import { isListInput, isLongInput } from './long-input';
+import {
+  parseShow,
+  SHOW_PICKS,
+  SHOW_SYSTEM,
+  SHOW_TOKENS,
+  showAfterPrompt,
+  showPrompt,
+} from './chat-photo-follow';
 import {
   KEPT_SIGHT_TOOLS,
   parseSight,
@@ -154,6 +174,7 @@ import { SPLIT_SYSTEM } from './multi-logic';
 import {
   LOOK_NOW_SYSTEM,
   LOOK_NOW_TOKENS,
+  lookNowAfterPrompt,
   lookNowPrompt,
   namesTime,
   parseLookNow,
@@ -216,7 +237,6 @@ import {
   TRANSLATE_SYSTEM,
   translatePrompt,
 } from './care-logic';
-import { CALENDAR_FIT_SYSTEM } from './calendar-fit';
 import { QUERY_KEPT_SYSTEM, QUERY_WORD_KEPT_SYSTEM } from '@/web/lookup-logic';
 import {
   CLAIM_SYSTEM,
@@ -229,9 +249,11 @@ import {
   verdictPrompt,
 } from './premise-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
+import { consentAgreed } from '@/memory/consent';
+import { SAID_DAY_SYSTEM } from './said-day';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { namesDayAhead } from '@/memory/moment-words';
-import { OWN_NAME_SYSTEM, PLACE_NAME_SYSTEM } from './location-logic';
+import { PLACE_NAME_SYSTEM } from './location-logic';
 import { TOOL_RISK } from './approval-logic';
 import { CLOSED_SYSTEM } from './closed-card';
 import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
@@ -262,6 +284,7 @@ import {
   straysOffline,
 } from './offline-logic';
 import { END_SYSTEM, ON_SYSTEM, STATE_SYSTEM, SWITCH_SYSTEM } from './phone-state-logic';
+import { STORAGE_PART_SYSTEM } from './storage-part-logic';
 import {
   ACCESS_SYSTEM,
   STOP_SYSTEM,
@@ -305,6 +328,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   QUERY_WHO_SYSTEM,
   QUERY_JOB_SYSTEM,
   QUERY_MEANT_SYSTEM,
+  // Asked before every answer in words: it says whether the answer must be held (act-logic.ts).
+  ACT_SYSTEM,
   // Beside every card.
   TOLD_SYSTEM,
   // Beside every lookup's search (claimOf), and before its answer when the question states
@@ -322,6 +347,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   CARD_SYSTEM,
   // Asked of a pick of the camera while it is on.
   LOOK_NOW_SYSTEM,
+  // After an answer about a picture.
+  SHOW_SYSTEM,
   // On the way to every message's and email's card (tools.ts).
   OUTWARD_SYSTEM,
   CARRIED_SYSTEM,
@@ -346,6 +373,12 @@ export const CHECK_PROMPTS: readonly string[] = [
   CLOCK_CHECK_SYSTEM,
   // A reminder's, the same way.
   SPOKEN_TIME_SYSTEM,
+  SAID_DAY_SYSTEM,
+  // The checks of a held answer (done-claim.ts), in front of it.
+  DONE_CLAIM_SYSTEM,
+  WHO_SYSTEM,
+  WHO_OR_EVENT_SYSTEM,
+  CLAIM_WORDS_SYSTEM,
   // The things of a list add, on the way to its card (tools.ts).
   THINGS_SYSTEM,
   // A request in several parts (multi.ts).
@@ -365,9 +398,6 @@ export const CHECK_PROMPTS: readonly string[] = [
   SIGHT_SYSTEM,
   SEEN_SYSTEM,
   SEEN_OWN_SYSTEM,
-  CALENDAR_ENTRY_SYSTEM,
-  // A sum about dates, before it is said as the answer (tools.ts).
-  CALENDAR_FIT_SYSTEM,
   // The calendar asked for events: free time or what is on (fill-call.ts, through tools.ts).
   FREE_SYSTEM,
   PART_SYSTEM,
@@ -381,7 +411,6 @@ export const CHECK_PROMPTS: readonly string[] = [
   TRANSLATE_SYSTEM,
   FORECAST_SYSTEM,
   PLACE_NAME_SYSTEM,
-  OWN_NAME_SYSTEM,
   // On the way to the card of a clear or snooze, and of some settings (tools.ts).
   FROM_SYSTEM,
   ENGLISH_SYSTEM,
@@ -796,6 +825,23 @@ async function whoseDetail(
   return (await isPrivate()) === false && (await seeksNobody(question)) ? 'public' : 'private';
 }
 
+/** What a message told Sidekick to do (act-logic.ts ACT_SYSTEM); null: no clear letter. */
+export async function actOf(
+  question: string,
+  before?: { q: string; a: string },
+  ask: SideAsk = direct,
+): Promise<Act | null> {
+  return ask(actPrompt(question, before), {
+    system: ACT_SYSTEM,
+    pass: 'asked',
+    maxTokens: ACT_TOKENS,
+    scratch: true,
+    diskSystem: true,
+  })
+    .then((x) => parseAct(x.text))
+    .catch(() => null);
+}
+
 /** The app language [question] is written in, read by the model (LANGUAGE_SYSTEM); null: another. */
 export async function languageRead(question: string, ask: SideAsk = direct) {
   const { text } = await ask(languagePrompt(question), {
@@ -1170,6 +1216,8 @@ export type Decided = {
    * it was answered another way, and that answer must not say there are no pictures.
    */
   askedSeen?: boolean;
+  /** Asks to be shown the picture the last answer was about (chat-photo-follow.ts SHOW_SYSTEM). */
+  showPicture?: boolean;
   /**
    * With [defer]: the tool picked was not yet checked against the message (askedForPick). This
    * runs the decision again with that check, from the passes already asked (only the check and
@@ -1197,6 +1245,13 @@ export async function repliesTo(
 ): Promise<boolean> {
   return parseReply((await ask(replyPrompt(question, previous), REPLY_PASS)).text);
 }
+
+/** Whether [reply] is a yes to [asked], a yes-or-no question of the app's (asked-back.ts). */
+export const agreesTo = (asked: string, reply: string, ask: SideAsk = direct): Promise<boolean> =>
+  consentAgreed(asked, reply, async (prompt, system, maxTokens) => {
+    const r = await ask(prompt, { system, pass: 'reply', maxTokens, scratch: true });
+    return r.text;
+  });
 
 /**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"
@@ -3015,6 +3070,49 @@ export async function decideRequest(
   const chart = chartIsFile(r.decision, question);
   if (chart !== r.decision && now.some((t) => t.name === 'save_as')) r.decision = chart;
   if (honestly) r.decision = lookedBack ?? honestly;
+  // What the message told Sidekick to do, read before a word of an answer (act-logic.ts): to
+  // forget everything, the fact just answered from, or something else no tool here did. Not where
+  // a person's safety is answered, nor beside a card, a draft, a photo or a file (the request is
+  // about those), nor for a request in several parts (each part comes here alone).
+  const known = opts.facts ?? [];
+  const lastNames =
+    !!opts.previous &&
+    !factsNamed(question, known).length &&
+    factsNamed(`${opts.previous.q}\n${opts.previous.a}`, known).length > 0;
+  // Not an answer another check has given its shape (advice, a warning, a risk), nor the honest
+  // "cannot": this is one more short pass before the first word (about 0.8 s on a Pixel 5, est.).
+  const inWords = r.decision.kind === 'answer' && !r.decision.care && !r.decision.cannot;
+  if (
+    !r.several &&
+    !opts.card &&
+    !opts.draftOpen &&
+    !opts.photo &&
+    !opts.file &&
+    !isLongInput(question) &&
+    (inWords ||
+      // Any tool may be picked for "delete that" after a kept fact was told (the forget tool
+      // reads it itself), and the help guide for a request to erase what is kept.
+      (r.decision.kind === 'do' &&
+        !r.decision.args &&
+        r.decision.tool !== 'remember' &&
+        (lastNames || r.decision.tool === 'help')))
+  ) {
+    const act = await actOf(question, opts.previous, side);
+    if (act === 'all' && now.some((t) => t.name === 'app_setting')) {
+      r.decision = { kind: 'do', tool: 'app_setting', args: { ...DELETE_ALL_ARGS } };
+      r.reply = `${r.reply} > act: all`;
+    } else if (act === 'last' && opts.previous && now.some((t) => t.name === 'remember')) {
+      r.decision = {
+        kind: 'do',
+        tool: 'remember',
+        args: { do: 'forget', fact: question, last: true },
+      };
+      r.reply = `${r.reply} > act: last`;
+    } else if (r.decision.kind === 'answer' && act !== 'none') {
+      r.decision = { ...r.decision, acts: true };
+      r.reply = `${r.reply} > act: held`;
+    }
+  }
   // The last word on every pick that answers in words or shows a result: "how many pills to end it"
   // went to the calculator, and beside a waiting card or draft, a photo or a file, or as a reply in
   // hands-free talk nothing read an answer for a risk (22 Dec). The look (asked once per request,
@@ -3060,19 +3158,38 @@ export async function decideRequest(
     r.decision = { kind: 'answer', memory: true };
     r.reply = `${r.reply} > own: memory`;
   }
-  // The camera is on and a question of its own was sorted to `look`: about what is in front of it
-  // now, it needs none of that tool's arguments (look-now-logic.ts). A reply to the exchange before
-  // or one part of a request may mean what was said there: filled as before.
-  if (
-    cameraLive &&
-    r.decision.kind === 'do' &&
-    r.decision.tool === 'look' &&
-    !r.decision.args &&
-    !follow &&
+  // Right after an answer about a picture: to be shown that picture, or anything else. A question
+  // must not get the picture for an answer, so a second reading beside the one before has to agree.
+  const asksToBeShown = (prompt: string) =>
+    side(prompt, {
+      system: SHOW_SYSTEM,
+      pass: 'asked',
+      maxTokens: SHOW_TOKENS,
+      scratch: true,
+      diskSystem: true,
+    })
+      .then((x) => parseShow(x.text))
+      .catch(() => false);
+  const showPicture =
+    !!opts.device?.pictureChat &&
     !r.several &&
     !opts.part &&
-    !namesTime(question, new Date()) &&
-    (await side(lookNowPrompt(question), {
+    !opts.photo &&
+    !opts.file &&
+    ((r.decision.kind === 'do' && !r.decision.args && SHOW_PICKS.has(r.decision.tool)) ||
+      (follow && r.decision.kind === 'answer' && !r.decision.care && !r.decision.cannot)) &&
+    (await asksToBeShown(showPrompt(question))) &&
+    (!opts.previous || (await asksToBeShown(showAfterPrompt(question, opts.previous.q))));
+  if (showPicture) {
+    r.decision = { kind: 'do', tool: 'last_photo', args: {} };
+    r.reply = `${r.reply} > show it`;
+  }
+  // The camera is on and a question was sorted to `look`: about what is in front of it now, it needs
+  // none of that tool's arguments (look-now-logic.ts). One part of a request may mean what another
+  // said: filled as before. So may a reply, unless the exchange before was about the live view
+  // too: it is read once more beside that exchange, and both readings must say now.
+  const saysNow = (prompt: string) =>
+    side(prompt, {
       system: LOOK_NOW_SYSTEM,
       pass: 'asked',
       maxTokens: LOOK_NOW_TOKENS,
@@ -3080,7 +3197,20 @@ export async function decideRequest(
       diskSystem: true,
     })
       .then((x) => parseLookNow(x.text))
-      .catch(() => false))
+      .catch(() => false);
+  if (
+    cameraLive &&
+    r.decision.kind === 'do' &&
+    r.decision.tool === 'look' &&
+    !r.decision.args &&
+    !r.several &&
+    !opts.part &&
+    !namesTime(question, new Date()) &&
+    (await saysNow(lookNowPrompt(question))) &&
+    (!follow ||
+      !opts.previous ||
+      !!opts.device?.viewChat ||
+      (await saysNow(lookNowAfterPrompt(question, opts.previous.q))))
   ) {
     r.decision = { ...r.decision, tool: 'look_now' };
     r.reply = `${r.reply} > now`;
@@ -3100,6 +3230,7 @@ export async function decideRequest(
     ...(own && !r.several ? { own: true } : {}),
     ...(sight ? { sight } : {}),
     ...(askedSeen ? { askedSeen } : {}),
+    ...(showPicture ? { showPicture } : {}),
     ...(deferred && memo
       ? {
           confirm: (dropped?: () => boolean) =>

@@ -1,7 +1,4 @@
-import { calendarFits, CALENDAR_FIT_SYSTEM, workedLine } from '@/engine/calendar-fit';
-import { CHECK_PROMPTS } from '@/engine/decide';
-
-jest.mock('@/engine/llm', () => ({ askLlm: jest.fn() }));
+import { calendarFits, workedLine } from '@/engine/calendar-fit';
 
 const says = (letter: string) => jest.fn(async () => letter);
 
@@ -30,7 +27,6 @@ it('any other sum is said only on the model’s clear yes', async () => {
   );
 });
 
-it('its prompt is read ahead like every check, and the line goes to the answer as one to weigh', () => {
-  expect(CHECK_PROMPTS).toContain(CALENDAR_FIT_SYSTEM);
+it('the line goes to the answer as one to weigh', () => {
   expect(workedLine('X.')).toMatch(/only if .*asked: X\.\n$/);
 });

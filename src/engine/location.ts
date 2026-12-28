@@ -56,6 +56,7 @@ import { platformText } from './platform-text';
 import { onlineAllowed } from './online-access';
 import { getSettings } from './settings';
 import { record } from './activity';
+import { countryNames } from '@/memory/phone-words';
 import { parseTimeRange } from '@/memory/time-range';
 import { deletePlace, fixesBetween, namePlace, pruneTrack } from '@/memory/places-store';
 import {
@@ -485,30 +486,24 @@ async function alertLine(pos: LatLon): Promise<string | null> {
  * A country said after a place's name ("Perth, Australia", "Perth, AU"): its code, by the
  * platform's own names for the countries in each of the app's languages. Null for anything else.
  */
-let countryNames: Map<string, string> | undefined;
+let countryCodes: Map<string, string> | undefined;
 export function countryOf(words: string): string | null {
   const g = geoPack();
   const w = foldName(words);
   if (!g || !w) return null;
-  if (!countryNames) {
-    countryNames = new Map();
+  if (!countryCodes) {
+    countryCodes = new Map();
     const codes = g.countries.filter(Boolean);
-    for (const code of codes) countryNames.set(code.toLowerCase(), code);
-    for (const lang of LANGUAGES)
-      for (const style of ['long', 'short'] as const) {
-        try {
-          const names = new Intl.DisplayNames([lang.code], { type: 'region', style });
-          for (const code of codes) {
-            const n = names.of(code);
-            if (n && n !== code && !countryNames.has(foldName(n)))
-              countryNames.set(foldName(n), code);
-          }
-        } catch {
-          // A platform without the names: only the codes are read.
-        }
-      }
+    for (const code of codes) countryCodes.set(code.toLowerCase(), code);
+    // A phone without the names: only the codes are read.
+    for (const lang of LANGUAGES) {
+      const names = countryNames(lang.code);
+      for (const code of codes)
+        for (const n of names[code] ?? [])
+          if (!countryCodes.has(foldName(n))) countryCodes.set(foldName(n), code);
+    }
   }
-  return countryNames.get(w) ?? null;
+  return countryCodes.get(w) ?? null;
 }
 
 /** The place a person named, by its whole name in the offline list (location-logic.ts placeFor). */

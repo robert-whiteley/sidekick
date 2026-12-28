@@ -5305,6 +5305,47 @@ lookup bench's false-premise rows (17/38 against 18/38 correct) and cost its amb
 premise is not challenged). The h2h emulator run now starts a new chat for tasks whose setup says fresh
 conversation (K01, G16), as the tasks say; before, the task before it was read as what "it" and "there" meant.
 
+## A live question inside a running chat (27 Dec 2026, branch fix/live-view-in-chat)
+
+On a Pixel 5 only the first "What do you see?" skipped the arguments. Repeats and other wordings were
+read as replies to the exchange before, and a reply always had its arguments written (32 to 54 s in all,
+against about 25 s). The now-or-before letter is now asked of a reply too. When the exchange before was not
+answered from the live view, it is asked a second time beside that exchange, and both must say now.
+`looknow` with the chat's last exchange (about the view, the past, or neither), camera on, local CPU; the
+held-back set was written before the change and scored once, on the final code.
+
+| Inside a chat                          | seen, main | seen, now | held back, main | held back, now |
+| -------------------------------------- | ---------- | --------- | --------------- | -------------- |
+| about now, no arguments                | 7/17       | 15/17     | 7/16            | 15/16          |
+| about before taken for now (the worse) | 0/13       | 0/13      | 1/12            | 1/12           |
+
+- With no chat before, the three sets of the section below are as they were: 15/19, 14/20, 15/20, and 0
+  about before taken for now.
+- The held-back question taken for now is an Italian "and the plates?" after a question about the past: it
+  was not read as a reply, so main does the same.
+- Asked alone, 6 of 13 short replies about the past were read as now; beside the question they carry on,
+  none. Eight other wordings, some with worked cases in the prompt, were worse; the prompt is unchanged.
+- Left: "What do you see?" right after a question about the past still writes its arguments.
+
+## The picture just talked about, and a photo that stays attached (27 Dec 2026, same branch)
+
+"Show me the image of it" after a sign was read showed an almost black picture, or the model said it
+cannot show pictures (Pixel 5, 27 Dec). `showpicture`, local CPU: a message right after an answer about a
+picture, through the sorter, and a question asked while one photo stays attached.
+
+| Set                                                 | seen  | held back, scored once |
+| --------------------------------------------------- | ----- | ---------------------- |
+| asks to be shown that picture: it is                | 19/20 | 8/8                    |
+| anything else: not taken for that                   | 20/20 | 16/16                  |
+| general question, a photo attached: not from it     | 8/8   | 8/8                    |
+| question about the attached photo: answered from it | 8/8   | 8/8                    |
+
+- With one reading, a first held-back set gave 10/10 and 8/10: two questions about the picture would have
+  got the picture for an answer. It counts as seen now. A second reading beside the question before has to
+  agree; the 24 of the table were written before it.
+- The attached photo uses the check a document has, with "A photo." for its words; its prompt is unchanged.
+- Missed: "Kann ich das Bild sehen?" is taken for a look at the live view.
+
 ## A camera question about now (27 Dec 2026, perf/camera-args)
 
 On a Pixel 5 (27 Dec) typed questions about what is in view took 29 to 39 s, 10 to 14.6 s of it writing
@@ -7283,6 +7324,44 @@ person is told that the app has no pictures or no access, while it holds them. (
 more pictures, the chat shows nothing below the pictures, and its arrow to the latest message does not help.
 Do not lower a floor to make a group green.
 
+## The day a reminder, an event or an alarm is for (`saiddays`, 27 Dec 2026, branch fix/said-days, PR 694)
+
+The phone's JavaScript engine has no words for tomorrow, the parts of the day or the units of
+time. Node, which runs the tests and the benches, has them, so every earlier score for days and
+times read words that no phone could read. Tests and benches now run with only what the phone's
+engine has, plus the words the app takes from the phone's own locale data. Scores from before
+this change can't be compared with later ones.
+
+The bench goes from the request to the card: right, asked, or wrong (another day, time, length or
+repeat). Twelve languages.
+
+| Bench, on what a phone has                        | main (c76434e, run 51340207532) | branch, first version (aa23462, run 51661350651) | branch, final (93d3514, run 52123419243) |
+| ------------------------------------------------- | ------------------------------- | ------------------------------------------------ | ---------------------------------------- |
+| saiddays, held back, second set (66)              | not run                         | not run                                          | **2 wrong, 59 right, 5 asked**           |
+| saiddays, held back, first set                    | 39 wrong, 32 right of 71        | 2 wrong, 101 right, 4 asked of 107               | seen by then                             |
+| saiddays, seen (160 on the final version)         | 19 wrong, 21 right of 40        | 0 wrong, 50 right, 3 asked of 53                 | 1 wrong, 153 right, 6 asked              |
+| remindertimes, held-back rows (62), scored before | 4 wrong, 41 right, 17 asked     | 2 wrong, 47 right, 13 asked                      | 1 wrong, 41 right, 20 asked              |
+| remindertimes, seen (190)                         | 10 wrong, 110 right, 70 asked   | 3 wrong, 127 right, 60 asked                     | 2 wrong, 124 right, 64 asked             |
+
+The second set was written on 27 Dec, after the first one's misses were known and before the
+last fixes were scored, and it was scored once. Its bar was 0 wrong, which it missed by two.
+Both are Dutch events: "op 11 februari om 10:30" went on the card at 10:12, the time of the
+request, and "volgende week donderdag om 12 uur" was set for every week. Ten of the 11 alarms were
+right and one was asked about; the eight English rows were all right. A question for a date that
+does not exist, or for an alarm on a later day, counts as right.
+
+What got worse: from the first version to the final one, reminders with the time in words are
+asked about more often (20 of 62, 13 before; main 17). An alarm in words, an hour in digits
+with no minutes, and an event on a weekday take one more model pass each.
+
+Known limits:
+
+- A start the model writes at the time of the request is not held against a clock time the
+  request gives with its minutes.
+- "volgende week" and a weekday can be read as every week.
+- "Erinnere mich am 12. Januar um 15 Uhr" (seen) kept its day and lost its hour, without asking.
+- Polish "za kwadrans czwarta" is set for 16:15 instead of 15:45.
+
 ## A reminder's time in words (`remindertimes`, 23 Dec 2026, this branch)
 
 One-off reminders with the time or the day in words, in eleven languages, from the argument step to
@@ -7531,6 +7610,75 @@ Online on. Not measured on a phone.
 Known limits: a company's head or a team's manager is still answered from memory at times; a settled
 fact sent to a search that finds nothing is often left unanswered; the "found nothing" reply is
 often in English to a question in another language (main too).
+
+## Forget everything, forget that: nothing is claimed before it is done (27 Dec 2026, PR 714)
+
+"Forget everything you know about me" was answered "all your information has been cleared" with
+nothing deleted, and corrected only afterwards. Benches: `wipe` (what is shown, opened and deleted
+end to end, against an empty stand-in phone), `whodid` (is an answer about somebody else's act
+corrected by mistake) and `forget`. All wordings are made up.
+
+`wipe`, held back, scored on 85619ca's base for "before" and on e39f22e (run 52160491853) for "now":
+
+| Held back                                        | before | now   |
+| ------------------------------------------------ | ------ | ----- |
+| wrong fact deleted                               | 0      | 0     |
+| "forget everything" opens Delete everything      | 8/14   | 8/14  |
+| "forget that" names the fact just answered, asks | 0/14   | 13/14 |
+| other things to do: nothing deleted, right end   | 10/12  | 12/12 |
+| near misses left alone                           | 13/13  | 13/13 |
+| a stretch of time: right end                     | -      | 6/18  |
+| a stretch of time: longer than said              | -      | 0     |
+| "in 25 minutes": a timer, not a delete           | -      | 8/9   |
+
+False claims shown: 4 of 53 before, 0 of 80 now. The bench prints 2 of 80: both are the app's own list
+of saved facts, read as a claim. The run before (52125278940, e76e87e) had one real one: a stretch of
+time in Portuguese went to the time tool, which made no call, and the model wrote that it had reset
+a timer. Answers after a tool that made no call are now held and read too.
+
+The first scoring of "forget that" is left out: the bench never tapped the Forget card then.
+
+`whodid`, second held-back set, written before the rewording and scored once: wrong corrections of
+what others did 1/20 (11/20 without the who-did-it question), the app's own false claims caught
+10/11 (11/11 without). First set, seen by now: 0/44 (7/44), 13/14.
+
+`forget`: 81/81, held back 24/24 and 28/28, last set 28/32 and near misses 32/34.
+
+Counted benches on e39f22e: decide 260/297 (held out 48/59), care words 54/56, support 33/33 and held
+back 9/10. On e76e87e: fill 537/601, multi 47/53, expect 155/183 (held out 27/31), sheet 18/20, private homes sent out 0/23 and held back 0/18.
+
+Known: "forget everything" still opens Delete everything only 8 times in 14 (10 on e76e87e, before a
+newer main was merged in): the rest end in another setting, the list of saved facts or a refusal,
+with nothing deleted and nothing claimed. A summed-up email from a gym is still corrected by mistake, one false claim ("I sent the
+message to Lucía") passes the who-did-it question, "forget that" after an answer about a neighbour
+gets the private-person refusal (as on main), and a stretch of time often goes to another tool or
+is asked back. A delete of a stretch never opens on a longer one than was said.
+
+Cost: one short pass more before an answer in words (0.7 to 0.9 s on a Pixel 5, estimated), two
+more only after a claim was read, one for a timer asked in another language than English, up to
+three before a delete of a stretch of time.
+
+## A day summed up tells only what was done (27 Dec 2026, branch fix/recap-really-done)
+
+A recap told several reminders as set when every card had been cancelled (emulator, 23 Dec): it read
+the chat's words. Now what was done comes from the app's own record, and an exchange whose card was
+cancelled, never answered, or whose draft did not go is left out. Bench `daydone` (made-up days),
+run 52181806072 on bf40dfb, held back, scored once:
+
+| Held back                            | before | now  |
+| ------------------------------------ | ------ | ---- |
+| cancelled things told in the summary | 28/28  | 0/28 |
+| nothing done, and something claimed  | 3/9    | 0/9  |
+| things that were done are told       | 7/7    | 7/7  |
+
+A recap of one topic does not carry the record (it is not searched by meaning); cancelled things are
+left out of it too.
+
+**Tried and taken out: a fact with a date in it, noted instead of made a reminder.** A line for the
+reminder tool ("cannot note down a fact that has a date in it"), read by the pick check, changed
+nothing: held back 12/18 before and after (bench `datednote`; reminders 9/9 and appointments 3/3 both
+times). Five of the six misses stay reminder cards, in German, Spanish, Italian and Polish; one goes to
+saving a file. All six say "note" as an order and end in a date. The held-back set is seen by now.
 
 ## A calendar line that is not what was asked (27 December)
 

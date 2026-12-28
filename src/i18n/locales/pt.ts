@@ -1,5 +1,6 @@
 /** Portuguese (Brazil). English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
+  'Here is the picture.': 'Aqui está a imagem.',
   'No alarm is set.': 'Não há nenhum alarme definido.',
   'The download has stalled. Sidekick keeps trying.':
     'O download parou. O Sidekick continua a tentar.',
@@ -7,6 +8,7 @@ const table: Record<string, string> = {
   'I didn’t do that: nothing was set, sent or changed. Try saying it another way.':
     'Eu não fiz isso: nada foi definido, enviado ou alterado. Tente dizer de outra forma.',
   'Nothing was set, sent or changed.': 'Nada foi definido, enviado ou alterado.',
+  'About the answer before:': 'Sobre a resposta anterior:',
   'Correction: your camera’s memory has pictures, and I didn’t look at them for this answer. Ask what the camera saw and I will.':
     'Correção: a memória da câmara tem imagens e não as vi para esta resposta. Pergunta o que a câmara viu e eu vejo.',
   'Correction: I didn’t do that. Nothing was set, sent or changed.':

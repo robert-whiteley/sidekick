@@ -285,6 +285,42 @@ it('a live look has no arguments: what it was about is filled in when its pictur
   expect(mockRecall.mock.calls.at(-1)![1]).toMatchObject({ thing: 'notice', earlier: true });
 });
 
+it('asked to see the picture just talked about, the app shows that very one', async () => {
+  await firstAnswerFromFeed();
+  const looked = recentViewImage()!.path;
+  mockAskLlm.mockClear();
+  mockRecall.mockClear();
+  mockDecide.mockResolvedValue({
+    decision: { kind: 'do', tool: 'last_photo', args: {} },
+    ms: 0,
+    reply: 'look > show it',
+    showPicture: true,
+  });
+  const r = await answer('Das Bild bitte', null, () => {});
+  expect(r.media).toMatchObject([{ kind: 'photo', path: looked }]);
+  // No search among the kept pictures, and no words from the model about what it cannot do.
+  expect(mockRecall).not.toHaveBeenCalled();
+  expect(mockAskLlm).not.toHaveBeenCalled();
+});
+
+it('the sorter is told when the last answer came from the live view, and only then', async () => {
+  const told = () => mockDecide.mock.calls.at(-1)![1].device.viewChat;
+  await firstAnswerFromFeed();
+  mockDecide.mockResolvedValue({ decision: { kind: 'answer' }, ms: 0, reply: 'answer' });
+  await answer('Ist das Gatter offen?', null, () => {});
+  expect(told()).toBe(true);
+  // That one was answered in words.
+  await answer('Und jetzt?', null, () => {});
+  expect(told()).toBe(false);
+  // A look at what was seen before is no live view.
+  sortedAs('look');
+  mockRunTool.mockResolvedValue({ kind: 'answer', look: { earlier: true } });
+  mockRecall.mockResolvedValueOnce({ promptPart: 'SEEN\n', images: [], refs: [], intent: 'recall', mode: 'recall', lines: [] } as never); // prettier-ignore
+  await answer('Wie viele Gatter waren es?', null, () => {});
+  await answer('Und Zäune?', null, () => {});
+  expect(told()).toBe(false);
+});
+
 describe('the owner’s sequence: ask, stop the feed, correct with a hint', () => {
   it('the follow-up looks at the same picture again with the hint, from the app’s own storage', async () => {
     await firstAnswerFromFeed();

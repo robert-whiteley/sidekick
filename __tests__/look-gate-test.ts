@@ -3,6 +3,7 @@
  * decide.ts): with no camera open, a pick of the camera's tools is read once more by the model,
  * and anything but its yes sorts the request again without them. The words here are made up.
  */
+import { ACT_SYSTEM as mockAct } from '@/engine/act-logic';
 import { decideRequest } from '@/engine/decide';
 import { CAMERA_STATE } from '@/engine/decide-logic';
 import {
@@ -18,6 +19,7 @@ let mockSight = 'A';
 /** The one check that says no. */
 let mockNo = '';
 const mockAsk = jest.fn(async (prompt: string, system: string) => {
+  if (system === mockAct) return { text: 'N' };
   if (system.startsWith('You do not answer messages. You only say what a message to a phone'))
     return { text: system === mockNo ? 'C' : mockSight };
   if (system.startsWith('You do not answer messages. You only say, with one letter, where'))
