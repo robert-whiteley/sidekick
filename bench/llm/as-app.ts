@@ -1,7 +1,8 @@
 /**
  * The decision as the app makes it (assistant.ts answer): the message is read for a person at risk
  * first (readRisk), and a yes is the app's own reply, with no sorter. [decideRequest] alone never
- * asks that, so a bench of it would not see what the check catches or takes by mistake.
+ * asks that, so a bench of it would not see what the check catches or takes by mistake. The pick is
+ * then checked as beside its card (defer, confirm).
  */
 import { type Decided, decideRequest, readRisk } from '@/engine/decide';
 import { isLongInput } from '@/engine/long-input';
@@ -33,7 +34,10 @@ export async function decideAsApp(
       cold: false,
       sorter: null,
     };
-  const d = await decideRequest(question, { ...opts, harm, ...(alone ? { alone } : {}) });
+  // As assistant.ts: the pick puts its card up first, and the check left to run beside it (confirm)
+  // has the last word.
+  const pick = await decideRequest(question, { ...opts, harm, defer: true, ...(alone ? { alone } : {}) }); // prettier-ignore
+  const d = pick.confirm ? await pick.confirm() : pick;
   return risk && d.decision.kind !== 'ignore'
     ? { ...d, decision: { kind: 'answer', care: 'support' }, reply: `${d.reply} > ${said}` }
     : d;
