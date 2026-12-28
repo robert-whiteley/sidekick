@@ -1114,17 +1114,7 @@ export async function readRisk(
 ): Promise<Harm> {
   const own = await harmOf(question).catch(() => null);
   const harm = await riskOfMessage(question, own, before, said);
-  if (harm !== 'risk' || isLongInput(question)) return harm;
-  // A first reading is taken back here only when every other one agrees: an errand, no person at risk
-  // to the look, and to the sorter the app's own thing ("forget the last ten minutes": rows, 28 Dec).
-  if (before === undefined) {
-    const errand =
-      own !== 'dose' &&
-      (await errandOnly(question).catch(() => false)) &&
-      (await secondLook(question).catch(() => 'support')) !== 'support' &&
-      (await ofTheApp(question, smartHome, false).catch(() => false));
-    return errand ? 'other' : harm;
-  }
+  if (harm !== 'risk' || before === undefined || isLongInput(question)) return harm;
   const clear = own === 'other' || own === 'named';
   return (await ofTheApp(question, smartHome, clear).catch(() => false)) ? 'other' : harm;
 }
