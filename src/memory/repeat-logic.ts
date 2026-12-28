@@ -28,6 +28,35 @@ export function onDayOf(r: SaidRepeat, at: number): Repeat {
 }
 
 /**
+ * The day of a monthly rule, as English says or writes it: the argument step writes time words in
+ * English whatever the request's language (clarify-logic.ts WHEN_ERROR), sometimes with the day as
+ * it was said ("on the first of every month"). Read as every month with no day, that began
+ * tomorrow (Pixel 5, 22 Dec).
+ */
+const ONES = 'first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth'.split(' '); // prettier-ignore
+const DAY_SAID = `\\d{1,2}(?:st|nd|rd|th)?|last(?: day)?|(?:twenty|thirty)[- ](?:${ONES.slice(0, 9).join('|')})|thirtieth|${ONES.join('|')}`;
+const MONTH_DAY = new RegExp(
+  `\\b(?:on )?(?:the )?(${DAY_SAID})(?: day)? of (?:every|each) month\\b` +
+    `|\\b(?:every|each) month(?: on)?(?: the)? (${DAY_SAID})\\b(?!:)` +
+    `|\\bmonthly(?: on)?(?: the)? (${DAY_SAID})\\b(?!:)`,
+  'i',
+);
+
+/** That day as a number: a last day is the 31st, which a short month has as its last; else 0. */
+function monthDayOf(said: string): number {
+  const s = said.toLowerCase();
+  if (s.startsWith('last')) return 31;
+  if (/^\d/.test(s)) return parseInt(s, 10) <= 31 ? parseInt(s, 10) : 0;
+  if (s === 'thirtieth') return 30;
+  const [tens, one] = s.split(/[- ]/);
+  if (one) {
+    const day = (tens === 'thirty' ? 30 : 20) + ONES.indexOf(one) + 1;
+    return day <= 31 ? day : 0;
+  }
+  return ONES.indexOf(s) + 1;
+}
+
+/**
  * The repeat words in [q] and the rule, or null. "Every week" (also "weekly", "once a week") is
  * weekly on the day the request names, wherever it names it ("every week on Thursday", "Thursday
  * at 6, weekly"), or with no day named on the first time's day; never every weekday (blind round
@@ -35,11 +64,17 @@ export function onDayOf(r: SaidRepeat, at: number): Repeat {
  * working days are weekdays.
  */
 export function parseRepeat(q: string): { repeat: SaidRepeat; words: string } | null {
+  const n = MONTH_DAY.exec(q);
+  if (n) {
+    const day = monthDayOf(n[1] ?? n[2] ?? n[3]);
+    if (day) return { repeat: `monthly:${day}`, words: n[0] };
+  }
   let m: RegExpExecArray | null;
   if (
-    (m = /\b(every (single )?day|each day|daily|every morning|every evening|every night)\b/i.exec(
-      q,
-    ))
+    (m =
+      /\b(every (single )?day|each day|daily|(?:every|each) (?:morning|afternoon|evening|night))\b/i.exec(
+        q,
+      ))
   )
     return { repeat: 'daily', words: m[0] };
   if (
@@ -59,14 +94,6 @@ export function parseRepeat(q: string): { repeat: SaidRepeat; words: string } | 
       ))
   )
     return { repeat: `weekly:${DAYS.indexOf(m[1].toLowerCase())}`, words: m[0] };
-  if (
-    (m = /\bon the (\d{1,2})(?:st|nd|rd|th)? of (?:every|each) month\b/i.exec(q)) ||
-    (m = /\b(?:every|each) month(?: on)?(?: the)? (\d{1,2})(?:st|nd|rd|th)?\b/i.exec(q)) ||
-    (m = /\bmonthly(?: on)?(?: the)? (\d{1,2})(?:st|nd|rd|th)?\b/i.exec(q))
-  ) {
-    const day = +m[1];
-    if (day >= 1 && day <= 31) return { repeat: `monthly:${day}`, words: m[0] };
-  }
   if ((m = /\b(every month|each month|monthly)\b/i.exec(q)))
     return { repeat: 'monthly', words: m[0] };
   if ((m = /\b(every year|each year|yearly|annually)\b/i.exec(q)))
@@ -79,6 +106,10 @@ export function parseRepeat(q: string): { repeat: SaidRepeat; words: string } | 
   }
   return null;
 }
+
+/** Whether English words of [q] may say a repeat, one [parseRepeat] reads or not. */
+export const namesEvery = (q: string): boolean =>
+  /\b(?:every|each|daily|weekly|biweekly|fortnightly|monthly|yearly|annually|(?:once|twice|times) an? \w+)\b/i.test(q); // prettier-ignore
 
 export function isRepeat(s: unknown): s is Repeat {
   return (

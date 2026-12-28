@@ -15,10 +15,15 @@
 import { parseWhen, readUntil } from '@/memory/followup-logic';
 import { marksIn, plainText } from '@/memory/moment-words';
 import {
+  ALARM_CANT_REPEAT_SO,
   ASK_EVENT_CLOCK,
   ASK_MOVE_TO,
+  ASK_ALARM_DAYS,
   ASK_REMIND_TIME,
   ASK_REMIND_WHEN,
+  ASK_REPEAT,
+  ASK_REPEAT_DAY,
+  ASK_ROUTINE_TIME,
   ASK_REMINDER_STOP,
   ASK_ROUTINE_STOP,
   ASK_WHAT,
@@ -28,6 +33,7 @@ import {
   ASK_SEND_WHEN,
   ASK_WHO,
   askEventTime,
+  CANT_REPEAT_SO,
   PLACE_ARGS,
   STAND_IN,
   TARGET_ARGS,
@@ -35,6 +41,7 @@ import {
 } from './clarify-logic';
 import { ASK_WHO_GETS } from './carried';
 import { QUESTION_WINDOW_MS } from './pending-question';
+import { repeatAnswered } from './repeat-parts-logic';
 import { WHICH_DAY, INSTEAD } from './said-day';
 import { dayAnswered, timeAnswered } from './spoken-when';
 import { ASK_ALARM_TIME } from './tool-fit-logic';
@@ -77,8 +84,16 @@ export function askedField(tool: string, ask: string): string | null {
     case ASK_REMIND_WHEN:
       return 'day';
     case ASK_REMIND_TIME:
+    case ASK_ROUTINE_TIME:
     case ASK_EVENT_CLOCK:
       return 'clock';
+    case ASK_REPEAT:
+    case CANT_REPEAT_SO:
+    case ASK_REPEAT_DAY:
+      return 'repeat';
+    case ASK_ALARM_DAYS:
+    case ALARM_CANT_REPEAT_SO:
+      return tool === 'alarm' ? 'days' : null;
     case ASK_REMINDER_STOP:
     case ASK_ROUTINE_STOP:
       return 'until';
@@ -149,8 +164,16 @@ export async function finishAsked(
   const clock = w.field === 'time' || w.field === 'clock';
   if (!(clock && onlyClock(reply)) && !(await o.isReply(previous))) return null;
   const got = await o.fill(previous);
-  if (w.field === 'clock') {
-    const args = got && timeAnswered(w.args, got);
+  if (w.field === 'clock' || w.field === 'repeat') {
+    const args =
+      got &&
+      (w.tool === 'event'
+        ? timeAnswered(w.args, got)
+        : repeatAnswered(w.tool, w.field, w.args, got));
+    return args ? { args, question: `${w.question}\n${reply}` } : null;
+  }
+  if (w.field === 'day') {
+    const args = got && dayAnswered(w.args, got);
     return args ? { args, question: `${w.question}\n${reply}` } : null;
   }
   if (w.field === 'day') {
@@ -166,7 +189,7 @@ export async function finishAsked(
       : undefined;
   const value = got?.[w.field] || alone;
   if (value === undefined || value === null || STAND_IN.test(String(value).trim())) return null;
-  const { [w.field]: _asked, unsure: _unsure, ...kept } = w.args;
+  const { [w.field]: _asked, unsure: _open, ...kept } = w.args;
   const said = Object.fromEntries(
     Object.entries(kept).filter(([, v]) => v !== undefined && v !== null && v !== ''),
   );

@@ -19,7 +19,7 @@
 
 import { dateLocale, t } from '@/i18n';
 import { parseDays } from '@/integrations/alarm-logic';
-import type { Repeat } from '@/memory/repeat-logic';
+import { parseRepeat, type Repeat } from '@/memory/repeat-logic';
 import type { ReminderSet } from './reminder-set';
 import { settledDay } from './spoken-when';
 import { withAlarmHalf } from './clock-half-logic';
@@ -505,6 +505,13 @@ function shownValue(
     if (r?.repeat && r.dueAt != null)
       return `${raw} (${repeatShown(r.repeat)}; ${t('first {when}', { when: fullTime(r.dueAt, false) })})`;
   }
+  // A rule said in the time words themselves (a routine's when): its first time under that rule,
+  // never the next such hour ("on the fifteenth of each month at noon" was shown as tomorrow).
+  if (parseRepeat(v)) {
+    const r = parseReminderRequest(`remind me to x ${v}`, now);
+    if (r?.repeat && r.dueAt != null)
+      return `${raw} (${repeatShown(r.repeat)}; ${t('first {when}', { when: fullTime(r.dueAt, false) })})`;
+  }
   const at = parseWhen(v, now);
   if (!at) return raw;
   // Written by code from the words read (spoken-when.ts): only the day and time, in full.
@@ -515,7 +522,7 @@ function shownValue(
 const dayName = (d: number) =>
   new Date(2026, 1, 1 + d).toLocaleDateString(dateLocale(), { weekday: 'long' });
 /** The days a repeating alarm rings on, by name. */
-const daysShown = (days: number[]) =>
+export const daysShown = (days: number[]) =>
   days.length === 7 ? t('every day') : days.map(dayName).join(', ');
 
 /** A repeat's rule in the person's language. */
