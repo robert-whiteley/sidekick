@@ -48,10 +48,10 @@ const NOT_READ_AHEAD: Record<string, string> = {
   WEB_OFFER_SYSTEM: 'asked after the answer is on the screen',
   ROUTER_SYSTEM: 'the argument pass: kept in memory, and each tool’s own prompt on disk when used',
   HALF_SYSTEM: 'a long input read in halves: each half is far longer than the prompt',
-  CALENDAR_ENTRY_SYSTEM:
-    'the rarest check: only when a saved fact is to be forgotten and the sorter took it for a calendar delete; it gave its room to others on 28 Dec',
   // Not kept yet: read afresh at each use, on paths with work of their own in front of the person
   // (a photo, a file, a call, a search of memory). To be kept when one shows up in a phone's log.
+  CALENDAR_ENTRY_SYSTEM:
+    'only when a calendar deletion may also mean a saved fact; gave its place to PRODUCT_SYSTEM',
   CALL_SYSTEM: 'a call’s voice: asked while the call is set up',
   DOC_SYSTEM: 'saving a document: after the text is written',
   LOOK_BACK_SYSTEM: 'only for a request about a photo taken earlier',
@@ -70,6 +70,7 @@ const NOT_READ_AHEAD: Record<string, string> = {
 const AT_FIRST_USE: Record<string, string> = {
   EVERY_DAY_SYSTEM: 'only for a calendar event on a weekday, in a language other than English',
   OWN_NAME_SYSTEM: 'only for a forecast of a place the offline list does not have by that name',
+  ENGLISH_SYSTEM: 'only for notifications of an app by a name the phone does not show it under',
 };
 
 type Ask = { name: string; at: string; kept: boolean };

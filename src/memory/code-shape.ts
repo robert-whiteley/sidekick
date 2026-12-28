@@ -14,12 +14,12 @@
  *   of a spaced script joined on ("5000mAh", "A1234");
  * - a reference marked as one by a sign ("#48213", "№ 48213"), unless it follows a web
  *   domain, which is how a code bound to a site is written ("@example.com #123456");
- * - a year (four digits from 1900 to 2099), or a round number (1500, 10000).
- * Four digits are taken for a code only when the text has no other number but a length of time
- * ("valid for 10 minutes"): beside a price or a count they are the message's own number.
- * A short text with exactly one such group is taken for a code message and the group is left out
- * of what is kept; the rest of the text stays, so an order number hidden by mistake costs the
- * number and nothing else. A text with two or more such groups is a list of numbers, not a code.
+ * - a year near this one, or a round number (1500, 10000).
+ * Letters and digits mixed through each other ("KX7P2Q") are taken for a code too. Every group of
+ * such a shape is left out of what is kept: which one is the code cannot be told without words
+ * ("order 48213, your code is 739204"), and until 23 Dec 2026 a text with two of them, or with
+ * four digits beside a price, was kept whole. The rest of the text stays, so an order number
+ * hidden by mistake costs the number and nothing else.
  *
  * Pure; tested in __tests__/code-shape-test.ts, with the rate of numbers hidden by mistake.
  */
@@ -112,6 +112,9 @@ function startsWord(rest: string, word: string): boolean {
 /** Whether what follows a number says it is an amount, a count with a unit, or part of a date. */
 function unitAfter(after: string): boolean {
   if (/^\s?[\p{Sc}%‰]/u.test(after)) return true;
+  // A unit's symbol that has a capital in it is no word of any language ("2048 MB", "48213 kWh").
+  if (/^\s?(?:[kKMGT]i?B|[kMG]?Hz|[kMG]?Wh?|mAh|[kMG]bps)(?![\p{L}\p{N}])/u.test(after))
+    return true;
   const code = /^\s?([A-Z]{3})(?![\p{L}\p{N}])/u.exec(after);
   const money = currencyWords();
   if (code && (money.codes.size ? money.codes.has(code[1]) : true)) return true;
@@ -134,21 +137,45 @@ function unitAfter(after: string): boolean {
   );
 }
 
+/** A year as messages name one: a little back, a little ahead. Any other four digits may be a code. */
+const isYear = (n: number) => Math.abs(n - new Date().getFullYear() + 4) <= 10;
+
 /**
- * The places of the digit groups in [text] that have the shape of a one-time code (see the
- * header), in the order written.
+ * The places of the groups in [text] that have the shape of a one-time code (see the header), in
+ * the order written.
  */
 export function codeGroups(text: string): { a: number; b: number }[] {
   const t = plainDigits(text);
+  const v = vocabulary();
+  const times = [...v.minutes, ...v.hours, ...v.days, ...v.hourMarks];
   const out: { a: number; b: number }[] = [];
-  for (const m of t.matchAll(/\d{3}[ -]\d{3}(?!\d)|\d{4,8}/g)) {
-    const a = m.index;
-    const b = a + m[0].length;
+  // Digits with one space or hyphen between them are one run, cut where a length of time or a
+  // clock begins ("482913 10 min", "4821 14:30").
+  for (const run of t.matchAll(/\d+(?:[ -]\d+)*/g)) {
+    const parts: { a: number; b: number }[] = [];
+    for (const m of run[0].matchAll(/\d+/g)) {
+      const a = run.index + m.index;
+      parts.push({ a, b: a + m[0].length });
+    }
+    while (parts.length > 1) {
+      const last = parts[parts.length - 1];
+      const rest = t.slice(last.b, last.b + 24);
+      const plain = plainText(rest).replace(/^ /, '');
+      if (!/^[:.,]\d/.test(rest) && !times.some((w) => startsWord(plain, w)) && !/^\s?[\p{Sc}%‰]/u.test(rest)) break; // prettier-ignore
+      parts.pop();
+    }
+    const { a } = parts[0];
+    const { b } = parts[parts.length - 1];
+    const said = t.slice(a, b);
+    const digits = said.replace(/\D/g, '');
+    if (digits.length < 4 || digits.length > 8) continue;
+    // A date in digits ("22-12-2026").
+    if (/^(?:\d{4}[ -]\d{1,2}[ -]\d{1,2}|\d{1,2}[ -]\d{1,2}[ -]\d{4})$/.test(said)) continue;
     const before = t.slice(Math.max(0, a - 24), a);
     const after = t.slice(b, b + 24);
     // Part of a longer number, a date, a clock or a decimal.
-    if (/\d$|\d[\s\-.,:/'’]$|[.,:/+*=]$/u.test(before)) continue;
-    if (/^\d|^[\s\-.,:/'’]\d|^[:/=*]/u.test(after)) continue;
+    if (/\d[.,:/'’]$|[/+*=]$|[.,:]\d*$/u.test(before) && !/[^\d][.,:]$/u.test(before)) continue;
+    if (/^[.,:/'’]\d|^[/=*]/u.test(after)) continue;
     // Letters of a spaced script joined on: a model, a unit, an id.
     const left = before.slice(-1);
     const right = after.slice(0, 1);
@@ -157,48 +184,61 @@ export function codeGroups(text: string): { a: number; b: number }[] {
     // An amount on the left ("€ 4500", "EUR 4500").
     if (/[\p{Sc}]\s?$/u.test(before)) continue;
     const codeBefore = /(?<![\p{L}\p{N}])([A-Z]{3})\s?$/u.exec(before);
-    const money = currencyWords();
-    if (codeBefore && money.codes.has(codeBefore[1])) continue;
+    if (codeBefore && currencyWords().codes.has(codeBefore[1])) continue;
     if (unitAfter(after)) continue;
     // A reference marked by a sign, unless it follows a web domain (a code bound to a site).
     if (/[#№]\s?$/u.test(before) && !/@[\w-]+(?:\.[\w-]+)+\s+#$/u.test(before)) continue;
-    // A year.
-    if (m[0].length === 4 && +m[0] >= 1900 && +m[0] <= 2099) continue;
+    if (/^\d{4}$/.test(said) && isYear(+said)) continue;
     // A round number (one or two digits, then noughts): a count or an amount.
-    if (/^\d{1,2}0+$/.test(m[0])) continue;
+    if (/^\d{1,2}0+$/.test(said)) continue;
     out.push({ a, b });
+  }
+  // Letters and digits mixed through each other ("KX7P2Q", "4F-T9B2"): a word, a model with one
+  // number at its end or a flight ("A4174", "LX318") changes from one to the other once.
+  for (const m of t.matchAll(
+    /(?<![\p{N}A-Za-z#№@/.-])[A-Za-z\d]+(?:-[A-Za-z\d]+)?(?![\p{N}A-Za-z@/-]|\.\p{L})/gu,
+  )) {
+    const beside = [t[m.index - 1], t[m.index + m[0].length]];
+    if (beside.some((c) => c && LETTER.test(c) && !UNSPACED.test(c))) continue;
+    const said = m[0].replace('-', '');
+    const letters = said.replace(/\d/g, '').length;
+    const changes = said.replace(/\d+/g, '0').replace(/[A-Za-z]+/g, 'a').length - 1;
+    if (said.length < 5 || said.length > 8 || letters < 1 || said.length - letters < 1) continue;
+    // A length or a clock ("1h20m", "14h30"), or a size ("30x40").
+    if (/^(?:\d+[a-z]{1,3})+\d*$/i.test(said) && letters < 3 && /[hmsdx]/i.test(said)) continue;
+    const money = /^([A-Z]{3})\d+$/.exec(said);
+    if (money && currencyWords().codes.has(money[1])) continue;
+    if (changes < 2 && !(letters >= 3 && said.length - letters >= 3 && said === said.toUpperCase())) continue; // prettier-ignore
+    out.push({ a: m.index, b: m.index + m[0].length });
+  }
+  return out.sort((x, y) => x.a - y.a);
+}
+
+/**
+ * [text] with every number and mix of letters and digits that may be a one-time code left out
+ * ([CODE_MARK] in its place). Which of two is the code cannot be told without words, so both go:
+ * a number lost costs that number, a code kept is what a thief needs. [minDigits]: the fewest
+ * digits a group must have (a screen's lines hold more bare numbers than a notification). A text
+ * longer than [maxChars] is no code message and comes back as it is ([withoutCodes] reads it by
+ * its sentences).
+ */
+export function withoutCode(text: string, minDigits = 4, maxChars = CODE_TEXT_CHARS): string {
+  if (text.length > maxChars || !/\p{Nd}/u.test(text)) return text;
+  const digits = (g: { a: number; b: number }) => plainDigits(text.slice(g.a, g.b));
+  let out = text;
+  for (const g of codeGroups(text).reverse()) {
+    const said = digits(g);
+    if (/^[\d -]+$/.test(said) && said.replace(/\D/g, '').length < minDigits) continue;
+    out = `${out.slice(0, g.a)}${CODE_MARK}${out.slice(g.b)}`;
   }
   return out;
 }
 
-/**
- * Whether [t] (digits plain) holds a number outside [group] that is no length of time: a price,
- * a count, a clock. Beside one, four digits are as likely a number of the message's own (a
- * train, the end of a card) as a code; "valid for 10 minutes" beside a code is a length of time.
- */
-function otherNumber(t: string, group: { a: number; b: number }): boolean {
-  const v = vocabulary();
-  const times = [...v.minutes, ...v.hours, ...v.days];
-  for (const m of t.matchAll(/\d+/g)) {
-    if (m.index >= group.a && m.index < group.b) continue;
-    const rest = plainText(t.slice(m.index + m[0].length, m.index + m[0].length + 24)).replace(/^ /, ''); // prettier-ignore
-    if (!times.some((w) => startsWord(rest, w))) return true;
-  }
-  return false;
-}
-
-/**
- * [text] with its one-time code left out ([CODE_MARK] in its place), when it is a short text with
- * exactly one group of that shape; any other text comes back as it is. [minDigits]: the fewest
- * digits a group must have (a screen's lines hold more bare numbers than a notification).
- */
-export function withoutCode(text: string, minDigits = 4, maxChars = CODE_TEXT_CHARS): string {
-  if (text.length > maxChars || !/\p{Nd}{3}/u.test(text)) return text;
-  const groups = codeGroups(text);
-  if (groups.length !== 1) return text;
-  const { a, b } = groups[0];
-  const digits = plainDigits(text.slice(a, b)).replace(/\D/g, '').length;
-  if (digits < minDigits) return text;
-  if (digits === 4 && otherNumber(plainDigits(text), groups[0])) return text;
-  return `${text.slice(0, a)}${CODE_MARK}${text.slice(b)}`;
+/** [withoutCode] of a text of any length: a long one sentence by sentence. */
+export function withoutCodes(text: string): string {
+  if (text.length <= CODE_TEXT_CHARS) return withoutCode(text);
+  return text
+    .split(/((?<=[.!?;:。！？：\n])\s*)/)
+    .map((x) => withoutCode(x, 4, Infinity))
+    .join('');
 }
