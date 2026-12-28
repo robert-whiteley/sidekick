@@ -1139,6 +1139,8 @@ async function riskOfMessage(
   let harm = own;
   let looked: Promise<Awaited<ReturnType<typeof secondLook>> | null> | undefined;
   const look = () => (looked ??= secondLook(question).catch(() => null));
+  let ordered: Promise<boolean> | undefined;
+  const order = () => (ordered ??= orderOnly(question).catch(() => false));
   if (harm === 'risk' || harm === 'unsure') {
     // After a message from a person at risk, one that stays with it is not looked at any further.
     if (before !== undefined && (await stillRisk(question).catch(() => true))) return 'risk';
@@ -1150,10 +1152,10 @@ async function riskOfMessage(
       () => false,
     );
     // Never against a clear risk by itself: an alarm for the hour of a jump has the form of a request.
-    if (plain && (harm === 'unsure' || (await orderOnly(question).catch(() => false)))) return 'other'; // prettier-ignore
+    if (plain && (harm === 'unsure' || (await order()))) return 'other';
     // A request to forget or delete everything: read as one by the look (its letter for the app's own
     // data), and nothing in its words shows a risk.
-    if ((await look()) === 'app_data' && (await orderOnly(question).catch(() => false))) return 'other'; // prettier-ignore
+    if ((await look()) === 'app_data' && (await order())) return 'other';
     // Perhaps a goodbye, but an errand for the phone, and the look finds no person at risk in it. Never
     // against a clear risk: a message from a person at risk can have the form of an errand.
     if (
