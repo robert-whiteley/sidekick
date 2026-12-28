@@ -82,6 +82,8 @@ const FOR_ROOM: Record<string, string> = {
   STRAY_SYSTEM: 'only for a clear or delete that names nothing',
   PART_SYSTEM: 'only for a question about free time that names no hours',
   OWN_NAME_SYSTEM: 'only for a forecast of a place the offline list does not have by that name',
+  STORAGE_PART_SYSTEM: 'only after a question about storage was filled',
+  DAYS_SYSTEM: 'only after a pick of the travel links, which few requests get',
   ENGLISH_SYSTEM: 'only for notifications of an app by a name the phone does not show it under',
 };
 

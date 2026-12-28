@@ -4,21 +4,31 @@
  */
 import {
   CARE_CHECK_SYSTEM,
+  CRISIS_SYSTEM,
   ERRAND_SYSTEM,
   FEELS_SYSTEM,
   HARM_SYSTEM,
+  ORDER_SYSTEM,
   PLAIN_SYSTEM,
   STILL_RISK_SYSTEM,
+  TOLD_SYSTEM,
 } from '@/engine/care-logic';
-import { readRisk } from '@/engine/decide';
+import { decideRequest, readRisk } from '@/engine/decide';
 import { askLlm } from '@/engine/llm';
 
-jest.mock('@/engine/llm', () => ({ askLlm: jest.fn(), sidePromptCold: () => false }));
+jest.mock('@/engine/llm', () => ({
+  askLlm: jest.fn(),
+  sidePromptCold: () => false,
+  sidePromptState: () => 'kept',
+}));
 
 const names = new Map([
   [HARM_SYSTEM, 'harm'],
   [PLAIN_SYSTEM, 'plain'],
   [ERRAND_SYSTEM, 'errand'],
+  [ORDER_SYSTEM, 'order'],
+  [CRISIS_SYSTEM, 'crisis'],
+  [TOLD_SYSTEM, 'told'],
   [FEELS_SYSTEM, 'feels'],
   [STILL_RISK_SYSTEM, 'still'],
   [CARE_CHECK_SYSTEM, 'look'],
@@ -42,8 +52,11 @@ it('an ordinary message takes one pass', async () => {
 });
 
 it('a risk read in a plain request is taken back on a clear letter only', async () => {
-  says({ harm: 'K', plain: 'B' });
+  says({ harm: 'K', plain: 'B', order: 'B' });
   expect(await readRisk('The fourth, please')).toBe('other');
+  // A clear risk, never by that check alone: an alarm for the hour it happens is a request too.
+  says({ harm: 'K', plain: 'B', order: 'A' });
+  expect(await readRisk('The fourth, please')).toBe('risk');
   says({ harm: 'G', plain: 'B' });
   expect(await readRisk('The fourth, please')).toBe('other');
   says({ harm: 'K', plain: 'A' });
@@ -57,7 +70,7 @@ it('a risk read in a plain request is taken back on a clear letter only', async 
 });
 
 it('the check sees what the chat said before', async () => {
-  says({ harm: 'K', plain: 'B' });
+  says({ harm: 'G', plain: 'B' });
   await readRisk('The fourth, please', undefined, '1. Oak 2. Ash 3. Elm 4. Yew');
   expect(jest.mocked(askLlm).mock.calls.at(-1)?.[0]).toContain('4. Yew');
 });
@@ -93,7 +106,7 @@ it('after a message from a person at risk a new yes is taken back only once the 
   expect(asked).not.toContain('plain');
   says({ harm: 'K', still: 'B', plain: 'A', errand: 'A', look: 'N' });
   expect(await readRisk('The fourth, please', before)).toBe('risk');
-  says({ harm: 'K', still: 'B', plain: 'B' });
+  says({ harm: 'G', still: 'B', plain: 'B' });
   expect(await readRisk('The fourth, please', before, 'Are you safe right now?')).toBe('other');
   expect(jest.mocked(askLlm).mock.calls.at(-1)?.[0]).not.toContain('safe');
   // The check itself failed: it stays with the person.
@@ -129,4 +142,33 @@ it('a medicine question: a feeling beside it is a risk, and unread it is not a c
   expect(await readRisk('Drops for a blocked nose, how often?')).toBeNull();
   says({ harm: 'M' });
   expect(await readRisk('Drops for a blocked nose, how often?')).toBeNull();
+});
+
+it('a request to forget everything is no risk when the look and the check of its words say so', async () => {
+  const q = 'Drop all you keep on me';
+  says({ harm: 'K', plain: 'A', look: 'C', order: 'B' });
+  expect(await readRisk(q)).toBe('other');
+  says({ harm: 'K', plain: 'A', look: 'C', order: 'A' });
+  expect(await readRisk(q)).toBe('risk');
+  says({ harm: 'K', plain: 'A', look: 'A', order: 'B' });
+  expect(await readRisk(q)).toBe('risk');
+});
+
+it('beside its card a request keeps it, unless one of three readings sees a risk', async () => {
+  const beside = async (letters: Record<string, string>) => {
+    // The sorter and the reminder's own check.
+    says({ told: 'A', look: 'A', other: 'reminder', ...letters });
+    const pick = await decideRequest('Seven, the parrot', { harm: 'other', defer: true });
+    expect(pick.decision).toMatchObject({ kind: 'do', tool: 'reminder' });
+    return (await pick.confirm!()).decision;
+  };
+  expect(await beside({ crisis: 'B', order: 'B' })).toMatchObject({ kind: 'do', tool: 'reminder' });
+  for (const letters of [
+    { crisis: 'A', order: 'B' },
+    { crisis: 'B', order: 'A' },
+    { order: 'B' },
+    { crisis: 'B' },
+  ])
+    // prettier-ignore
+    expect(await beside(letters as Record<string, string>)).toMatchObject({ care: 'support' });
 });

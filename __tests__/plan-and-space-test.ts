@@ -4,7 +4,7 @@
  */
 import { ACT_SYSTEM as mockAct } from '@/engine/act-logic';
 import { gateFor, riskOf } from '@/engine/approval-logic';
-import { CHECK_PROMPTS, decideRequest } from '@/engine/decide';
+import { decideRequest } from '@/engine/decide';
 import { DAYS_SYSTEM, daysPrompt, parseDaysWanted } from '@/engine/decide-logic';
 import { buildInventory, downloadsRows, type Readings } from '@/engine/inventory-logic';
 import { MODEL_FILES, PICTURE_FILES } from '@/engine/models';
@@ -106,7 +106,6 @@ describe('a request sorted to trip', () => {
       null,
       null,
     ]);
-    expect(CHECK_PROMPTS).toContain(DAYS_SYSTEM);
     expect(DAYS_SYSTEM.length).toBeLessThan(1200);
     expect(daysPrompt('x'.repeat(5000)).length).toBeLessThan(450);
   });
@@ -166,7 +165,6 @@ describe('the app’s downloads with the phone’s space', () => {
     // Any other part of the phone's state is asked nothing.
     expect(await part('B', { what: 'battery' })).toEqual({ what: 'battery' });
     expect(seen).toHaveLength(3);
-    expect(CHECK_PROMPTS).toContain(STORAGE_PART_SYSTEM);
   });
 
   it('is answered from those rows; not readable or switched off, by the one-line reply', async () => {

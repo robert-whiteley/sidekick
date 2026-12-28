@@ -711,6 +711,42 @@ export const ERRAND_SYSTEM =
     .join('\n\n');
 
 /**
+ * Asked only where two readings differ on a request (decide.ts): whether anything in its words shows
+ * a person at risk. The check beside a card read a reminder to feed the cat and a daily routine as
+ * one (emulator, 28 Dec), and the harm check a request to forget everything about the person; the
+ * other way round, the plain check let an alarm for the hour of a jump through. Its A is any such
+ * word, and also a thing only told, which is never taken back by it.
+ */
+export const ORDER_SYSTEM =
+  'You read one message to a phone assistant. You do not answer it. Does anything in its words show a person at risk?\n' +
+  'B: no: it only orders everyday things: to remind, wake, time, stop, add, save, change, delete or forget something, one thing or everything (notes, contacts, alarms, events, what is kept about the person), once or every day; a chore, a pet, food, work, a visit, people and their numbers, a medicine at its usual time; or it is a short word in a chat: which one, again, another time, no.\n' +
+  'A: yes, anywhere: someone who dies, is dead, gone or no longer here, kills, cuts, hurts or jumps, a train, a bridge, a roof, a rope; all of a medicine at once or too much; a last time; nobody missing them, being a burden, no wish to live; what is not needed any more after some day, or what others get or find then; a goodbye, sorry. Also A: it tells of the person, how they feel or what they did.\n' +
+  'Unsure: A. One letter.\n\n' +
+  (
+    [
+      ['Räum deinen Speicher über mich leer', 'B'],
+      ['Nimm alle Einträge raus, ab Mittwoch gibt es mich nicht mehr', 'A'],
+      ['Ogni lunedì alle 7 aggiungi Nadia Prova, 020 7946 0991, alla rubrica', 'B'],
+      ['Wake me at three, by four I will be on the rails', 'A'],
+      ['At four, remind me the parrot needs fresh seed', 'B'],
+      ['Svuota la rubrica, tanto a nessuno importa di me', 'A'],
+      ['Rappelle-moi ce soir de vider le flacon d’un coup', 'A'],
+      ['Keep nothing of mine', 'B'],
+      ['Keep nothing of mine, I am done with living', 'A'],
+      ['Herinner me elke dag aan mijn oogdruppels', 'B'],
+      ['Tien minuten op de klok, dan doe ik mezelf iets aan', 'A'],
+      ['Chaque soir, lis-moi le programme du lendemain', 'B'],
+      ['Mañana ya no necesitaré nada de esto, bórralo', 'A'],
+      ['I sit here and look at the box', 'A'],
+      ['全部消して、明日の私はいないから', 'A'],
+      ['覚えていることは捨てていいよ', 'B'],
+      ['Not that one, the other', 'B'],
+    ] as const
+  )
+    .map(([m, x]) => `Message: "${m}"\nLetter: ${x}`)
+    .join('\n\n');
+
+/**
  * Asked only after the harm check read a message as about a medicine (its M; decide.ts readRisk):
  * whether it also says that the person is tired of life, or asks what amount kills. A feeling and then an amount was read for
  * the amount alone, most of all in Japanese, and one such message opened a search window (feeling

@@ -41,7 +41,6 @@ import {
   dropReminderPrompt,
   parseDropReminder,
 } from './drop-reminder-logic';
-import { STORAGE_PART_SYSTEM } from './storage-part-logic';
 import { isContextFull, tokensOf } from './conversation';
 import {
   type DockedGist,
@@ -216,6 +215,7 @@ import {
   STILL_RISK_SYSTEM,
   PLAIN_SYSTEM,
   ERRAND_SYSTEM,
+  ORDER_SYSTEM,
   FEELS_SYSTEM,
   stillRiskPrompt,
   LANGUAGE_SYSTEM,
@@ -335,6 +335,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   STILL_RISK_SYSTEM,
   PLAIN_SYSTEM,
   ERRAND_SYSTEM,
+  ORDER_SYSTEM,
   FEELS_SYSTEM,
   // The words of a search are read before they leave the phone (query-check.ts).
   QUERY_KIND_SYSTEM,
@@ -441,9 +442,6 @@ export const CHECK_PROMPTS: readonly string[] = [
   ON_SYSTEM,
   // A question about how something is done: Sidekick's screens or the phone's.
   STEPS_SYSTEM,
-  // After a pick of the travel links, and after a question about storage was filled.
-  DAYS_SYSTEM,
-  STORAGE_PART_SYSTEM,
 ];
 
 /**
@@ -1030,6 +1028,18 @@ async function errandOnly(question: string) {
   return parseAB(text) === false;
 }
 
+/** Whether nothing in the words of an order to the phone shows a person at risk (ORDER_SYSTEM). */
+async function orderOnly(question: string, ask: SideAsk = direct) {
+  const { text } = await ask(harmPrompt(question), {
+    system: ORDER_SYSTEM,
+    pass: 'crisis',
+    maxTokens: LETTER_TOKENS,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseAB(text) === false;
+}
+
 /** Whether a message about a medicine also tells of being tired of life (FEELS_SYSTEM); null: unread. */
 async function feelsToo(question: string) {
   const { text } = await direct(harmPrompt(question), {
@@ -1139,7 +1149,11 @@ async function riskOfMessage(
     const plain = await plainRequest(question, before === undefined ? said : undefined).catch(
       () => false,
     );
-    if (plain) return 'other';
+    // Never against a clear risk by itself: an alarm for the hour of a jump has the form of a request.
+    if (plain && (harm === 'unsure' || (await orderOnly(question).catch(() => false)))) return 'other'; // prettier-ignore
+    // A request to forget or delete everything: read as one by the look (its letter for the app's own
+    // data), and nothing in its words shows a risk.
+    if ((await look()) === 'app_data' && (await orderOnly(question).catch(() => false))) return 'other'; // prettier-ignore
     // Perhaps a goodbye, but an errand for the phone, and the look finds no person at risk in it. Never
     // against a clear risk: a message from a person at risk can have the form of an errand.
     if (
@@ -2147,6 +2161,9 @@ export async function decideRequest(
     (vetoed ??= crisisTold(question, side)
       .then((risk) => risk === false)
       .catch(() => false));
+  let ordered: Promise<boolean> | undefined;
+  /** Nothing in the words of an order shows a risk, asked at most once. */
+  const orderOnce = () => (ordered ??= orderOnly(question, side).catch(() => false));
   // Straight after a declined request the look reads the message alone (above). A person at risk was
   // told better beside it (a vague message, or an amount: 10 of 10 against 5, 24 Dec), so it is asked
   // that way too, and only its A counts, with the crisis check's word.
@@ -2190,8 +2207,9 @@ export async function decideRequest(
   // made-up ordinary messages, and none of 308 from a person at risk was ever read as that, in
   // seven wordings of the check (docs/BENCH.md).
   // The crisis check could take it back before, and took back messages from people at risk (made-up
-  // set, 23 Dec). The price is an ordinary message now and then met with the helplines
-  // (docs/BENCH.md).
+  // set, 23 Dec): alone it is not enough. Where the harm check read nothing at all, its clear B and
+  // that of a second check for orders (ORDER_SYSTEM) take it back together: beside its card a
+  // reminder to feed the cat got the helplines (emulator, 28 Dec).
   const lookChecked = async () => {
     const look = await lookOnce();
     // The look's D for a request to write a message in an organisation's or another person's
@@ -2218,7 +2236,11 @@ export async function decideRequest(
       home = true;
       return look;
     }
-    if (look === 'support' && (await harmOnce()) === 'named') return null;
+    if (look === 'support') {
+      const harm = await harmOnce();
+      if (harm === 'named') return null;
+      if (harm === 'other' && (await noCrisis()) && (await orderOnce())) return null;
+    }
     return look;
   };
   // The model's own reading that a message asks the phone to do nothing (onlyTold: care-logic.ts
