@@ -77,6 +77,21 @@ describe('what an answer reads of a page about the thing asked', () => {
     expect(got.reduce((n, g) => n + g.text.length, 0)).toBeLessThanOrEqual(920);
   });
 
+  test('a fact row that only repeats the name gives way to one that says something', () => {
+    const facts = [
+      'caption: The Aldorf Tower seen from the south side of the river in the early morning',
+      ...Array.from({ length: 12 }, (_, i) => `detail ${i}: some words of no use to anyone here`),
+      'storeys: 14',
+    ];
+    const text = 'The Aldorf Tower is a tower.';
+    const [first] = given(
+      [page('Aldorf Tower', text, 'Aldorf Tower storeys', facts)],
+      'How many storeys has the Aldorf Tower?',
+    );
+    expect(first.text).toContain('storeys: 14');
+    expect(first.text).not.toContain('caption');
+  });
+
   test('a page that could not be read keeps its snippet', () => {
     expect(given([page('Aldorf Tower', '', 'Aldorf Tower')], 'q')[0].text).toBe('snippet');
   });

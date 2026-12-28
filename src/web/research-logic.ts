@@ -678,25 +678,33 @@ function matchWords(text: string): string[] {
  * A quick lookup's share of the room for the page most about the question: more when that page is
  * titled by what the question names, less when it is only the nearest found.
  */
-const NAMED_PAGE_SHARE = 0.75;
+const NAMED_PAGE_SHARE = 0.8;
 const MAIN_PAGE_SHARE = 0.55;
 /** A word in fewer passages than this weighs no more: one chance mention is not the subject. */
 const RARE_IN = 3;
 /** The head start of an article's opening over the rest of it. */
 const LEAD_BONUS = 2;
 /** The opening of each page, whatever it matches: what the page is about. */
-const LEAD_CHARS = 200;
+const LEAD_CHARS = 420;
 /** The named page's fact box: the rows that match the question first. */
-const FACTS_CHARS = 330;
+const FACTS_CHARS = 420;
 
-/** The rows of a fact box within [room]: those that hold the question's words, then in order. */
-function factRows(facts: string[], terms: string[], room: number): string {
+/**
+ * The rows of a fact box within [room]: those that hold a word asked for, then in order. The
+ * thing's own name says nothing here: a row that only repeats it (its name, a picture's caption)
+ * comes last, and it is no match.
+ */
+function factRows(facts: string[], terms: string[], title: string[], room: number): string {
+  const inTitle = (w: string) => title.some((t) => sameWord(w, t));
+  const wanted = terms.filter((t) => !inTitle(t));
   const kept: number[] = [];
   let used = 0;
   facts
     .map((row, i) => {
       const words = matchWords(row);
-      return { row, i, s: terms.filter((t) => words.some((w) => sameWord(w, t))).length };
+      const value = matchWords(row.slice(row.indexOf(': ') + 1));
+      const s = wanted.filter((t) => words.some((w) => sameWord(w, t))).length;
+      return { row, i, s: !s && value.some(inTitle) ? -1 : s };
     })
     .sort((a, b) => b.s - a.s || a.i - b.i)
     .forEach(({ row, i }) => {
@@ -747,12 +755,15 @@ export function answerPassages(pages: ReadPage[], question: string, budget: numb
           main,
           order,
           terms,
+          title,
           about,
           lead: '',
           scored: [{ text: p.source.text, s: 0 }],
         };
       const leadText = p.text.split('\n## ')[0];
+      // An article of one short line has no passage of its own: the whole of it.
       const pieces = passagesOf(p.text);
+      if (!pieces.length) pieces.push(clipText(p.text, PASSAGE_CHARS));
       const leads = passagesOf(leadText).length;
       const words = pieces.map(matchWords);
       const weight = new Map(
@@ -770,7 +781,7 @@ export function answerPassages(pages: ReadPage[], question: string, budget: numb
           return { text, i, s: hit * (/\d/.test(text) ? 1.1 : 1) + (i < leads ? LEAD_BONUS : 0) };
         })
         .sort((a, b) => b.s - a.s || a.i - b.i);
-      return { p, main, order, terms, about, lead: pieces[0] ?? '', scored };
+      return { p, main, order, terms, title, about, lead: pieces[0] ?? '', scored };
     })
     .filter((x) => x.lead || x.scored[0].text)
     .sort((a, b) => b.about - a.about || a.order - b.order);
@@ -786,7 +797,7 @@ export function answerPassages(pages: ReadPage[], question: string, budget: numb
       used += lead.length;
     }
     if (k === 0 && x.p.facts?.length) {
-      const facts = factRows(x.p.facts, x.terms, Math.min(FACTS_CHARS, room - used));
+      const facts = factRows(x.p.facts, x.terms, x.title, Math.min(FACTS_CHARS, room - used));
       if (facts) passages.push(`(${facts})`);
       used += facts.length;
     }

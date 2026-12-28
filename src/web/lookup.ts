@@ -821,7 +821,9 @@ export async function readPages(
   let reads = 0;
   const pages: ReadPage[] = await Promise.all(
     rest.map(async (source) => {
-      const wiki = source.name === 'Wikipedia' ? wikipediaTitle(source.url) : null;
+      // An article Instant Answers named is read too: found by both, it is kept once, as either.
+      const live = source.name === 'Wikipedia' || source.name === 'DuckDuckGo / Wikipedia';
+      const wiki = live ? wikipediaTitle(source.url) : null;
       if (!wiki || reads >= FULL_READS) return { source, query, text: '' };
       reads++;
       const json = await read(wikipediaArticleFactsUrl(wiki.lang, wiki.title)).catch(() => null);
