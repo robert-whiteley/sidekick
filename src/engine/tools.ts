@@ -148,6 +148,7 @@ import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { HABIT_SYSTEM, REPEAT_PARTS_SYSTEM, SPACING_SYSTEM } from './repeat-parts-logic';
 import { REPEAT_END_SYSTEM } from './repeat-end-logic';
 import { MOVE_DAY_SYSTEM } from './move-day';
+import { calendarSaid } from './calendar-said';
 import { EVERY_DAY_SYSTEM, SAID_DAY_SYSTEM } from './said-day';
 import { WHO_IN_CHAT_SYSTEM, WHO_NAMED_SYSTEM } from './who-named';
 import { settledArgs, SPOKEN_TIME_SYSTEM } from './spoken-when';
@@ -1207,7 +1208,7 @@ async function toolOutcome(
         location: str(a.place),
         repeat: eventRepeat(a.repeat),
         remind: eventRemind(a.remind),
-        calendar: str(a.calendar),
+        calendar: calendarSaid(str(a.calendar), question),
         invite: who?.ok ? who.invite : [],
       });
     }
