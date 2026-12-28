@@ -36,6 +36,8 @@ describe('the line of the parts pass', () => {
     expect(parseRepeatParts('Saturday, Sunday; morning; 0')).toMatchObject({ often: 'weekend', part: 'morning' }); // prettier-ignore
     expect(parseRepeatParts('night; 0; clock')).toMatchObject({ often: 'day', part: 'night' });
     expect(parseRepeatParts('tomorrow; morning; 0')).toMatchObject({ often: 'once' });
+    // The line's own 0 for a rhythm nobody said.
+    expect(parseRepeatParts('0; 0; clock')).toMatchObject({ often: 'once', none: true, clock: true }); // prettier-ignore
   });
   test('anything else is no reading', () => {
     expect(parseRepeatParts('fortnightly; 0; 0')).toBeNull();
@@ -61,6 +63,55 @@ test('an hour in a part of the day: its half, or none', () => {
   expect(hourInPart(8, 'evening')).toBe(20);
   expect(hourInPart(8, 'morning')).toBe(8);
   expect(hourInPart(8, 'afternoon')).toBeNull();
+});
+
+describe('an alarm with no repeat said', () => {
+  const looks = (parts: string, habit: string, spacing: string) => async (_p: string, s: string) =>
+    s === REPEAT_PARTS_SYSTEM ? parts : s === HABIT_SYSTEM ? habit : spacing;
+  const asked = [
+    ['Der Wecker soll um halb drei klingeln', '02:30'],
+    ['Budzik proszę na wpół do trzeciej', '02:30'],
+    ['Sveglia, due e mezza', '02:30'],
+    ['Put the alarm to 2:30', '02:30'],
+  ];
+  test('is set once when no rhythm is found, not asked for its days', async () => {
+    for (const [q, time] of asked) {
+      const r = await settledRepeat('alarm', q, { time }, NOW, looks('0; 0; clock', 'once', ''));
+      expect([q, r]).toEqual([q, { time }]);
+      expect(askBeforeCall('alarm', r, q, { chatEmpty: true, now: NOW })).toBeNull();
+    }
+  });
+  test('is set once when the line is none of the forms and two looks read no repeat', async () => {
+    for (const line of ['daily; morning; clock', 'every two weeks; 0; 0', 'clock; noon; 0'])
+      for (const [q, time] of asked) {
+        const r = await settledRepeat('alarm', q, { time }, NOW, looks(line, 'once', 'half an hour')); // prettier-ignore
+        expect([line, q, r]).toEqual([line, q, { time }]);
+        const daily = await settledRepeat('alarm', q, { time }, NOW, looks(line, 'every', 'every day')); // prettier-ignore
+        expect(daily.unsure).toBe('repeat');
+      }
+  });
+  test('is still asked about when both second looks read a repeat', async () => {
+    const all = looks('0; 0; clock', 'every', 'every day');
+    for (const [q, time] of asked)
+      expect((await settledRepeat('alarm', q, { time }, NOW, all)).unsure).toBe('repeat');
+  });
+  test('keeps the days the argument step wrote from being dropped', async () => {
+    const q = 'Der Wecker soll montags um halb drei klingeln';
+    const args = { time: '02:30', days: 'Monday' };
+    const r = await settledRepeat('alarm', q, args, NOW, looks('0; 0; clock', 'once', 'once'));
+    expect(r.unsure).toBeTruthy();
+  });
+});
+
+test('a reminder with no start that can be read is asked when, not kept with none', async () => {
+  const q = 'Herinner me over 3 uur aan de was';
+  for (const line of ['0; 0; 0', 'hourly; 0; 0'])
+    for (const when of [undefined, 'over 3 uur'])
+      for (const o of [{}, { reply: true }]) {
+        const ask = async (_p: string, s: string) => (s === REPEAT_PARTS_SYSTEM ? line : s === HABIT_SYSTEM ? 'once' : 'none'); // prettier-ignore
+        const args = { what: 'de was', ...(when ? { when } : {}) };
+        expect((await settledRepeat('reminder', q, args, NOW, ask, o)).unsure).toBe('when');
+      }
 });
 
 describe('a wrong day or time is never set', () => {

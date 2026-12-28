@@ -140,3 +140,18 @@ describe('a cheap look for words that may say a time', () => {
       expect(mayNameTime(q)).toBe(false);
   });
 });
+
+test('a Polish hour is no weekday that is written almost like it', () => {
+  const days = (q: string) => marksIn(q).flatMap((m) => (m.kind === 'weekday' ? [m.weekday] : []));
+  for (const q of ['zadzwoń o czwartej', 'spotkanie o piątej', 'kwadrans po piątej'])
+    expect([q, days(q)]).toEqual([q, []]);
+  for (const [q, d] of [
+    ['w środę', 3],
+    ['w sobotę', 6],
+    ['w piątek', 5],
+    ['w czwartek o czwartej', 4],
+  ] as const)
+    // prettier-ignore
+    expect([q, days(q)]).toEqual([q, [d]]);
+  expect(days('mittwochs um acht')).toEqual([3]);
+});
