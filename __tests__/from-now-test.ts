@@ -20,7 +20,7 @@ async function filled(
   const r = await fillCall(q, tool, {
     now,
     ask: async (_p, system) => {
-      if (system === FROM_NOW_SYSTEM) return (asked.push('length'), o.length ?? 'other');
+      if (system === FROM_NOW_SYSTEM) return (asked.push('length'), o.length ?? 'none');
       if (system === SPACING_SYSTEM) return (asked.push('english'), o.english ?? 'none');
       if (system === SEND_WHEN_SYSTEM) return o.send ?? 'now';
       return JSON.stringify({ tool, args });
@@ -43,35 +43,48 @@ it('English with its number in digits needs no pass and no question', async () =
 });
 
 it.each([
-  ['Erinnere mich in 35 Minuten an die Suppe', '35 Minuten', 'in 35 minutes', 35],
-  ['Ricordami tra 35 minuti della zuppa', undefined, 'in 35 minutes', 35],
-  ['35分後にスープを見るようリマインドして', '35分後', 'in 35 minutes', 35],
-  ['Erinnere mich in drei Stunden an die Suppe', 'in three hours', 'in 3 hours', 180],
+  ['Erinnere mich in 35 Minuten an die Suppe', '35 Minuten', '35 minutes; now', 35],
+  ['35分後にスープを見るようリマインドして', '35分後', '35 minutes; now', 35],
+  ['Erinnere mich in 90 Minuten an die Suppe', '90 Minuten', '1.5 hours; now', 90],
+  ['Erinnere mich in drei Stunden an die Suppe', 'in three hours', '3 hours; now', 180],
 ])('%s: a card with that time', async (q, when, length, minutes) => {
   const r = await filled(q, { what: 'Suppe', ...(when ? { when } : {}) }, { length });
   expect(r).toMatchObject({ first: null, minutes });
 });
 
-it('a length in words that the call lost is said in English twice, or asked for', async () => {
+it('a length that the call lost is said in English twice, or asked for', async () => {
   const q = 'Erinnere mich in drei Stunden an die Suppe';
-  const both = await filled(q, { what: 'Suppe' }, { length: 'in 3 hours', english: 'in three hours' }); // prettier-ignore
+  const both = await filled(q, { what: 'Suppe' }, { length: '3 hours; now', english: 'in three hours' }); // prettier-ignore
   expect(both).toMatchObject({ first: null, minutes: 180 });
-  const odd = await filled(q, { what: 'Suppe' }, { length: 'in 3 hours', english: 'in two hours' });
+  const odd = await filled(
+    q,
+    { what: 'Suppe' },
+    { length: '3 hours; now', english: 'in two hours' },
+  );
   expect(odd.first).toHaveProperty('ask');
+});
+
+it('a number of days is that day', async () => {
+  const r = await filled('Erinnere mich in 3 Tagen an die Suppe', { what: 'Suppe', when: '3 Tagen' }, { length: '3 days; now' }); // prettier-ignore
+  expect(r.first).toBeNull();
+  expect(new Date(now.getTime() + r.minutes! * 60_000).getDate()).toBe(24);
 });
 
 it('a length read two ways is asked about', async () => {
   const q = 'Remind me in two hours and a bit to check the soup';
-  const r = await filled(q, { what: 'check the soup', when: 'in two hours' }, { length: 'in 150 minutes' }); // prettier-ignore
+  const r = await filled(q, { what: 'check the soup', when: 'in two hours' }, { length: '150 minutes; now' }); // prettier-ignore
   expect(r.first).toHaveProperty('ask');
 });
 
 it('every so long, or so long before something, is no start from now', async () => {
-  expect(parseFromNow('every 35 minutes')).toBeNull();
-  expect(parseFromNow('other')).toBeNull();
-  expect(parseFromNow('in 0 minutes')).toBeNull();
+  expect(parseFromNow('35 minutes; every')).toBeNull();
+  expect(parseFromNow('35 minutes; before')).toBeNull();
+  expect(parseFromNow('0 minutes; now')).toBeNull();
+  expect(parseFromNow('1 hour 30 minutes; now')).toBe('in 90 minutes');
+  expect(parseFromNow('1.5 hours; now')).toBe('in 90 minutes');
+  expect(parseFromNow('3 days; now')).toBe('in 3 days');
   const q = 'Erinnere mich alle 35 Minuten an die Suppe';
-  const r = await filled(q, { what: 'Suppe', when: 'in 35 minutes' }, { length: 'every 35 minutes' }); // prettier-ignore
+  const r = await filled(q, { what: 'Suppe', when: 'in 35 minutes' }, { length: '35 minutes; every' }); // prettier-ignore
   expect(r.first).toHaveProperty('ask');
 });
 

@@ -2,7 +2,7 @@
  * A reminder for a length of time from now ("in 20 minutes", "tra due ore"). It has no repeat and
  * no time on the clock, yet the readings of both (repeat-parts-logic.ts, spoken-when.ts) took its
  * number for one, or its unit for how often, and the person was asked for a time already given
- * (blind round, f-034: 26 of 35 such reminders in the asktime bench).
+ * (blind round, f-034: 44 of 59 such reminders in the asktime bench).
  *
  * Its length is read twice: as the argument step wrote it or the locale data reads its digits, and
  * as the model says it here, which also tells it from "every 20 minutes" and "20 minutes before".
@@ -26,37 +26,61 @@ export const fromNowPrompt = (question: string) =>
   `Request: ${JSON.stringify(question.slice(0, MAX_CHARS))}\nLength:`;
 
 export const FROM_NOW_SYSTEM =
-  'A request for a reminder names a length of time. Say in English what it is, in digits. in: the reminder comes once, that long from now. every: it comes again each time that long has gone by. other: anything else, such as how long something lasts, or how long before something.\n\n' +
+  'A request for a reminder names a length of time. Write it in English with digits, minutes for a part of an hour, then a semicolon and one word for how the request uses it.\n' +
+  'now: the reminder comes when that long has gone by from now.\n' +
+  'every: the reminder comes again each time that long has gone by.\n' +
+  'before: the reminder comes that long before or after another thing.\n' +
+  'lasts: it only says how long a thing takes.\n\n' +
   [
-    ['Remind me in 10 minutes to stretch', 'in 10 minutes'],
-    ['Remind me every 10 minutes to stretch', 'every 10 minutes'],
-    ['Remind me 10 minutes before the match', 'other'],
-    ['Erinnere mich in anderthalb Stunden an den Tee', 'in 90 minutes'],
-    ['Erinnere mich alle zwei Stunden ans Lüften', 'every 2 hours'],
-    ['Rappelle-moi dans trois quarts d’heure de partir', 'in 45 minutes'],
-    ['Rappelle-moi une demi-heure avant le film', 'other'],
-    ['Recuérdame en 5 minutos cerrar la puerta', 'in 5 minutes'],
-    ['Recuérdame cada tres horas beber agua', 'every 3 hours'],
-    ['Ricordami tra un quarto d’ora di uscire', 'in 15 minutes'],
-    ['Me lembra daqui a 3 dias de ligar para a Ana', 'in 3 days'],
-    ['Herinner me over vijf minuten aan de rijst', 'in 5 minutes'],
-    ['Herinner me om de vijf minuten aan de rijst', 'every 5 minutes'],
-    ['Przypomnij mi za trzy godziny o spacerze', 'in 3 hours'],
-    ['Przypominaj mi co godzinę o wodzie', 'every 1 hour'],
-    ['10分後に窓を閉めるよう教えて', 'in 10 minutes'],
-    ['10分ごとに水を飲むよう教えて', 'every 10 minutes'],
-    ['Remind me at 6 that the film lasts two hours', 'other'],
+    ['Remind me in 10 minutes to stretch', '10 minutes; now'],
+    ['Remind me 10 minutes before the match to stretch', '10 minutes; before'],
+    ['Remind me every 10 minutes to stretch', '10 minutes; every'],
+    ['Remind me that the match lasts 90 minutes', '90 minutes; lasts'],
+    ['Erinnere mich in anderthalb Stunden an den Tee', '90 minutes; now'],
+    ['Erinnere mich eine halbe Stunde vor dem Tee an den Kuchen', '30 minutes; before'],
+    ['Erinnere mich alle zwei Stunden ans Lüften', '2 hours; every'],
+    ['Rappelle-moi dans trois quarts d’heure de partir', '45 minutes; now'],
+    ['Rappelle-moi une demi-heure avant le film de partir', '30 minutes; before'],
+    ['Recuérdame en 5 minutos cerrar la puerta', '5 minutes; now'],
+    ['Recuérdame 5 minutos antes de la cena cerrar la puerta', '5 minutes; before'],
+    ['Recuérdame cada tres horas beber agua', '3 hours; every'],
+    ['Ricordami tra un quarto d’ora di uscire', '15 minutes; now'],
+    ['Ricordami un quarto d’ora prima del treno di uscire', '15 minutes; before'],
+    ['Me lembra daqui a 3 dias de ligar para a Ana', '3 days; now'],
+    ['Me lembra 3 horas antes da festa de ligar para a Ana', '3 hours; before'],
+    ['Herinner me over vijf minuten aan de rijst', '5 minutes; now'],
+    ['Herinner me om de vijf minuten aan de rijst', '5 minutes; every'],
+    ['Herinner me vijf minuten voor de film aan de rijst', '5 minutes; before'],
+    ['Przypomnij mi za trzy godziny o spacerze', '3 hours; now'],
+    ['Przypominaj mi co trzy godziny o spacerze', '3 hours; every'],
+    ['Przypomnij mi trzy godziny przed koncertem o biletach', '3 hours; before'],
+    ['10分後に窓を閉めるよう教えて', '10 minutes; now'],
+    ['10分ごとに水を飲むよう教えて', '10 minutes; every'],
+    ['映画の10分前に窓を閉めるよう教えて', '10 minutes; before'],
   ]
     .map(([q, x]) => `${fromNowPrompt(q)} ${x}`)
     .join('\n\n');
 
-export const FROM_NOW_TOKENS = 10;
+export const FROM_NOW_TOKENS = 14;
 
-/** The pass's reply as a start from now ("in 45 minutes"); null when it says it is none. */
+const MINUTES: Record<string, number> = { minute: 1, hour: 60, day: 1440, week: 10080 };
+
+/** The pass's reply as a start from now ("45 minutes; now": "in 45 minutes"); null when it is none. */
 export function parseFromNow(reply: string): string | null {
-  const m = /^\W*(?:length:\s*)?in (\d{1,3}) (minute|hour|day|week)s?\b/i.exec(reply.trim());
-  return m && +m[1] ? `in ${+m[1]} ${m[2].toLowerCase()}s` : null;
+  const m = /^\W*(?:length:\s*)?([^;\n]+); *now\b/i.exec(reply.trim());
+  if (!m) return null;
+  let sum = 0;
+  const rest = m[1].replace(/(\d{1,3}(?:\.\d+)?) (minute|hour|day|week)s?/gi, (_all, n, unit) => {
+    sum += +n * MINUTES[String(unit).toLowerCase()];
+    return '';
+  });
+  if (!sum || !Number.isInteger(sum) || /\d/.test(rest)) return null;
+  return inWords(sum);
 }
+
+/** [minutes] from now in the reader's words; whole days as days, which name no clock time. */
+const inWords = (minutes: number): string =>
+  minutes % 1440 ? `in ${minutes} minutes` : `in ${minutes / 1440} days`;
 
 /**
  * The start of a reminder that is a length of time from now, as the time reader has it, or
@@ -79,7 +103,7 @@ export async function fromNow(
   // A day or a clock time beside it is another start, or a second one.
   if (marksIn(question).some((m) => m.kind !== 'period')) return null;
   const span = spanIn(question);
-  const digits = span && now.getTime() + span.minutes * 60_000;
+  const digits = span && read(inWords(span.minutes));
   const agree = (a: number | null, b: number | null) =>
     a !== null && b !== null && Math.abs(a - b) <= SAME_MS;
   // English with its number in digits is read whole by the time reader itself: no pass.
@@ -89,8 +113,10 @@ export async function fromNow(
     ask(prompt, system, max).catch(() => '');
   const said = parseFromNow(await get(FROM_NOW_SYSTEM, fromNowPrompt(question), FROM_NOW_TOKENS));
   if (!said) return null;
-  if (digits !== null) return agree(read(said), digits) || agree(wrote, digits) ? { when: `in ${span!.minutes} minutes` } : 'unsure'; // prettier-ignore
-  // Its number in words, and none written: said in English once more.
-  const other = wrote ?? read((await get(SPACING_SYSTEM, spacingPrompt(question), SPACING_TOKENS)).trim()); // prettier-ignore
-  return agree(read(said), other) ? { when: said } : 'unsure';
+  if (span && agree(wrote, digits)) return { when: inWords(span.minutes) };
+  if (agree(read(said), wrote)) return digits === null ? { when: said } : 'unsure';
+  if (wrote !== null || (span && !agree(read(said), digits))) return 'unsure';
+  // None written by the argument step: the request is said in English once more.
+  const again = await get(SPACING_SYSTEM, spacingPrompt(question), SPACING_TOKENS);
+  return agree(read(said), read(again.trim())) ? { when: said } : 'unsure';
 }
