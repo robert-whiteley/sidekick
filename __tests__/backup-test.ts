@@ -343,8 +343,11 @@ describe('a backup with thousands of files', () => {
     use(fresh);
     mockMoves.length = 0;
     const t0 = Date.now();
+    fresh.kv.set('notifications.codes-cleaned', '1');
     const back = await restoreBackup(copy, 'horse battery');
     expect(back.files).toBe(5500);
+    // Sign-in codes an older backup may bring back are cleaned out again at the next start.
+    expect(fresh.kv.has('notifications.codes-cleaned')).toBe(false);
     // One call for each file took as long as the pictures were many, with the memories already replaced.
     expect(mockMoves).toEqual([5500]);
     expect(Date.now() - t0).toBeLessThan(20_000);

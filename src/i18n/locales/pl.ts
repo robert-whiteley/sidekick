@@ -1,5 +1,6 @@
 /** Polish. English text → its translation; see ../index.ts. Kept in the order of the English text. */
 const table: Record<string, string> = {
+  'Here is the picture.': 'Oto zdjęcie.',
   'No alarm is set.': 'Nie ma ustawionego żadnego budzika.',
   'The download has stalled. Sidekick keeps trying.': 'Pobieranie stanęło. Sidekick próbuje dalej.',
   'To set one, say the time.': 'Aby go ustawić, podaj godzinę.',

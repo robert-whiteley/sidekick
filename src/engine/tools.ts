@@ -108,6 +108,7 @@ import {
   ASK_ROUTINE_STOP,
   ASK_WHO,
   askBeforeCall,
+  askEventTime,
   askWhat,
   STAND_IN,
   THINGS_SYSTEM,
@@ -138,6 +139,7 @@ import { parkedAnswerData } from './parked-data';
 import { parkedUnknownRows } from './parked-rows';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
+import { EVERY_DAY_SYSTEM, SAID_DAY_SYSTEM } from './said-day';
 import { WHO_IN_CHAT_SYSTEM, WHO_NAMED_SYSTEM } from './who-named';
 import { settledArgs, SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { type ReminderSet, remindersToSet, textToRead } from './reminder-set';
@@ -394,6 +396,8 @@ const defaultAsk = async (
         system === CALLER_SYSTEM ||
         system === PAST_SYSTEM ||
         system === SPOKEN_TIME_SYSTEM ||
+        system === SAID_DAY_SYSTEM ||
+        system === EVERY_DAY_SYSTEM ||
         system === RECEIVED_SYSTEM ||
         system === PLACE_NAME_SYSTEM ||
         system === OWN_NAME_SYSTEM ||
@@ -730,7 +734,7 @@ export async function runTool(
   }
   // An event with no day or time that reads: asked for before the card, which would have none.
   if (name === 'event' && !parseWhen(str(a.when), now))
-    return { kind: 'reply', text: askEventTime(str(a.title)) };
+    return { kind: 'reply', text: askEventTime(str(a.title)), asks: { tool: name, args: a } };
   // An alarm's clock time and a reminder's day and time, worked out once: the card and the handler
   // below both have these.
   if (name === 'alarm') a = withAlarmHalf(a, now);
@@ -769,8 +773,6 @@ export async function runTool(
   noteToolResult(name, a, outcome, ctx, now.getTime());
   return outcome;
 }
-
-const askEventTime = (title: string) => `When should "${title}" be? Say a day and time.`;
 
 /**
  * The person a call or text list is for. The model sometimes writes the request's own words as

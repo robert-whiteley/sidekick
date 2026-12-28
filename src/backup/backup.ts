@@ -453,6 +453,8 @@ async function restoreFile(path: string, passphrase: string, onStep: Progress): 
         SidekickNative.kvSet(k, restoredSettings(v, SidekickNative.kvGet(k)));
       else SidekickNative.kvSet(k, v);
     }
+    // The notifications of an older backup can hold sign-in codes: they are looked through again.
+    SidekickNative.kvSet('notifications.codes-cleaned', null);
     console.log(`[backup] restored: ${rows} rows, ${files} files, ${Date.now() - t0} ms`);
     return { rows, files, createdAt: manifest.createdAt, platform: manifest.platform };
   } catch (e) {

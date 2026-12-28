@@ -149,6 +149,8 @@ export const KV_THIS_PHONE: Record<string, string> = {
   'telephony.assistantCard.v1': 'a notice already shown',
   'integrations.v1': 'connections need their sign-in or permission again on a new phone',
   'steps.samples.v1': 'this phone’s step counter',
+  'notifications.codes-cleaned':
+    'whether sign-in codes were taken out of the notifications kept here; a restore clears it',
   'export.running.v1': 'whether an export was being made on this phone',
   'driveBackup.fileId': 'Drive file ids of this install',
   'driveBackup.fileId.1': 'Drive file ids of this install',
