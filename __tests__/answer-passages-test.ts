@@ -77,6 +77,22 @@ describe('what an answer reads of a page about the thing asked', () => {
     expect(rankCandidates(hits, q, 'Aldorf Boat House built')[0].title).toBe('Aldorf Boat House');
   });
 
+  test("the year's own page stays before the page of the contest named in the question", () => {
+    const q = "Who won this year's Aldorf Regatta?";
+    const query = 'Aldorf Regatta 2026 winner';
+    const pages = [
+      page(
+        'Aldorf Regatta',
+        'The Aldorf Regatta is held every year. Ida Berg won it in 2024.',
+        query,
+      ),
+      page('2026 Aldorf Regatta', 'The 2026 Aldorf Regatta was held in May. Jon Falk won.', query),
+    ];
+    expect(given(pages, q)[0].title).toBe('2026 Aldorf Regatta');
+    const hits = pages.map((p) => src(p.source.title, 'aldorf regatta winner'));
+    expect(rankCandidates(hits, q, query)[0].title).toBe('2026 Aldorf Regatta');
+  });
+
   test('the fact box is given for the first page alone, and all stays within the room', () => {
     const long = `The Aldorf Tower is a tower.\n${NAMES}`;
     const got = given(

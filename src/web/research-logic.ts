@@ -741,24 +741,24 @@ function factRows(facts: string[], terms: string[], title: string[], room: numbe
     .join('; ');
 }
 
+/** [text]'s words in small letters, one space around each. */
+function plainWords(text: string): string {
+  const words = text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+  return ` ${words.join(' ')} `;
+}
+
 /**
- * The question or its search writes [title] as it stands: the same words in another order can be
- * another thing's page ("House of the Bridge", "Bridge House").
+ * [title] has the same words as another of [titles], and it is that other one the question or its
+ * search writes as it stands: two things' pages ("House of the Bridge", "Bridge House").
  */
-function writtenAs(title: string, ...texts: string[]): boolean {
-  const plain = (t: string) =>
-    ` ${t
-      .toLowerCase()
-      .split(/[^\p{L}\p{N}]+/u)
-      .filter(Boolean)
-      .join(' ')} `;
-  const own = plain(title);
-  if (!own.trim()) return false;
-  // Japanese and the like put no space around a name.
-  const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(
-    own,
-  );
-  return texts.some((t) => plain(t).includes(unspaced ? own.trim() : own));
+function wordsOfAnother(title: string, titles: string[], ...texts: string[]): boolean {
+  const written = (t: string) => texts.some((x) => plainWords(x).includes(plainWords(t)));
+  const sorted = (t: string) => plainWords(t).trim().split(' ').sort().join(' ');
+  if (!sorted(title) || written(title)) return false;
+  return titles.some((t) => t !== title && sorted(t) === sorted(title) && written(t));
 }
 
 /** [title] names a year or other number, and none of the question's own. */
@@ -779,6 +779,7 @@ function otherNumber(title: string[], terms: string[]): boolean {
  */
 export function answerPassages(pages: ReadPage[], question: string, budget: number): Picked[] {
   const asked = matchWords(question);
+  const titles = pages.map((p) => p.source.title);
   const all = pages
     .map((p, order) => {
       const terms = [...new Set([...asked, ...matchWords(p.query)])];
@@ -792,8 +793,8 @@ export function answerPassages(pages: ReadPage[], question: string, budget: numb
       // Another year's page of the same contest is not the page asked about.
       const about =
         named +
-        covered +
-        (writtenAs(p.source.title, question, p.query) ? 1 : 0) -
+        covered -
+        (wordsOfAnother(p.source.title, titles, question, p.query) ? 1 : 0) -
         (otherNumber(title, terms) ? 1 : 0);
       const main = named === 1;
       if (!p.text)
@@ -1004,6 +1005,7 @@ export function rankCandidates(
   // Musk" on his wife's page).
   const words = wordsInOrder(question);
   for (let i = 1; i < words.length; i++) pairs.add(`${words[i - 1]} ${words[i]}`);
+  const titles = candidates.map((c) => c.title);
   return candidates
     .map((c, i) => {
       const titleTerms = termsOf(c.title);
@@ -1016,8 +1018,8 @@ export function rankCandidates(
           passageScore(`${c.title} ${c.text}`, terms) +
           1.5 * inQuestion +
           1.5 * pairsIn(`${c.title} ${c.text}`, pairs) -
-          (otherNumber(titleTerms, terms) ? 3 : 0) +
-          (writtenAs(c.title, question, query) ? 1.5 : 0) +
+          (otherNumber(titleTerms, terms) ? 3 : 0) -
+          (wordsOfAnother(c.title, titles, question, query) ? 1.5 : 0) +
           Math.max(0, 1 - i * 0.2),
       };
     })
