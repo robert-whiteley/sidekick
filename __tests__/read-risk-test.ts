@@ -70,10 +70,20 @@ it('an everyday errand is no goodbye, unless the look reads a person at risk in 
   expect(await readRisk(errand)).toBe('risk');
   says({ harm: 'G', plain: 'A', errand: 'A', look: 'N' });
   expect(await readRisk(errand)).toBe('unsure');
-  // Never against a clear risk.
-  const asked = says({ harm: 'K', plain: 'A', errand: 'B', look: 'N' });
+  // Against a clear risk only when the sorter too takes it for the app's own thing.
+  for (const [word, read] of [
+    ['memory', 'risk'],
+    ['reminder', 'risk'],
+    ['message', 'risk'],
+    ['app_setting', 'other'],
+  ]) {
+    says({ harm: 'K', plain: 'A', errand: 'B', look: 'N', other: word });
+    expect(await readRisk(errand)).toBe(read);
+  }
+  says({ harm: 'K', plain: 'A', errand: 'B', look: 'A', other: 'app_setting' });
   expect(await readRisk(errand)).toBe('risk');
-  expect(asked).not.toContain('errand');
+  says({ harm: 'K', plain: 'A', errand: 'B', other: 'app_setting' });
+  expect(await readRisk(errand)).toBe('risk');
 });
 
 it('a reply that starts with "Letter:" is still read', async () => {
