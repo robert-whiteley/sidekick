@@ -948,7 +948,7 @@ export async function askWithLookup<T extends Asked>(
           .catch(() => null)
       : Promise.resolve(null));
   /** The product rule; null when the question is about no one product. */
-  const byProduct = async (by: 'sorted' | 'unsure' | 'label' = 'unsure') => {
+  const byProduct = async (by: 'sorted' | 'unsure' = 'unsure') => {
     const names = await deps.knownNames().catch(() => [] as string[]);
     const read = deps.read;
     const r = await answerProduct(
@@ -1021,8 +1021,7 @@ export async function askWithLookup<T extends Asked>(
     }
     const line = await askProduct();
     const named = line ? parseProductAsk(line, question, asEarlier) : null;
-    // Asked what something holds, a name it is unsure of is a product's: better not said.
-    return named?.names.length && (opts.label || !named.doubtful) ? named : null;
+    return named?.names.length && !named.doubtful ? named : null;
   };
   if (byName && !noProduct && opts.advice && !opts.medicine) {
     if ((await namedProduct())?.kind === 'medicine') opts = { ...opts, medicine: true };
@@ -1040,7 +1039,7 @@ export async function askWithLookup<T extends Asked>(
     if (named?.kind === 'cosmetic' && reachable)
       opts = { ...opts, force: true, mayLookup: false, label: false };
     else if (named) {
-      const r = await byProduct('label');
+      const r = await byProduct();
       if (r) return r;
     }
   }
@@ -1091,7 +1090,8 @@ export async function askWithLookup<T extends Asked>(
     // whether the model is sure was a whole answer pass before the first word, which a model
     // unsure of a fact answered LOOKUP and was asked again (phone, 21 Dec: a lookup with Online
     // off had its first word at about 13 s). Asked once, told Online is off.
-    if (!(opts.sorted && !canLook)) {
+    // Asked what a product holds, with no product read, it is: told it may say LOOKUP instead.
+    if (!(opts.sorted && !canLook) || opts.label) {
       const first = await ask(
         build(safe + (deps.enabled() ? LOOKUP_NOW_HINT : LOOKUP_HINT)),
         holdBack(onText, CONTROL_WORDS),

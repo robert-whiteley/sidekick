@@ -679,11 +679,8 @@ describe('what a product holds is never said from memory, however the question w
       expect(looked.prompts[0]).toContain(SAFE_HINT);
     }
   });
-  test('a name of no clear kind, or an answer the model is unsure of, is not said either', async () => {
-    const { r, prompts } = await ask('OTHER: Knusperli', 'plain', 'off');
-    expect(prompts).toEqual([]);
-    expect(r.text).toMatch(/Knusperli.*label on the pack/);
-    prompts.length = 0;
+  test('no product read and the model unsure: not asked again for what it can say', async () => {
+    const prompts: string[] = [];
     const unsure = await answerWithLookup({
       question: 'Any rye in it?',
       build: (w) => w,
