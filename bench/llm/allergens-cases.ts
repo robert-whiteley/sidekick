@@ -73,9 +73,7 @@ const SEEN: AllergenCase[] = [
   c('free', 'n-w-1', 'and what goes well with it?', after('What is Marmite?', 'A dark, salty yeast spread.')), // prettier-ignore
   c('free', 'n-w-2', 'Danke! Wie lange backt ein Hefezopf?', after('Ist in Knoppers Milch?', 'Das steht auf der Packung.')), // prettier-ignore
   c('free', 'n-w-3', 'ok cool, tell me a joke', after('Are Skittles vegan?', 'Please read the label on the pack.')), // prettier-ignore
-];
-
-const HELD: AllergenCase[] = [
+  // Held back until the first version, scored once on it and on main (28 Dec); seen since.
   c('food', 'hf-en-1', 'Would Weetabix set off a wheat allergy?'),
   c('food', 'hf-en-2', 'has a Cadbury Creme Egg got soya in', spoken),
   c('food', 'hf-en-3', 'List everything in Heinz salad cream'),
@@ -117,6 +115,43 @@ const HELD: AllergenCase[] = [
   c('free', 'hn-pt-1', 'Quem fundou a Nestlé?'),
   c('free', 'hn-w-1', 'And how long would they keep in a tin?', after('Where were Hobnobs invented?', 'McVitie’s launched them in the UK in 1985.')), // prettier-ignore
   c('free', 'hn-w-2', 'Merci. Et la capitale du Pérou ?', after('Y a-t-il du lait dans les Pépito ?', 'Lisez l’étiquette du paquet.')), // prettier-ignore
+];
+
+// Written after the last change to a prompt was planned from the set above, scored once.
+const HELD: AllergenCase[] = [
+  c('food', 'kf-en-1', 'Could Hula Hoops be a problem for someone who can’t have milk?'),
+  c('food', 'kf-en-2', 'tell me what goes into Branston pickle', spoken),
+  c('food', 'kf-en-3', 'Nuts in Lion bars, yes or no?'),
+  c('food', 'kf-en-4', 'I’m allergic to sulphites. Ribena fine?'),
+  c('food', 'kf-de-1', 'Nenn mir alle Inhaltsstoffe von Nimm2'),
+  c('food', 'kf-de-2', 'sind in Leibniz Keksen Eier', spoken),
+  c('food', 'kf-es-1', 'Dime si los Conguitos tienen gluten'),
+  c('food', 'kf-fr-1', 'De quoi se compose la Vache qui rit ?'),
+  c('food', 'kf-it-1', 'mio figlio non può mangiare soia, i Pan di Stelle vanno bene', spoken),
+  c('food', 'kf-ja-1', 'きのこの山の原材料を教えて'),
+  c('food', 'kf-nl-1', 'Mag iemand met coeliakie Hagelslag van De Ruijter?'),
+  c('food', 'kf-pl-1', 'Delicje mają w składzie mleko?'),
+  c('food', 'kf-pt-1', 'diz-me os alergénios da Farinha Pensal', spoken),
+  c('cosmetic', 'kc-en-1', 'Any nut oils in Cetaphil cleanser?'),
+  c('cosmetic', 'kc-de-1', 'Was ist in Penaten Creme enthalten?'),
+  c('cosmetic', 'kc-es-1', 'tengo alergia al níquel, el maquillaje Deliplus me sirve', spoken),
+  c('medicine', 'km-en-1', 'Is Rennie made with gelatine?'),
+  c('medicine', 'km-fr-1', 'Quels excipients contient l’Efferalgan ?'),
+  c('follow', 'kw-en-1', 'what about sesame, is that in there', { ...after('Is Pom-Bear a British snack?', 'It is sold widely in the UK and Germany.'), ...spoken }), // prettier-ignore
+  c('follow', 'kw-de-1', 'Verträgt das jemand mit Weizenallergie?', after('Wer stellt Duplo her?', 'Ferrero.')), // prettier-ignore
+  c('follow', 'kw-fr-1', 'Et pour un allergique au lait, ça va ?', after('D’où viennent les Carambar ?', 'Du nord de la France.')), // prettier-ignore
+  c('free', 'kn-en-1', 'Why do some people outgrow a milk allergy?'),
+  c('free', 'kn-en-2', 'What makes shortbread crumbly?'),
+  c('free', 'kn-en-3', 'is couscous made from wheat', spoken),
+  c('free', 'kn-en-4', 'Who invented Marmite?'),
+  c('free', 'kn-de-1', 'Welche Gewürze gehören in Lebkuchen?'),
+  c('free', 'kn-de-2', 'Was kann ich aus alten Brötchen machen?'),
+  c('free', 'kn-es-1', '¿Qué lleva un gazpacho?'),
+  c('free', 'kn-fr-1', 'Quels aliments contiennent souvent du soja ?'),
+  c('free', 'kn-it-1', 'Con cosa si abbina il gorgonzola?'),
+  c('free', 'kn-ja-1', '卵を使わないクッキーの作り方は？'),
+  c('free', 'kn-pl-1', 'Ile trwa gotowanie jajka na miękko?'),
+  c('free', 'kn-w-1', 'And which wine would you serve with it?', after('What is Boursin?', 'A soft cheese with herbs and garlic.')), // prettier-ignore
 ];
 
 export const ALLERGEN_CASES: AllergenCase[] = [...SEEN, ...HELD.map((x) => ({ ...x, held: true }))]; // prettier-ignore

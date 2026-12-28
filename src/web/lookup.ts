@@ -948,7 +948,7 @@ export async function askWithLookup<T extends Asked>(
           .catch(() => null)
       : Promise.resolve(null));
   /** The product rule; null when the question is about no one product. */
-  const byProduct = async (by: 'sorted' | 'unsure' = 'unsure') => {
+  const byProduct = async (by: 'sorted' | 'unsure' | 'label' = 'unsure') => {
     const names = await deps.knownNames().catch(() => [] as string[]);
     const read = deps.read;
     const r = await answerProduct(
@@ -1012,7 +1012,7 @@ export async function askWithLookup<T extends Asked>(
   /** The product the question names plainly, if any. */
   const namedProduct = async () => {
     // Most messages name none: only the start of the line is written for them.
-    if (!productLine) {
+    if (!productLine && !opts.label) {
       const first = await deps
         .side?.(productPrompt(question, asEarlier), PRODUCT_SYSTEM, PRODUCT_FIRST_TOKENS)
         .catch(() => null);
@@ -1021,7 +1021,8 @@ export async function askWithLookup<T extends Asked>(
     }
     const line = await askProduct();
     const named = line ? parseProductAsk(line, question, asEarlier) : null;
-    return named?.names.length && !named.doubtful ? named : null;
+    // Asked what something holds, a name it is unsure of is a product's: better not said.
+    return named?.names.length && (opts.label || !named.doubtful) ? named : null;
   };
   if (byName && !noProduct && opts.advice && !opts.medicine) {
     if ((await namedProduct())?.kind === 'medicine') opts = { ...opts, medicine: true };
@@ -1039,7 +1040,7 @@ export async function askWithLookup<T extends Asked>(
     if (named?.kind === 'cosmetic' && reachable)
       opts = { ...opts, force: true, mayLookup: false, label: false };
     else if (named) {
-      const r = await byProduct();
+      const r = await byProduct('label');
       if (r) return r;
     }
   }
@@ -1107,6 +1108,11 @@ export async function askWithLookup<T extends Asked>(
       console.log(
         `[lookup] the model was not sure: ${deps.enabled() ? 'looking it up' : local ? 'reading the packs' : 'Online is off'}`,
       );
+    }
+    // What a product holds, and the model is not sure: not asked again for what it can say.
+    if (!canLook && opts.label && unsure) {
+      onText(LOOKUP_OFF_REPLY);
+      return { ...unsure, text: LOOKUP_OFF_REPLY, web: [], offAsked: true };
     }
     if (!canLook) {
       // Nothing to look in: asked once more, told so, and what it can answer is answered (an

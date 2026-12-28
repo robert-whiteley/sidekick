@@ -75,7 +75,7 @@ const MAX_NAME_WORDS = 4;
 /** Worked cases of the product pass: the products in them do not exist. */
 const NAMED: [string, string, string?][] = [
   ['Can my dad have Tamvorel Max 200 mg with a beer?', 'MEDICINE: Tamvorel Max'],
-  ['Sind Knusperlis vegan?', 'FOOD: Knusperlis'],
+  ['Zutaten von Knusperlis?', 'FOOD: Knusperlis'],
   ['Il y a quoi dans une ratatouille ?', 'OTHER'],
   ['fa male il dorval allo stomaco', 'MEDICINE: dorval'],
   ['Any wheat in Zimmels?', 'FOOD: Zimmels'],

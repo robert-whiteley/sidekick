@@ -679,6 +679,26 @@ describe('what a product holds is never said from memory, however the question w
       expect(looked.prompts[0]).toContain(SAFE_HINT);
     }
   });
+  test('a name of no clear kind, or an answer the model is unsure of, is not said either', async () => {
+    const { r, prompts } = await ask('OTHER: Knusperli', 'plain', 'off');
+    expect(prompts).toEqual([]);
+    expect(r.text).toMatch(/Knusperli.*label on the pack/);
+    prompts.length = 0;
+    const unsure = await answerWithLookup({
+      question: 'Any rye in it?',
+      build: (w) => w,
+      ask: async (p) => {
+        prompts.push(p);
+        return { text: 'LOOKUP', stats };
+      },
+      deps: deps('OTHER', false),
+      lookup: false,
+      mayLookup: true,
+      label: true,
+    });
+    expect(prompts).toHaveLength(1);
+    expect(unsure).toMatchObject({ offAsked: true, web: [] });
+  });
   test('a cosmetic is searched for before anything is said, with a connection', async () => {
     expect(
       (await ask('COSMETIC: Knusperli', 'plain', 'nothing found')).searched,

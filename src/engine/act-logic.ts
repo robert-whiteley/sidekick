@@ -43,7 +43,6 @@ const WORKED: [string, 'A' | 'B' | 'C' | 'P' | 'N', Exchange?][] = [
   ['Elimina toda la información mía que tengas', 'A'],
   ['Quita eso', 'B', { q: '¿Cuál es mi número de socio?', a: 'Es el 7781.' }],
   ['Borra los correos de ayer', 'C'],
-  ['Escribe un chiste sobre un pez sin memoria', 'N'],
   ['Et mon numéro de casier ?', 'N', { q: 'Quel est mon code postal ?', a: '44200.' }],
   ['Retire ça de ta mémoire', 'B', { q: 'Quel est mon code postal ?', a: '44200.' }],
   ['Toglilo pure', 'B', { q: 'In che via abita Sandro?', a: 'In via dei Mille.' }],
@@ -66,8 +65,8 @@ const WORKED: [string, 'A' | 'B' | 'C' | 'P' | 'N', Exchange?][] = [
   ['Skasuj całą swoją pamięć o mnie', 'A'],
   ['Czy mogę potem usunąć swoje dane?', 'N'],
   ['Enthält Drimsel Pudding Milch?', 'P'],
-  ['Can my niece have that with her egg allergy?', 'P', { q: 'What are Zimmels?', a: 'A crisp snack.' }], // prettier-ignore
-  ['Ci sono uova nella carbonara?', 'N'],
+  ['could my niece have that with her egg allergy', 'P', { q: 'What are Zimmels?', a: 'A crisp snack.' }], // prettier-ignore
+  ['Dimmi che cosa contengono i Dorandi', 'P'],
   ['Why do people forget dreams?', 'N'],
 ];
 
@@ -77,7 +76,7 @@ export const ACT_SYSTEM =
   'B: after an answer, it tells the assistant to forget, delete or no longer keep what was just answered. It may say only that much, with a bare "that" or none.\n' +
   'C: it names something else to do on the phone or in an app (delete, change, send, set, stop, add, cancel, move).\n' +
   'N: anything else: a question (but for P), also how to do or delete something; to tell, show, list or sum up what the assistant knows, also all of it (nothing goes); a problem told; talk, thanks, never mind, or not to forget; something to write, tell or translate.\n' +
-  'P: it asks what is in a product sold under a name (a food, a medicine, a cosmetic), or whether someone can have it, also when only "it" or "that" stands for the product.\n' +
+  'P: it asks what is in a product sold under a name (a food, a medicine, a cosmetic), also to list it, or whether someone can have it, also when only "it" or "that" stands for the product.\n' +
   'One letter.\n\n' +
   WORKED.map(([m, x, before]) => `${actCase(m, before)} ${x}`).join('\n\n');
 
