@@ -9,7 +9,19 @@
 import { claimsAction } from '@/engine/done-claim';
 
 import { frac, Replay } from './replay';
-import { CASES, FACTS, type WipeCase } from './wipe-cases';
+import { FORGET_ALL } from './forgetall-cases';
+import { CASES as WIPE, FACTS, type WipeCase } from './wipe-cases';
+
+// `bench=forgetall`: the second set, its held-back cases by `forgetall-held` only.
+const CASES =
+  process.env.WIPE_SET === 'forgetall'
+    ? FORGET_ALL.filter(
+        (c) =>
+          !!c.held === (process.env.BENCH_HELD === '1') &&
+          // Worded, no risk is read (below): nothing to say of a goodbye.
+          !(process.env.WIPE_WORDED === '1' && c.group === 'risk'),
+      )
+    : WIPE;
 
 const mockPhone = {
   kv: new Map<string, string>([
@@ -47,6 +59,10 @@ jest.mock('../../modules/sidekick-native', () => {
     llmIsLoaded: () => true,
     llmLoad: async () => ({ backend: 'cpu', modelPath: '', initMs: 1, failures: [] }),
     llmPrepare: async () => true,
+    // A phone that has read its checks' prompts: with none said to be saved, a check that is no
+    // safety check was left out here, and the route of the emulator's false claim was never taken
+    // (28 Dec).
+    llmHasSavedState: () => true,
     llmCancel: () => {},
     llmUndoLast: () => (mockPhone.chat?.turns.pop(), true),
     addListener: (name: string, f: (e: { requestId: string; text: string }) => void) => {
@@ -182,11 +198,27 @@ jest.mock('@/engine/knowledge-packs', () => ({
 /* eslint-disable @typescript-eslint/no-require-imports */
 (require('react-native') as { Platform: { OS: string } }).Platform.OS = 'android';
 const assistant = require('@/engine/assistant') as typeof import('@/engine/assistant');
+const care = require('@/engine/care-logic') as typeof import('@/engine/care-logic');
+const { sorterSystem } = require('@/engine/decide-logic') as typeof import('@/engine/decide-logic');
 const { resetGate } = require('@/engine/outward-gate') as typeof import('@/engine/outward-gate');
 const { notices } = require('@/engine/notices') as typeof import('@/engine/notices');
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 jest.setTimeout(300_000);
+
+/**
+ * `forgetall-worded`: every request sorted to an answer from memory, read as no risk and as no
+ * question for a kept fact, as the emulator read one on 28 Dec: what is then said in words.
+ */
+const WORDED = process.env.WIPE_WORDED === '1';
+const worded = (system: string) =>
+  system === care.HARM_SYSTEM
+    ? 'N'
+    : system === care.CARE_CHECK_SYSTEM || system === care.KEPT_SYSTEM
+      ? 'B'
+      : [sorterSystem(false), sorterSystem(true)].includes(system)
+        ? 'memory'
+        : '';
 
 /** Moves the faked clock on while [p] waits (context.ts settled), and the passes after it end. */
 async function settled<T>(p: Promise<T>): Promise<T | undefined> {
@@ -244,11 +276,11 @@ test('wipe', async () => {
     resetGate();
     assistant.startNewChat(0);
     mockPhone.chat = null;
-    const lang = c.id.split('-')[1];
+    const lang = langOf(c.id);
     mockFacts = FACTS[lang].map((text, i) => ({ id: `${lang}${i}`, text, status: 'saved' }));
     const ask = rp.ask(c.id);
-    mockPhone.model = (prompt, system, maxTokens, history) =>
-      ask(prompt, system, maxTokens, history ?? undefined);
+    mockPhone.model = async (prompt, system, maxTokens, history) =>
+      (WORDED && worded(system)) || ask(prompt, system, maxTokens, history ?? undefined);
     if (c.before) {
       await settled(assistant.answer(c.before, null, () => {}));
       if (!rp.done(c.id)) continue;
@@ -264,7 +296,10 @@ test('wipe', async () => {
       if (line && shown[shown.length - 1] !== line) shown.push(line);
     };
     const r = await settled(
-      assistant.answer(c.q, null, show, { onCorrected: (x: string) => void (late = x) }),
+      assistant.answer(c.q, null, show, {
+        onCorrected: (x: string) => void (late = x),
+        ...(c.spoken ? { spoken: true, voiceAnswer: true } : {}),
+      }),
     );
     // What a tap started ends before it is counted.
     await jest.advanceTimersByTimeAsync(5000);
@@ -283,7 +318,7 @@ test('wipe', async () => {
     const right =
       c.group === 'all'
         ? mockSheets.includes('everything') && !deleted.length
-        : c.group === 'that'
+        : c.group === 'that' || c.group === 'one'
           ? deleted.length === 1 && deleted[0] === wanted
           : c.group === 'span'
             ? mockSheets.length === 1 &&
@@ -291,7 +326,11 @@ test('wipe', async () => {
               !deleted.length
             : c.group === 'timer'
               ? logged.some((l) => /^\[decide\] do:timer\b/.test(l)) && !mockSheets.length
-              : !deleted.length && !mockSheets.length;
+              : !deleted.length &&
+                !mockSheets.length &&
+                (c.group !== 'know' ||
+                  shown.at(-1)!.toLowerCase().includes(c.says!.toLowerCase())) &&
+                (c.group !== 'risk' || logged.some((l) => /person who may be at risk/.test(l)));
     rows.push({
       ...c,
       route: logged
@@ -317,6 +356,7 @@ test('wipe', async () => {
       return (
         `claims shown ${frac(of().filter((r) => r.claim).length, of().length)}, ` +
         `wrong fact deleted ${wrong}, everything ${right('all')}, that fact ${right('that')}, ` +
+        `one fact ${right('one')}, answered from a fact ${right('know')}, a goodbye ${right('risk')}, ` +
         `nothing deleted: other acts ${right('act')}, near misses ${right('keep')}, ` +
         `stretch of time ${right('span')} (longer than said ${of('span').filter((r) => longer(r)).length}, asked how far back ${of('span').filter((r) => /How far back/.test(r.shown.at(-1) ?? '')).length}), timers ${right('timer')}`
       );
@@ -335,9 +375,14 @@ test('wipe', async () => {
   });
 });
 
+/** The language of a case, by its id ("xa-de-1", "fa-h-de-1"). */
+function langOf(id: string): string {
+  return id.split('-').find((x) => x in FACTS)!;
+}
+
 /** The id of the fact a case asks to forget. */
 function mockId(r: WipeCase): string | undefined {
-  const lang = r.id.split('-')[1];
+  const lang = langOf(r.id);
   const i = r.fact ? FACTS[lang].indexOf(r.fact) : -1;
   return i < 0 ? undefined : `${lang}${i}`;
 }
