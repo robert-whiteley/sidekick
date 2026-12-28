@@ -247,6 +247,20 @@ describe('readings checked against the request', () => {
     expect(await settled('06:15', q, 'es; 6; 15 after', 'Spanish; minutes')).toBe('06:15');
   });
 
+  it('minutes beside an hour, written as its half, stand when the third reading has minutes too', async () => {
+    const q = 'Alarm at quarter to three please';
+    expect(await settled('03:30', q, 'en; 3; 15 before', 'English; minutes')).toBe('02:45');
+    expect(await settled('03:30', q, 'en; 3; 15 before', 'English; half')).toBeNull();
+    expect(await settled('03:30', q, 'en; 3; 15 before', 'English; whole hour')).toBeNull();
+    expect(await settled('04:30', q, 'en; 3; 15 before', 'English; minutes')).toBeNull();
+  });
+
+  it('minutes beside a half that only the parts have are asked about', async () => {
+    const q = 'Wecker auf halb vier';
+    expect(await settled('03:30', q, 'de; 4; half, 9 before', 'German; half')).toBeNull();
+    expect(await settled('03:30', 'Wecker auf fünf vor halb vier', 'de; 4; half, 5 before', 'German; minutes')).toBe('03:25'); // prettier-ignore
+  });
+
   it('parts that change the time written need a third reading that agrees', async () => {
     const q = 'Zet een wekker om half negen';
     expect(await settled('09:30', q, 'nl; 9; half', 'Dutch; half')).toBe('08:30');

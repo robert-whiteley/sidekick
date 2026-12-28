@@ -54,6 +54,13 @@ test('a half counted towards the hour named', async () => {
   expect(due(r)?.dueAt).toBe(at(22, 21, 30));
 });
 
+test('a half beside another hour in each reading is asked for', async () => {
+  const q = 'Erinnere mich morgen um halb drei an den Zahnarzt';
+  const args = { what: 'Zahnarzt', when: 'tomorrow' };
+  const r = await settle(q, args, 'half before three', 'de; 4; half', 'German; half');
+  expect(r.unsure).toBe('time');
+});
+
 test('the English request’s own reading does not win over the settled one', async () => {
   const q = 'Remind me at half ten tonight to lock the shed';
   const r = await settle(q, { what: 'lock the shed', when: 'half ten tonight' }, 'half past ten at night', 'en; 10; half', 'English; half'); // prettier-ignore

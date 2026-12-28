@@ -20,6 +20,7 @@ import { parseWhen, readUntil, splitWhen } from '@/memory/followup-logic';
 import {
   dayOfMark,
   marksIn,
+  mayNameTime,
   namesDays,
   namesWeeks,
   partWeekdays,
@@ -51,6 +52,8 @@ export type RepeatParts = {
   part: Part | null;
   /** A clock time is said. */
   clock: boolean;
+  /** No rhythm found ("0", the line's own word for nothing), where once was asked for. */
+  none?: true;
 };
 
 const partsCase = (request: string) => `Request: ${JSON.stringify(request)}\nParts:`;
@@ -102,6 +105,10 @@ export function parseRepeatParts(reply: string): RepeatParts | null {
   // The part of the day written as the rhythm ("every night; 0"): every day, at that part of it.
   if ((PARTS as string[]).includes(on)) [on, part] = ['day', part === '0' ? on : part];
   if (/^(?:today|tomorrow|tonight)$/.test(on)) on = 'once';
+  // The line's own 0, for a rhythm the request has no word for: "0; 0; clock" is how most requests
+  // for a time in words came back (alarms on the hour and a half, 28 Dec), and was no reading.
+  const none = /^(?:0|none)$/.test(on);
+  if (none) on = 'once';
   const words = on.split(/[\s,]+|\band\b/).filter(Boolean);
   const days = words.map((w) => DAYS.findIndex((d) => d.toLowerCase() === w.replace(/s$/, '')));
   let often: Often | undefined;
@@ -119,7 +126,7 @@ export function parseRepeatParts(reply: string): RepeatParts | null {
   const set = often === 'week' ? [...new Set(days)].sort() : [];
   // Saturday and Sunday are the weekend, whichever way it was written.
   if (same(set, [0, 6])) return { often: 'weekend', days: [], date, part: named ? (part as Part) : null, clock: clock === 'clock' }; // prettier-ignore
-  return { often, days: set, date, part: named ? (part as Part) : null, clock: clock === 'clock' };
+  return { often, days: set, date, part: named ? (part as Part) : null, clock: clock === 'clock', ...(none ? { none } : {}) }; // prettier-ignore
 }
 
 const spacingCase = (request: string) => `Request: ${JSON.stringify(request)}\nEnglish:`;
@@ -499,7 +506,6 @@ export async function settledRepeat(
     parts = parseRepeatParts(
       await get(REPEAT_PARTS_SYSTEM, repeatPartsPrompt(going), REPEAT_PARTS_TOKENS),
     );
-    if (!parts) return unsure('repeat');
     const habit = async () => {
       const one = /^\W*(every|once)\b/i.exec(await get(HABIT_SYSTEM, habitPrompt(going), 4));
       return one ? (one[1].toLowerCase() as 'every' | 'once') : null;
@@ -513,14 +519,16 @@ export async function settledRepeat(
     // (Portuguese, held-out set, 23 Dec). Once when two looks say so; asked otherwise.
     // A part of the day named, or the day of the month in digits, is seen: the looks below settle it.
     const dayInDigits =
-      parts.often === 'month' && parts.date !== null && namesNumber(start, parts.date);
+      parts?.often === 'month' && parts.date !== null && namesNumber(start, parts.date);
     const seen = dayInDigits || marks.some((m) => m.kind === 'period');
     const unseen = !seen && !written && !enRule && !namesDays(rest) && !namesWeeks(rest) && !named.length && !partWeekdays(rest).joined.length; // prettier-ignore
-    if (unseen && parts.often !== 'once') {
-      const said = await spacing();
-      if (said === 'every' || (await habit()) !== 'once') return unsure('repeat');
-      parts = { ...parts, often: 'once' };
+    // A time at the half hour draws the pass to a rhythm nobody said, or to a line that is none
+    // ("every two weeks", "daily", "clock" for a bare "halb sieben", 28 Dec): the same two looks.
+    if (unseen && parts?.often !== 'once') {
+      if ((await spacing()) === 'every' || (await habit()) !== 'once') return unsure('repeat');
+      parts = { part: null, clock: true, ...(parts ?? { none: true }), often: 'once', days: [], date: null }; // prettier-ignore
     }
+    if (!parts) return unsure('repeat');
     // One day named and no word for each one: the parts pass and the English both write a rule for
     // it ("samedi": Saturday, every Saturday; 27 Dec, 48 of 56 one-offs asked about). The argument
     // step wrote no repeat; with the look made for this reading none either, it is that day alone.
@@ -533,9 +541,22 @@ export async function settledRepeat(
     if (parts.often === 'other') return unsure((await spacing()) === 'skips' ? 'rhythm' : 'repeat');
     if (parts.often === 'once') {
       if (written || en) return unsure('repeat');
+      // No rhythm found is less than once said: a second look must read it as once too.
+      if (parts.none && (await habit()) !== 'once' && (await spacing()) !== 'once')
+        return unsure('repeat');
+      // A reminder with no start that can be read, although the request may name one ("over 2
+      // uur"): asked when. No rhythm found is no answer "just once" either.
+      if (
+        parts.none &&
+        tool === 'reminder' &&
+        !parseWhen(str('when'), now) &&
+        mayNameTime(question)
+      )
+        // prettier-ignore
+        return { ...args, when: '', unsure: 'when' };
       // The argument step wrote a repeat that the check then took out: a third reading settles it.
       if (o.repeatDropped && (await spacing()) !== 'once') return unsure('repeat');
-      if (o.reply && !named.length) return { ...args, once: true };
+      if (o.reply && !named.length && !parts.none) return { ...args, once: true };
     } else {
       const other = written ?? enRule;
       // The days named: whole, or in a form the locale data has a part of.
