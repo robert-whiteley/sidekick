@@ -258,4 +258,4 @@ const CASES: Case[] = [
   ...FIRST_HELD,
 ];
 
-test('repeats', () => scoreCards('repeats', CASES), 600_000);
+test('repeatrules', () => scoreCards('repeatrules', CASES), 600_000);
