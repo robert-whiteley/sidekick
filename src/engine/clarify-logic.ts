@@ -214,6 +214,8 @@ export const TARGET_ARGS: Record<string, string> = {
 const ON_EXISTING = new Set(['done', 'change', 'delete']);
 
 export const ASK_WHICH = 'Which one do you mean?';
+export const ASK_SEND_WHEN = 'When should it go? Say a time later today or after.';
+export const FILES_GO_NOW = "I can't schedule a photo or file to send later.";
 
 /** An event to change that the calendar does not hold: said, and which one is asked. */
 export const noSuchEvent = (name: string) =>
@@ -677,6 +679,8 @@ export function askBeforeCall(
 ): { ask: string } | { who: string } | null {
   const where = askWhere(tool, args, question, o.chatEmpty);
   if (where) return { ask: where };
+  // A time to send that the call lost (send-when.ts): asked, never sent or opened now.
+  if (args.unsure === 'send') return { ask: args.attach ? FILES_GO_NOW : ASK_SEND_WHEN };
   // A date that does not exist, or not on the weekday said: the question is worked out already.
   if ((tool === 'event' || tool === 'reminder' || tool === 'alarm') && String(args.unsure ?? '').includes(' ')) return { ask: String(args.unsure) }; // prettier-ignore
   const open = tool === 'event' ? null : askUnsure(tool, args.unsure);

@@ -94,6 +94,10 @@ jobs:
           raw = [b for b in re.split(r'[,\s]+', os.environ['BENCH'].strip()) if b]
           # The day a request is for, on its card (bench/llm/saiddays.ts): away from the lines every new bench edits.
           parts['saiddays'] = 1
+          # A message with a time to send (bench/llm/sendlater.ts).
+          parts['sendlater'] = 1
+          # The same rows on main's app code.
+          parts['sendlater-main'] = 1
           # video and hearing have their own jobs (below): video with all, and each by name alone.
           asked = [b for b in raw if b not in ('video', 'hearing')]
           benches = [] if raw and not asked else every if 'all' in asked or not asked else list(dict.fromkeys(asked))
@@ -143,8 +147,8 @@ jobs:
         env:
           BENCH: ${{ matrix.bench }}
       # The homes bench of this ref on main's app code, to compare the two on the same cases.
-      - name: Main's app code, for homes-main
-        if: matrix.bench == 'homes-main'
+      - name: Main's app code, for homes-main and sendlater-main
+        if: endsWith(matrix.bench, '-main')
         run: |
           git fetch --depth 1 origin main
           git checkout FETCH_HEAD -- src

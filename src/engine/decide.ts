@@ -266,6 +266,7 @@ import {
   verdictPrompt,
 } from './premise-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
+import { SEND_WHEN_SYSTEM } from './send-when';
 import { REPEAT_PARTS_SYSTEM, SPACING_SYSTEM } from './repeat-parts-logic';
 import { consentAgreed } from '@/memory/consent';
 import { SAID_DAY_SYSTEM } from './said-day';
@@ -273,7 +274,7 @@ import { SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { PLACE_NAME_SYSTEM } from './location-logic';
 import { TOOL_RISK } from './approval-logic';
 import { CLOSED_SYSTEM } from './closed-card';
-import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
+import { FREE_SYSTEM } from './free-ask-logic';
 import {
   parseTimeSetting,
   TIME_PULLED,
@@ -393,6 +394,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   CLAIM_WORDS_SYSTEM,
   // The things of a list add, on the way to its card (tools.ts).
   THINGS_SYSTEM,
+  // When a message is to go, when its call may have left that out (tools.ts).
+  SEND_WHEN_SYSTEM,
   // A request in several parts (multi.ts).
   SPLIT_SYSTEM,
   NOTIFIED_SYSTEM,
@@ -412,7 +415,6 @@ export const CHECK_PROMPTS: readonly string[] = [
   SEEN_OWN_SYSTEM,
   // The calendar asked for events: free time or what is on (fill-call.ts, through tools.ts).
   FREE_SYSTEM,
-  PART_SYSTEM,
   TIME_SETTING_SYSTEM,
   // The message after a card that has just gone (assistant.ts).
   CLOSED_SYSTEM,

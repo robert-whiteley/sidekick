@@ -7902,3 +7902,29 @@ for first, and the first reading or the wider sight check is enough: 59 of 59. T
 app's words in the denial's place; the wider one's alone puts them under it. A reading stopped by the next
 question is asked again, up to six times. The price: an ordinary question the app could not answer may get
 the line about pictures too (69 of the 99 ordinary questions would, had they been left unanswered).
+
+## A message with a time to send (`sendlater`, 28 Dec 2026, branch fix/send-later, PR 734)
+
+"Text Ana at 14:32 that …" could lose its time, and the message then opened to go now. The words that
+say when to send it are now copied by a short pass and read in any language; the person is asked only
+when they can't be read or may be the message's own. Run 52194972095 on 279731f6, made-up requests in
+ten languages (eleven in the seen rows), the held-back set scored once, main's app code on the same rows:
+
+| Rows           | main                        | this branch                    |
+| -------------- | --------------------------- | ------------------------------ |
+| held back (60) | 37 wrong, 21 right, 2 asked | **5 wrong, 46 right, 9 asked** |
+| seen (81)      | 44 wrong, 34 right, 3 asked | 1 wrong, 75 right, 5 asked     |
+
+The bar was 2 wrong at most; it is in all the same, as main gets 37 wrong and nothing is sent without a
+yes. Known limits, the wrong ones:
+
+- three open now: the argument step copied the whole request as the message (Spanish "Mañana a las
+  11 …", Dutch "App Bram morgen om 10 uur …"), or left half an hour out (Turkish "Yarım saat sonra …");
+- one goes today and not on Wednesday (Portuguese "Na quarta", the short name of the day);
+- one was set ten minutes early (German "morgen um 10 Uhr" as 9:50): fixed after that run, with a unit
+  test, and not scored again.
+
+On the emulator (run 52194974363, `rows:sendlater`) five of six pass. "Text … tomorrow at half past six
+that the parcel is here" still opens to go now, 3 times of 3, with the time inside the message.
+
+The held-back set is seen by now: the next change needs a new one.
