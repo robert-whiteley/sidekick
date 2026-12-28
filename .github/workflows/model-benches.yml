@@ -96,6 +96,8 @@ jobs:
           parts['saiddays'] = 1
           # A message with a time to send (bench/llm/sendlater.ts).
           parts['sendlater'] = 1
+          # Questions about time nobody needs: "in 20 minutes", and a plain message (bench/llm/asktime.ts).
+          parts['asktime'] = 1
           # The same rows on main's app code.
           parts['sendlater-main'] = 1
           # video and hearing have their own jobs (below): video with all, and each by name alone.
