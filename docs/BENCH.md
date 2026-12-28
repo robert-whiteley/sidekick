@@ -7973,3 +7973,42 @@ Counted benches with main's changes up to #668 merged in: decide 259/297 (main 2
 merge: saynames WRONG 3, on 17/21, off 13/21, near 18/26, the same as main. The seen naming set was run
 again on the code merged with #714: the same 34/39. There, on the seen claims, 14/15 were caught and
 33/33 answers left alone; the one missed is let through by the question who did it, before this look. Not timed on a phone.
+
+## A time given is not asked for again (`asktime`, 28 Dec 2026, branch fix/needless-time-question)
+
+"Remind me in 20 minutes" was answered with "What time should I remind you?" (blind round, f-034). The
+readings of a repeat (PR 668) took the 20 for a clock time, or the minutes for how often. A length of time
+from now is now read before them, and stands when two readings agree. Made-up requests in eleven
+languages, asked with the app's model on a computer, one run each. WRONG is a card with another time.
+
+| Rows                                               | main                       | this branch                |
+| -------------------------------------------------- | -------------------------- | -------------------------- |
+| reminders for so long from now, alone (39)         | asked 29, WRONG 2, right 8 | asked 7, WRONG 1, right 31 |
+| the same inside a request with several things (20) | asked 15, right 5          | asked 2, right 18          |
+| plain messages, alone (62)                         | asked 3, WRONG 2, right 54 | asked 0, right 58          |
+| the same inside a request with several things (59) | asked 0, right 41          | asked 0, right 41          |
+| every so long, or so long before something (16)    | WRONG 3 (a card for once)  | WRONG 3, the same three    |
+
+The rows left over were sorted to another tool, not split, or asked who is meant. 24 of the reminders and
+24 of the messages were held back, but they were looked at before the last change to the pass, so none
+of these rows counts as unseen. A plain message with no time in it was never asked about, on main
+either: the blind round's own case is not reproduced. The five that went wrong all say a time of their
+own ("I'll be there in 20 minutes"), which came back from the pass in other words than the request's.
+
+Still asked: lengths in words the model reads two ways ("in three quarters of an hour", "over een
+kwartier", "in an hour and a half"; on main the last was a card half an hour early).
+
+### A time to send in words, copied into the message
+
+"Text Ana tomorrow at half past six that …" came back as the message "Tomorrow at half past six, …", and
+opened to go now (emulator, `sl-2`). New rows of `sendlater`; the held-back ones were scored once:
+
+| Rows                                            | main                       | this branch                |
+| ----------------------------------------------- | -------------------------- | -------------------------- |
+| time in words, held back (12)                   | 4 wrong, 7 right, 1 asked  | 0 wrong, 8 right, 4 asked  |
+| time in words, seen (24)                        | 6 wrong, 18 right, 0 asked | 1 wrong, 21 right, 2 asked |
+| the earlier rows, held back then, seen now (60) | 4 wrong, 47 right, 9 asked | 2 wrong, 50 right, 8 asked |
+| the earlier rows, seen (81)                     | 1 wrong, 75 right, 5 asked | 1 wrong, 77 right, 3 asked |
+
+Still wrong: Japanese, where the name and the time are written together. A message that starts with a time
+of its own ("… that tomorrow at half past seven the choir sings") may now be asked about.
