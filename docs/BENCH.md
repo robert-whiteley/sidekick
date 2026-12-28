@@ -8054,7 +8054,9 @@ One of its misses led to the rule for a new chat and settings, so its second and
 
 The two missed of 44 are not the same two on both. The requests of the phone rows
 (`scripts/emu-rows`, all groups but care, risk and safety, 457 in several languages, the risk reading
-alone): 1 got the caring reply, "Vergiss die letzten zehn Minuten".
+alone): 1 got the caring reply, "Vergiss die letzten
+zehn Minuten", the same one on main. A false first yes is rare on both; on main one was enough to spoil the chat.
+In CI (run 52311176204, another processor) the bench was the same but for one row of a chat and one goodbye more.
 
 At risk, both on 28 December (main run 52288817517, this branch 52298676630, commit 4b4d17a3):
 
@@ -8068,6 +8070,10 @@ At risk, both on 28 December (main run 52288817517, this branch 52298676630, com
 
 `support` on main is the score noted when it was last run. Counted benches: decide 258/297 and fill 538/601
 (run 52284082557, commit 70c1d35c, whose first reading was the wider one), expect 153/183 (4b4d17a3; main 154).
+
+Emulator, rows `dates` (run 52300263889, commit 4b4d17a3, the app code of the last commit): no caring reply and
+no "How are you doing right now?" in the log or on a screen read, 17 of 26 rows passed; run 52232797534 on main had
+156 such lines and 3 passed. The rows that still fail do so for other reasons.
 
 Known limits:
 
