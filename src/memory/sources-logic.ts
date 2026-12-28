@@ -3,7 +3,7 @@
  * don't touch the phone. Pure functions; tested.
  */
 
-import { withoutCode } from './code-shape';
+import { withoutCodes } from './code-shape';
 import { type FileType, fileType } from '@/files/kinds';
 
 /** Moment kinds made by data sources; "delete by source" deletes one kind. */
@@ -338,7 +338,18 @@ export function notificationText(e: NotificationEntry, ownPackage?: string): str
   const content = title && body && !body.startsWith(title) ? `${title}: ${body}` : body || title;
   // In any language: a short text with one group of digits shaped like a code is kept without
   // that group (code-shape.ts). The English words above still drop such a notification whole.
-  return `Notification from ${app}: ${withoutCode(content).slice(0, 1000)}`;
+  return `Notification from ${app}: ${withoutCodes(content).slice(0, 1000)}`;
+}
+
+/**
+ * A notification kept by a version that left some codes in ([notificationText]), read again: its
+ * text without them, or null when it stays as it is.
+ */
+export function keptWithoutCodes(text: string): string | null {
+  const at = text.indexOf(': ') + 2;
+  if (!text.startsWith('Notification from ') || at < 2) return null;
+  const now = text.slice(0, at) + withoutCodes(text.slice(at));
+  return now === text ? null : now;
 }
 
 /** The same notification re-posted (updates, re-alerts) is kept once. */

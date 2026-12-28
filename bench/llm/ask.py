@@ -1,7 +1,7 @@
 """Asks the app's chat model the prompts a bench left pending, on the CPU through LiteRT-LM's
 Python package (the app's runtime, same version), and adds the replies to replies.json.
 
-    python ask.py MODEL.litertlm BENCH_DIR [--runs N] [--greedy] [--seed N] [--no-prefill] [--only RE | --skip RE]
+    python ask.py MODEL.litertlm BENCH_DIR [--runs N] [--greedy] [--seed N | --seed-from-id] [--no-prefill] [--only RE | --skip RE]
 
 BENCH_DIR/pending.json holds {"items": [{id, prompt, system, max_tokens}]}, written by the jest
 side (replay.ts) with exactly what the app passed. Like the app's cacheSystem, each system prompt
@@ -52,6 +52,9 @@ CONTEXT_FULL = '\u0001context-window-full'
 model, d = sys.argv[1], sys.argv[2]
 runs = int(sys.argv[sys.argv.index('--runs') + 1]) if '--runs' in sys.argv else 1
 greedy = '--greedy' in sys.argv
+# Without a seed of its own every pass samples with the same one, so asking again gives the same
+# reply. --seed-from-id: an item whose id starts with "s<n>/" is asked with seed n (repeats.ts).
+seeded = '--seed-from-id' in sys.argv
 prefill = '--no-prefill' not in sys.argv
 items = json.load(open(f'{d}/pending.json'))['items']
 # --only RE / --skip RE: ask just the prompts whose id matches (or does not), so two models can
@@ -93,10 +96,22 @@ cpu_name = cpu_model()
 seed = int(sys.argv[sys.argv.index('--seed') + 1]) if '--seed' in sys.argv else None
 sampler = (litert_lm.SamplerConfig(top_k=1, top_p=1.0, temperature=1.0) if greedy else
            litert_lm.SamplerConfig(top_k=64, top_p=0.95, temperature=1.0, seed=seed) if seed is not None else None)
+
+
+def sampler_of(it):
+    m = re.match(r's(\d+)/', it['id']) if seeded else None
+    return litert_lm.SamplerConfig(top_k=64, top_p=0.95, temperature=1.0, seed=int(m[1])) if m else sampler
+
+
+def key_of(it):
+    s = sampler_of(it)
+    return (it['system'], it['max_tokens'], s.seed if s else None)
+
+
 bases = {}
 times = []
 # A system prompt asked with more than once is worth reading once and keeping.
-often = collections.Counter((it['system'], it['max_tokens']) for it in items)
+often = collections.Counter(key_of(it) for it in items)
 read_once = {}
 fast = 0
 t_start = time.time()
@@ -107,8 +122,8 @@ untimed = [0.0]
 # One system prompt after the other, in the order each first appears.
 order = {}
 for it in items:
-    order.setdefault((it['system'], it['max_tokens']), len(order))
-items.sort(key=lambda it: order[(it['system'], it['max_tokens'])])
+    order.setdefault(key_of(it), len(order))
+items.sort(key=lambda it: order[key_of(it)])
 
 
 def conversation(it, history=True):
@@ -117,11 +132,11 @@ def conversation(it, history=True):
     limit = it['max_tokens'] or 256
     if not (history and it.get('history')):
         return eng.create_conversation(system_message=it['system'] or None, max_output_tokens=limit,
-                                       sampler_config=sampler)
+                                       sampler_config=sampler_of(it))
     msgs = [{'role': 'system', 'content': it['system']}] if it['system'] else []
     for user, said in it['history']:
         msgs += [{'role': 'user', 'content': user}, {'role': 'assistant', 'content': said}]
-    return eng.create_conversation(messages=msgs, max_output_tokens=limit, sampler_config=sampler)
+    return eng.create_conversation(messages=msgs, max_output_tokens=limit, sampler_config=sampler_of(it))
 
 
 def preface(conv):
@@ -139,7 +154,7 @@ def preface(conv):
 def reader(it):
     """A Session that has read the item's system prompt, with that text; None when it can't be
     made (then the Conversation is asked, as before)."""
-    key = (it['system'], it['max_tokens'])
+    key = key_of(it)
     if key not in read_once:
         read_once[key] = None
         try:
@@ -147,7 +162,7 @@ def reader(it):
             text = preface(c)
             c.close()
             if text:
-                s = eng.create_session(apply_prompt_template=False, sampler_config=sampler,
+                s = eng.create_session(apply_prompt_template=False, sampler_config=sampler_of(it),
                                        max_output_tokens=it['max_tokens'] or 256)
                 s.run_prefill([text])
                 read_once[key] = (s, text)
@@ -174,7 +189,7 @@ def history_end(it):
 def ask_fast(it):
     """The reply through the kept Session, or None when this item's text does not start with
     the system prompt as the Session read it."""
-    kept = reader(it) if it['system'] and often[(it['system'], it['max_tokens'])] > 1 else None
+    kept = reader(it) if it['system'] and often[key_of(it)] > 1 else None
     if not kept:
         return None
     session, start = kept
@@ -213,7 +228,7 @@ def ask_fast(it):
 
 
 def ask_conversation(it):
-    key = (it['system'], it['max_tokens'])
+    key = key_of(it)
     if not it.get('history') and key not in bases:
         bases[key] = conversation(it)
     c = conversation(it) if it.get('history') else bases[key].clone()
@@ -260,7 +275,7 @@ def ask_photo(it, n):
         msgs += [{'role': 'user', 'content': with_photos(turn[0], turn[2] if len(turn) > 2 else None, edge, f'{n}-h{k}')},
                  {'role': 'assistant', 'content': turn[1]}]
     c = eng.create_conversation(messages=msgs or None, max_output_tokens=it['max_tokens'] or 256,
-                                sampler_config=sampler, visual_token_budget=it.get('visual_tokens'))
+                                sampler_config=sampler_of(it), visual_token_budget=it.get('visual_tokens'))
     try:
         m = c.send_message({'role': 'user', 'content': with_photos(it['prompt'], it.get('image'), edge, f'{n}-q')})
         try:
@@ -287,7 +302,7 @@ def let_go(key):
 
 current = None
 for n, it in enumerate(items):
-    key = (it['system'], it['max_tokens'])
+    key = key_of(it)
     if key != current:
         if current is not None:
             let_go(current)

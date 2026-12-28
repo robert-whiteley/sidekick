@@ -1,6 +1,6 @@
 /** A name given with a verb that also means phoning (src/engine/naming-pick-logic.ts). */
 import { CALLER_SYSTEM } from '@/engine/caller-pick-logic';
-import { CHECK_PROMPTS, decideRequest } from '@/engine/decide';
+import { decideRequest } from '@/engine/decide';
 import { fillCall } from '@/engine/fill-call';
 import { mayBeNaming, NAMING_SYSTEM, parseNaming } from '@/engine/naming-pick-logic';
 
@@ -39,7 +39,6 @@ it('reads one letter, also after the prompt’s own word', () => {
   expect(parseNaming('Letter: C')).toBe('remember');
   for (const r of ['A', ' D.']) expect(parseNaming(r)).toBe(false);
   for (const r of ['', 'Boat', 'phone']) expect(parseNaming(r)).toBeNull();
-  expect(CHECK_PROMPTS).toContain(NAMING_SYSTEM);
 });
 
 it('a place given a name is named, never phoned, also when a contact has that name', async () => {

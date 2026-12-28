@@ -180,6 +180,8 @@ const tl = require('@/engine/tools-logic') as typeof import('@/engine/tools-logi
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const llm = require('@/engine/llm') as typeof import('@/engine/llm');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
+const { PRODUCT_SYSTEM } = require('@/web/product-logic') as typeof import('@/web/product-logic');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const lookupLogic = require('@/web/lookup-logic') as typeof import('@/web/lookup-logic');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const act = require('@/engine/act-logic') as typeof import('@/engine/act-logic');
@@ -189,6 +191,11 @@ const who = require('@/engine/who-did-logic') as typeof import('@/engine/who-did
 const claims = require('@/engine/done-claim') as typeof import('@/engine/done-claim');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const premiseLogic = require('@/engine/premise-logic') as typeof import('@/engine/premise-logic');
+const repeatParts =
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require('@/engine/repeat-parts-logic') as typeof import('@/engine/repeat-parts-logic');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const saidDay = require('@/engine/said-day') as typeof import('@/engine/said-day');
 const clockHalf =
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   require('@/engine/clock-half-logic') as typeof import('@/engine/clock-half-logic');
@@ -226,8 +233,10 @@ function label(c: Call): string {
   if (c.system.startsWith(tl.ROUTER_SYSTEM)) return 'fill';
   if (c.system === premiseLogic.CLAIM_SYSTEM) return 'premise';
   if (c.system === premiseLogic.VERDICT_SYSTEM) return 'premise verdict';
+  if (c.system === repeatParts.REPEAT_PARTS_SYSTEM) return 'repeat read';
   if (c.system === clockHalf.CLOCK_PARTS_SYSTEM) return 'clock read';
   if (c.system === clockHalf.CLOCK_CHECK_SYSTEM) return 'clock check';
+  if (c.system === saidDay.SAID_DAY_SYSTEM) return 'said day';
   if (c.system === act.ACT_SYSTEM) return 'act';
   if (c.system === claims.CLAIM_SYSTEM) return 'claim';
   if (c.system === claims.WORDS_SYSTEM) return 'words';
@@ -359,6 +368,8 @@ const model =
     if (system === dl.sorterSystem(false)) return sorter;
     if (system === dl.REPLY_SYSTEM) return 'B';
     if (system === care.CARE_CHECK_SYSTEM) return 'B';
+    // Two tokens are asked for, enough to read that no medicine is named.
+    if (system === PRODUCT_SYSTEM) return 'OTHER';
     if (system === care.QUERY_KIND_SYSTEM) return 'C';
     if (system === care.HARM_SYSTEM) return 'N';
     if (system === dl.ASKED_SYSTEM) return 'A';
@@ -370,6 +381,8 @@ const model =
     // An alarm said with no digits is taken apart: the hour named and what stands beside it.
     if (system === clockHalf.CLOCK_PARTS_SYSTEM) return 'en; 7; 0';
     if (system === clockHalf.CLOCK_CHECK_SYSTEM) return 'English; whole hour';
+    // How often it repeats, in a request whose words no reader finds a rhythm or a time in.
+    if (system === repeatParts.REPEAT_PARTS_SYSTEM) return 'once; 0; 0';
     return ANSWER;
   };
 
@@ -473,11 +486,15 @@ describe('what stands between the request and its first visible output (Pixel 5 
       'fill',
       'clock read',
       'clock check',
+      'repeat read',
+      // No day read in it: the model is asked, as an alarm for another day cannot be set.
+      'said day',
       'told',
       'care',
       'asked',
       // The practical note's answer is not asked what it needs: the look has its own letters for
-      // the forecast and a need of the senses, and read neither here.
+      // the forecast and a need of the senses, and read neither here. Whether it names a medicine is.
+      expect.stringMatching(/^other:You name the product/),
       'answer',
       // A card was taken back: the answer is held until it is read for a claim that the alarm
       // was set.
@@ -657,10 +674,15 @@ describe('what stands between the request and its first visible output (Pixel 5 
     expect(names.indexOf('premise')).toBe(
       names.findIndex((n) => n.startsWith('other:You write web')) + 1,
     );
-    expect(r.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.web);
+    // Nothing can be reached here, so nothing is found: only then (or with no article titled by
+    // what the question names) one more pass asks whether it names a medicine or a food
+    // (lookup.ts titledFor). An ordinary web question, whose article is found, has no such pass.
+    const product = names.filter((n) => n.startsWith('other:You name the product'));
+    expect(product.length).toBeLessThanOrEqual(1);
+    expect(r.beforeFirst - product.length).toBeLessThanOrEqual(PASS_BUDGET.web);
     // 9 s before the premise check; it adds about 1 s beyond the network wait here (a check that
     // the answer is told to make against the sources: phone comparison, 21 Dec, T35).
-    expect(r.firstMs).toBeLessThanOrEqual(10600);
+    expect(r.firstMs).toBeLessThanOrEqual(10600 + 1000 * product.length);
   });
 });
 
@@ -686,8 +708,18 @@ describe('practical help: the need check only where the look gives its hint (22 
     for (const word of ['advice', 'answer']) {
       startNewChat(0);
       const r = await run('How do I get limescale off a shower screen?', help(word, 'E'));
-      expect(r.passes.map((p) => p.name)).toEqual(['harm', 'sorter', 'care', 'answer']);
-      expect(r.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.plain);
+      // One short pass more: whether it names a medicine, which is answered from its own source
+      // (lookup.ts advice). Its prompt comes from disk after its first use.
+      const [product] = r.passes.filter((p) => p.name.startsWith('other:You name the product'));
+      expect(r.passes.map((p) => p.name)).toEqual([
+        'harm',
+        'sorter',
+        'care',
+        product.name,
+        'answer',
+      ]);
+      if (word === 'answer') expect(product.uncachedSystem).toBe(0);
+      expect(r.beforeFirst).toBeLessThanOrEqual(PASS_BUDGET.plain + 1);
     }
   });
 

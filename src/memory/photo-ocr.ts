@@ -55,13 +55,21 @@ export function readTextOf(momentId: number): Promise<void> {
 }
 
 /** Catch-up for photos saved before OCR was downloaded (or by photo questions). Newest first. */
-export async function readPendingPhotoText(limit = 8): Promise<number> {
+export async function readPendingPhotoText(
+  limit = 8,
+  isBusy: () => boolean = () => false,
+): Promise<number> {
   if (!ocrReady()) return 0;
   const db = await getDb();
   const r = await db.execute(
     'SELECT id FROM moments WHERE photo_path IS NOT NULL AND photo_ocr = ? ORDER BY id DESC LIMIT ?',
     [OCR_PENDING, limit],
   );
-  for (const row of r.rows) await readTextOf(row.id as number);
-  return r.rows.length;
+  let n = 0;
+  for (const row of r.rows) {
+    if (isBusy()) break;
+    await readTextOf(row.id as number);
+    n++;
+  }
+  return n;
 }

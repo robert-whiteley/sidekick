@@ -12,6 +12,7 @@ import {
 } from './background-budget';
 import { batteryState } from './battery';
 import { ForegroundGate } from './foreground-gate';
+import { noteQuestion, watchQuestions } from './quiet-time';
 import { LlmQueue } from './llm-queue';
 import type {
   GenerateOptions,
@@ -928,7 +929,10 @@ const foreground = new ForegroundGate();
 /** The owner is being answered (written or spoken): background passes wait. */
 export const holdBackground = () => foreground.hold();
 /** The answer is over: background passes may run again. */
-export const releaseBackground = () => foreground.release();
+export const releaseBackground = () => {
+  if (foreground.busy) noteQuestion();
+  foreground.release();
+};
 
 /**
  * A question is about to be asked: typed in the chat, being said, or sent while the model loads.
@@ -940,6 +944,8 @@ export const releaseBackground = () => foreground.release();
 const asking = new ForegroundGate();
 export const holdSideReads = () => asking.hold();
 export const releaseSideReads = () => asking.release();
+// Slow work on photos and notes waits for a quiet spell after either (quiet-time.ts).
+watchQuestions(() => foreground.busy || asking.busy);
 
 /** Something (an answer, fact pass, photo description…) is using the model right now. */
 export function llmBusy(): boolean {

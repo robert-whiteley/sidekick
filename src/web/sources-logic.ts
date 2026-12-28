@@ -6,8 +6,8 @@
  * is offered in the visible in-app browser (browserSearchLink), where the person reads the
  * results. Tested in __tests__/sources-test.ts.
  */
-import { detectLanguage } from '@/engine/language-logic';
-import { writtenIn } from '@/engine/written-language';
+import { detectLanguage } from '../engine/language-logic';
+import { writtenIn } from '../engine/written-language';
 
 import { clipText, ddgWords, type WebSource } from './lookup-logic';
 import { searchUrl } from './search-engine';

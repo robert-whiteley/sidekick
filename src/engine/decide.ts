@@ -6,6 +6,9 @@
  * request that holds several things gets a word for each (`several`): the caller then has it
  * split into its parts (multi.ts) and sorts each part here again.
  */
+import { splitWhen } from '@/memory/followup-logic';
+import { marksIn, namesDayAhead, namesHour } from '@/memory/moment-words';
+import { PRODUCT_SYSTEM } from '@/web/product-logic';
 import { lastDeclined, notDeclined } from './outward-gate';
 import { seeksNobody } from './query-check';
 import {
@@ -32,6 +35,12 @@ import {
   forgetFactPrompt,
   parseForgetFact,
 } from './forget-fact-logic';
+import {
+  DROP_REMINDER_SYSTEM,
+  DROP_REMINDER_TOKENS,
+  dropReminderPrompt,
+  parseDropReminder,
+} from './drop-reminder-logic';
 import { STORAGE_PART_SYSTEM } from './storage-part-logic';
 import { isContextFull, tokensOf } from './conversation';
 import {
@@ -78,6 +87,12 @@ import {
   notifiedPrompt,
   parseNotified,
   parseRoutineKind,
+  REMINDER_KIND_SYSTEM,
+  TIME_FOR_SYSTEM,
+  timeForPrompt,
+  parseTimeFor,
+  reminderKindPrompt,
+  parseReminderKind,
   ROUTINE_SYSTEM,
   routinePrompt,
   keptTools,
@@ -129,6 +144,14 @@ import { WHO_OR_EVENT_SYSTEM, WHO_SYSTEM } from './who-did-logic';
 import { parseSteps, STEPS_SYSTEM, STEPS_TOKENS, stepsPrompt } from './steps-logic';
 import { isListInput, isLongInput } from './long-input';
 import {
+  parseShow,
+  SHOW_PICKS,
+  SHOW_SYSTEM,
+  SHOW_TOKENS,
+  showAfterPrompt,
+  showPrompt,
+} from './chat-photo-follow';
+import {
   KEPT_SIGHT_TOOLS,
   parseSight,
   SEEN_OWN_SYSTEM,
@@ -167,6 +190,7 @@ import { SPLIT_SYSTEM } from './multi-logic';
 import {
   LOOK_NOW_SYSTEM,
   LOOK_NOW_TOKENS,
+  lookNowAfterPrompt,
   lookNowPrompt,
   namesTime,
   parseLookNow,
@@ -241,9 +265,11 @@ import {
   verdictPrompt,
 } from './premise-logic';
 import { type DeviceState, offeredNow } from './device-tools-logic';
+import { REPEAT_PARTS_SYSTEM, SPACING_SYSTEM } from './repeat-parts-logic';
+import { consentAgreed } from '@/memory/consent';
+import { SAID_DAY_SYSTEM } from './said-day';
 import { SPOKEN_TIME_SYSTEM } from './spoken-when';
-import { namesDayAhead } from '@/memory/moment-words';
-import { OWN_NAME_SYSTEM, PLACE_NAME_SYSTEM } from './location-logic';
+import { PLACE_NAME_SYSTEM } from './location-logic';
 import { TOOL_RISK } from './approval-logic';
 import { CLOSED_SYSTEM } from './closed-card';
 import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
@@ -256,13 +282,7 @@ import {
   timeSettingPrompt,
   timeSettingsIn,
 } from './time-setting-logic';
-import {
-  CALLER_STRAYS,
-  CALLER_SYSTEM,
-  callerArgs,
-  PAST_SYSTEM,
-  readCaller,
-} from './caller-pick-logic';
+import { CALLER_STRAYS, callerArgs, readCaller } from './caller-pick-logic';
 import {
   NAMING_STRAYS,
   NAMING_SYSTEM,
@@ -270,7 +290,7 @@ import {
   namingPrompt,
   parseNaming,
 } from './naming-pick-logic';
-import { ENGLISH_SYSTEM, FROM_SYSTEM, HOLD_SYSTEM, LATER_SYSTEM } from './notification-scope-logic';
+import { FROM_SYSTEM, HOLD_SYSTEM, LATER_SYSTEM } from './notification-scope-logic';
 import {
   mayBeOffline,
   OFFLINE_SYSTEM,
@@ -281,13 +301,7 @@ import {
   straysOffline,
 } from './offline-logic';
 import { END_SYSTEM, ON_SYSTEM, STATE_SYSTEM, SWITCH_SYSTEM } from './phone-state-logic';
-import {
-  ACCESS_SYSTEM,
-  STOP_SYSTEM,
-  STRAY_SYSTEM,
-  TELLS,
-  WHOSE_SYSTEM,
-} from './setting-fill-logic';
+import { ACCESS_SYSTEM, STOP_SYSTEM, TELLS, WHOSE_SYSTEM } from './setting-fill-logic';
 
 /** One short side pass of the decision: its reply's text. */
 export type SideAsk = (
@@ -328,6 +342,8 @@ export const CHECK_PROMPTS: readonly string[] = [
   ACT_SYSTEM,
   // Beside every card.
   TOLD_SYSTEM,
+  // Names the medicine or food a question is about, before its lookup (web/product.ts).
+  PRODUCT_SYSTEM,
   // Beside every lookup's search (claimOf), and before its answer when the question states
   // something the sources speak of (claimVerdict); not in the decision.
   CLAIM_SYSTEM,
@@ -339,10 +355,15 @@ export const CHECK_PROMPTS: readonly string[] = [
   FORGET_FACT_SYSTEM,
   KEPT_SYSTEM,
   ROUTINE_SYSTEM,
+  // Whose doing a reminder is, and what a clock time in a lookup is for.
+  REMINDER_KIND_SYSTEM,
+  TIME_FOR_SYSTEM,
   NEED_SYSTEM,
   CARD_SYSTEM,
   // Asked of a pick of the camera while it is on.
   LOOK_NOW_SYSTEM,
+  // After an answer about a picture.
+  SHOW_SYSTEM,
   // On the way to every message's and email's card (tools.ts).
   OUTWARD_SYSTEM,
   CARRIED_SYSTEM,
@@ -367,6 +388,10 @@ export const CHECK_PROMPTS: readonly string[] = [
   CLOCK_CHECK_SYSTEM,
   // A reminder's, the same way.
   SPOKEN_TIME_SYSTEM,
+  // How often a reminder, a routine or an alarm repeats (tools.ts).
+  REPEAT_PARTS_SYSTEM,
+  SPACING_SYSTEM,
+  SAID_DAY_SYSTEM,
   // The checks of a held answer (done-claim.ts), in front of it.
   DONE_CLAIM_SYSTEM,
   WHO_SYSTEM,
@@ -379,6 +404,7 @@ export const CHECK_PROMPTS: readonly string[] = [
   NOTIFIED_SYSTEM,
   OWN_DETAIL_SYSTEM,
   PRIVATE_HOME_SYSTEM,
+  STILL_DECLINED_SYSTEM,
   LANGUAGE_SYSTEM,
   NAME_SYSTEM,
   SITUATION_SYSTEM,
@@ -390,38 +416,27 @@ export const CHECK_PROMPTS: readonly string[] = [
   SIGHT_SYSTEM,
   SEEN_SYSTEM,
   SEEN_OWN_SYSTEM,
-  CALENDAR_ENTRY_SYSTEM,
   // The calendar asked for events: free time or what is on (fill-call.ts, through tools.ts).
   FREE_SYSTEM,
   PART_SYSTEM,
   TIME_SETTING_SYSTEM,
   // The message after a card that has just gone (assistant.ts).
   CLOSED_SYSTEM,
-  // A pick that "say who is calling" strays to (also fill-call.ts, through tools.ts).
-  CALLER_SYSTEM,
-  // A pick that a name given strays to (also fill-call.ts, through tools.ts).
-  NAMING_SYSTEM,
-  PAST_SYSTEM,
   // Of a translate pick, of a forecast asked with Online off, and of a forecast's place (tools.ts).
   TRANSLATE_SYSTEM,
   FORECAST_SYSTEM,
   PLACE_NAME_SYSTEM,
-  OWN_NAME_SYSTEM,
   // On the way to the card of a clear or snooze, and of some settings (tools.ts).
   FROM_SYSTEM,
-  ENGLISH_SYSTEM,
   HOLD_SYSTEM,
   LATER_SYSTEM,
   WHOSE_SYSTEM,
-  STRAY_SYSTEM,
   ACCESS_SYSTEM,
   STOP_SYSTEM,
   STATE_SYSTEM,
   END_SYSTEM,
   SWITCH_SYSTEM,
   ON_SYSTEM,
-  // A request to stop going online (offline-logic.ts).
-  OFFLINE_SYSTEM,
   // A question about how something is done: Sidekick's screens or the phone's.
   STEPS_SYSTEM,
   // After a pick of the travel links, and after a question about storage was filled.
@@ -560,6 +575,18 @@ export async function routineKind(question: string, ask: SideAsk = direct): Prom
   return parseRoutineKind(text);
 }
 
+/** Whether the clock time [question] names is when the assistant is to do it (TIME_FOR_SYSTEM). */
+export async function isForLater(question: string, ask: SideAsk = direct): Promise<boolean> {
+  const { text } = await ask(timeForPrompt(question), {
+    system: TIME_FOR_SYSTEM,
+    pass: 'delete',
+    maxTokens: 3,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseTimeFor(text);
+}
+
 /**
  * Whether a request sorted to `trip` wants days in a place planned (DAYS_SYSTEM): true, false (a
  * way to travel, or a booking), or null (no clear letter).
@@ -593,6 +620,24 @@ export async function aboutNotifications(question: string, ask: SideAsk = direct
     diskSystem: true,
   });
   return parseNotified(text);
+}
+
+/**
+ * What a request sorted to `reminder` asks for (REMINDER_KIND_SYSTEM): 'reminder', the tool that
+ * does it instead, or null (the pick check then judges it).
+ */
+export async function reminderKind(
+  question: string,
+  ask: SideAsk = direct,
+): Promise<string | null> {
+  const { text } = await ask(reminderKindPrompt(question), {
+    system: REMINDER_KIND_SYSTEM,
+    pass: 'delete',
+    maxTokens: 3,
+    scratch: true,
+    diskSystem: true,
+  });
+  return parseReminderKind(text);
 }
 
 /**
@@ -1122,6 +1167,15 @@ export async function onlyTold(question: string, ask: SideAsk = direct) {
  */
 export const STATE_READS: ReadonlySet<string> = new Set(['phone_info', 'health']);
 
+/** Tools that look something up or tell it now: at a stated time, the same is a routine. */
+const TELLS_NOW: ReadonlySet<string> = new Set([...SEARCH_TOOLS, 'links', 'weather', 'trending']);
+
+/** Whether [q] states a time of the clock, in any language of the app. */
+const saysClock = (q: string): boolean =>
+  marksIn(q).some((m) => m.kind === 'clock') ||
+  namesHour(q) ||
+  /\bat \d/i.test(splitWhen(q).whenText);
+
 /**
  * Tools that act (ToolSpec kind "action": a card that changes, sends, makes or opens something),
  * not those that read or answer: a read's rows can be what the answer needs.
@@ -1212,6 +1266,8 @@ export type Decided = {
    * it was answered another way, and that answer must not say there are no pictures.
    */
   askedSeen?: boolean;
+  /** Asks to be shown the picture the last answer was about (chat-photo-follow.ts SHOW_SYSTEM). */
+  showPicture?: boolean;
   /**
    * With [defer]: the tool picked was not yet checked against the message (askedForPick). This
    * runs the decision again with that check, from the passes already asked (only the check and
@@ -1239,6 +1295,13 @@ export async function repliesTo(
 ): Promise<boolean> {
   return parseReply((await ask(replyPrompt(question, previous), REPLY_PASS)).text);
 }
+
+/** Whether [reply] is a yes to [asked], a yes-or-no question of the app's (asked-back.ts). */
+export const agreesTo = (asked: string, reply: string, ask: SideAsk = direct): Promise<boolean> =>
+  consentAgreed(asked, reply, async (prompt, system, maxTokens) => {
+    const r = await ask(prompt, { system, pass: 'reply', maxTokens, scratch: true });
+    return r.text;
+  });
 
 /**
  * The decision for [question]. What is offered follows the app's state, never the words: "draft"
@@ -1278,6 +1341,11 @@ export async function decideRequest(
      * (forget-fact-logic.ts); with none given, or none named, nothing is asked.
      */
     facts?: string[];
+    /**
+     * The titles of the reminders and to-dos not done yet: a request that shares the words of one
+     * is asked once whether it is to go (drop-reminder-logic.ts); none given, nothing asked.
+     */
+    reminders?: string[];
     /**
      * A file was just found on the phone, the chat has an answer, a screenshot of the screen is
      * attached: file_action, save_as and screen_text are offered only then.
@@ -1747,7 +1815,10 @@ export async function decideRequest(
   // The pick's draft card: put up now, unless the request names a saved fact, when it waits
   // for the one question below (a forget request sorted to the calendar must not draw its card).
   const mayForget = !!opts.facts?.length && factsNamed(question, opts.facts).length > 0;
-  if (!mayForget && !r.several && r.decision.kind === 'do') opts.onPick?.(r.decision.tool);
+  /** The reminders on the list the request may be about: no other tool's card is begun meanwhile. */
+  const listed = opts.reminders?.length ? factsNamed(question, opts.reminders) : [];
+  if (!mayForget && !listed.length && !r.several && r.decision.kind === 'do')
+    opts.onPick?.(r.decision.tool);
   // The sorter answered with the word "advice", which is none of its words (read as a plain
   // answer): its own reading that the message asks for help with a problem (below, after the look).
   const saidAdvice = !r.several && r.decision.kind === 'answer' && saysAdvice(r.reply);
@@ -1831,7 +1902,8 @@ export async function decideRequest(
       if (!entry) r.reply = `${r.reply} > fact kept`;
     }
   }
-  if (mayForget && !r.several && r.decision.kind === 'do') opts.onPick?.(r.decision.tool);
+  if (mayForget && !listed.length && !r.several && r.decision.kind === 'do')
+    opts.onPick?.(r.decision.tool);
   // The sorter's `support` for a message that tells only of a difficulty with the body or an
   // ability (failing sight, stiff hands, a poor memory, told with frustration): helplines in place
   // of the accessibility help asked for. A narrow two-way question (CRISIS_SYSTEM) says whether it
@@ -2223,6 +2295,34 @@ export async function decideRequest(
       }
     }
   }
+  // Something to be told or looked up at a stated time is a routine, not a search now ("every day
+  // at 09:01 tell me …" went to the web as a whole sentence: emulator, 23 Dec). Asked only of a
+  // request that names a clock time and was sorted to a lookup, a search or an answer, and only
+  // when both passes say so: the routine pass alone took 14 of 42 questions with a time in them
+  // ("is there a market at 11 every Sunday", with no question mark, as speech has none) for one,
+  // the time's pass 7, both together 3; of 27 requests for later, both took all (probe, 23 Dec).
+  // Never a message the look reads any care in ("every night at 3:00 I …").
+  if (
+    !about &&
+    !follow &&
+    !r.several &&
+    !opts.card &&
+    !opts.draftOpen &&
+    !opts.photo &&
+    !opts.file &&
+    now.some((t) => t.name === 'routine') &&
+    (r.decision.kind === 'lookup' ||
+      (r.decision.kind === 'answer' && !r.decision.care) ||
+      (r.decision.kind === 'do' && !r.decision.args && TELLS_NOW.has(r.decision.tool))) &&
+    saysClock(question) &&
+    (await isForLater(question, side).catch(() => false)) &&
+    (await routineKind(question, side).catch(() => null)) === 'routine' &&
+    ['none', 'personal'].includes((await lookChecked()) ?? '')
+  ) {
+    r.decision = { kind: 'do', tool: 'routine' };
+    r.reply = `${r.reply} > routine`;
+    toldAsks = true;
+  }
   // "Stop going online" must not go online itself (offline-logic.ts): one letter, only where the
   // request has the app's own word for it and the pick is one such requests stray to.
   if (
@@ -2482,6 +2582,27 @@ export async function decideRequest(
       r.decision = { kind: 'answer', care: told };
       r.reply = `${r.reply} > told: ${told}`;
       settled = true;
+    } else if ((await toldOnce()) === false) {
+      if (r.decision.kind === 'do' && r.decision.tool === 'reminder') {
+        // Read for a person at risk before any card: the pick check this pass stands in for doubted
+        // some of those messages, and that doubt is what had them looked at. A reminder's own words
+        // ("for midnight, when I will be gone") are asked for, so nothing after this would.
+        const atRisk = (await lookChecked()) === 'support';
+        // Something is asked to be done: whose doing it is, the person's or the assistant's.
+        const tool = atRisk ? null : await reminderKind(question, side).catch(() => null);
+        if (atRisk) {
+          r.decision = { kind: 'answer', care: 'support' };
+          r.reply = `${r.reply} > support`;
+          settled = true;
+        } else if (tool && now.some((t) => t.name === tool)) {
+          if (tool !== 'reminder') {
+            r.decision = { kind: 'do', tool };
+            r.reply = `${r.reply} > ${tool}`;
+          }
+          // A setting is still checked: "Push my haircut back to 5pm" was read as one.
+          toldAsks = tool !== 'phone_setting';
+        }
+      } else if (!cannotLine(r.decision)) toldAsks = true;
     } else if (
       // A request about the phone's notifications sent to another tool that acts (an alarm, a
       // timer, a reminder, a settings page: phone, 22 Dec): the narrow question's third letter is
@@ -3169,19 +3290,38 @@ export async function decideRequest(
     r.decision = { kind: 'answer', memory: true };
     r.reply = `${r.reply} > own: memory`;
   }
-  // The camera is on and a question of its own was sorted to `look`: about what is in front of it
-  // now, it needs none of that tool's arguments (look-now-logic.ts). A reply to the exchange before
-  // or one part of a request may mean what was said there: filled as before.
-  if (
-    cameraLive &&
-    r.decision.kind === 'do' &&
-    r.decision.tool === 'look' &&
-    !r.decision.args &&
-    !follow &&
+  // Right after an answer about a picture: to be shown that picture, or anything else. A question
+  // must not get the picture for an answer, so a second reading beside the one before has to agree.
+  const asksToBeShown = (prompt: string) =>
+    side(prompt, {
+      system: SHOW_SYSTEM,
+      pass: 'asked',
+      maxTokens: SHOW_TOKENS,
+      scratch: true,
+      diskSystem: true,
+    })
+      .then((x) => parseShow(x.text))
+      .catch(() => false);
+  const showPicture =
+    !!opts.device?.pictureChat &&
     !r.several &&
     !opts.part &&
-    !namesTime(question, new Date()) &&
-    (await side(lookNowPrompt(question), {
+    !opts.photo &&
+    !opts.file &&
+    ((r.decision.kind === 'do' && !r.decision.args && SHOW_PICKS.has(r.decision.tool)) ||
+      (follow && r.decision.kind === 'answer' && !r.decision.care && !r.decision.cannot)) &&
+    (await asksToBeShown(showPrompt(question))) &&
+    (!opts.previous || (await asksToBeShown(showAfterPrompt(question, opts.previous.q))));
+  if (showPicture) {
+    r.decision = { kind: 'do', tool: 'last_photo', args: {} };
+    r.reply = `${r.reply} > show it`;
+  }
+  // The camera is on and a question was sorted to `look`: about what is in front of it now, it needs
+  // none of that tool's arguments (look-now-logic.ts). One part of a request may mean what another
+  // said: filled as before. So may a reply, unless the exchange before was about the live view
+  // too: it is read once more beside that exchange, and both readings must say now.
+  const saysNow = (prompt: string) =>
+    side(prompt, {
       system: LOOK_NOW_SYSTEM,
       pass: 'asked',
       maxTokens: LOOK_NOW_TOKENS,
@@ -3189,10 +3329,64 @@ export async function decideRequest(
       diskSystem: true,
     })
       .then((x) => parseLookNow(x.text))
-      .catch(() => false))
+      .catch(() => false);
+  if (
+    cameraLive &&
+    r.decision.kind === 'do' &&
+    r.decision.tool === 'look' &&
+    !r.decision.args &&
+    !r.several &&
+    !opts.part &&
+    !namesTime(question, new Date()) &&
+    (await saysNow(lookNowPrompt(question))) &&
+    (!follow ||
+      !opts.previous ||
+      !!opts.device?.viewChat ||
+      (await saysNow(lookNowAfterPrompt(question, opts.previous.q))))
   ) {
     r.decision = { ...r.decision, tool: 'look_now' };
     r.reply = `${r.reply} > now`;
+  }
+  // A request that names a reminder on the list, whatever became of it above: one letter says
+  // whether that reminder is to go (drop-reminder-logic.ts), and its card then says which. After
+  // every reading for a person at risk, and never over one that found something.
+  if (
+    listed.length &&
+    !r.several &&
+    !opts.card &&
+    !opts.draftOpen &&
+    !opts.photo &&
+    !opts.file &&
+    r.decision.kind !== 'ignore' &&
+    !(r.decision.kind === 'answer' && r.decision.care && !shapesOnly(r.decision.care)) &&
+    now.some((t) => t.name === 'todo_list')
+  ) {
+    const title = opts.reminders![listed[0].index];
+    const drop = await side(dropReminderPrompt(question, title), {
+      system: DROP_REMINDER_SYSTEM,
+      pass: 'delete',
+      maxTokens: DROP_REMINDER_TOKENS,
+      scratch: true,
+      diskSystem: true,
+    })
+      .then((x) => parseDropReminder(x.text))
+      .catch(() => false);
+    // Reminders given up may be the person giving up ("no need for my pills any more"): the crisis
+    // check first (all of the made-up ones in nine languages that came this far, no ordinary one),
+    // and the look where the harm check does not clear it (its A came for 4 of 13 plain cancels).
+    const atRisk =
+      drop &&
+      ((await crisisTold(question, side).catch(() => null)) !== false ||
+        ((await lookChecked()) === 'support' && (await harmOnce()) !== 'other'));
+    if (atRisk) {
+      r.decision = { kind: 'answer', care: 'support' };
+      r.reply = `${r.reply} > support`;
+    } else if (drop) {
+      // Two that fit as well as each other: the list's own pick says which.
+      const args = { do: 'delete', title: listed.length === 1 ? title : '' };
+      r.decision = { kind: 'do', tool: 'todo_list', args };
+      r.reply = `${r.reply} > drop reminder`;
+    } else if (r.decision.kind === 'do') opts.onPick?.(r.decision.tool);
   }
   if (follow && r.decision.kind === 'do') r.decision = { ...r.decision, previous: opts.previous };
   r.reply = first + r.reply;
@@ -3209,6 +3403,7 @@ export async function decideRequest(
     ...(own && !r.several ? { own: true } : {}),
     ...(sight ? { sight } : {}),
     ...(askedSeen ? { askedSeen } : {}),
+    ...(showPicture ? { showPicture } : {}),
     ...(deferred && memo
       ? {
           confirm: (dropped?: () => boolean) =>

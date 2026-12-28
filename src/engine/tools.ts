@@ -53,7 +53,9 @@ import { type CameraMode, openCameraApp } from '@/integrations/hand-off';
 import { activityData, noteToolResult } from './activity';
 import { answerApproval, confirmHome, gateTool } from './approvals';
 import { riskOf } from './approval-logic';
-import { asksNextAlarm, fitCall, namesCalendar, ROUTE_MARKS } from './tool-fit-logic';
+import { logWord } from './log';
+import { calendarFits, workedLine } from './calendar-fit';
+import { asksNextAlarm, fitCall, ROUTE_MARKS } from './tool-fit-logic';
 import { NAMING_SYSTEM } from './naming-pick-logic';
 import { CALLER_SYSTEM, PAST_SYSTEM } from './caller-pick-logic';
 import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
@@ -109,6 +111,7 @@ import {
   ASK_ROUTINE_STOP,
   ASK_WHO,
   askBeforeCall,
+  askEventTime,
   askWhat,
   STAND_IN,
   THINGS_SYSTEM,
@@ -139,6 +142,9 @@ import { parkedAnswerData } from './parked-data';
 import { parkedUnknownRows } from './parked-rows';
 import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
+import { HABIT_SYSTEM, REPEAT_PARTS_SYSTEM, SPACING_SYSTEM } from './repeat-parts-logic';
+import { REPEAT_END_SYSTEM } from './repeat-end-logic';
+import { EVERY_DAY_SYSTEM, SAID_DAY_SYSTEM } from './said-day';
 import { WHO_IN_CHAT_SYSTEM, WHO_NAMED_SYSTEM } from './who-named';
 import { settledArgs, SPOKEN_TIME_SYSTEM } from './spoken-when';
 import { type ReminderSet, remindersToSet, textToRead } from './reminder-set';
@@ -277,6 +283,8 @@ export type RouteOutcome =
        * put in the answer prompt for this one answer, and the model answers from them.
        */
       data?: string;
+      /** An exact line the phone worked out that may not be what was asked (calendar-fit.ts). */
+      worked?: string;
       /**
        * The rows are Sidekick's own records (its downloads): only the reading, with no warning or
        * checks from the second look.
@@ -388,6 +396,10 @@ const defaultAsk = async (
         system === WHO_NAMED_SYSTEM ||
         system === WHO_IN_CHAT_SYSTEM ||
         system === THINGS_SYSTEM ||
+        system === REPEAT_END_SYSTEM ||
+        system === REPEAT_PARTS_SYSTEM ||
+        system === SPACING_SYSTEM ||
+        system === HABIT_SYSTEM ||
         system === CLOCK_PARTS_SYSTEM ||
         system === CLOCK_CHECK_SYSTEM ||
         system === FREE_SYSTEM ||
@@ -396,6 +408,8 @@ const defaultAsk = async (
         system === NAMING_SYSTEM ||
         system === PAST_SYSTEM ||
         system === SPOKEN_TIME_SYSTEM ||
+        system === SAID_DAY_SYSTEM ||
+        system === EVERY_DAY_SYSTEM ||
         system === RECEIVED_SYSTEM ||
         system === PLACE_NAME_SYSTEM ||
         system === OWN_NAME_SYSTEM ||
@@ -732,7 +746,7 @@ export async function runTool(
   }
   // An event with no day or time that reads: asked for before the card, which would have none.
   if (name === 'event' && !parseWhen(str(a.when), now))
-    return { kind: 'reply', text: askEventTime(str(a.title)) };
+    return { kind: 'reply', text: askEventTime(str(a.title)), asks: { tool: name, args: a } };
   // An alarm's clock time and a reminder's day and time, worked out once: the card and the handler
   // below both have these.
   if (name === 'alarm') a = withAlarmHalf(a, now);
@@ -771,8 +785,6 @@ export async function runTool(
   noteToolResult(name, a, outcome, ctx, now.getTime());
   return outcome;
 }
-
-const askEventTime = (title: string) => `When should "${title}" be? Say a day and time.`;
 
 /**
  * The person a call or text list is for. The model sometimes writes the request's own words as
@@ -1755,8 +1767,6 @@ async function toolOutcome(
         args.days = n[2].toLowerCase() === 'before' ? -Number(n[1]) : Number(n[1]);
       }
       if (args.ask === 'today' && /\b\d{1,2}\/\d{1,2}\/\d{4}\b/.test(question)) return null;
-      // A question about the calendar itself, not about today: answered in words.
-      if (args.ask === 'today' && namesCalendar(question)) return null;
       let monthFirst = false;
       try {
         monthFirst = MONTH_FIRST_COUNTRIES.has((currentRegion().country ?? '').toUpperCase());
@@ -1771,9 +1781,12 @@ async function toolOutcome(
         const line = await birthdayNamedIn(str(a.date).trim() || question, now).catch(() => null);
         if (line) return computed(line, '');
       }
-      return out === null || out.startsWith("I couldn't work out which date")
-        ? null
-        : computed(out, '');
+      if (out === null || out.startsWith("I couldn't work out which date")) return null;
+      // A sum the question did not ask for goes to the answer in words, never out as the answer.
+      if (await calendarFits(question, args.ask, out, ctx.ask ?? defaultAsk))
+        return computed(out, '');
+      console.log(`[decide] date: the ${logWord(args.ask)} line is not what was asked`);
+      return { kind: 'answer', worked: workedLine(out) };
     }
     case 'run_js': {
       const code = str(a.code).trim();
