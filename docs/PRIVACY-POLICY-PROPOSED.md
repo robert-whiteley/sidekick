@@ -1,6 +1,6 @@
-# Proposed changes to the privacy policy
+# Approved changes to the privacy policy
 
-For the owner to approve with the release that has the encrypted Drive backup. Nothing here is live: `docs/privacy-policy.md` and the store-hosted page are unchanged.
+Approved by the owner on 27 December 2026 and put into `docs/privacy-policy.md` on 28 December. The store-hosted page is published with the release.
 
 ## 1. What an export and a backup hold
 

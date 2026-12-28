@@ -1,6 +1,6 @@
 # Sidekick privacy policy
 
-Last updated: 21 December 2026
+Last updated: 28 December 2026
 
 Sidekick is an AI assistant that runs entirely on your phone. This policy explains what it does with your information. In short: **we don't collect anything.** There are no accounts, no analytics, no ads and no tracking, and we have no servers that receive your data.
 
@@ -14,7 +14,7 @@ Everything Sidekick sees, hears and remembers stays on your phone:
 - Contacts, calendar events and notifications it reads, if you allow it. When you ask what is in your calendar, Sidekick reads it on the phone at that moment; events and contacts are deleted or changed only after you confirm on a card that says exactly what changes.
 - A record of what Sidekick did for you (events, messages, alarms, contacts, settings, with the time and the result), shown under Memory → Activity. Nothing is added to it while you are off the record.
 - Photos, folders and files you allow it to search (Settings → Phone search, off until you turn it on): on iPhone your whole photo library or only the photos you choose, on Android only the photo folders you pick (such as Camera and Screenshots), and only the folders and files you pick. Sidekick reads them on the phone and keeps only an encrypted index (the date, the place, the words in a photo and a description of it as numbers); your photos and files stay where they are and are never sent anywhere. Sidekick changes one only when you ask it to (share, rename, move or delete the photo or file it just found), only inside the folders you picked, and it deletes or moves it only after you tap the card that names it. Turning Phone search off, or removing a folder, deletes what was read from it.
-- Where you have been, if you turn on location: places are kept as points on the phone and named using a list of towns built into the app.
+- Where you have been, if you turn on location: places are kept as points on the phone and named using a list of towns built into the app. This list of points leaves the phone only in an export you make yourself. A backup leaves out the location history, but a memory in it can still say where it was made.
 - Phone activity you allow it to read, such as step counts, which apps you used and for how long (screen time), and text you copy, if you ask about it.
 - Phone calls: Answer calls by voice is not in this version of Sidekick for Android, so Sidekick is not told when your phone rings.
 - What you dictate with the Sidekick keyboard (Android, only if you switch it on in the phone's keyboard settings): turned into text on the phone and typed into the app you are using. Sidekick keeps neither the sound nor the text.
@@ -27,7 +27,7 @@ Everything Sidekick sees, hears and remembers stays on your phone:
 
 All of this is processed on the phone by AI models that run on the phone. The memory database is encrypted, with its key kept in the phone's secure key store. Location, if you allow it, is turned into a town name using a list built into the app, with no online lookup. Sidekick turns off Android's automatic cloud backup, so this data is not copied to Google's backup either.
 
-You can see and delete any of it in the app (Memory, Storage and Privacy settings). You can export everything to a file. Uninstalling Sidekick deletes all of it.
+You can see and delete any of it in the app (Memory, Storage and Privacy settings). You can export it to a folder you choose: the export is not encrypted and includes where you have been and the places you named, but not voiceprints, passwords, keys or sign-ins. You can also make a backup, which is always encrypted with a passphrase you choose; the location history and the places you named are left out of it. Uninstalling Sidekick deletes what is on the phone, but not the exports and backups you saved elsewhere.
 
 ## When Sidekick uses the internet
 
@@ -38,7 +38,7 @@ Sidekick works offline. It connects to the internet only in these cases:
 3. **Google features — off unless you turn them on.** If you sign in with Google for a feature, your phone talks directly to Google; nothing goes through us:
    - **Email:** sends an email you have approved, using Gmail (permission to send only; Sidekick cannot read your mail).
    - **Google Tasks:** keeps your Sidekick to-dos and Google Tasks in step.
-   - **Google Drive backup:** uploads your exported backup file to your Drive. Sidekick can only see files it created.
+   - **Google Drive backup:** uploads a backup to your Drive, encrypted on your phone with a passphrase you choose. Without a passphrase nothing is uploaded. We never receive the passphrase, and nobody can recover it if you forget it. Sidekick can only see files it created. Earlier versions could upload a backup that was not encrypted; such a file stays in your Drive until you delete it, which you can do in the app.
 
    Google's privacy policy applies to that data. You can turn each feature off in Settings, and remove Sidekick's access at myaccount.google.com/permissions. Sidekick's use of information received from Google APIs follows the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
 

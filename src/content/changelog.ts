@@ -17,6 +17,21 @@ export type ChangelogEntry = {
 export const CHANGELOG: ChangelogEntry[] = [
   // NEXT ENTRY (scripts/changelog.mjs inserts here)
   {
+    version: '1.2.0',
+    date: '2026-12-28',
+    items: [
+      'Nearby places and their opening hours.',
+      'Latest results and recent news, with sources.',
+      'Finds free time in your calendar and can say who is calling.',
+      'Reads the screen aloud in parts, and edits a draft by voice.',
+      'Pictures in answers, and clearer steps and tables.',
+      'Faster first words.',
+      'Dates, times and settings understood in more languages.',
+      'Backups are always encrypted; privacy policy updated.',
+      'Many fixes.',
+    ],
+  },
+  {
     version: '1.1.1',
     date: '2026-12-15',
     items: [
