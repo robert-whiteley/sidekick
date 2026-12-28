@@ -20,6 +20,8 @@ import { dataDir } from '@/engine/paths';
 import { readPhotoText, ocrReady } from '@/engine/photo-ocr';
 import { whileAsking } from '@/engine/permission-guard';
 import { placeName } from '@/engine/places';
+import { QUIET_ALONE_MS, quietNow } from '@/engine/quiet-time';
+import { embedderEvictsChat } from '@/engine/residency';
 import { getSettings, updateSettings } from '@/engine/settings';
 import { mayGrowMemory } from '@/engine/storage-guard';
 import { EMBED_DIMS, getDb, vecParam } from './db';
@@ -43,6 +45,7 @@ import {
   shownName,
 } from './gallery-logic';
 import { robustZ, Z_SURE } from './fusion-logic';
+import { embedPhoto } from './embedder-turn';
 import { embedQuery, ftsQuery, fuseRankings } from './search-logic';
 import { scheduleReclaim } from './reclaim';
 import { errorLabel, logLabel } from '@/engine/log';
@@ -372,7 +375,7 @@ async function vectorOne(row: { id: number; key: string }) {
     return;
   }
   try {
-    const [v] = await SidekickNative.embedImages(modelPath(EMBEDDER_FILE), [p.path], EMBED_DIMS);
+    const v = await embedPhoto(p.path);
     await d.execute('DELETE FROM gallery_vec WHERE id = ?', [row.id]);
     await d.execute('INSERT INTO gallery_vec (id, embedding) VALUES (?, ?)', [row.id, vecParam(v)]);
     await d.execute('UPDATE gallery SET state = ? WHERE id = ?', [G_DONE, row.id]);
@@ -470,6 +473,7 @@ let indexing = false;
 let cleaned = false;
 
 async function indexTick(isBusy: () => boolean, now: number) {
+  if (isBusy()) return 0;
   if (!cleaned) {
     cleaned = true;
     cleanShownCopies(now);
@@ -496,7 +500,9 @@ async function indexTick(isBusy: () => boolean, now: number) {
   budget.at = now;
   if (!duty) return 0;
   await loadCosts();
-  const vectors = isDownloaded(EMBEDDER_FILE);
+  // On a phone that holds one big model at a time, a photo's vector pushes the chat model out.
+  const vectors =
+    isDownloaded(EMBEDDER_FILE) && (!embedderEvictsChat() || quietNow(now, QUIET_ALONE_MS));
   // On the charger: a few photos per tick. On battery: only what the saved-up time pays for, at
   // the cost this phone measured for that step.
   const maxItems = charging ? GALLERY_LIMITS.readPerTick + GALLERY_LIMITS.vectorsPerTick : 4;
