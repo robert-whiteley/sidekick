@@ -290,6 +290,124 @@ export function parseWikipediaArticle(json: unknown): string {
   return typeof text === 'string' ? text : '';
 }
 
+/**
+ * The article with the source of its opening beside it, in the same one request: the box of facts
+ * at its top (articleFacts), which the plain text leaves out.
+ */
+export function wikipediaArticleFactsUrl(lang: string, title: string): string {
+  const p = new URLSearchParams({
+    prop: 'extracts|revisions',
+    rvprop: 'content',
+    rvslots: 'main',
+    rvsection: '0',
+  });
+  return `${wikipediaArticleUrl(lang, title).replace('&prop=extracts', '')}&${p.toString()}`;
+}
+
+/** Most of the fact box's value kept: a list of twenty names is not one fact. */
+const FACT_CHARS = 110;
+
+/** [text] from its first "{{" to the matching "}}" (inside), or null; [end]: past it. */
+function firstTemplate(
+  text: string,
+  from: number,
+): { body: string; start: number; end: number } | null {
+  const start = text.indexOf('{{', from);
+  if (start < 0) return null;
+  let depth = 0;
+  for (let i = start; i < text.length - 1; i++) {
+    const two = text.slice(i, i + 2);
+    if (two === '{{') depth++;
+    else if (two === '}}') {
+      depth--;
+      if (!depth) return { body: text.slice(start + 2, i), start, end: i + 2 };
+    } else continue;
+    i++;
+  }
+  return null;
+}
+
+/** [body] at its own "|"s, not those of a link or a template inside it. */
+function ownParts(body: string): string[] {
+  const out: string[] = [''];
+  let depth = 0;
+  for (let i = 0; i < body.length; i++) {
+    const two = body.slice(i, i + 2);
+    if (two === '{{' || two === '[[') depth++;
+    else if (two === '}}' || two === ']]') depth--;
+    else {
+      if (body[i] === '|' && !depth) out.push('');
+      else out[out.length - 1] += body[i];
+      continue;
+    }
+    out[out.length - 1] += two;
+    i++;
+  }
+  return out;
+}
+
+/** Wiki markup as plain words: links by their label, templates by their own values. */
+function plainWiki(text: string): string {
+  let t = text
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<ref\b[^>]*\/>/gi, ' ')
+    .replace(/<ref\b[\s\S]*?<\/ref>/gi, ' ');
+  // Innermost first: a template's values, without its name and its named options.
+  // A footnote's text is no part of the value beside it.
+  for (let i = 0; i < 6 && t.includes('{{'); i++)
+    t = t.replace(/\{\{([^{}]*)\}\}/g, (_, body: string) => {
+      const values = body
+        .replace(/\[\[[^\]|]*\|([^\]]*)\]\]/g, '$1')
+        .split('|')
+        .slice(1)
+        .filter((a) => !/=|_|:\/\//.test(a) && a.length <= 60);
+      return values.length ? ` ${values.join(' ')} ` : ' ';
+    });
+  return decodeEntities(
+    t
+      .replace(/\[\[[^\][]*\|([^\][]*)\]\]/g, '$1')
+      .replace(/\[\[([^\][]*)\]\]/g, '$1')
+      .replace(/<br\b[^>]*>|\n\s*\*/gi, ', ')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/\{\{|\}\}|'{2,}/g, ' '),
+  )
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s,*]+|[\s,]+$/g, '')
+    .trim();
+}
+
+/**
+ * The facts in the box at the top of an article ("completed: 1973"), from the opening's source
+ * (wikipediaArticleFactsUrl): the template with the most named values, whatever it is called, so
+ * it reads every language's articles. Pictures, map points and addresses are no fact. Empty when
+ * the article has no such box.
+ */
+export function articleFacts(json: unknown): string[] {
+  const page = (
+    json as {
+      query?: { pages?: { revisions?: { slots?: { main?: { content?: unknown } } }[] }[] };
+    } | null
+  )?.query?.pages?.[0];
+  const source = page?.revisions?.[0]?.slots?.main?.content;
+  if (typeof source !== 'string') return [];
+  let best: string[] = [];
+  for (let t = firstTemplate(source, 0); t; t = firstTemplate(source, t.end)) {
+    const rows = ownParts(t.body)
+      .slice(1)
+      .flatMap((part) => {
+        const eq = part.indexOf('=');
+        if (eq < 1) return [];
+        const key = part.slice(0, eq).replace(/_/g, ' ').trim();
+        const value = plainWiki(part.slice(eq + 1));
+        if (!key || !value || /\.\p{L}{3,4}$/u.test(value) || /:\/\/|\d\.\d{4,}/.test(value))
+          return [];
+        return [`${key}: ${clipText(value, FACT_CHARS)}`];
+      });
+    if (rows.length > best.length) best = rows;
+  }
+  return best.length >= 3 ? best : [];
+}
+
 /** Only plain https pages are fetched (no local addresses, no credentials in the URL). */
 export function fetchablePage(url: string): boolean {
   let u: URL;
@@ -377,11 +495,14 @@ export function htmlToText(html: string): string {
 export function cleanArticle(text: string): string {
   const cut =
     /\n={2,}\s*(See also|References|Notes|Further reading|External links|Sources|Bibliography|Citations)\s*={2,}[\s\S]*$/i;
-  return text
-    .replace(cut, '')
-    .replace(/^\s*={2,}\s*(.+?)\s*={2,}\s*$/gm, '## $1')
-    .replace(/\n{2,}/g, '\n')
-    .trim();
+  return (
+    text
+      .replace(cut, '')
+      // Spaces of the line only: an empty section's heading took the next one's line into its own.
+      .replace(/^[^\S\n]*={2,}[^\S\n]*(.+?)[^\S\n]*={2,}[^\S\n]*$/gm, '## $1')
+      .replace(/\n{2,}/g, '\n')
+      .trim()
+  );
 }
 
 /** Paragraph-sized pieces (~PASSAGE_CHARS), each tagged with the heading it sits under. */
@@ -395,7 +516,10 @@ export function passagesOf(text: string, max = PASSAGE_CHARS): string[] {
       heading = l.slice(3);
       continue;
     }
-    const sentences = l.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) ?? [l];
+    // The full stops of scripts with no space after them end a sentence too ("。").
+    const sentences = l.match(
+      /[^.!?\u3002\uff01\uff1f\u0964]+[.!?\u3002\uff01\uff1f\u0964]+["')\]\u300d]*\s*|[^.!?\u3002\uff01\uff1f\u0964]+$/g,
+    ) ?? [l];
     let cur = '';
     for (const s of sentences) {
       if (cur && cur.length + s.length > max) {
@@ -458,6 +582,8 @@ export type ReadPage = {
   query: string;
   /** The page's full readable text ('' when it couldn't be fetched: the snippet is used). */
   text: string;
+  /** The rows of an article's fact box (articleFacts), read by a quick lookup. */
+  facts?: string[];
 };
 
 export type Picked = { source: WebSource; passages: string[] };
@@ -526,6 +652,143 @@ export function pickPassages(
     used += x.text.length;
   }
   return picked.filter((p) => p.passages.length);
+}
+
+/** The words two texts share, at least this long, count as one word in two forms ("built" is not). */
+const STEM_CHARS = 5;
+/** [word] holds [term], or is another form of it: a long shared beginning ("constructed"). */
+function sameWord(word: string, term: string): boolean {
+  if (word === term) return true;
+  const n = Math.max(STEM_CHARS, Math.ceil(Math.max(word.length, term.length) * 0.6));
+  return word.length >= n && term.length >= n && word.slice(0, n) === term.slice(0, n);
+}
+
+/** The words of [text] to match on; a script written without spaces gives its pairs of letters. */
+function matchWords(text: string): string[] {
+  return termsOf(text).flatMap((w) =>
+    /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(w)
+      ? Array.from({ length: Math.max(1, w.length - 1) }, (_, i) => w.slice(i, i + 2))
+      : [w],
+  );
+}
+
+/** A quick lookup's share of the room for the page most about the question, of all of it. */
+const MAIN_PAGE_SHARE = 0.7;
+/** The opening sentences given of that page, whatever they match. */
+const LEAD_CHARS = 420;
+/** Its fact box's rows, the ones that match the question first. */
+const FACTS_CHARS = 420;
+
+/** The rows of a fact box within [room]: those that hold the question's words, then in order. */
+function factRows(facts: string[], terms: string[], room: number): string {
+  const kept: number[] = [];
+  let used = 0;
+  facts
+    .map((row, i) => {
+      const words = matchWords(row);
+      return { row, i, s: terms.filter((t) => words.some((w) => sameWord(w, t))).length };
+    })
+    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .forEach(({ row, i }) => {
+      if (used + row.length + 2 > room) return;
+      kept.push(i);
+      used += row.length + 2;
+    });
+  return kept
+    .sort((a, b) => a - b)
+    .map((i) => facts[i])
+    .join('; ');
+}
+
+/** [title] names a year or other number, and none of the question's own. */
+function otherNumber(title: string[], terms: string[]): boolean {
+  const numbers = (ws: string[]) => ws.filter((w) => /^\d+$/.test(w));
+  const own = numbers(title);
+  return own.length > 0 && numbers(terms).length > 0 && !own.some((n) => terms.includes(n));
+}
+
+/**
+ * What a quick lookup's answer reads of the pages (lookup.ts readPages). A research report's
+ * choice (pickPassages) counts the question's words in each passage; on one article about the
+ * very thing asked its name is in every passage, so the ones that repeat the name most won over
+ * the one line with the fact (docs/BENCH.md "Wrong facts from the right page"). Here a word weighs
+ * by how rare it is on the page, so the name weighs nothing and "winner" or "height" much; any
+ * form of a word counts; and an article's opening, its own summary of when, who and how big, is
+ * given first and read before the rest where nothing else tells the passages apart.
+ */
+export function answerPassages(pages: ReadPage[], question: string, budget: number): Picked[] {
+  const asked = matchWords(question);
+  const all = pages
+    .map((p, order) => {
+      const terms = [...new Set([...asked, ...matchWords(p.query)])];
+      const title = matchWords(p.source.title);
+      const named = title.length
+        ? title.filter((t) => terms.some((a) => sameWord(t, a))).length / title.length
+        : 0;
+      const covered = terms.length
+        ? terms.filter((a) => title.some((t) => sameWord(t, a))).length / terms.length
+        : 0;
+      // Another year's page of the same contest is not the page asked about.
+      const about = named + covered - (otherNumber(title, terms) ? 1 : 0);
+      if (!p.text)
+        return {
+          p,
+          order,
+          terms,
+          about,
+          lead: '',
+          scored: [{ text: p.source.text, s: 0 }],
+        };
+      const leadText = p.text.split('\n## ')[0];
+      const pieces = passagesOf(p.text);
+      const leads = passagesOf(leadText).length;
+      const words = pieces.map(matchWords);
+      const weight = new Map(
+        terms.map((t) => {
+          const n = words.filter((ws) => ws.some((w) => sameWord(w, t))).length;
+          return [t, n ? Math.log((pieces.length + 1) / n) : 0] as const;
+        }),
+      );
+      const scored = pieces
+        .map((text, i) => {
+          const hit = terms.reduce(
+            (sum, t) => sum + (words[i].some((w) => sameWord(w, t)) ? weight.get(t)! : 0),
+            0,
+          );
+          return { text, i, s: hit * (/\d/.test(text) ? 1.1 : 1) + (i < leads ? 1.5 : 0) };
+        })
+        .sort((a, b) => b.s - a.s || a.i - b.i);
+      return { p, order, terms, about, lead: pieces[0] ?? '', scored };
+    })
+    .filter((x) => x.lead || x.scored[0].text)
+    .sort((a, b) => b.about - a.about || a.order - b.order);
+  let used = 0;
+  const picked: Picked[] = [];
+  all.forEach((x, k) => {
+    const room = k === 0 && all.length > 1 ? budget * MAIN_PAGE_SHARE : budget;
+    const passages: string[] = [];
+    if (x.lead && used + 120 < budget) {
+      const lead = clipText(x.lead, Math.min(k === 0 ? LEAD_CHARS : LEAD_CHARS / 2, budget - used));
+      passages.push(lead);
+      used += lead.length;
+    }
+    if (k === 0 && x.p.facts?.length) {
+      const facts = factRows(x.p.facts, x.terms, Math.min(FACTS_CHARS, room - used));
+      if (facts) passages.push(`(${facts})`);
+      used += facts.length;
+    }
+    for (const c of x.scored) {
+      if (c.text === x.lead || !c.text) continue;
+      if (used + c.text.length > room) {
+        if (passages.length > 1 || room - used < 120) break;
+        continue;
+      }
+      passages.push(c.text);
+      used += c.text.length;
+    }
+    if (passages.length) picked.push({ source: x.p.source, passages });
+  });
+  return picked;
 }
 
 const host = (url: string) => {
@@ -631,6 +894,25 @@ function pairsIn(text: string, pairs: Set<string>): number {
   return seen.size;
 }
 
+/** One of [hits] is titled by words of the question or its search: the page of a thing named there. */
+export function titledIn(hits: WebSource[], question: string, query: string): boolean {
+  const terms = [...matchWords(question), ...matchWords(query)];
+  return hits.some((h) => {
+    const title = matchWords(h.title);
+    return title.length > 0 && title.every((t) => terms.some((a) => sameWord(t, a)));
+  });
+}
+
+/**
+ * The search words joined so that a page need hold only some of them; null for a single word.
+ * Wikipedia's search wants every word on the page, and an article seldom writes the asking word
+ * of a search ("Baujahr", "bouwjaar"): the thing's own page was missed, or nothing found at all.
+ */
+export function anyWordQuery(query: string): string | null {
+  const words = query.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return words.length > 1 ? words.join(' OR ') : null;
+}
+
 /**
  * [candidates] (Wikipedia's order) reranked by how well each title and matched passage fit the
  * question and the search words: its words, the question's words standing together as in the
@@ -663,7 +945,8 @@ export function rankCandidates(
         s:
           passageScore(`${c.title} ${c.text}`, terms) +
           1.5 * inQuestion +
-          1.5 * pairsIn(`${c.title} ${c.text}`, pairs) +
+          1.5 * pairsIn(`${c.title} ${c.text}`, pairs) -
+          (otherNumber(titleTerms, terms) ? 3 : 0) +
           Math.max(0, 1 - i * 0.2),
       };
     })

@@ -18,12 +18,15 @@ import { listSpeakers } from '@/memory/store';
 import {
   cleanArticle,
   MIN_WIKI_READS,
+  answerPassages,
+  anyWordQuery,
+  articleFacts,
   parseWikipediaArticle,
   parseWikipediaSearch,
-  pickPassages,
   rankCandidates,
+  titledIn,
   type ReadPage,
-  wikipediaArticleUrl,
+  wikipediaArticleFactsUrl,
   wikipediaSearchUrl,
   wikipediaTitle,
 } from './research-logic';
@@ -352,11 +355,28 @@ export async function searchWeb(
   // A question written in another language: that language's Wikipedia too, beside the English
   // one (questionWikiLang; only when the app is sure of the language, never for English).
   const ownLang = general && lang === 'en' ? questionWikiLang(opts.question ?? '') : null;
-  const wikiIn = (l: string) =>
-    get
-      .json(wikipediaSearchUrl(query, WIKI_CANDIDATES, l))
-      .then((j) => rankCandidates(parseWikipediaSearch(j, l), opts.question ?? query, query))
-      .catch(() => [] as WebSource[]);
+  const asked = opts.question ?? query;
+  const wikiIn = async (l: string): Promise<WebSource[]> => {
+    const hits = async (words: string) =>
+      parseWikipediaSearch(await get.json(wikipediaSearchUrl(words, WIKI_CANDIDATES, l)), l);
+    try {
+      let found = await hits(query);
+      // Nothing, or in the question's own language no page of the thing named: searched once more
+      // for pages with some of the words (anyWordQuery). One request, only then.
+      const any = anyWordQuery(query);
+      if (
+        any &&
+        !(l === 'en' ? found.length : titledIn(found, asked, query)) &&
+        wikimedia.left() > MIN_WIKI_READS
+      )
+        found = [...found, ...(await hits(any).catch(() => []))].filter(
+          (h, i, all) => all.findIndex((x) => x.url === h.url) === i,
+        );
+      return rankCandidates(found, asked, query);
+    } catch {
+      return [];
+    }
+  };
   /** Wikidata's figures for the item DuckDuckGo named (quick lookup: asked as soon as it is known). */
   let quickFigures: Promise<WebSource[]> = Promise.resolve([]);
   // A news question with a topic: its current page's own searches (current-logic.ts), in the
@@ -804,12 +824,13 @@ export async function readPages(
       const wiki = source.name === 'Wikipedia' ? wikipediaTitle(source.url) : null;
       if (!wiki || reads >= FULL_READS) return { source, query, text: '' };
       reads++;
-      const json = await read(wikipediaArticleUrl(wiki.lang, wiki.title)).catch(() => null);
-      return { source, query, text: cleanArticle(parseWikipediaArticle(json)) };
+      const json = await read(wikipediaArticleFactsUrl(wiki.lang, wiki.title)).catch(() => null);
+      const facts = articleFacts(json);
+      return { source, query, text: cleanArticle(parseWikipediaArticle(json)), facts };
     }),
   );
   if (!pages.some((p) => p.text)) return [...records, ...fitSources(rest, room)];
-  const picked = pickPassages(pages, `${question} ${query}`, room);
+  const picked = answerPassages(pages, question, room);
   return [
     ...records,
     ...fitSources(
