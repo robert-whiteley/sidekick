@@ -56,6 +56,7 @@ import { riskOf } from './approval-logic';
 import { logWord } from './log';
 import { calendarFits, workedLine } from './calendar-fit';
 import { asksNextAlarm, fitCall, ROUTE_MARKS } from './tool-fit-logic';
+import { NAMING_SYSTEM } from './naming-pick-logic';
 import { CALLER_SYSTEM, PAST_SYSTEM } from './caller-pick-logic';
 import { FREE_SYSTEM, PART_SYSTEM } from './free-ask-logic';
 import { dayNamed, fillCall, type FillContext, type ToolPick } from './fill-call';
@@ -413,6 +414,7 @@ const defaultAsk = async (
         system === FREE_SYSTEM ||
         system === PART_SYSTEM ||
         system === CALLER_SYSTEM ||
+        system === NAMING_SYSTEM ||
         system === PAST_SYSTEM ||
         system === SPOKEN_TIME_SYSTEM ||
         system === SAID_DAY_SYSTEM ||

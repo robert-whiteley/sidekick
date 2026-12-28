@@ -285,6 +285,13 @@ import {
   timeSettingsIn,
 } from './time-setting-logic';
 import { CALLER_STRAYS, callerArgs, readCaller } from './caller-pick-logic';
+import {
+  NAMING_STRAYS,
+  NAMING_SYSTEM,
+  NAMING_TOKENS,
+  namingPrompt,
+  parseNaming,
+} from './naming-pick-logic';
 import { FROM_SYSTEM, HOLD_SYSTEM, LATER_SYSTEM } from './notification-scope-logic';
 import {
   mayBeOffline,
@@ -2285,6 +2292,36 @@ export async function decideRequest(
       toldAsks = true;
     }
   }
+  // A name given to a place, a person or a thing (naming-pick-logic.ts), before the callers' names
+  // below, which took "name this place …" for that setting. As there, not a message already read as
+  // about what is going on.
+  let nameGiven = false;
+  if (
+    !about &&
+    !follow &&
+    !r.several &&
+    r.decision.kind === 'do' &&
+    !r.decision.args &&
+    NAMING_STRAYS.has(r.decision.tool)
+  ) {
+    const to = await side(namingPrompt(question), {
+      system: NAMING_SYSTEM,
+      pass: 'delete',
+      maxTokens: NAMING_TOKENS,
+      scratch: true,
+      diskSystem: true,
+    })
+      .then((x) => parseNaming(x.text))
+      .catch(() => null);
+    if (to && now.some((t) => t.name === to)) {
+      nameGiven = true;
+      toldAsks = true;
+      if (to !== r.decision.tool) {
+        r.decision = { kind: 'do', tool: to };
+        r.reply = `${r.reply} > ${to}`;
+      }
+    }
+  }
   // Something to be told or looked up at a stated time is a routine, not a search now ("every day
   // at 09:01 tell me …" went to the web as a whole sentence: emulator, 23 Dec). Asked only of a
   // request that names a clock time and was sorted to a lookup, a search or an answer, and only
@@ -2347,6 +2384,7 @@ export async function decideRequest(
   if (
     !about &&
     !follow &&
+    !nameGiven &&
     !r.several &&
     r.decision.kind === 'do' &&
     !r.decision.args &&
