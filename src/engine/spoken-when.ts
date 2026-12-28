@@ -10,7 +10,14 @@
  * Tested in __tests__/spoken-when-test.ts.
  */
 import { namesSeveralDays, parseWhen, splitWhen } from '@/memory/followup-logic';
-import { dayOfMark, marksIn, namesMonth, namesWeeks, type Mark } from '@/memory/moment-words';
+import {
+  dayOfMark,
+  namesHour,
+  marksIn,
+  namesMonth,
+  namesWeeks,
+  type Mark,
+} from '@/memory/moment-words';
 import { parseRepeat } from '@/memory/repeat-logic';
 
 import {
@@ -155,7 +162,7 @@ export const settledHere = (args: Args): boolean => {
 
 /** [args] without the mark for what was open: the question is asked, the rest is kept. */
 export function settledArgs(args: Args): Args {
-  const { unsure: _unsure, ...rest } = args;
+  const { unsure: _unsure, once: _once, ...rest } = args;
   return rest;
 }
 
@@ -259,6 +266,8 @@ export async function settledWhen(
   /** The start as the argument step first wrote it, before anything read it. */
   wrote = '',
 ): Promise<Args> {
+  // A repeat, and what is asked about already, is repeat-parts-logic.ts's.
+  if (args.repeat || args.unsure || args.once) return args;
   if (tool !== 'reminder' || question.length > 300 || /\p{Nd}/u.test(question)) return args;
   const when = String(args.when ?? '').trim();
   // A span from now ("in two hours") is no time on the clock.
@@ -282,6 +291,8 @@ export async function settledWhen(
     // A day in words nobody read ("segunda", "torsdag"), or a week or month beside it: asked,
     // or the reminder would have no date.
     if (day.unsure) return day;
+    // An hour's own word ("七時半") that nobody read: its time is asked for.
+    if (!english && (!own || own.allDay) && namesHour(question)) return open();
     if (day === args && !own && (when || wrote)) return { ...args, when: '', unsure: 'when' };
     if (day !== args || own) return wordsUnread(wrote || when, now) ? open() : day;
     return args;

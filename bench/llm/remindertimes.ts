@@ -6,9 +6,9 @@
  * 42), THIRD until it lost a day and an hour without asking (2 wrong, 23 right, 16 asked of 41), FOURTH until
  * the thing's own words were read as the date (3 wrong, 14 right, 14 asked of 31), FIFTH until a day with more
  * beside it was cut short (5 wrong, 43 right, 15 asked of 63; two are repeats set once, which the
- * repeats bench counts); all are tuning since. HELD was written after those were fixed and is scored once. By name only (bench=remindertimes).
+ * repeatrules bench counts); all are tuning since. HELD was written after those were fixed and is scored once. By name only (bench=remindertimes).
  */
-import { cardOf } from './reminder-card';
+import { cardOf } from './repeats-lib';
 import { frac, Replay } from './replay';
 
 jest.mock('@/engine/llm', () => ({ askLlm: jest.fn(), sidePromptCold: () => false, sidePromptState: () => 'kept' })); // prettier-ignore

@@ -52,6 +52,8 @@ describe('fillCall with a copied time', () => {
       '{"do":"set","time":"10:00","days":"Sat"}',
       '{"do":"set","time":"07:00"}',
       'en; 7; 0',
+      // How often: "for 7" is no start the English reader reads.
+      'once; 0; clock',
     ];
     const g = await fillCall('Set an alarm for 7', 'alarm', {
       now,

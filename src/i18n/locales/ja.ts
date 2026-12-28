@@ -1805,6 +1805,9 @@ const table: Record<string, string> = {
   'every week: {day}': '毎週：{day}',
   'first {when}': '初回 {when}',
   'Sends {when}': '送信日時: {when}',
+  'Set up this routine?': 'このルーティンを設定しますか？',
+  'until {when}': '{when}まで',
+  '(or its last day)': '（または月の最終日）',
   'no day or time, so I won’t remind you': '日時がないため、お知らせはしません',
   'This version of Sidekick can’t see your call history.':
     'このバージョンのSidekickは通話履歴を見ることができません。',

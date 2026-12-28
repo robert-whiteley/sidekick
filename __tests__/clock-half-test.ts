@@ -282,7 +282,7 @@ describe('the alarm argument step (fill-call.ts)', () => {
     const g = await fillCall(
       'alarm 8 x',
       'alarm',
-      asking(['{"hour":18}', '{"hour":8,"ampm":"pm"}', 'en; 8; 0'], prompts),
+      asking(['{"hour":18}', '{"hour":8,"ampm":"pm"}', 'en; 8; 0', 'once; 0; clock'], prompts),
     );
     expect(prompts[1]).toContain(CLOCK_AT_ODDS);
     expect(g?.args).toEqual({ time: '20:00' });
@@ -323,7 +323,7 @@ describe('the alarm argument step (fill-call.ts)', () => {
     const same = await fillCall(
       'words only',
       'alarm',
-      asking(['{"hour":7,"minute":40}', 'en; 8; 20 before', 'English; minutes']),
+      asking(['{"hour":7,"minute":40}', 'en; 8; 20 before', 'English; minutes', 'once; 0; 0']),
     );
     expect(same?.args).toEqual({ time: '07:40' });
   });

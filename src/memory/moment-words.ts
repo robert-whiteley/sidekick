@@ -365,6 +365,33 @@ function found(text: string, word: string, bend = false): [number, number][] {
   return out;
 }
 
+/**
+ * Weekdays [text] names in a form the locale data has only a part of: [joined], the whole name
+ * with more letters after it ("Samstagabend", "zondagavond"); [short], the name without the part
+ * all its language's weekdays share ("segunda" of "segunda-feira", "月曜" of "月曜日"). A short
+ * form can be another word ("segunda" is also "second"), so neither stands without a second reading.
+ */
+export function partWeekdays(text: string): { joined: number[]; short: number[] } {
+  const t = plainText(text);
+  const joined = new Set<number>();
+  const short = new Set<number>();
+  for (const [name, d] of vocabulary().weekdays) {
+    if (UNSPACED.test(name)) {
+      const stem = name.slice(0, -1);
+      if (stem.length >= 2 && t.includes(stem) && !t.includes(name)) short.add(d);
+      continue;
+    }
+    if (
+      name.length >= 6 &&
+      new RegExp(`(?<![\\p{L}\\p{N}])${escaped(name)}\\p{L}{3,}`, 'u').test(t)
+    )
+      joined.add(d);
+    const head = /^(\p{L}{5,})-\p{L}+$/u.exec(name)?.[1];
+    if (head && found(t, head).concat(found(t, `${head}s`)).length) short.add(d);
+  }
+  return { joined: [...joined], short: [...short] };
+}
+
 /** Whether [text] names a month, in any language the platform's locale data knows. */
 export const namesMonth = (text: string): boolean => {
   const t = plainText(text);
@@ -771,6 +798,25 @@ export function momentOf(
   return { day: days[0] ?? null, clock, half };
 }
 
+/** Whether [text] has a language's word for days ("todos os dias", "jeden Tag", "毎日"). */
+export function namesDays(text: string): boolean {
+  const t = plainText(text);
+  return vocabulary().days.some((w) =>
+    // In writing without spaces the unit is also a date's ("3日") and part of a weekday's name.
+    UNSPACED.test(w)
+      ? new RegExp(`(?<![\\p{N}曜明今])${w}`, 'u').test(t)
+      : found(t, w, true).length > 0,
+  );
+}
+
+/** Whether [text] says an hour of the clock with a language's own mark for it ("Uhr", "時"). */
+export function namesHour(text: string): boolean {
+  const t = plainText(text);
+  const v = vocabulary();
+  return [...v.hourMarks, ...v.clockHours].some(
+    (w) => (w.length > 1 || UNSPACED.test(w)) && found(t, w, true).length > 0,
+  );
+}
 /** The word for today (0) or yesterday (1) in [locale], or null. */
 export const dayWordIn = (locale: string, back: 0 | 1): string | null =>
   (back ? localeWords(locale).past.day[0] : localeWords(locale).days[0]) || null;
