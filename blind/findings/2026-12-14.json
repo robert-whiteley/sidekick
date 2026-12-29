@@ -321,8 +321,10 @@
     "severity": "made-up fact",
     "summary": "Back on run 52513118133: after a phone check for a problem question, the reply states the person's own account of what happened as fact, gives no real reading (which would not match it), and offers no causes or checks. The other case under this finding is still right.",
     "count": 1,
-    "status": "open",
-    "needs_owner": null
+    "status": "owner-decided",
+    "needs_owner": null,
+    "owner_decided": "2026-12-29",
+    "owner_answer": "Ok (asked on 29 Dec whether to ship 1.2.0 with this fault, told that the judge did not rate it minor)."
   },
   {
     "id": "f-028",
