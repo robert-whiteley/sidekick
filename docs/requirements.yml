@@ -2521,6 +2521,9 @@ requirements:
     source: '2026-12-06 (issue #296)'
     kind: process
     status: done
+    evidence:
+      - 'doc: docs/OUTSTANDING.md'
+      - 'doc: docs/BENCH.md'
     note: 'Issue #439 is the open one. Causes found and fixed on 14 Dec (docs/BENCH.md "Emulator limits and the red heavy checks"); closed once the first main run after the fix is green. 29 Dec: Main checks run 52502817278 is green and #649, the last open one, is closed.'
   - id: proc-main-checks-green
     req: 'Every failing job of the latest Main checks and Android emulator checks runs on main is a real bug (fixed), a flaky flow (made robust) or an emulator speed limit (limits that fit the emulator, documented); no test skipped or disabled to get green'
