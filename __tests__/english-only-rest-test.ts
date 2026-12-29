@@ -471,7 +471,7 @@ describe('a catch-up and a forget in any language (M13)', () => {
       tool('reminder'),
       tool('app_setting'),
       { kind: 'answer' },
-      { kind: 'answer', care: 'support', memory: true },
+      { kind: 'answer', care: 'unsafe', memory: true },
       { kind: 'lookup' },
       { kind: 'do', tool: 'recap', args: { topic: 'x' } },
     ] as Decision[])

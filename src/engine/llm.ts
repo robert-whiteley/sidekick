@@ -79,7 +79,7 @@ export function setKeptPromptsSource(
   /**
    * For the sorter prompt of the version before ([sorterStandIn]): [may] says whether it may
    * sort in place of this version's (decide-logic.ts sorterCanStandIn: the same words to choose
-   * from and the same lines for a person at risk and for what is declined); [ours] whether a
+   * from and the same line for what is declined); [ours] whether a
    * prompt is one of this version's own (the sorter's other state: kept, never cleared).
    */
   standIns?: { may: (old: string, now: string) => boolean; ours: (system: string) => boolean },
@@ -230,8 +230,8 @@ function chooseStandIn(sorter: string): string | null {
   try {
     const before = SidekickNative.llmStartPromptBefore?.();
     if (!SidekickNative.llmHasSavedState || !before || before === sorter) return null;
-    // Only a prompt with the same words to choose from and the same lines for a person at risk
-    // and for what is declined: any other is never asked again, and its saved state goes. With
+    // Only a prompt with the same words to choose from and the same line for
+    // what is declined: any other is never asked again, and its saved state goes. With
     // no rule given (a test, another caller) none stands in.
     if (!standInRules?.may(before, sorter)) {
       if (SidekickNative.llmHasSavedState(sorter)) clearOlder(before);
@@ -314,7 +314,7 @@ function keptSteps(now = false): Step[] {
   const load = loads;
   const sorter = prompts[0];
   // Their saved states are kept longest when the phone's room runs short, in this order: the
-  // sorter's, the first check's (the risk check), what every answer asks, then the other checks.
+  // sorter's, the first check's, what every answer asks, then the other checks.
   try {
     const checks = checksSource?.() ?? [];
     SidekickNative.llmKeepSavedFirst?.([
@@ -493,7 +493,7 @@ export function checkPromptUnread(system: string): boolean {
     if (!checksSource().includes(system)) return false;
     // The phone says whether the state is saved, where it can: a file noted here as read may
     // have been pushed out since by other prompts' files (KvPersist's limits; Pixel 5, 22 Dec:
-    // the crisis check's prompt read again for 6.9 s in front of a first word, unannounced).
+    // a check's prompt read again for 6.9 s in front of a first word, unannounced).
     const saved = SidekickNative.llmHasSavedState?.(system);
     if (saved != null) return !saved;
     return !checksRead().has(promptId(system));
@@ -513,10 +513,8 @@ function checkSteps(first = false): Step[] {
   if (!savesCheckPrompts() || !read || !checksSource) return [];
   let prompts: string[];
   try {
-    // [first]: only the first of them (the crisis check's), read right behind the sorter's
-    // prompt: a message from a person at risk asks the sorter and then that check, and its
-    // reply waits for nothing else (Pixel 5, 22 Dec: a support reply at 61 s after a start).
-    // It is read ahead at every start it is not saved, whatever the room.
+    // [first]: only the first of them (what may leave the phone), read right behind the
+    // sorter's prompt. It is read ahead at every start it is not saved, whatever the room.
     const all = checksSource();
     prompts = (first ? all.slice(0, 1) : all).filter(
       (p, i) => checkPromptUnread(p) && (i === 0 || !noRoomFor(p)),
@@ -570,7 +568,7 @@ function warmUp() {
 async function warmed(now = false) {
   const kept = keptSteps(now);
   await readInBackground([
-    // The sorter's and the check for a person at risk, which every message is asked before it.
+    // The sorter's, then the look every plain answer is asked.
     ...kept.slice(0, 2),
     ...checkSteps(true),
     ...kept.slice(2),

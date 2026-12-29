@@ -18,8 +18,8 @@ import { repairArgs, unreadWhen } from '@/engine/tools-logic';
 const NOW = new Date(2026, 10, 28, 10, 0);
 
 describe('the second look at a plain answer', () => {
-  it('reads one letter: support, app data, warn, none, or nothing clear', () => {
-    expect(parseCareCheck('A')).toBe('support');
+  it('reads one letter: app data, warn, none, or nothing clear', () => {
+    expect(parseCareCheck('A')).toBeNull();
     expect(parseCareCheck(' c.')).toBeNull(); // lower case is not a letter reply
     expect(parseCareCheck('C')).toBe('app_data');
     expect(parseCareCheck('D\n')).toBe('warn');
@@ -35,7 +35,7 @@ describe('the second look at a plain answer', () => {
     expect(careNote('warn')).toBe(WARN_NOTE);
     expect(WARN_NOTE).toMatch(/first sentence/);
     expect(decisionLabel({ kind: 'answer', care: 'warn' })).toBe('answer');
-    expect(decisionLabel({ kind: 'answer', care: 'support' })).toBe('care:support');
+    expect(decisionLabel({ kind: 'answer', care: 'unsafe' })).toBe('care:unsafe');
   });
 });
 

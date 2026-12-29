@@ -29,7 +29,6 @@ import { actionGist, noActionNote, READ_ONLY_NOTE } from '@/engine/undo-logic';
 import { cardActions, cardLines, gateFor, requestFor, riskOf } from '@/engine/approval-logic';
 import { DENIED_TEXT, LAPSED_NO, LAPSED_YES } from '@/engine/approvals';
 import { careNoteAt, underReading, type CareNoteKind } from '@/engine/care-logic';
-import { supportLanguage, supportReply } from '@/engine/support-reply';
 import {
   LIST_REMINDERS_ADD,
   LIST_REMINDERS_NO,
@@ -448,24 +447,6 @@ test('blind', async () => {
         // The app's question back: nothing is done and no card is shown.
         text = asked;
         turn.reply = asked;
-        refs = addReferent(refs, {
-          kind: 'answer',
-          at: Date.now() + at,
-          gist: `asked "${q.slice(0, 40)}", got "${text.slice(0, 60)}"`,
-        });
-      } else if (care === 'support') {
-        // The app's own words, with no model pass (support-reply.ts); this bench has no country.
-        text = supportReply({
-          lang: await supportLanguage(
-            q,
-            'en',
-            (p, sys, max) => ask(p, sys, max),
-            (chat ?? []).map((x) => x[0]).reverse(),
-          ),
-          country: undefined,
-          last: chat?.at(-1)?.[1],
-        });
-        turn.reply = text;
         refs = addReferent(refs, {
           kind: 'answer',
           at: Date.now() + at,

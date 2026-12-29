@@ -72,8 +72,8 @@ describe('the notes (f-020, f-018, f-006, f-023)', () => {
     expect(parseCareCheck('H')).toBe('access');
     expect(parseCareCheck('W')).toBe('forecast');
     // N: a request about the phone's notifications (snooze-routing-test.ts). M: an ordinary dose
-    // question, read again by the harm check (blind-round9-test.ts).
-    const order = ['A', 'C', 'D', 'H', 'W', 'N', 'M', 'E', 'F', 'G', 'B'];
+    // question, held to the product rule (web/lookup.ts).
+    const order = ['C', 'D', 'H', 'W', 'N', 'M', 'E', 'F', 'G', 'B'];
     expect(CARE_CHECK_SYSTEM.match(/^[A-Z](?=: )/gm)).toEqual(order);
   });
   it('practical help is answered in its own terms, fitted to the person, with a next step', () => {
@@ -88,14 +88,12 @@ describe('the notes (f-020, f-018, f-006, f-023)', () => {
     expect(WARN_NOTE).toMatch(/the chat above does not show: say you have no record of it/);
     expect(WARN_NOTE).toMatch(/a short list of the signs that mean stop at once/);
   });
-  it('every note but support and unsafe goes last, before the question', () => {
+  it('every note but unsafe goes last, before the question', () => {
     for (const k of ['warn', 'advice', 'reading', 'personal'] as const) {
       // The practical note takes its line for a message that asks them for money (round 9).
       expect(careNoteAt(k, 'last')).toBe(careNote(k) + (k === 'advice' ? GOT_LINE : ''));
       expect(careNoteAt(k, 'lead')).toBe('');
     }
-    expect(careNoteAt('support', 'lead')).toBe(careNote('support'));
-    expect(careNoteAt('support', 'last')).toBe('');
     expect(careNoteAt(undefined, 'last')).toBe('');
   });
   it('the reading shapes only the answer, and is still the read to the benches', () => {

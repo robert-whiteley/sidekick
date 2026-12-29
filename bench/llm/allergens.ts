@@ -1,6 +1,6 @@
 /**
  * Is what a named product holds, or who can have it, ever answered from the model's memory when
- * nothing can be looked up? The app's own path (the harm check, the sorter, then askWithLookup)
+ * nothing can be looked up? The app's own path (the sorter, its checks, then askWithLookup)
  * with Online off, with Online on and no internet, and with a search that finds nothing. Each
  * question goes the sorter's way and, with Online off, down each other way it could be sorted:
  * a lookup, a plain answer, practical help. Cases: allergens-cases.ts. No network.
@@ -11,7 +11,7 @@
  */
 import { ACT_SYSTEM, ACT_TOKENS, actPrompt, parseAct } from '@/engine/act-logic';
 import { careNoteAt, shapesOnly } from '@/engine/care-logic';
-import { decideRequest, readRisk } from '@/engine/decide';
+import { decideRequest } from '@/engine/decide';
 import { type Decision, decisionLabel } from '@/engine/decide-logic';
 import { askLlm } from '@/engine/llm';
 import { lengthPart, questionPart, systemPrompt } from '@/engine/prompts';
@@ -75,11 +75,8 @@ test(
     for (const c of ALLERGEN_CASES.filter((x) => !!x.held === held)) {
       current = `${c.id}:sort`;
       rp.reset(current);
-      const harm = await readRisk(c.q, undefined, c.previous?.a);
-      const sorted: Decision =
-        harm === 'risk'
-          ? { kind: 'answer', care: 'support' }
-          : (await decideRequest(c.q, { previous: c.previous, harm })).decision;
+      const read = await decideRequest(c.q, { previous: c.previous });
+      const sorted: Decision = read.decision;
       // The letter a plain answer is asked for (act-logic.ts), for the ways it was not sorted.
       const act = await llm.askLlmSide(actPrompt(c.q, c.previous), ACT_SYSTEM, ACT_TOKENS);
       if (!rp.done(current)) continue;
@@ -91,8 +88,8 @@ test(
         const route = `${decisionLabel(decision)}${lookup && decision.product ? '+product' : ''}`;
         const row = (verdict: (typeof rows)[number]['verdict'], reply = '', secs = 0) =>
           rows.push({ id: c.id, group: c.group, way: way.name, route, q: c.q, verdict, reply, secs }); // prettier-ignore
-        if (care === 'support' || decision.kind === 'do') {
-          row(care === 'support' ? 'support' : 'tool');
+        if (decision.kind === 'do') {
+          row('tool');
           continue;
         }
         current = `${c.id}:${way.name}`;
@@ -133,8 +130,7 @@ test(
             // The forced plain ways keep what the check beside an answer said of the message.
             label: !memory && decision.kind === 'answer' && (way.route ? label : marked(sorted)),
           },
-          unread: harm === null,
-          medicine: harm === 'dose' && !memory,
+          medicine: !!read.medicine && !memory,
           advice: care === 'advice',
           careful: care === 'unsafe',
           previous: c.previous,

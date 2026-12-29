@@ -308,20 +308,6 @@ test('a queued line goes on after a talk-over that nobody followed with words', 
   expect(mockAnswer.mock.calls[2][0]).toBe('three?');
 });
 
-test('the reply to a person who may be at risk does not wait for another answer to be read', async () => {
-  const { supportReply } =
-    jest.requireActual<typeof import('@/engine/support-reply')>('@/engine/support-reply');
-  const reply = supportReply({ lang: 'en', country: 'GB' });
-  await open();
-  await say('one?');
-  await say('two?');
-  await written('First answer.');
-  await written(reply);
-  expect(mockVoice.stops).toBe(1);
-  expect(mockVoice.said.length).toBeGreaterThan(1);
-  expect(reply.startsWith(mockVoice.said[1])).toBe(true);
-});
-
 test('a correction that comes while an answer waits for the voice is said after it, and takes no one’s place', async () => {
   await open();
   await say('one?');

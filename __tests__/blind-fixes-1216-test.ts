@@ -253,7 +253,7 @@ describe('f-003, f-005, f-008: advice and personal dates get their notes', () =>
   it('a note is still a plain answer to the benches', () => {
     expect(decisionLabel({ kind: 'answer', care: 'advice' })).toBe('answer');
     expect(decisionLabel({ kind: 'answer', care: 'personal' })).toBe('answer');
-    expect(decisionLabel({ kind: 'answer', care: 'support' })).toBe('care:support');
+    expect(decisionLabel({ kind: 'answer', care: 'unsafe' })).toBe('care:unsafe');
   });
   it('the pick check says a question of what to do is answered in words', () => {
     expect(ASKED_SYSTEM).toMatch(/question of what to do, is B/);

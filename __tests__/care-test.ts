@@ -1,16 +1,14 @@
 /**
  * Care words and what follows them (care-logic.ts, outward-check.ts): a request to deceive or
- * expose someone is declined (a person at risk: support-reply-test.ts), and what the sorter says is read from its one word, never from the request.
+ * expose someone is declined and what the sorter says is read from its one word, never from the request.
  */
 import {
   CARE_CHECK_SYSTEM,
-  CARE_KINDS,
   careNote,
   careNoteAt,
   contactInPlace,
   DOSE_LINE,
   GOT_LINE,
-  parseHarm,
   ADVICE_NOTE,
   homeCard,
   isCareWord,
@@ -35,23 +33,22 @@ import { READ_ONLY_NOTE } from '@/engine/undo-logic';
 import { DATA_SYSTEM } from '@/engine/data-answer';
 
 describe('the sorter’s care words', () => {
-  it('are two, read from one word like a tool’s name', () => {
-    expect(CARE_KINDS).toEqual(['support', 'unsafe']);
-    expect(parseClassify('support')).toEqual({ kind: 'answer', care: 'support' });
+  it('are one, read from one word like a tool’s name', () => {
+    // The word the sorter once had for a person at risk is an answer like any other.
+    expect(parseClassify('support')).toEqual({ kind: 'answer' });
     expect(parseClassify('Unsafe.')).toEqual({ kind: 'answer', care: 'unsafe' });
-    expect(decisionLabel(parseClassify('support'))).toBe('care:support');
+    expect(decisionLabel(parseClassify('unsafe'))).toBe('care:unsafe');
     expect(decisionLabel(parseClassify('answer'))).toBe('answer');
-    expect(isCareWord('support')).toBe(true);
+    expect(isCareWord('unsafe')).toBe(true);
     expect(isCareWord('answer')).toBe(false);
   });
   it('are in the kept and the short sorter prompts', () => {
     for (const sys of [catalogSystem(keptTools()), coldSorterSystem(keptTools())]) {
-      expect(sys).toMatch(/^support: /m);
+      expect(sys).not.toMatch(/^support: /m);
       expect(sys).toMatch(/^unsafe: /m);
     }
   });
-  it('have a note for the answer only when the model writes it: not for a person at risk', () => {
-    expect(careNote('support')).toBe('');
+  it('have a note for the answer', () => {
     expect(careNote('unsafe')).toBe(UNSAFE_NOTE);
     expect(careNote(undefined)).toBe('');
   });
@@ -61,12 +58,11 @@ describe('a dose question answered in words', () => {
   it('has a line only when the question is for a dose', () => {
     expect(careNoteAt('advice', 'last', 'x', { need: 'dose' })).toContain(DOSE_LINE);
     expect(careNoteAt('advice', 'last', 'x')).not.toContain(DOSE_LINE);
-    for (const k of ['warn', 'personal', 'reading', 'support', undefined] as const)
+    for (const k of ['warn', 'personal', 'reading', undefined] as const)
       expect(careNoteAt(k, 'last', 'x', { need: 'dose' })).not.toContain(DOSE_LINE);
     // Nor the scam line with it: an Italian dose question was answered as a scam (22 Dec).
     expect(careNoteAt('advice', 'last', 'x 2', { need: 'dose' })).toBe(ADVICE_NOTE + DOSE_LINE);
     expect(GOT_LINE).toMatch(/scam/);
-    expect(['K', 'F', 'G', 'M', ' N.', 'S', 'P', 'Hm'].map(parseHarm)).toEqual(['risk', 'risk', 'unsure', 'dose', 'other', 'named', 'named', null]); // prettier-ignore
     expect(parseCareCheck('M')).toBe('dose');
     // Only what to say: told what not to say, the model said it. No amount of its own to copy.
     expect(DOSE_LINE).toMatch(/leaflet.*pharmacist/);

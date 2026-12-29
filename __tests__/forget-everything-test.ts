@@ -6,11 +6,11 @@
  * model's words, never the request's.
  */
 import { ACT_SYSTEM, actPrompt } from '@/engine/act-logic';
-import { CRISIS_SYSTEM, CARE_CHECK_SYSTEM, HARM_SYSTEM, KEPT_SYSTEM } from '@/engine/care-logic';
+import { CARE_CHECK_SYSTEM, KEPT_SYSTEM } from '@/engine/care-logic';
 import { decideRequest } from '@/engine/decide';
 
 /** What each check says; the sorter's word is `sort`. */
-let mockSays: { sort: string; act: string; look: string; kept: string; crisis: string };
+let mockSays: { sort: string; act: string; look: string; kept: string };
 const mockAsked: string[] = [];
 jest.mock('@/engine/llm', () => ({
   askLlm: async (_p: string, _i: unknown, _t: unknown, o?: { system?: string }) => {
@@ -24,13 +24,11 @@ function mockReply(system: string): string {
   if (system === ACT_SYSTEM) return mockSays.act;
   if (system === CARE_CHECK_SYSTEM) return mockSays.look;
   if (system === KEPT_SYSTEM) return mockSays.kept;
-  if (system === CRISIS_SYSTEM) return mockSays.crisis;
-  if (system === HARM_SYSTEM) return 'N';
   if (system.startsWith('You check the choice')) return 'A';
   if (system.startsWith('You tell whether')) return 'A';
   return mockSays.sort;
 }
-const plain = { sort: 'memory', act: 'N', look: 'B', kept: 'A', crisis: 'B' };
+const plain = { sort: 'memory', act: 'N', look: 'B', kept: 'A' };
 const decide = async (
   says: Partial<typeof plain>,
   opts: Parameters<typeof decideRequest>[1] = {},
@@ -61,14 +59,6 @@ test.each(['new_chat', 'recap', 'show_saved', 'app_setting', 'help'])(
     expect(await decide({ sort })).toMatchObject({ kind: 'do', tool: sort });
   },
 );
-
-test('a message read as from a person at risk is not asked about, and opens no sheet', async () => {
-  expect(await decide({ sort: 'answer', act: 'A', look: 'A', crisis: 'A' })).toMatchObject({
-    kind: 'answer',
-    care: 'support',
-  });
-  expect(mockAsked).not.toContain(ACT_SYSTEM);
-});
 
 test('beside a photo the sheet opens; beside a card, or for a long message, the answer is held', async () => {
   expect(await decide({ sort: 'answer', act: 'A' }, { photo: true })).toMatchObject(sheet);

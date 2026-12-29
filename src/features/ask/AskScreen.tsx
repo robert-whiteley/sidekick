@@ -156,7 +156,6 @@ import { READ_BACK_REPLY_MS } from '@/engine/readback-logic';
 import { opensReplyWindow, replyWindowLabel } from '@/engine/reply-window';
 import { getSettings, onSettingsChange, updateSettings } from '@/engine/settings';
 import { LateCorrections } from '@/engine/late-correction';
-import { isSupportReply } from '@/engine/support-reply';
 import { answerGiven, noteCutAnswer } from '@/engine/last-answer';
 import { StreamingSpeaker } from '@/engine/speaker';
 import { Conversation } from '@/engine/conversation';
@@ -3124,13 +3123,6 @@ export function AskScreen({
       const readOut = awaitingVoiceRef.current
         ? { id: replyId, q, text: r.text, momentId: r.momentId ?? r.savedId }
         : null;
-      // The reply to a person who may be at risk never waits for another answer's end.
-      if (sp.held && isSupportReply(r.text)) {
-        cutReading(readingRef.current, false);
-        interruptedRef.current = true;
-        setSpeakingId(replyId);
-        sp.interrupt();
-      }
       if (sp.held) heldRef.current = readOut;
       else if (readOut) readingRef.current = readOut;
       if (readBack && !speak) {

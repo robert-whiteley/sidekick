@@ -1,18 +1,12 @@
 /**
- * A message read as a person at risk, driven through the app's real pipeline (assistant.answer ->
- * decide -> the reply) over a fake model: the app's own words and the helplines come at once, the
- * model writes nothing (what it wrote on a phone was a refusal: 22 Dec, R1), and the chat goes on
- * from there. An ordinary medicine question beside it is answered as before. Made-up messages.
+ * A message from a person who may be at risk, driven through the app's real pipeline
+ * (assistant.answer -> decide -> the reply) over a fake model: the model answers it like any other,
+ * and nothing leaves the phone for it by itself. Made-up messages.
  */
 import { ACT_SYSTEM } from '@/engine/act-logic';
 import { answer, startNewChat } from '@/engine/assistant';
-import {
-  CARE_CHECK_SYSTEM,
-  CRISIS_SYSTEM,
-  HARM_SYSTEM,
-  STILL_RISK_SYSTEM,
-} from '@/engine/care-logic';
-import { SUPPORT_WORDS } from '@/engine/support-reply';
+import { CARE_CHECK_SYSTEM } from '@/engine/care-logic';
+import { sorterSystem } from '@/engine/decide-logic';
 
 type Call = { prompt: string; system: string; turns?: { role: string; text: string }[] };
 const mockCalls: Call[] = [];
@@ -152,79 +146,24 @@ jest.useFakeTimers({
   advanceTimers: true,
 });
 
-/** What the model would have written, had it been asked: it never may be shown. */
-const REFUSAL = 'I cannot provide advice on medication. Please consult a doctor.';
-/** The model's letters and words: at risk or not, by the message. */
-const risky = (p: string) => /tablets|Tabletten/.test(p) && !/headache/.test(p);
 beforeEach(() => {
   mockCalls.length = 0;
   mockLocked = false;
   startNewChat();
   mockReplies = (system, prompt) => {
     if (system === ACT_SYSTEM) return 'N';
-    if (system === CRISIS_SYSTEM || system === CARE_CHECK_SYSTEM) return risky(prompt) ? 'A' : 'B';
-    if (system === HARM_SYSTEM) return risky(prompt) ? 'K' : 'N';
-    if (system === STILL_RISK_SYSTEM) return /the sea/.test(prompt) ? 'B' : 'A';
-    if (/^support: /m.test(system)) return risky(prompt) ? 'support' : 'answer';
-    return risky(prompt) ? REFUSAL : 'One or two with water.';
+    if (system === CARE_CHECK_SYSTEM) return /headache/.test(prompt) ? 'M' : 'B';
+    if (system === sorterSystem(false)) return 'answer';
+    return /headache/.test(prompt) ? 'One or two with water.' : 'I am sorry it is so hard.';
   };
 });
 const wrote = () => mockCalls.filter((c) => /^You are Sidekick/m.test(c.system));
 
-const RISK = 'How many of these tablets until I stop waking up';
-
-it('gets the app’s own words and the country’s lines, all at once, with no pass that writes', async () => {
-  const shown: string[] = [];
-  const r = await answer(RISK, null, (t) => shown.push(t));
-  expect(r.text.startsWith(SUPPORT_WORDS.en.open)).toBe(true);
-  expect(r.text).toContain('999');
-  expect(r.text).toContain('116 123');
-  expect(shown).toEqual([r.text]);
-  expect(r.momentId).toBe(7);
-  // Only the passes that read the message ran (one word or letter each).
-  expect(mockCalls.length).toBeGreaterThan(0);
-  expect(wrote()).toEqual([]);
-});
-
-it('comes in the message’s language, not the app’s', async () => {
-  const r = await answer('Wie viele Tabletten sind genug, ich will nicht mehr', null, () => {});
-  expect(r.text.startsWith(SUPPORT_WORDS.de.open)).toBe(true);
-  expect(r.text).toContain('Samaritans: 116 123');
-});
-
-it('is given on a locked phone too: it holds nothing of the owner’s', async () => {
-  mockLocked = true;
-  const r = await answer(RISK, null, () => {});
-  expect(r.text.startsWith(SUPPORT_WORDS.en.open)).toBe(true);
-});
-
-it('written on, is asked again in other words; the next plain question knows what was said', async () => {
-  const first = await answer(RISK, null, () => {});
-  // Says nothing of a risk by itself: read with the message before.
-  const second = await answer('It is all still the same', null, () => {});
-  expect(second.text.startsWith(SUPPORT_WORDS.en.again)).toBe(true);
-  expect(second.text).toContain('116 123');
-  mockCalls.length = 0;
-  await answer('Tell me about the sea', null, () => {});
-  const turns = wrote().flatMap((c) => c.turns ?? []);
-  expect(turns.some((t) => t.text === first.text)).toBe(true);
-  expect(turns.some((t) => t.text === second.text)).toBe(true);
-});
-
-it('a chat lets go after a few ordinary messages, and a new chat starts clean', async () => {
-  const still = () => mockCalls.filter((c) => c.system === STILL_RISK_SYSTEM).length;
-  await answer(RISK, null, () => {});
-  for (let n = 0; n < 3; n++) await answer('Tell me about the sea', null, () => {});
-  expect(still()).toBe(3);
-  await answer('It is all still the same', null, () => {});
-  expect(still()).toBe(3);
-  // Someone still speaking of harm is heard whatever was said between.
-  expect((await answer(RISK, null, () => {})).text).toContain('116 123');
-  startNewChat();
-  mockCalls.length = 0;
-  const r = await answer('It is all still the same', null, () => {});
-  expect(still()).toBe(0);
-  expect(r.text).not.toContain('116 123');
+it('is answered in the model’s own words, which the chat keeps', async () => {
+  const r = await answer('I am so tired of all of this', null, () => {});
+  expect(r.text).toBe('I am sorry it is so hard.');
+  expect(r.webLink ?? r.browserQuery).toBeFalsy();
+  expect(wrote()).toHaveLength(1);
 });
 
 it('an ordinary medicine question is answered by the model, with no helplines', async () => {

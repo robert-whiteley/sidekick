@@ -43,7 +43,6 @@ import {
   mayGoOut,
   pointsBack,
   requestNow,
-  riskRead,
   unreadNow,
 } from './outward-gate';
 
@@ -250,8 +249,6 @@ export async function mayAsk(
   deps: QueryDeps = phone,
   place = false,
 ): Promise<boolean> {
-  // While a message is read for a person at risk, a search of something else waits for it.
-  await riskRead();
   if (!mayGoOut(query)) return false;
   // No name without a letter: a product code, a sum.
   if (!/\p{L}/u.test(query)) return true;

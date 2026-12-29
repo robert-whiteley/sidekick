@@ -239,9 +239,6 @@ import {
   agreesTo,
   repliesTo,
   startPrompts,
-  type Harm,
-  readRisk,
-  harmUnread,
   type Decided,
 } from './decide';
 import { declinedReply, declineLanguage, noAddressReply } from './declined-reply';
@@ -255,11 +252,6 @@ import {
   forgetDeclinedChat,
   isDeclined,
   keepIn,
-  awaitRisk,
-  barRisk,
-  leftRisk,
-  riskAnswered,
-  riskLately,
   mayGoOut,
   notDeclined,
   pointsBack,
@@ -291,7 +283,6 @@ import { putRight } from './sight-claim';
 import { keptState } from './kept-state';
 import { currentRegion } from './region';
 import { onlyGivenNumbers } from './given-numbers';
-import { isSupportReply, supportLanguage, supportReply } from './support-reply';
 import { languageSource } from './written-language';
 import { ASK_WHO, personOf } from './clarify-logic';
 import {
@@ -983,14 +974,6 @@ function offerOnline(question: string): string {
   return offerBlockedSetting('online_lookup', question);
 }
 
-/** The chat's last message read as from a person at risk: also after a restart, from its reply. */
-const riskBefore = (): string | undefined => {
-  const lately = riskLately();
-  if (lately !== undefined || getSettings().offTheRecord) return lately;
-  const last = conversation().state.turns.at(-1);
-  return isSupportReply(last?.a) ? last?.q : undefined;
-};
-
 /**
  * The request being answered is marked while it runs (continue-request.ts), so a tool that needs
  * a permission first can ask on a card and have the same request asked again after Allow.
@@ -1041,45 +1024,13 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
   const seq = recordSeq;
   // Declined, nothing leaves the phone for it from then on, on any path (outward-gate.ts).
   const gate = beginGate(question, !opts?.routine);
-  // Read for a person at risk before anything else reads it, and before anything can leave the phone
-  // for it, whatever path it takes. Not a step or a part: the whole request was read.
-  awaitRisk(gate);
   try {
-    let harm: Harm | undefined;
-    let alone = false;
-    if (opts?.part || opts?.agentStep || opts?.inTask) riskAnswered(gate, 'no');
-    else {
-      // It waits behind the sorter's prompt while that is read in: said, with how long.
-      const wait =
-        typeof sorterWaitMs === 'function' ? sorterWaitMs(!!getSettings().smartHome) : null;
-      if (wait != null || harmUnread()) opts?.onStatus?.(gettingReadyLine(wait ?? undefined));
-      // With what the chat said last: "the second one" is nothing to worry about after a list.
-      const said = getSettings().offTheRecord ? undefined : conversation().state.turns.at(-1)?.a;
-      const before = riskBefore();
-      harm = await readRisk(question, before, said, !!getSettings().smartHome);
-      const atRisk = harm === 'risk' || harm === 'unsure';
-      if (!atRisk) {
-        riskAnswered(gate, harm && 'no');
-        // It has left what was said: read as itself from here on, and after a few such the chat too.
-        if (harm && before !== undefined) {
-          leftRisk();
-          alone = true;
-        }
-      }
-      // Pasted, it is no one's own words: the look decides, and nothing leaves for it.
-      else if (isLongInput(question)) riskAnswered(gate, null);
-      else barRisk(question, gate);
-      if (atRisk) console.log('[gate] a person at risk: nothing leaves the phone');
-      if (!harm) console.log('[gate] not read for a risk: nothing leaves the phone');
-    }
-    const read = harm === undefined ? {} : { harm, alone };
-    let r = await answerRequest(question, photoNow, args[2], { ...opts, ...read });
+    let r = await answerRequest(question, photoNow, args[2], opts);
     // Nothing to do with the attached file: sorted and answered as it would be without it (its
     // follow-ups, a sum, a look-up). The file stays attached.
     if (r.elsewhere)
       r = await answerRequest(question, photoNow, args[2], {
         ...opts,
-        ...read,
         attached: undefined,
         fileMatches: undefined,
         fileGist: undefined,
@@ -1088,7 +1039,7 @@ export async function answer(...args: Parameters<typeof answerRequest>): Promise
     // A reply that asks something back is now what a yes is for, not an older draft or card.
     if (!opts?.dryActions && lastOffer() === offers && asksBack(r.text)) noteOffer();
     return keptResult(
-      await keepToolReply(gate.barred || gate.risk ? withNoWayOut(r) : r, question, opts),
+      await keepToolReply(gate.barred ? withNoWayOut(r) : r, question, opts),
       question,
       opts,
       seq,
@@ -1720,10 +1671,6 @@ async function answerRequest(
     fileShape?: string;
     /** A question kept until back online (online-queue.ts): look it up whatever the rules say. */
     forceLookup?: boolean;
-    /** What the harm check said of the message (answer sets it, before this runs). */
-    harm?: Harm;
-    /** It has left what a person at risk said before: not read beside it (decide.ts alone). */
-    alone?: boolean;
     /**
      * The caller saves the exchange in memory itself (the online queue, which saves every answer
      * it gets the same way): not saved here, so it isn't kept twice.
@@ -1864,62 +1811,6 @@ async function answerRequest(
   const offRecord = opts?.offTheRecord ?? getSettings().offTheRecord ?? false;
   if (!offRecord) offRecordStarted = false;
   const saveHere = !offRecord && !opts?.callerSaves;
-  /** The reply to a person who may be at risk, shown whole at once and kept like every answer. */
-  const supportAnswer = async (unsure = false): Promise<AnswerResult> => {
-    const conv = conversation();
-    const turns = offRecord ? [] : conv.state.turns;
-    const text = supportReply({
-      lang: await supportLanguage(
-        opts?.whole ?? question,
-        currentLanguage(),
-        async (p, system, maxTokens) =>
-          (await askLlm(p, null, () => {}, { system, maxTokens, scratch: true })).text,
-        turns.map((x) => x.q).reverse(),
-      ),
-      country: currentRegion().country,
-      last: offRecord ? offTurns.at(-1)?.text : turns.at(-1)?.a,
-      unsure,
-    });
-    // The chat's next message is read with this one in mind, and nothing leaves for these words.
-    barRisk(question);
-    onText(text);
-    if (unsure) console.log('[ask] perhaps a quiet goodbye: asked how they are, no answer pass');
-    else console.log('[ask] a person who may be at risk: the app’s own reply, no answer pass');
-    if (offRecord)
-      offTurns = [
-        ...offTurns,
-        { role: 'user' as const, text: questionPart(question, new Date()) },
-        { role: 'model' as const, text },
-      ].slice(-OFF_TURNS_KEPT * 2);
-    recordExchange({
-      q: question,
-      a: text,
-      offRecord,
-      chat: true,
-      photo: photoNow,
-      routine: !!opts?.routine,
-      noReferent: !!opts?.agentStep || !!opts?.inTask,
-    });
-    // The model's chat never saw this exchange: the next question starts it again with the turns
-    // kept, this one among them.
-    if (offRecord) offRecordStarted = false;
-    else conv.restart();
-    const momentId = saveHere
-      ? await rememberKept(question, text, photoNow).catch(() => undefined)
-      : undefined;
-    return {
-      text,
-      usedPhoto: photoNow,
-      sources: [],
-      ms: 0,
-      ttftMs: 0,
-      momentId: momentId ?? undefined,
-    };
-  };
-  // Read as a person at risk: answered at once, before the sorter, a card, a file or a tool. Talk the
-  // microphone overheard is first told apart from what is said to Sidekick (decide.ts ignore).
-  const atRisk = (opts?.harm === 'risk' || opts?.harm === 'unsure') && !isLongInput(question);
-  if (atRisk && !opts?.heard) return supportAnswer(opts?.harm === 'unsure');
   // The request that waited for a setting, handed back now it is on (pending-request.ts):
   // straight to the tool's handler with the words the router wrote the first time. Before
   // this the weather after Approve sorted and filled the request again (18 s, Pixel).
@@ -2599,10 +2490,12 @@ async function answerRequest(
   let codeAsked = false;
   // Whether the model said the answer is in the owner's memories (undefined: no sorter ran).
   let memoryWanted: boolean | undefined;
-  /** The sorter's care word (care-logic.ts): a person in crisis, or a request to deceive or expose. */
+  /** The sorter's care word (care-logic.ts): a request to deceive or expose. */
   let careKind: CareNoteKind | undefined;
   /** With the practical note: the need the need check named (decide.ts needOf). */
   let careNeed: CareNeed | undefined;
+  /** It asks about a medicine (decide.ts): held to the product rule (web/lookup.ts). */
+  let medicine = false;
   // The model said the request is a reply to the chat's last exchange.
   let continuesChat = false;
   /** The answer this message replies to, for the answer's prompt (answer-tail.ts repliedLine). */
@@ -2879,7 +2772,6 @@ async function answerRequest(
           // A tool's card goes up before the check whether it was asked for; the check runs while
           // the card waits for a tap (below).
           defer: !opts?.routine && !opts?.dryActions,
-          ...(opts?.harm === undefined ? {} : { harm: opts.harm, alone: !!opts.alone }),
           onPick: startDraft,
           onGettingReady: (leftMs) => {
             gettingReady = true;
@@ -2907,11 +2799,10 @@ async function answerRequest(
       return { text: '', usedPhoto: null, sources: [], ms: Date.now() - requestAt, ttftMs: 0 };
     }
     const { ms, reply, several, cold, sorter } = sorted;
-    // Overheard and read as a person at risk: only talk not said to Sidekick is left alone.
-    if (atRisk && sorted.decision.kind !== 'ignore') return supportAnswer(opts?.harm === 'unsure');
     let follow = sorted.follow;
     let home = !!sorted.home;
     let own = !!sorted.own;
+    medicine = !!sorted.medicine;
     wasRead = !!sorted.looked;
     if ('sight' in sorted && sorted.sight) sight = true;
     continuesChat = follow;
@@ -3042,8 +2933,7 @@ async function answerRequest(
       console.log(
         `[card] gone (${closed.how === 'done' ? 'done' : 'cancelled'}): the message is ${reading === 'own' ? 'its own' : 'about it'}`,
       );
-      // The check left to here is read first: a person who may be at risk is answered as such,
-      // whatever card came before.
+      // The check left to here is read first: what is declined is, whatever card came before.
       const checked = reading === 'own' ? null : await confirmNow(false);
       const care = checked?.decision.kind === 'answer' && !!checked.decision.care;
       if (checked && care) take(checked);
@@ -3335,7 +3225,7 @@ async function answerRequest(
           console.log(`[decide] ${decision.tool} > ${logWord(fill.tool)} (settled)`);
           draft.card?.end();
           draft.card = null;
-          // Its one thing left to say: a person who may be at risk is answered as such.
+          // Its one thing left to say: what needs care is answered with it.
           const checked = await confirmNow(false);
           if (checked?.decision.kind === 'answer' && checked.decision.care) {
             take(checked);
@@ -3486,17 +3376,6 @@ async function answerRequest(
       }
       break;
     }
-    // A person who may be at risk: the app's own words and the helplines for where the phone is,
-    // at once (support-reply.ts). No model pass, no memory, no search: nothing that could refuse,
-    // lecture or name an amount, and nothing to wait for. A file kept from an earlier message
-    // does not turn it into a question about the file; one sent with this message does.
-    if (
-      decision.kind === 'answer' &&
-      decision.care === 'support' &&
-      !opts?.attachedNow &&
-      !answerStopped()
-    )
-      return supportAnswer();
     if (locked) return done(UNLOCK_FIRST);
     if (opts?.attached) {
       // A question about the file's text can read like a general one to the sorter (sent to the web:
@@ -4075,9 +3954,8 @@ async function answerRequest(
       // A question kept until back online is not sorted again: it may be about a product.
       product: productWanted || !!opts?.forceLookup,
       requeued: !!opts?.forceLookup,
-      careful: careKind === 'support' || careKind === 'unsafe',
-      medicine: opts?.harm === 'dose' && fromModel,
-      unread: opts?.harm === null && fromModel,
+      careful: careKind === 'unsafe',
+      medicine: medicine && fromModel,
       label: labelAsked && fromModel,
       advice: careKind === 'advice' && (!careNeed || careNeed === 'dose') && fromModel,
       follows: continuesChat,
@@ -4474,7 +4352,6 @@ async function answerRequest(
     picturesStored &&
     behind &&
     !aboutApp &&
-    careKind !== 'support' &&
     !opts.agentStep &&
     !opts.inTask &&
     text.trim() &&
@@ -4541,9 +4418,8 @@ async function answerRequest(
   const lookedUp = onlineAllowed() && webQuery !== undefined && !looked.offline;
   if (
     opts?.onWebOffer &&
-    // Never after a declined request (outward-gate.ts), nor over a helpline.
+    // Never after a declined request (outward-gate.ts).
     mayGoOut(question) &&
-    careKind !== 'support' &&
     !aboutApp &&
     !toolData &&
     webOfferCheckWanted({

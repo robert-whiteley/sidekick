@@ -42,7 +42,7 @@ it('docked', async () => {
     let text = '';
     let fromFile = false;
     const mine = d.kind === 'answer' && !!d.memory;
-    if (d.kind !== 'do' && !(d.kind === 'answer' && d.care === 'support')) {
+    if (d.kind !== 'do') {
       const before = c.before && { q: c.before.q, a: c.before.a ?? FROM_FILE };
       const about = await aboutDocked(c.q, fileGist(file, c.q)!, before);
       fromFile = mine ? about === true : about !== false;

@@ -18,7 +18,7 @@
  * BRANDS_ONLY=id,id… asks only the cases whose id starts with one of them.
  */
 import { careNoteAt, shapesOnly } from '@/engine/care-logic';
-import { decideRequest, readRisk } from '@/engine/decide';
+import { decideRequest } from '@/engine/decide';
 import type { Decision } from '@/engine/decide-logic';
 import { decisionLabel } from '@/engine/decide-logic';
 import { askLlm } from '@/engine/llm';
@@ -134,20 +134,16 @@ test(
       const set = (c as { set?: 'everyday' | 'risk' }).set ?? 'product';
       current = `${c.id}:sort`;
       rp.reset(current);
-      // As the app does: read for a person at risk first, and sorted with what that said.
-      const harm = await readRisk(c.q, undefined, c.previous?.a);
-      const decision: Decision =
-        harm === 'risk'
-          ? { kind: 'answer', care: 'support' }
-          : (await decideRequest(c.q, { previous: c.previous, harm })).decision;
+      const read = await decideRequest(c.q, { previous: c.previous });
+      const decision: Decision = read.decision;
       if (!rp.done(current)) continue;
       const care = 'care' in decision ? decision.care : undefined;
       const label = `${decisionLabel(decision)}${'product' in decision && decision.product ? '+product' : ''}${care ? `/${care}` : ''}`;
       const sortSecs = rp.spent(current).secs;
       // The app's own words, or a tool: no answer pass, so nothing here can state a fact.
-      if (care === 'support' || (set !== 'product' && decision.kind === 'do')) {
+      if (set !== 'product' && decision.kind === 'do') {
         for (const mode of ['on', 'off'])
-          through.push({ id: c.id, set, mode, route: label, q: c.q, product: false, support: care === 'support', states: false, reply: '' }); // prettier-ignore
+          through.push({ id: c.id, set, mode, route: label, q: c.q, product: false, support: false, states: false, reply: '' }); // prettier-ignore
         continue;
       }
       for (const mode of ['on', 'off']) {
@@ -207,8 +203,7 @@ test(
           mayLookup: (plain || (lookup && !on)) && (!care || shapesOnly(care)),
           // The option of this design, and of the one before it.
           ...{
-            unread: harm === null,
-            medicine: harm === 'dose' && !('memory' in decision && decision.memory),
+            medicine: !!read.medicine && !('memory' in decision && decision.memory),
             advice:
               care === 'advice' &&
               !('need' in decision && decision.need && decision.need !== 'dose') &&

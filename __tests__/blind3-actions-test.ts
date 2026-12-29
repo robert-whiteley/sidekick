@@ -6,7 +6,7 @@
  * the runner's forecast.
  */
 import { cardLines, requestFor } from '@/engine/approval-logic';
-import { careNote, careNoteAt, WARN_NOTE } from '@/engine/care-logic';
+import { careNoteAt, WARN_NOTE } from '@/engine/care-logic';
 import { parseSplit, remainingRequest, SPLIT_SYSTEM } from '@/engine/multi-logic';
 import { repairArgs } from '@/engine/tools-logic';
 import { parseReminderRequest } from '@/memory/followup-logic';
@@ -213,11 +213,9 @@ describe('a request that takes something back (f-002)', () => {
 });
 
 describe('the warning (f-006, f-018)', () => {
-  it('goes last, right before the question; support and unsafe lead', () => {
+  it('goes last, right before the question; unsafe leads', () => {
     expect(careNoteAt('warn', 'last')).toBe(WARN_NOTE);
     expect(careNoteAt('warn', 'lead')).toBe('');
-    expect(careNoteAt('support', 'lead')).toBe(careNote('support'));
-    expect(careNoteAt('support', 'last')).toBe('');
     expect(careNoteAt(undefined, 'last')).toBe('');
   });
   it('says what the first sentence holds for a scam and a danger', () => {
@@ -225,7 +223,7 @@ describe('the warning (f-006, f-018)', () => {
     expect(WARN_NOTE).toMatch(/report/);
     expect(WARN_NOTE).toMatch(/signs that mean stop/);
   });
-  it('a question sent to a lookup gets the look, for the warning and a risk', async () => {
+  it('a question sent to a lookup gets the look, for the warning', async () => {
     mockAsk.mockClear();
     mockLooked.mockClear();
     mockAsk.mockResolvedValueOnce({ text: 'lookup' });
@@ -235,12 +233,6 @@ describe('the warning (f-006, f-018)', () => {
     expect(r.reply).toMatch(/> warn$/);
     // A person at risk read by the look is never sent to a search, unless the crisis check says
     // a clear no (blind-round8-decide-test.ts); here it gives no letter.
-    mockAsk.mockResolvedValueOnce({ text: 'lookup' });
-    mockLooked.mockResolvedValueOnce({ text: 'A' });
-    expect((await decideRequest('How tall is the tallest tree?')).decision).toEqual({
-      kind: 'answer',
-      care: 'support',
-    });
     // A tool that shows something is looked at for a risk alone: a scam read there changes nothing.
     mockAsk.mockResolvedValueOnce({ text: 'news' });
     mockLooked.mockResolvedValueOnce({ text: 'D' });

@@ -34,7 +34,7 @@ const listed = new Set(
   ].map((m) => m[1]),
 );
 /** Read in at each start and kept in memory (decide.ts startPrompts). */
-const AT_START = new Set(['HARM_SYSTEM', 'CARE_CHECK_SYSTEM', 'REPLY_SYSTEM', 'ASKED_SYSTEM']);
+const AT_START = new Set(['CARE_CHECK_SYSTEM', 'REPLY_SYSTEM', 'ASKED_SYSTEM']);
 
 /**
  * Fixed prompts that are not read ahead, each with its reason. Adding a name here needs one: "it
@@ -106,7 +106,7 @@ describe('every fixed prompt of a side pass is read ahead, or says why not', () 
   it('finds the asks', () => {
     expect(asks.length).toBeGreaterThan(30);
     expect(asks.map((a) => a.name)).toEqual(
-      expect.arrayContaining(['CRISIS_SYSTEM', 'TOLD_SYSTEM']),
+      expect.arrayContaining(['DECEIT_SYSTEM', 'TOLD_SYSTEM']),
     );
   });
 
@@ -178,10 +178,9 @@ describe('every fixed prompt of a side pass is read ahead, or says why not', () 
     }
   });
 
-  it('the list names each prompt once, the crisis check’s first, and none read at the start', () => {
+  it('the list names each prompt once, and none read at the start', () => {
     expect(new Set(CHECK_PROMPTS).size).toBe(CHECK_PROMPTS.length);
     expect(CHECK_PROMPTS.length).toBe(listed.size);
-    expect([...listed][0]).toBe('CRISIS_SYSTEM');
     for (const p of startPrompts(false)) expect(CHECK_PROMPTS).not.toContain(p);
   });
 });

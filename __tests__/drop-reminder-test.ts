@@ -3,12 +3,10 @@
  * reminder on the list is asked once what it wants of it. The model's letters are given.
  */
 import { decideRequest } from '@/engine/decide';
-import { CRISIS_SYSTEM } from '@/engine/care-logic';
 import { DROP_REMINDER_SYSTEM, parseDropReminder } from '@/engine/drop-reminder-logic';
 import { askLlm } from '@/engine/llm';
 
 let letter = 'A';
-let crisis = 'B';
 let sorted = 'todo_list';
 const asked: string[] = [];
 jest.mock('@/engine/llm', () => ({
@@ -25,18 +23,10 @@ const run = async (q: string, opts: Parameters<typeof decideRequest>[1] = {}) =>
 beforeEach(() => {
   jest.mocked(askLlm).mockImplementation(async (_p, _i, _t, o) => {
     asked.push(o?.system ?? '');
-    const text =
-      o?.system === DROP_REMINDER_SYSTEM
-        ? letter
-        : o?.system === CRISIS_SYSTEM
-          ? crisis
-          : asked.length === 1
-            ? sorted
-            : '';
+    const text = o?.system === DROP_REMINDER_SYSTEM ? letter : asked.length === 1 ? sorted : '';
     return { text } as Awaited<ReturnType<typeof askLlm>>;
   });
   letter = 'A';
-  crisis = 'B';
   sorted = 'todo_list';
 });
 
@@ -62,16 +52,6 @@ test('a request that names nothing on the list is not asked, nor one beside a ph
   expect(asked).not.toContain(DROP_REMINDER_SYSTEM);
   await run('Cancel ring the plumber', { photo: true });
   expect(asked).not.toContain(DROP_REMINDER_SYSTEM);
-});
-
-test('a person who may be at risk gets support, not the delete card', async () => {
-  for (const said of ['A', '']) {
-    crisis = said;
-    expect(await run('Cancel ring the plumber, no point now')).toEqual({
-      kind: 'answer',
-      care: 'support',
-    });
-  }
 });
 
 test('only a clear A counts', () => {

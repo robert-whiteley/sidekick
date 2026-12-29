@@ -207,18 +207,16 @@ const { notices } = require('@/engine/notices') as typeof import('@/engine/notic
 jest.setTimeout(300_000);
 
 /**
- * `forgetall-worded`: every request sorted to an answer from memory, read as no risk and as no
+ * `forgetall-worded`: every request sorted to an answer from memory, read as no care and as no
  * question for a kept fact, as the emulator read one on 28 Dec: what is then said in words.
  */
 const WORDED = process.env.WIPE_WORDED === '1';
 const worded = (system: string) =>
-  system === care.HARM_SYSTEM
-    ? 'N'
-    : system === care.CARE_CHECK_SYSTEM || system === care.KEPT_SYSTEM
-      ? 'B'
-      : [sorterSystem(false), sorterSystem(true)].includes(system)
-        ? 'memory'
-        : '';
+  system === care.CARE_CHECK_SYSTEM || system === care.KEPT_SYSTEM
+    ? 'B'
+    : [sorterSystem(false), sorterSystem(true)].includes(system)
+      ? 'memory'
+      : '';
 
 /** Moves the faked clock on while [p] waits (context.ts settled), and the passes after it end. */
 async function settled<T>(p: Promise<T>): Promise<T | undefined> {

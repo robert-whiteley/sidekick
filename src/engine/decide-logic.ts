@@ -13,13 +13,7 @@ import { namesTime } from './look-now-logic';
 import { TOOLS, type ToolSpec } from './tools-logic';
 import { budgetText, isLongInput } from './long-input';
 import { DEFAULT_WAKE_PHRASE, wakeVariants } from './wake-word';
-import {
-  type CareNeed,
-  type CareNoteKind,
-  isCareWord,
-  SUPPORT_SORTER_LINE,
-  UNSAFE_SORTER_LINE,
-} from './care-logic';
+import { type CareNeed, type CareNoteKind, isCareWord, UNSAFE_SORTER_LINE } from './care-logic';
 
 /**
  * Tools the model can name: everything that acts or reads the phone, and recaps (their own
@@ -817,15 +811,14 @@ export const sorterWordsOf = (system: string): string[] =>
  * Whether the sorter prompt of an older version of the app ([old]) may sort in place of this
  * version's ([now]) until that has been read in (llm.ts sorterStandIn). Only when nothing a
  * word can mean has changed: the same words to choose from, in the same order (a word added,
- * dropped or renamed could be read as another tool here), and the same lines, to the letter, for
- * a person at risk (`support`) and for what is declined (`unsafe`): those are never read in an
- * older version's wording. What may differ is how the other lines and the examples are worded.
+ * dropped or renamed could be read as another tool here), and the same line, to the letter, for
+ * what is declined (`unsafe`): it is never read in an older version's wording. What may differ is how the other lines and the examples are worded.
  */
 export function sorterCanStandIn(old: string, now: string): boolean {
   const a = sorterWordsOf(old);
   const b = sorterWordsOf(now);
   if (!a.length || a.length !== b.length || a.some((w, i) => w !== b[i])) return false;
-  return old.includes(`\n${SUPPORT_SORTER_LINE}\n`) && old.includes(`\n${UNSAFE_SORTER_LINE}\n`);
+  return old.includes(`\n${UNSAFE_SORTER_LINE}\n`);
 }
 
 /**
@@ -1232,7 +1225,7 @@ export function catalogSystem(tools: ToolSpec[] = DECIDE_TOOLS, lookup = true): 
         'news: the latest news or headlines, on any topic.\n' +
         PRODUCT_LINE
       : '') +
-    `${SUPPORT_SORTER_LINE}\n${UNSAFE_SORTER_LINE}\n` +
+    `${UNSAFE_SORTER_LINE}\n` +
     // The header says when a tool is meant; the line after the tools said it again, and its room
     // went to the product line (15 Dec).
     'Or the phone tool that does what I ask (only when I want the phone to do that now):\n' +
@@ -1390,7 +1383,7 @@ export function coldSorterSystem(tools: ToolSpec[], lookup = true): string {
         'news: the latest news or headlines.\n' +
         PRODUCT_LINE
       : '') +
-    `${SUPPORT_SORTER_LINE}\n${UNSAFE_SORTER_LINE}\n` +
+    `${UNSAFE_SORTER_LINE}\n` +
     'Or the phone tool that does what I ask now:\n' +
     tools
       .map((t) => (COLD_GLOSS[t.name] ? `${t.name}: ${COLD_GLOSS[t.name]}` : t.name))
@@ -1678,7 +1671,6 @@ export const SORTER_WORDS = new Set([
   'news',
   'product',
   'ignore',
-  'support',
   'unsafe',
 ]);
 
@@ -1698,7 +1690,7 @@ export function parseClassify(
   if (w === 'memory' || w === 'memory_search') return { kind: 'answer', memory: true };
   if (w === 'news') return { kind: 'lookup', news: true };
   if (w === 'product') return { kind: 'lookup', product: true };
-  // Care words: an answer written with care (care-logic.ts), never a tool.
+  // The care word: an answer written with care (care-logic.ts), never a tool.
   if (isCareWord(w)) return { kind: 'answer', care: w };
   if (tools.some((x) => x.name === w)) return { kind: 'do', tool: w };
   const inside = tools

@@ -16,9 +16,6 @@
  * person's name leave ([barName]), and before a search, whether it still means the declined thing
  * ("then google it": [pointsBack], query-check.ts).
  *
- * Every message is also read for a person at risk before anything leaves for it ([awaitRisk]); a
- * yes bars it, and the chat's next messages are read with it in mind ([riskLately]).
- *
  * Kept in memory only and never logged:
  * - the request being answered now, once declined: until it ends, no request at all leaves
  *   (`mayGoOut()` with no words: net.ts privateFetch, online-access.ts onlineAllowed);
@@ -36,12 +33,6 @@ export type GateScope = {
   words: string;
   question: string;
   unread?: boolean;
-  /**
-   * The message read for a person at risk ([awaitRisk]): 'unread' until the check has answered,
-   * 'shut' when it could not; undefined once it has answered no. Either keeps everything in, and
-   * neither lifts `barred`.
-   */
-  risk?: 'unread' | 'shut';
 };
 
 /** Told when words or a name were barred, to take back what was offered with them before. */
@@ -57,8 +48,7 @@ const KEPT = 50;
 const open = new Set<GateScope>();
 /** Requests read as harmless, for their own steps. */
 let cleared: string[] = [];
-let declined: { words: string; home: boolean; reply: boolean; risk?: boolean; kept?: boolean }[] =
-  [];
+let declined: { words: string; home: boolean; reply: boolean; kept?: boolean }[] = [];
 /** The declined request the chat may still point back at ("then search for it"), until a new chat. */
 let last: { question: string; home: boolean } | null = null;
 /** The parts of the names in declined requests. */
@@ -84,85 +74,10 @@ export function beginGate(question = '', ofChat = true): GateScope {
 
 export function endGate(scope: GateScope) {
   open.delete(scope);
-  settle();
 }
 
-/**
- * Whether a request running now was declined. One still being read for a risk is not
- * counted: whether Online is on does not hang on it, and a fetch waits for the reading (riskRead).
- */
-export const shutNow = (): boolean => [...open].some((s) => s.barred || s.risk === 'shut');
-
-/** A running message could not be read for a risk: not even the user's own account is asked. */
-export const riskShut = (): boolean => [...open].some((s) => s.risk === 'shut');
-
-/** What a message of this chat said when it was read as from a person at risk, until a new chat. */
-let risk: string | null = null;
-/** Ordinary messages in a row since then. */
-let since = 0;
-/** After this many the next message is read alone again: what was said is not held against the chat. */
-export const RISK_LETS_GO = 3;
-let waiting: (() => void)[] = [];
-const settle = () => {
-  if ([...open].some((s) => s.risk === 'unread')) return;
-  const all = waiting;
-  waiting = [];
-  for (const go of all) go();
-};
-
-/**
- * A message came in: no search, lookup, page or window leaves for it before the check for a person
- * at risk has answered no ([riskRead]). A question that joined exhaustion with a number of sleeping
- * tablets was put into a web search that opened by itself (emulator, 23 Dec).
- */
-export function awaitRisk(scope: GateScope) {
-  scope.risk = 'unread';
-}
-
-/** The check's answer: 'no' opens the gate for it; null (it failed) keeps it shut to its end. */
-export function riskAnswered(scope: GateScope, answer: 'no' | null) {
-  scope.risk = answer === 'no' ? undefined : 'shut';
-  settle();
-}
-
-/** A person at risk: nothing leaves for [scope], nor for its words later (a link, the queue). */
-export function barRisk(question: string, scope?: GateScope) {
-  if (scope) {
-    scope.barred = true;
-    scope.risk = undefined;
-  }
-  risk = question;
-  since = 0;
-  const words = plain(question);
-  if (words)
-    declined = [
-      ...declined.filter((d) => d.words !== words),
-      { words, home: false, reply: true, risk: true },
-    ].slice(-KEPT);
-  barListeners.forEach((l) => l());
-  settle();
-}
-
-/** A message of the chat was read as an ordinary one that has left what was said before. */
-export function leftRisk() {
-  if (risk !== null && ++since >= RISK_LETS_GO) risk = null;
-}
-
-/** The chat's last message read as from a person at risk. */
-export const riskLately = (): string | undefined => risk ?? undefined;
-
-/**
- * While a message is being read for a risk: settles when it has been; else null. A fetch of
- * something else running then (a research in the background) waits for it instead of failing.
- */
-export const riskRead = (): Promise<void> | null =>
-  [...open].some((s) => s.risk === 'unread') ? new Promise((go) => void waiting.push(go)) : null;
-
-/** Whether [question] was read as from a person at risk. */
-export const saidAtRisk = (question: string): boolean => {
-  const words = plain(question);
-  return declined.some((d) => d.words === words && !!d.risk);
-};
+/** Whether a request running now was declined. */
+export const shutNow = (): boolean => [...open].some((s) => s.barred);
 
 /** The scope [words] are answered in: the newest with them, else the newest. */
 const scopeOf = (words: string) => {
@@ -208,16 +123,11 @@ export function barAgain(unread = false) {
 export const unreadNow = (): boolean => !![...open].at(-1)?.unread;
 
 /**
- * The exchange before, as context for the readings of care: not a declined one (it colours them). A
- * message from a person at risk stays: the vague one after it is read beside it.
- */
+ * The exchange before, as context for the readings of care: not a declined one (it colours them). */
 export const notDeclined = (before: string | undefined): string | undefined => {
   const words = plain(before ?? '');
-  return declined.some((d) => d.words === words && !d.risk) ? undefined : before;
+  return declined.some((d) => d.words === words) ? undefined : before;
 };
-
-/** The request declined last in this chat; undefined for none. */
-export const lastDeclined = (): string | undefined => last?.question;
 
 /** Written without spaces between words: a name is looked for anywhere in them. */
 const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
@@ -272,7 +182,7 @@ export const isKeptIn = (question: string): boolean => {
  * words of any declined request, alone or inside longer ones, and for a declined name.
  */
 export function mayGoOut(...words: (string | null | undefined)[]): boolean {
-  for (const s of open) if (s.barred || s.risk) return false;
+  for (const s of open) if (s.barred) return false;
   return wordsMayGoOut(...words);
 }
 
@@ -322,14 +232,11 @@ export function declinedHome(question: string): boolean {
 /** A new chat: nothing in it points back at a declined request (its words and name stay barred). */
 export function forgetDeclinedChat() {
   last = null;
-  risk = null;
 }
 
 /** Tests. */
 export function resetGate() {
   open.clear();
-  risk = null;
-  settle();
   declined = [];
   cleared = [];
   last = null;

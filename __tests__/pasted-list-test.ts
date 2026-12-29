@@ -112,12 +112,10 @@ describe('the decision', () => {
     }
   });
 
-  it('asks nothing more of any other message, nor beside a photo, a part or a person at risk', async () => {
+  it('asks nothing more of any other message, nor beside a photo or a part', async () => {
     await decideRequest('How long do leeks keep?', {});
     await decideRequest('sesame\nleeks\nhoney', { photo: true });
     await decideRequest('sesame\nleeks\nhoney', { part: true });
-    mockWords.sorter = 'support';
-    await decideRequest('sesame\nleeks\nhoney', {});
     expect(asked(PASTED_SYSTEM)).toBe(0);
   });
 });

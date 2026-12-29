@@ -76,8 +76,8 @@ describe('a request sorted to trip', () => {
   it('keeps the links for travel, once the usual check agrees', async () => {
     const r = await decideRequest('get me to Riga', {});
     expect(r.decision).toMatchObject({ kind: 'do', tool: 'trip' });
-    // The look last: every shown result is read for a person at risk.
-    expect(kinds()).toEqual(['sorter', 'days', 'asked', 'look']);
+    // A shown result is read no further.
+    expect(kinds()).toEqual(['sorter', 'days', 'asked']);
   });
 
   it('leaves an unclear letter to the usual check', async () => {

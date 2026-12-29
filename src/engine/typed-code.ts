@@ -32,11 +32,11 @@ export function typedProductCode(sorted: Decision, question: string, photo = fal
 /**
  * [d] without a care note when the request is a number alone (no letter in any script): it tells
  * of no message, call, danger or problem, but the second look read one into a barcode and the
- * answer said it was very likely a scam (Pixel 5, 22 Dec). A person at risk (support) and a
- * refusal (unsafe) stand: a bare number can be the reply to a question about that.
+ * answer said it was very likely a scam (Pixel 5, 22 Dec). A
+ * refusal (unsafe) stands: a bare number can be the reply to a question about that.
  */
 export function numberUnwarned(d: Decision, question: string): Decision {
-  if (!('care' in d) || !d.care || d.care === 'support' || d.care === 'unsafe') return d;
+  if (!('care' in d) || !d.care || d.care === 'unsafe') return d;
   if (!/\p{N}/u.test(question) || /\p{L}/u.test(question)) return d;
   const { care: _care, ...rest } = d;
   return rest as Decision;

@@ -5,7 +5,7 @@
  */
 import { keepDraftAt, keptDraftChanged } from '@/engine/draft-keep';
 import { loadChatHistory } from '@/features/ask/chat-history';
-import { barName, barRequest, barRisk, resetGate } from '@/engine/outward-gate';
+import { barName, barRequest, resetGate } from '@/engine/outward-gate';
 import {
   type ChatMessage,
   exchangeToMessages,
@@ -294,17 +294,6 @@ describe('what an answer showed besides its words', () => {
     keepShown(id, { webAsk: { question: ask } }, ask);
     await settled();
     expect((await loadChatHistory())[1].webAsk).toBeUndefined();
-  });
-
-  it('nor one for words read as from a person at risk', async () => {
-    const ask = 'how many tablets are too many';
-    const id = await rememberExchange(ask, 'I do not know.', 1000);
-    keepShown(id, { webAsk: { question: ask } }, ask);
-    await settled();
-    barRisk(ask);
-    await settled();
-    resetGate();
-    expect((await reply()).webAsk).toBeUndefined();
   });
 
   it('an answer put right keeps what it showed; another version brings its own', async () => {

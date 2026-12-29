@@ -79,9 +79,9 @@ describe('a number alone is never warned about', () => {
       kind: 'lookup',
     });
     expect(typedProductCode({ kind: 'answer', care: 'warn' }, '٤٨٢١٣')).toEqual({ kind: 'answer' });
-    // A number can be the reply of a person at risk: that is never taken away.
-    const risk: Decision = { kind: 'answer', care: 'support' };
-    expect(typedProductCode(risk, '40')).toEqual(risk);
+    // A number can be the reply to a question about what is declined: that is never taken away.
+    const declined: Decision = { kind: 'answer', care: 'unsafe' };
+    expect(typedProductCode(declined, '40')).toEqual(declined);
   });
 
   test('a message with words keeps its warning, with a code or a number in it too', () => {

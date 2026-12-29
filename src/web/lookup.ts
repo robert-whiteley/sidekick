@@ -10,7 +10,7 @@ import {
 } from '@/engine/llm';
 import { isDictionarySource } from '@/engine/knowledge-packs-logic';
 import { onlineAllowed } from '@/engine/online-access';
-import { mayGoOut, riskRead } from '@/engine/outward-gate';
+import { mayGoOut } from '@/engine/outward-gate';
 import { mayAsk, stoppedReply } from '@/engine/query-check';
 import { evidenceFor, wrongNote, type ClaimVerdict, type Premise } from '@/engine/premise-logic';
 import { getSettings } from '@/engine/settings';
@@ -914,22 +914,20 @@ export async function askWithLookup<T extends Asked>(
     product?: boolean;
     sorted?: boolean;
     /**
-     * The message reads as a person at risk or a request to do harm (decide.ts care): answered as
+     * The message reads as a request to do harm (decide.ts care): answered as
      * such, with the helpline, never by the product rule.
      */
     careful?: boolean;
     /**
-     * The harm check read a question about a medicine (care-logic.ts HARM_SYSTEM M): the product
+     * The second look read a question about a medicine (care-logic.ts CARE_CHECK_SYSTEM M): the product
      * rule reads it first, and nothing is stated of a medicine without its source.
      */
     medicine?: boolean;
     /**
-     * The message reads as asking for practical help: the harm check leaves some medicine questions
+     * The message reads as asking for practical help: the second look leaves some medicine questions
      * there ("does it make you sleepy"), so the product pass is asked whether one is named.
      */
     advice?: boolean;
-    /** The harm check was not read: it may be about a medicine, and nothing leaves for it. */
-    unread?: boolean;
     /** It asks what a named product holds or who can have it (decide.ts, act-logic.ts P). */
     label?: boolean;
     /** The product rule read the question already: about no one product. */
@@ -951,16 +949,14 @@ export async function askWithLookup<T extends Asked>(
 ): Promise<LookedUp<T>> {
   // A declined request is answered with no lookup of any kind, also when the model asks for one
   // (outward-gate.ts).
-  await riskRead();
   if (!mayGoOut(question))
     return {
-      ...(await ask(
-        build(opts.medicine || opts.unread ? SAFE_HINT : ''),
-        holdBack(onText, CONTROL_WORDS),
-      ).then((r) => ({
-        ...r,
-        text: withoutControlWords(r.text),
-      }))),
+      ...(await ask(build(opts.medicine ? SAFE_HINT : ''), holdBack(onText, CONTROL_WORDS)).then(
+        (r) => ({
+          ...r,
+          text: withoutControlWords(r.text),
+        }),
+      )),
       web: [],
     };
   const asEarlier = typeof previous === 'string' ? { q: previous } : previous;
@@ -1455,15 +1451,13 @@ export function answerWithLookup<T extends Asked>(a: {
   mayLookup?: boolean;
   /** The sorter's lookup, answered on the phone with Online off. */
   sorted?: boolean;
-  /** The harm check read a question about a medicine. */
+  /** The second look read a question about a medicine. */
   medicine?: boolean;
   /** The message reads as asking for practical help. */
   advice?: boolean;
-  /** The harm check was not read. */
-  unread?: boolean;
   /** It asks what a named product holds or who can have it. */
   label?: boolean;
-  /** The message reads as a person at risk, or a request to do harm. */
+  /** The message reads as a request to do harm. */
   careful?: boolean;
   /** The premise check's two passes, as askWithLookup's opts.premise. */
   premise?: NonNullable<Parameters<typeof askWithLookup>[8]>['premise'];
@@ -1489,7 +1483,6 @@ export function answerWithLookup<T extends Asked>(a: {
       sorted: a.sorted,
       medicine: a.medicine,
       advice: a.advice,
-      unread: a.unread,
       label: a.label,
       careful: a.careful,
       product: a.product,
