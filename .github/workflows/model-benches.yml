@@ -51,16 +51,13 @@ on:
       rescore:
         description: 'The id of a finished run: its saved replies of the benches named in bench are scored again by this ref, with no model, and the rows a bench lists are printed in the log'
         default: ''
-      off:
-        description: 'Checks left out, by name (bench/llm/check-off.ts), commas in a group, semicolons between groups: each bench is run as it is and then once a group without those checks (bench/llm/ablate.sh); what changed is in the log'
-        default: ''
 permissions:
   contents: read
 env:
   NO_PHONE_WORDS: ${{ inputs.no_phone_words }}
   BENCH_NO_HELD: ${{ inputs.no_held }}
 concurrency:
-  group: model-benches-${{ github.ref }}-${{ inputs.ref }}-${{ inputs.bench }}-${{ inputs.step_model }}-${{ inputs.no_phone_words }}-${{ inputs.no_held }}-${{ inputs.rescore }}-${{ inputs.off }}
+  group: model-benches-${{ github.ref }}-${{ inputs.ref }}-${{ inputs.bench }}-${{ inputs.step_model }}-${{ inputs.no_phone_words }}-${{ inputs.no_held }}-${{ inputs.rescore }}
   cancel-in-progress: true
 jobs:
   plan:
@@ -77,7 +74,6 @@ jobs:
           BENCH: ${{ inputs.bench || 'all' }}
           PARTS: ${{ inputs.parts }}
           RESCORE: ${{ inputs.rescore }}
-          OFF: ${{ inputs.off }}
         run: |
           python3 - >> "$GITHUB_OUTPUT" <<'EOF'
           import json, os, re, sys
@@ -116,6 +112,15 @@ jobs:
           parts['sendlater-main'] = 1
           # video and hearing have their own jobs (below): video with all, and each by name alone.
           asked = [b for b in raw if b not in ('video', 'hearing')]
+          # ablate-<bench>[/n]: the bench as it is, then once without each group of checks of
+          # bench/llm/ablate-groups.txt, the groups shared out over n jobs (the job "ablate").
+          ablate = []
+          for b in [b for b in asked if b.startswith('ablate-')]:
+              asked.remove(b)
+              name, _, n = b.removeprefix('ablate-').partition('/')
+              if name not in parts:
+                  sys.exit(f'::error::unknown bench {name}')
+              ablate += [{'bench': name, 'share': f'{k}/{n or 1}'} for k in range(1, int(n or 1) + 1)]
           benches = [] if raw and not asked else every if 'all' in asked or not asked else list(dict.fromkeys(asked))
           unknown = [b for b in benches if b not in parts]
           if unknown:
@@ -125,10 +130,6 @@ jobs:
               parts = {b: (n if k > 1 else 1) for b, k in parts.items()}
           # A rescore asks nothing: its own job (below) reads the named run's replies.
           if os.environ.get('RESCORE', '').strip():
-              benches = []
-          # With checks left out, each bench is one job of its own (below).
-          ablate = benches if os.environ.get('OFF', '').strip() else []
-          if ablate:
               benches = []
           print('ablate=' + json.dumps(ablate))
           jobs = [{'bench': b, 'part': f'{k}/{parts[b]}' if parts[b] > 1 else '',
@@ -220,13 +221,13 @@ jobs:
   ablate:
     needs: plan
     if: needs.plan.outputs.ablate != '[]'
-    name: ablate (${{ matrix.bench }})
+    name: ablate (${{ matrix.bench }} ${{ matrix.share }})
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
-        bench: ${{ fromJSON(needs.plan.outputs.ablate) }}
+        include: ${{ fromJSON(needs.plan.outputs.ablate) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -245,18 +246,18 @@ jobs:
       - name: The bench as it is, then without each group of checks
         env:
           BENCH: ${{ matrix.bench }}
-          OFF: ${{ inputs.off }}
+          SHARE: ${{ matrix.share }}
           ROUNDS: '100'
         run: |
           PYTHON="$RUNNER_TEMP/venv/bin/python" bash bench/llm/ablate.sh "$BENCH" \
-            "$RUNNER_TEMP/models/gemma-4-E2B-it.litertlm" "$RUNNER_TEMP/out" "$OFF" | tee "$RUNNER_TEMP/ablate.txt"
+            "$RUNNER_TEMP/models/gemma-4-E2B-it.litertlm" "$RUNNER_TEMP/out" "$SHARE" | tee "$RUNNER_TEMP/ablate.txt"
           { echo '```'; grep -E '^(BASE|ABLATE)' "$RUNNER_TEMP/ablate.txt" | cut -c1-600; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
   # The video bench (bench/video): the generated test videos (scripts/video-fixtures) are built here,
   # and the model answers the question table on frames cut from them. With "all" (the default) and
   # when asked by name; a list of other benches does not start it.
   video:
     needs: plan
-    if: inputs.off == '' && (contains(inputs.bench, 'video') || contains(inputs.bench, 'all') || inputs.bench == '')
+    if: contains(inputs.bench, 'video') || contains(inputs.bench, 'all') || inputs.bench == ''
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:

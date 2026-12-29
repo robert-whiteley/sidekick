@@ -2,9 +2,10 @@
 # What a group of checks is worth in one bench: the bench as it is, then once more for every
 # variant with those checks left out (check-off.ts). A prompt already asked is never asked again
 # (ASKED), so the runs differ only by what the missing checks changed, on one processor.
-#   bash bench/llm/ablate.sh BENCH MODEL.litertlm OUT_DIR "TOLD;NEED,KEPT"
+#   bash bench/llm/ablate.sh BENCH MODEL.litertlm OUT_DIR [k/n]
+# The groups are the lines of ablate-groups.txt; k/n: only this share of them.
 set -euo pipefail
-BENCH=$1 MODEL=$2 OUT=$3 VARIANTS=$4
+BENCH=$1 MODEL=$2 OUT=$3 SHARE=${4:-1/1}
 HERE="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$OUT/base"
 OUT="$(cd "$OUT" && pwd)"
@@ -29,4 +30,4 @@ while IFS= read -r v; do
     echo "ABLATE $BENCH | $v | FAILED"
     tail -5 "$d/log"
   fi
-done < <("$PY" -I "$HERE/ablate.py" variants "$BENCH" "$OUT" "$VARIANTS")
+done < <("$PY" -I "$HERE/ablate.py" variants "$BENCH" "$OUT" "$HERE/ablate-groups.txt" "$SHARE")

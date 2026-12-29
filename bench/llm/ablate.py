@@ -41,9 +41,10 @@ if mode == 'base':
 elif mode == 'variants':
     # Only what the bench asks: a check it never asks cannot change it.
     known = {c.split(':')[-1] for c in by} | set(by)
-    for v in sys.argv[4].split(';'):
-        if any(x.split('=')[0].strip() in known for x in v.split(',')):
-            print(v.strip())
+    k, n = (int(x) for x in sys.argv[5].split('/'))
+    lines = [x.strip() for x in open(sys.argv[4], encoding='utf-8') if x.strip() and x[0] != '#']
+    asked = [v for v in lines if any(x.split('=')[0].strip() in known for x in v.split(','))]
+    print('\n'.join(asked[k - 1 :: n]))
 elif mode == 'compare':
     v, d = sys.argv[4:6]
     now, n_cases = totals(d)
