@@ -1,10 +1,10 @@
 SCREEN RECORDING (physical iPhone, latest iOS, from app launch): {{RECORDING_LINK}}
 
 PURPOSE AND AUDIENCE
-Sidekick is a private AI assistant that runs entirely on the iPhone. It is for adults who want an AI assistant for everyday questions and for remembering things, without sending their words, voice or photos to a cloud service. The value: it works offline, needs no account, and what the user says, shows and saves stays on the phone. No ads, no tracking, no in-app purchases, no paid content.
+Sidekick is a private AI assistant that runs entirely on the iPhone. It is for adults who want an AI assistant for everyday questions and for remembering things, with no cloud AI service. It works offline and needs no account. No ads, no tracking, no in-app purchases, no paid content.
 
 SETUP AND MAIN FEATURES
-No login or account. On first launch the app checks free space and downloads its AI models, about 3 GB in total (the Gemma 4 E2B chat model and a small memory-search model), from Hugging Face. Please use Wi-Fi: it takes about 5 to 10 minutes on typical home Wi-Fi (50 to 100 Mbit/s). It asks before using mobile data. A short explainer shows while it downloads, then the chat opens with example questions to tap. After that it works offline, even in airplane mode.
+No login or account. On first launch the app checks free space and downloads its AI models, about 3 GB in total (the Gemma 4 E2B chat model and a small memory-search model), from Hugging Face. Please use Wi-Fi: about 5 to 10 minutes at 50 to 100 Mbit/s. It asks before using mobile data. Then the chat opens with example questions to tap. After that it works offline, even in airplane mode.
 The recording shows, from the chat screen:
 - A typed question: type in "Ask Sidekick" and send.
 - A spoken question: tap the mic button and speak (Apple's on-device speech recognition); the words appear in the message box as you talk. Tap the mic again, then Send. The answer is shown and read aloud.
@@ -18,8 +18,9 @@ None shared: no accounts, no user-to-user features, nothing is posted or shown t
 EXTERNAL SERVICES
 All AI runs on the iPhone; no AI cloud service is used. No analytics, crash reporting, ads or tracking SDKs, and no servers of our own.
 - huggingface.co: one-time model downloads (files only).
-- Online lookup, off until the user turns it on in Settings > Privacy: Wikipedia (Wikimedia) and DuckDuckGo instant answers (only the search words are sent), GDELT for news headlines, MET Norway (api.met.no) for weather (location rounded to about 1 km), and a web page only when the user pastes or shares its link.
-- Expo (u.expo.dev): checks for small app fixes (EAS Update). Sends only the app's version details. Can be turned off in Settings > Advanced > Get quick fixes.
+- Online lookup, off until the user turns it on in Settings > Privacy. Only a few search words, or a rounded location, go out: Wikipedia, Wikidata and DuckDuckGo instant answers; GDELT (news); Open Food Facts and openFDA (food and medicine labels); OpenStreetMap via Private.coffee (nearby places); MET Norway, US weather alerts, USGS earthquakes; European Central Bank rates (a file). Web pages are read on the phone.
+- Google sign-in, optional: send an approved email, Google Tasks, encrypted Drive backup.
+- Expo (u.expo.dev): checks for small app fixes (EAS Update). Sends only the app's version details. Off switch: Settings > Advanced.
 
 HEALTHKIT, REMINDERS, LOCAL NETWORK
 - Health (read only: steps, distance, sleep, heart rate, workouts) is read when the user asks about it, e.g. "How many steps today?"; the permission sheet for that kind of data appears then. It is used on the iPhone for the answer and discarded: not stored, not written to Health, not sent anywhere, not used for ads. No medical advice.

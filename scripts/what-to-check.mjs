@@ -70,6 +70,8 @@ const RULES = [
   { re: /\.txt$/, why: 'text' },
   { re: /^(docs|fastlane|__tests__|__mocks__|app-intents|\.claude|\.githooks)\//, why: 'CI only' },
   { re: /^(scripts|\.github)\//, why: 'CI only' },
+  // The judge's findings are a record: nothing in the app or a bench reads them.
+  { re: /^blind\/findings\//, why: 'CI only' },
   {
     re: /^(LICENSE|NOTICE|Gemfile(\.lock)?|eas\.json|store\.config\.json|eslint\.config\.js|\.[a-z-]+(ignore|rc)|\.privacy-allow-[a-z]+|\.gitleaksignore)$/,
     why: 'CI only',
