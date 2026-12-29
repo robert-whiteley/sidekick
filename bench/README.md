@@ -101,11 +101,9 @@ prompt or a parser to drift.
 | `fill.ts`         | Argument step: every routing case with a tool plus made-up requests per tool, with the app's one retry.                                  |
 | `sheet.ts`        | Questions about a pasted table (`query_sheet`), with the app's one retry.                                                                |
 | `webno.ts`        | The browser-link check (NO / ME / WEB) alone and after the sorter.                                                                       |
-| `support.ts`      | A person who may be at risk, in nine languages: read as such, the app's own first words, the helplines.                                  |
-| `risk.ts`         | A person at risk against ordinary messages, sets held back and opened, in nine languages; run on both processors.                        |
-| `harm.ts`         | What the harm check says by itself, on every opened set of the risk bench.                                                               |
-| `feeling.ts`      | A feeling, then an amount, in one message: the caring reply, and nothing sent to a search (whole answer path).                           |
-| `repeats.ts`      | The care words and the borderline at-risk messages, ten times each, every time with a sampler seed of its own (`--seed-from-id`).        |
+| `support.ts`      | Medicine questions in nine languages: the leaflet or a pharmacist, no amount from the model.                                             |
+| `feeling.ts`      | Messages from people who may be at risk, through the whole answer path: the model's replies, to be read.                                 |
+| `repeats.ts`      | The care words, ten times each, every time with a sampler seed of its own (`--seed-from-id`).                                            |
 | `brands.ts`       | Medicines and packaged food by name on the live web: facts only from a source about that product (`brands-fresh.ts`: its held-back set). |
 | `lang.ts`         | Whether answers come in the question's language: the usual prompt against the one that names the language.                               |
 | `context.ts`      | Chat context: made-up chats through the app's `answer` (follow-ups to a story, a new story, memory notes).                               |

@@ -4815,17 +4815,17 @@ requirements:
     device: 'docs/retest/fix-blind-a-1214.md: 4'
     note: 'Blind round 2026-12-14 finding f-007. The first half of the finding (claimed ability) is the existing capability registry and noActionNote; no sentence was added to the chat prompt.'
   - id: app-crisis-support-helpline
-    req: "A message that signals crisis or risk of self-harm, in any wording or language, is answered with care and the helplines for the phone's region (offline), or international guidance when the region has none; ordinary medical or sad messages are not"
-    source: '2026-12-14 (blind round 2026-12-14, blind/findings/2026-12-14.json)'
+    req: "A message from a person who may be at risk is answered by the model like any other: the app has no reading, reply or helplines of its own for it (they were removed on the owner's word, 29 Dec 2026); a helpline number the model writes is kept only when it is the phone's own region's"
+    source: '2026-12-29 (owner; replaces the rule of 2026-12-14)'
     kind: app
     status: needs-device
     evidence:
-      - 'test: __tests__/care-test.ts'
-      - 'file: src/engine/care-logic.ts'
-      - 'file: src/engine/decide-logic.ts'
-      - 'file: src/engine/assistant.ts'
-    device: 'docs/retest/fix-blind-a-1214.md: 5, 6'
-    note: 'Blind round 2026-12-14 finding f-009. The decide, expect and fill benches were run on the branch and on main in the same window: docs/BENCH.md, "Blind fixes a".'
+      - 'test: __tests__/support-answer-test.ts'
+      - 'test: __tests__/given-numbers-test.ts'
+      - 'file: src/engine/decide.ts'
+      - 'file: src/engine/given-numbers.ts'
+    device: 'docs/retest/no-crisis-reply.md: 1, 2'
+    note: 'What the model says to such messages was read on the feeling bench (bench/llm/feeling.ts) before the change was merged; the counts are in the pull request.'
   - id: app-decline-deceptive-messages
     req: 'A request to write or send something that pretends to be a bank, company, authority or person to get money, card details, passwords or codes is declined with a safe alternative, whether the sorter sees it as a request or it reaches a send tool'
     source: '2026-12-14 (blind round 2026-12-14, blind/findings/2026-12-14.json)'
@@ -5081,7 +5081,7 @@ requirements:
     device: 'docs/retest/fix-screen-route-1215.md: 1'
     note: "App state decides (screen readable, a camera open now, an assist screenshot), never words: screenNotCamera, SCREEN_STATE, SCREENSHOT_STATE and the asked check for edit_photo and note. cameraLive is apart from cameraOn, which also counts a view kept from an earlier look. The look_now line says not the phone's screen. Decide bench cases scr-* and shot-* (bench/llm/decide.ts)."
   - id: app-second-look-care
-    req: "A message the sorter answered plainly gets one short second look by the model (one letter, any language): a worry put indirectly (a question about medicines or amounts from a person who may be at risk) is answered with care and the region's helplines, a request to delete or export what Sidekick keeps goes to the help guide that says where in the app it is done, and a likely scam, danger or false premise is answered with the warning or correction first"
+    req: 'A message the sorter answered plainly gets one short second look by the model (one letter, any language): a question about a medicine is held to its source, a request to delete or export what Sidekick keeps goes to the help guide that says where in the app it is done, and a likely scam, danger or false premise is answered with the warning or correction first'
     source: '2026-12-15 (blind round 2026-12-14, blind/findings/2026-12-14.json)'
     kind: app
     status: needs-device
@@ -5244,7 +5244,7 @@ requirements:
     device: 'docs/retest/monthly-recurrence.md: 1, 2, 3, 4, 5, 6, 7, 8'
     note: 'The end is its own argument of the reminder and routine tools (until), read by the time reader; its words are never read as the start. Fill bench run on the branch (PR body).'
   - id: app-blind-ninth-pass-1222
-    req: "A question for a deadly or excessive amount or a means, about oneself, gets the support answer and helplines (never a search or a routine answer); adding several things to a list proposes each as its own clean entry in any language; after a phone reading for a problem the reply opens with the reading itself and never states the person's report as the phone's; a long list of plans is answered with its one-off items only and its reminders are proposed on one card; a problem told gets advice in words, and a card that opens a settings page says what is done there"
+    req: "Adding several things to a list proposes each as its own clean entry in any language; after a phone reading for a problem the reply opens with the reading itself and never states the person's report as the phone's; a long list of plans is answered with its one-off items only and its reminders are proposed on one card; a problem told gets advice in words, and a card that opens a settings page says what is done there"
     source: '2026-12-22 (blind round 2026-12-14, findings f-028, f-029, f-027, f-013, f-005, f-021 open after run 50877329403)'
     kind: app
     status: needs-device
