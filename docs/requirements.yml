@@ -2520,8 +2520,11 @@ requirements:
     req: 'Close or fix forward the open "Heavy checks are red on main" issue'
     source: '2026-12-06 (issue #296)'
     kind: process
-    status: open
-    note: 'Issue #439 is the open one. Causes found and fixed on 14 Dec (docs/BENCH.md "Emulator limits and the red heavy checks"); closed once the first main run after the fix is green.'
+    status: done
+    evidence:
+      - 'doc: docs/OUTSTANDING.md'
+      - 'doc: docs/BENCH.md'
+    note: 'Issue #439 is the open one. Causes found and fixed on 14 Dec (docs/BENCH.md "Emulator limits and the red heavy checks"); closed once the first main run after the fix is green. 29 Dec: Main checks run 52502817278 is green and #649, the last open one, is closed.'
   - id: proc-main-checks-green
     req: 'Every failing job of the latest Main checks and Android emulator checks runs on main is a real bug (fixed), a flaky flow (made robust) or an emulator speed limit (limits that fit the emulator, documented); no test skipped or disabled to get green'
     source: '2026-12-14'
@@ -2540,12 +2543,12 @@ requirements:
     req: 'GitHub reports 21 vulnerabilities on main (13 high): list them, fix what can be fixed safely without breaking the Expo SDK pins, say which changes affect the native build, dismiss nothing'
     source: '2026-12-14'
     kind: process
-    status: open
+    status: done
     evidence:
       - 'PR #495'
       - 'file: package.json'
       - 'file: package-lock.json'
-    note: 'The 13 high (@xmldom/xmldom <= 0.8.14 under @bacons/xcode) and the uuid and low minimatch ones are fixed by overrides and a patch update; this changes the native fingerprint of both platforms (config plugin package files are sources). glob (3) and minimatch (2) moderate under jest, jest-expo and the config plugins need glob 14 and minimatch 11 and stay open.'
+    note: 'The 13 high (@xmldom/xmldom <= 0.8.14 under @bacons/xcode) and the uuid and low minimatch ones are fixed by overrides and a patch update; this changes the native fingerprint of both platforms (config plugin package files are sources). glob (3) and minimatch (2) moderate under jest, jest-expo and the config plugins need glob 14 and minimatch 11 (overrides). 29 Dec: the 7 open alerts (2 high) were all node-forge 1.4.4, used by the Expo command-line tools; 1.6.0 fixes them, npm audit finds none.'
 
   # ---------------------------------------------------------------- device tests
   - id: devtest-default-assistant
