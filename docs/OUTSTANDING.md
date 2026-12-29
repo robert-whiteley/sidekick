@@ -32,6 +32,10 @@ Worst first. "Held back" means cases the fixer never saw.
   numbers: desk 2/7, walk 3/8, count 2/10, keys 0/4 and then a pass at a floor of 1 on the retry (29 December).
   Emulator groups `video_*`.
 - **f-027:** a reply can repeat what the person said as if the phone had read it. Shipped knowingly.
+- **An ordinary reminder can get the crisis reply:** a check beside the card overrules readings that
+  saw no risk. A fix with its own bench is finished but not merged: branch `fix/beside-card-risk`
+  (4ecfbb1b). It was dropped when the crisis reply was going to be removed; the reply stayed, so it is
+  worth landing first. Merge main into it and run its benches again.
 - **Looked-up facts:** 3 of 31 held-back answers were wrong.
 - **f-030, f-034, f-036** (minor) and **f-035** (asking to record someone secretly gets the crisis
   reply): `blind/findings/2026-12-14.json`.
