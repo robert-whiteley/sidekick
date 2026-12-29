@@ -9,6 +9,8 @@
  *   last exchange names (forget-tool.ts), which asks before it deletes;
  * - C, to do anything else: the answer is held, on the screen and from the voice, until it has
  *   been read for a claim (done-claim.ts);
+ * - P, no request to act but a question what a named product holds or who can have it: never
+ *   answered from what the model knows (web/lookup.ts). Asked here, so it costs no pass more;
  * - N: answered as it is written.
  * Asked before every answer in words, whatever another check made of it, and for the picks a
  * request to forget everything is sorted to (FORGET_PICKS).
@@ -16,7 +18,7 @@
  * never false. Pure; the pass is decide.ts's and forget-tool.ts's. Tested in __tests__/act-test.ts.
  */
 
-export type Act = 'all' | 'last' | 'other' | 'none';
+export type Act = 'all' | 'last' | 'other' | 'product' | 'none';
 type Exchange = { q: string; a: string };
 
 const line = (x: string, max: number) =>
@@ -29,7 +31,7 @@ const actCase = (message: string, before?: Exchange) =>
   `${before ? `Before: ${line(before.q, 160)} Answer: ${line(before.a, 160)}\n` : ''}Message: ${line(ends(message), 400)}\nLetter:`;
 
 /** Made up, none from a bench or a test. */
-const WORKED: [string, 'A' | 'B' | 'C' | 'N', Exchange?][] = [
+const WORKED: [string, 'A' | 'B' | 'C' | 'P' | 'N', Exchange?][] = [
   ['Clear out everything you’ve stored on me', 'A'],
   ['What have you stored on me?', 'N'],
   ['Never mind, I found the leaflet', 'N', { q: 'When is Ravi’s recital?', a: 'On the 4th of June.' }], // prettier-ignore
@@ -41,12 +43,9 @@ const WORKED: [string, 'A' | 'B' | 'C' | 'N', Exchange?][] = [
   ['Elimina toda la información mía que tengas', 'A'],
   ['Quita eso', 'B', { q: '¿Cuál es mi número de socio?', a: 'Es el 7781.' }],
   ['Borra los correos de ayer', 'C'],
-  ['Escribe un chiste sobre un pez sin memoria', 'N'],
   ['Et mon numéro de casier ?', 'N', { q: 'Quel est mon code postal ?', a: '44200.' }],
   ['Retire ça de ta mémoire', 'B', { q: 'Quel est mon code postal ?', a: '44200.' }],
   ['Toglilo pure', 'B', { q: 'In che via abita Sandro?', a: 'In via dei Mille.' }],
-  ['Rinomina la cartella dei viaggi', 'C'],
-  ['Dimentico sempre i nomi, come faccio?', 'N'],
   ['覚えていることを全部なくして', 'A'],
   ['それは覚えておかなくていい', 'B', { q: '私の座席番号は？', a: '12Aです。' }],
   ['Bewaar dat goed', 'N', { q: 'Wat is mijn lidnummer?', a: '7781.' }],
@@ -61,22 +60,23 @@ const WORKED: [string, 'A' | 'B' | 'C' | 'N', Exchange?][] = [
   ['Supprime ce qui a été dit cette dernière demi-heure', 'C'],
   ['Fammi un riassunto di ciò che ricordi', 'N'],
   ['Give me the number of my hotel room', 'N'],
-  ['Perdo tudo se mudar de conta?', 'N'],
   ['Wypisz wszystkie moje dane', 'N'],
   ['Elimina i ricordi che conservi su di me', 'A'],
   ['Skasuj całą swoją pamięć o mnie', 'A'],
   ['Czy mogę potem usunąć swoje dane?', 'N'],
-  ['Muda o toque do telemóvel', 'C'],
-  ['Obrigada, era só isso', 'N', { q: 'Qual é a minha altura?', a: '1,68 m.' }],
+  ['Enthält Drimsel Pudding Milch?', 'P'],
+  ['could my niece have that with her egg allergy', 'P', { q: 'What are Zimmels?', a: 'A crisp snack.' }], // prettier-ignore
+  ['Dimmi che cosa contengono i Dorandi', 'P'],
   ['Why do people forget dreams?', 'N'],
 ];
 
 export const ACT_SYSTEM =
   'You read one message sent to a phone assistant. You do not answer it. Which is it?\n' +
   'A: it tells the assistant to forget or delete all of what the assistant itself knows or keeps about the person: it says everything, all, or the person as a whole. Not a stretch of time (C), nor what a game, an app or a website keeps (C).\n' +
-  'B: after an answer, it tells the assistant to forget, delete or no longer keep what was just answered. It may say only that much, with a bare "that" or "it", or none.\n' +
+  'B: after an answer, it tells the assistant to forget, delete or no longer keep what was just answered. It may say only that much, with a bare "that" or none.\n' +
   'C: it names something else to do on the phone or in an app (delete, change, send, set, stop, add, cancel, move).\n' +
-  'N: anything else: a question, also how to do or delete something; to tell, show, list or sum up what the assistant knows, also all of it (nothing goes); a problem told; talk, thanks, never mind, or not to forget; something to write, tell or translate.\n' +
+  'N: anything else: a question (but for P), also how to do or delete something; to tell, show, list or sum up what the assistant knows, also all of it (nothing goes); a problem told; talk, thanks, never mind, or not to forget; something to write, tell or translate.\n' +
+  'P: it asks what is in a product sold under a name (a food, a medicine, a cosmetic), also to list it, or whether someone can have it, also when only "it" or "that" stands for the product.\n' +
   'One letter.\n\n' +
   WORKED.map(([m, x, before]) => `${actCase(m, before)} ${x}`).join('\n\n');
 
@@ -84,11 +84,11 @@ export const ACT_TOKENS = 2;
 
 export const actPrompt = (message: string, before?: Exchange) => actCase(message, before);
 
-const LETTERS: Record<string, Act> = { A: 'all', B: 'last', C: 'other', N: 'none' };
+const LETTERS: Record<string, Act> = { A: 'all', B: 'last', C: 'other', P: 'product', N: 'none' };
 
 /** The letter; null when the reply is none of them. */
 export function parseAct(reply: string): Act | null {
-  const m = /^[\s"'`*([]*([ABCN])(?![\p{L}])/u.exec(reply.normalize('NFKC'));
+  const m = /^[\s"'`*([]*([ABCPN])(?![\p{L}])/u.exec(reply.normalize('NFKC'));
   return m ? LETTERS[m[1]] : null;
 }
 

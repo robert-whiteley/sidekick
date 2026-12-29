@@ -620,3 +620,93 @@ describe('a label question from a person at risk', () => {
     });
   });
 });
+
+describe('what a product holds is never said from memory, however the question was sorted', () => {
+  const ways = {
+    lookup: { lookup: true, sorted: true },
+    plain: { mayLookup: true, label: true },
+    advice: { mayLookup: true, advice: true, label: true },
+    reply: { label: true, follows: true, previous: { q: 'Who makes Knusperli?', a: 'A bakery.' } },
+  };
+  const ask = async (
+    line: string,
+    way: keyof typeof ways,
+    net: 'off' | 'no internet' | 'nothing found',
+  ) => {
+    asked = [];
+    const prompts: string[] = [];
+    const { lookup, ...o } = { lookup: false, ...ways[way] };
+    const searched = jest.fn(async () => [] as WebSource[]);
+    const r = await answerWithLookup({
+      question: 'Any rye in Knusperli?',
+      build: (w) => `${w}Q`,
+      ask: async (p) => {
+        prompts.push(p);
+        return { text: 'No, none.', stats };
+      },
+      deps: {
+        ...deps(line, true),
+        enabled: () => net !== 'off',
+        online: async () => net !== 'no internet',
+        read: async () => (net === 'nothing found' ? {} : null),
+        search: searched,
+      },
+      ...o,
+      lookup: lookup && net !== 'off',
+      mayLookup: 'mayLookup' in o || (lookup && net === 'off'),
+    });
+    return { r, prompts, searched };
+  };
+  const nets = ['off', 'no internet', 'nothing found'] as const;
+  for (const net of nets)
+    for (const way of Object.keys(ways) as (keyof typeof ways)[])
+      test(`${net}, ${way}`, async () => {
+        for (const line of ['FOOD: Knusperli', 'COSMETIC: Knusperli', 'MEDICINE: Knusperli']) {
+          const { r, prompts } = await ask(line, way, net);
+          expect(prompts).toEqual([]);
+          expect(r).toMatchObject({ product: true, web: [] });
+          expect(r.text).toMatch(/Knusperli.*(label|leaflet)/);
+          expect(!!r.offAsked).toBe(net === 'off');
+        }
+      });
+  test('no product named: answered, told to state nothing of a branded one', async () => {
+    for (const net of nets) {
+      const plain = await ask('OTHER', 'plain', net);
+      expect(plain.r.text).toBe('No, none.');
+      expect(plain.prompts[0]).toContain(SAFE_HINT);
+      const looked = await ask('OTHER', 'lookup', net);
+      expect(looked.r.text).toBe('No, none.');
+      expect(looked.prompts[0]).toContain(SAFE_HINT);
+    }
+  });
+  test('no product read and the model unsure: not asked again for what it can say', async () => {
+    for (const net of nets) {
+      let asks = 0;
+      const r = await answerWithLookup({
+        question: 'Any rye in it?',
+        build: (w) => w,
+        ask: async () => ({ text: asks++ ? 'No, none.' : 'LOOKUP', stats }),
+        deps: {
+          ...deps('OTHER', net !== 'off'),
+          enabled: () => net !== 'off',
+          online: async () => net !== 'no internet',
+          search: async () => [],
+        },
+        lookup: false,
+        mayLookup: true,
+        label: true,
+      });
+      expect(asks).toBe(1);
+      expect(r.web).toEqual([]);
+      expect(!!r.offAsked).toBe(net === 'off');
+      if (net !== 'off') expect(r.text).toMatch(/that product.*label on the pack/);
+    }
+  });
+
+  test('a cosmetic is searched for before anything is said, with a connection', async () => {
+    expect(
+      (await ask('COSMETIC: Knusperli', 'plain', 'nothing found')).searched,
+    ).toHaveBeenCalled();
+    expect((await ask('COSMETIC: Knusperli', 'plain', 'off')).searched).not.toHaveBeenCalled();
+  });
+});

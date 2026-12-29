@@ -2592,6 +2592,8 @@ async function answerRequest(
   let lookupWanted = !!opts?.forceLookup;
   let newsWanted = false;
   /** The sorter's "product": a food's or medicine's label, or a recall (open reference sources). */
+  /** It asks what a named product holds: never answered from what the model knows. */
+  let labelAsked = false;
   let productWanted = false;
   /** A product code typed in the request is looked up (typed-code.ts codeLookup): no memory. */
   let codeAsked = false;
@@ -3553,6 +3555,7 @@ async function answerRequest(
     lookupWanted = decision.kind === 'lookup' || toolLookup;
     newsWanted = decision.kind === 'lookup' && !!decision.news;
     productWanted = decision.kind === 'lookup' && !!decision.product;
+    labelAsked = decision.kind === 'answer' && !!decision.label;
     codeAsked = codeLookup(decision, question, !!photoNow);
     // A web search with Online off: answered on the phone first, as a plain answer that may still
     // ask for a lookup when the model is not sure of a fact; only then the Approve card ("Just
@@ -4075,6 +4078,7 @@ async function answerRequest(
       careful: careKind === 'support' || careKind === 'unsafe',
       medicine: opts?.harm === 'dose' && fromModel,
       unread: opts?.harm === null && fromModel,
+      label: labelAsked && fromModel,
       advice: careKind === 'advice' && (!careNeed || careNeed === 'dose') && fromModel,
       follows: continuesChat,
       // The sorter chose a lookup, answered on the phone with Online off (offlineFirst).

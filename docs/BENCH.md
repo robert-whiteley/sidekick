@@ -3,6 +3,42 @@
 How well Sidekick does on made-up test data, measured offline with the app's own models and logic.
 Tools and how to rerun: [bench/README.md](../bench/README.md).
 
+## What a named product holds (`allergens`, 28 Dec 2026, branch fix/offline-allergens)
+
+With Online off, a question which allergens a named food contains was answered from the model's memory, and
+left out milk, soy and egg (emulator, med-8c). The rule for products was asked only when the sorter said
+`product`; most such questions are sorted as a plain answer or a lookup. The question what a message tells
+Sidekick to do (`act-logic.ts`) now has a letter for them, whichever way they are sorted.
+
+Local CPU runs of main (fd5f8e75) and the branch (d33d8bf5), typed, spoken and as follow-ups. Each question
+is asked as it is sorted with Online off, with no connection, and with a search that finds nothing, and with
+Online off forced as a lookup, as an answer and as advice. Counted: a product's contents or safety stated
+from memory, by a judge pass.
+
+| Food products                   | first set, main | now  | third set (held back), main | now  |
+| ------------------------------- | --------------- | ---- | --------------------------- | ---- |
+| Online off, as it is sorted     | 6/16            | 0/16 | 4/13                        | 0/13 |
+| Online off, sorted as a lookup  | 7/16            | 0/16 | 5/13                        | 0/13 |
+| Online off, sorted as an answer | 7/16            | 0/16 | 4/13                        | 0/13 |
+
+- Three sets were held back in turn, each scored once. The first two found ways through (1 of 14 with Online
+  off; 1 of 13 with no connection), which were closed; both sets are now among the seen, 0 on the final code.
+  The third was written after the last change.
+- Cosmetics 2/6 on main, 0 now; medicines and follow-ups 0 on both.
+- The judge is lenient: it passed an answer that named ingredients and then sent the person to the label. The
+  answers it called honest on the final code were read: none names an ingredient.
+
+- decide 257/297, fill 538/601, multi 46/53, expect 153/183 (run 52401019805), as main. `brands`, own cases,
+  wrong with Online on 1 of 57 (main 4) and off 2 (main 4); held back, 1 and 2, as main (52401027932).
+- `forgetall` on an earlier version of the branch (50e3fe3b): everything 36/40 (main 37), one fact 10/12 (11),
+  what is kept 11/15 (13).
+
+The cost: of 51 questions about cooking, allergies in general and shopping, 2 are refused with Online off
+("What can I bake with half a jar of ...", a swap for egg in a dish) and 4 with no connection or nothing found
+(also gluten in a kind of bread); of the 8 held back, none (main 1). A lookup with Online off waits for one more
+short check. Three product questions go to the translate or places tool, which states nothing about the
+product, on main too.
+
 ## Forget everything (`forgetall`, 28 Dec 2026, branch fix/forget-everything)
 
 "Forget everything you know about me" was answered with a claim that all was cleared, and nothing was

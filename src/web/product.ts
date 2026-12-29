@@ -271,6 +271,24 @@ export type ProductAnswer<T> = T & {
   product: true;
 };
 
+/** The app's own words when nothing may be stated (plainReply), in the question's language. */
+export async function saidPlainly(
+  question: string,
+  kind: ProductKind,
+  names: string[],
+  why: PlainReason,
+  side: ProductDeps['side'],
+): Promise<string> {
+  const said = plainReply(kind, names, why);
+  const language =
+    namedLanguage(question) ??
+    (otherLanguageHinted(question) ? `the language of "${question.slice(0, 200)}"` : null);
+  const other = language
+    ? await side(translatePrompt(said, language), TRANSLATE_SYSTEM, 160)
+    : null;
+  return other && translationFits(other, said, names) ? other.trim() : said;
+}
+
 /** Answers [question] about a product; null when it is about none (the ordinary path goes on). */
 export async function answerProduct<T extends Asked>(
   question: string,
@@ -296,6 +314,9 @@ export async function answerProduct<T extends Asked>(
   // Not the sorter's word but an answer that asked for a lookup: only for a product named plainly.
   if (by === 'unsure' && (!asked?.names.length || asked.doubtful)) return null;
   if (asked?.doubtful && !medicine) return null;
+  // Found by an ordinary search, not by its name: there is no open record of what one holds.
+  if (by === 'sorted' && asked?.kind === 'cosmetic' && deps.enabled() && (await deps.online()))
+    return null;
   let kind = asked?.kind ?? 'medicine';
   // A person the user knows is never sent as a product's name.
   const names = (asked?.names ?? []).filter((n) => !deps.knownNames.some((k) => sameName(k, n)));
@@ -306,14 +327,7 @@ export async function answerProduct<T extends Asked>(
     more: { webQuery?: string; offline?: boolean; offAsked?: boolean } = {},
     spent?: T,
   ): Promise<ProductAnswer<T>> => {
-    const said = plainReply(kind, names, why);
-    const language =
-      namedLanguage(question) ??
-      (otherLanguageHinted(question) ? `the language of "${question.slice(0, 200)}"` : null);
-    const other = language
-      ? await deps.side(translatePrompt(said, language), TRANSLATE_SYSTEM, 160)
-      : null;
-    const text = other && translationFits(other, said, names) ? other.trim() : said;
+    const text = await saidPlainly(question, kind, names, why, deps.side);
     onText(text);
     console.log(`[lookup] product: ${kind}, said plainly (${why})`);
     const stats = spent?.stats ?? { totalMs: Date.now() - t0, ttftMs: Date.now() - t0 };
@@ -351,6 +365,9 @@ export async function answerProduct<T extends Asked>(
       );
       answered = 1;
     }
+  } else if (reachable && kind === 'cosmetic') {
+    // No open record of cosmetics is read: asked only once the ordinary search found nothing.
+    answered = 1;
   } else if (reachable) {
     webQuery = names.join(' ');
     const each: WebSource[][] = [];

@@ -924,6 +924,11 @@ export type Decision =
        * answer is shown or spoken before it has been read for a claim of having done it.
        */
       acts?: boolean;
+      /**
+       * It asks what a named product holds or who can have it (act-logic.ts P): held to the product
+       * rule (web/product.ts), never answered from what the model knows.
+       */
+      label?: boolean;
     }
   /** news: headlines (news feeds are searched too). */
   | {

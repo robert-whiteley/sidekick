@@ -3,7 +3,13 @@ import { notDone, settledAnswer } from '@/engine/done-claim';
 import { WHO_OR_EVENT_SYSTEM, WHO_SYSTEM } from '@/engine/who-did-logic';
 
 test('one letter, and nothing else, is read', () => {
-  expect(['A', 'B', ' C.', '"N"'].map(parseAct)).toEqual(['all', 'last', 'other', 'none']);
+  expect(['A', 'B', ' C.', 'P', '"N"'].map(parseAct)).toEqual([
+    'all',
+    'last',
+    'other',
+    'product',
+    'none',
+  ]);
   expect(['', 'All of it', 'a', 'D', 'None'].map(parseAct)).toEqual(Array(5).fill(null));
 });
 
