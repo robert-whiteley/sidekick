@@ -4225,6 +4225,9 @@ export function AskScreen({
                     <AppText style={{ color: theme.faint }}>
                       {t('Ask anything, or tap the camera.')}
                     </AppText>
+                    <AppText variant="bodySmall" style={{ color: theme.faint }}>
+                      {t('Sidekick can get things wrong. Check anything important.')}
+                    </AppText>
                   </View>
                 )
               ) : null}
