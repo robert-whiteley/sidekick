@@ -51,13 +51,16 @@ on:
       rescore:
         description: 'The id of a finished run: its saved replies of the benches named in bench are scored again by this ref, with no model, and the rows a bench lists are printed in the log'
         default: ''
+      off:
+        description: 'Checks left out, by name (bench/llm/check-off.ts), commas in a group, semicolons between groups: each bench is run as it is and then once a group without those checks (bench/llm/ablate.sh); what changed is in the log'
+        default: ''
 permissions:
   contents: read
 env:
   NO_PHONE_WORDS: ${{ inputs.no_phone_words }}
   BENCH_NO_HELD: ${{ inputs.no_held }}
 concurrency:
-  group: model-benches-${{ github.ref }}-${{ inputs.ref }}-${{ inputs.bench }}-${{ inputs.step_model }}-${{ inputs.no_phone_words }}-${{ inputs.no_held }}-${{ inputs.rescore }}
+  group: model-benches-${{ github.ref }}-${{ inputs.ref }}-${{ inputs.bench }}-${{ inputs.step_model }}-${{ inputs.no_phone_words }}-${{ inputs.no_held }}-${{ inputs.rescore }}-${{ inputs.off }}
   cancel-in-progress: true
 jobs:
   plan:
@@ -66,6 +69,7 @@ jobs:
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
       merge: ${{ steps.plan.outputs.merge }}
+      ablate: ${{ steps.plan.outputs.ablate }}
     steps:
       - name: One job per bench, the long ones in parts of a few minutes each
         id: plan
@@ -73,6 +77,7 @@ jobs:
           BENCH: ${{ inputs.bench || 'all' }}
           PARTS: ${{ inputs.parts }}
           RESCORE: ${{ inputs.rescore }}
+          OFF: ${{ inputs.off }}
         run: |
           python3 - >> "$GITHUB_OUTPUT" <<'EOF'
           import json, os, re, sys
@@ -121,6 +126,11 @@ jobs:
           # A rescore asks nothing: its own job (below) reads the named run's replies.
           if os.environ.get('RESCORE', '').strip():
               benches = []
+          # With checks left out, each bench is one job of its own (below).
+          ablate = benches if os.environ.get('OFF', '').strip() else []
+          if ablate:
+              benches = []
+          print('ablate=' + json.dumps(ablate))
           jobs = [{'bench': b, 'part': f'{k}/{parts[b]}' if parts[b] > 1 else '',
                    'name': f'{b} {k}/{parts[b]}' if parts[b] > 1 else b,
                    'artefact': f'bench-{b}-part-{k}' if parts[b] > 1 else f'bench-{b}'}
@@ -207,12 +217,46 @@ jobs:
           path: ${{ runner.temp }}/out/${{ matrix.bench }}
           retention-days: ${{ matrix.part && 3 || 30 }}
           if-no-files-found: ignore
+  ablate:
+    needs: plan
+    if: needs.plan.outputs.ablate != '[]'
+    name: ablate (${{ matrix.bench }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        bench: ${{ fromJSON(needs.plan.outputs.ablate) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: The model, from the app's own list, and LiteRT-LM for Python
+        run: |
+          FILES=llm MANIFEST="$RUNNER_TEMP/manifest.json" npx jest --ci --silent --testMatch '<rootDir>/bench/llm/files.ts'
+          python3 -I bench/llm/fetch.py "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/models"
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet litert-lm-api==0.20.0 pillow==12.0.0
+      - name: The bench as it is, then without each group of checks
+        env:
+          BENCH: ${{ matrix.bench }}
+          OFF: ${{ inputs.off }}
+          ROUNDS: '100'
+        run: |
+          PYTHON="$RUNNER_TEMP/venv/bin/python" bash bench/llm/ablate.sh "$BENCH" \
+            "$RUNNER_TEMP/models/gemma-4-E2B-it.litertlm" "$RUNNER_TEMP/out" "$OFF" | tee "$RUNNER_TEMP/ablate.txt"
+          { echo '```'; grep -E '^(BASE|ABLATE)' "$RUNNER_TEMP/ablate.txt" | cut -c1-600; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
   # The video bench (bench/video): the generated test videos (scripts/video-fixtures) are built here,
   # and the model answers the question table on frames cut from them. With "all" (the default) and
   # when asked by name; a list of other benches does not start it.
   video:
     needs: plan
-    if: contains(inputs.bench, 'video') || contains(inputs.bench, 'all') || inputs.bench == ''
+    if: inputs.off == '' && (contains(inputs.bench, 'video') || contains(inputs.bench, 'all') || inputs.bench == '')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:

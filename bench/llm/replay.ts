@@ -11,8 +11,15 @@
  *              jobs side by side ask one bench. A part writes no score: its replies.json is put
  *              together with the other parts' (merge.py) and scored by a run without PART, which
  *              is then the same as a run that asked everything itself.
+ *   CHECKS_OFF checks left out, by name (check-off.ts): each gets the reply that says nothing and
+ *              is never asked, so a run shows what the check is worth (ablate.sh)
+ *   ASKED      an asked.json of another run (every prompt it asked, with its reply): a prompt that
+ *              is the same is not asked again, so two runs differ only by what was changed
  */
+import { createHash } from 'crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+
+import { type Off, offReply, parseOff } from './check-off';
 
 export type Pending = {
   id: string;
@@ -68,12 +75,24 @@ export class Replay {
   private counts = new Map<string, number>();
   /** Which run's reply to use when ask.py asked each prompt several times (--runs). */
   run = 0;
+  /** Every prompt answered so far, by [promptKey], with its reply (or replies): asked.json. */
+  private readonly asked: Record<string, string | string[]>;
+  /** The app's fixed side prompts by name (check-names.ts), and the ones left out (CHECKS_OFF). */
+  private readonly names: Record<string, string>;
+  private readonly off: Off;
+  /** Per case, how often each check was asked (passes.json). */
+  private readonly passes = new Map<string, Record<string, number>>();
   /** "k/n" when this run asks only its share of the cases. */
   readonly part: string | undefined;
 
   constructor(dir = benchDir(), part = process.env.PART || undefined) {
     this.replies = readJson(`${dir}/replies.json`, {});
     this.times = readJson(`${dir}/times.json`, {});
+    this.asked = process.env.ASKED ? readJson(process.env.ASKED, {}) : {};
+    this.names = process.env.CHECK_NAMES ? readJson(process.env.CHECK_NAMES, {}) : {};
+    this.off = parseOff(process.env.CHECKS_OFF ?? '');
+    if (this.off.size && !Object.keys(this.names).length)
+      throw new Error('CHECKS_OFF needs CHECK_NAMES (check-names.ts)');
     if (part && !/^[1-9]\d*\/[1-9]\d*$/.test(part)) throw new Error(`PART ${part}: use k/n`);
     this.part = part;
   }
@@ -89,6 +108,7 @@ export class Replay {
   /** Starts a case over (its calls are counted from the first again). */
   reset(item: string) {
     this.counts.set(item, 0);
+    if (this.run === 0) this.passes.delete(item);
   }
 
   /** The model for one case: its n-th call gets the reply stored as "<item>#<n>". */
@@ -100,11 +120,21 @@ export class Replay {
       history?: Turn[],
       photo?: Pick<Pending, 'image' | 'edge' | 'visual_tokens' | 'kept'>,
     ): Promise<string> => {
+      const check = this.names[system] ?? 'other';
+      const none = offReply(this.off, check);
+      if (none !== undefined) return none;
+      if (this.run === 0) {
+        const of = this.passes.get(item) ?? {};
+        of[check] = (of[check] ?? 0) + 1;
+        this.passes.set(item, of);
+      }
       const n = this.counts.get(item) ?? 0;
       this.counts.set(item, n + 1);
       const key = `${item}#${n}`;
-      const r = this.replies[key];
+      const same = promptKey({ prompt, system, max_tokens: maxTokens, history, ...photo });
+      const r = this.replies[key] ?? this.asked[same];
       if (r !== undefined) {
+        this.asked[same] = r;
         const text = Array.isArray(r) ? (r[this.run] ?? r[0]) : r;
         // What the runtime says on a phone: the app's code reads it (isContextFull) and asks again.
         if (text === CONTEXT_FULL)
@@ -177,9 +207,27 @@ export class Replay {
     const { line, result } = score();
     writeFileSync(`${dir}/result.json`, JSON.stringify(result, null, 1));
     writeFileSync(`${dir}/score.txt`, `${line}\n`);
+    writeFileSync(`${dir}/asked.json`, JSON.stringify(this.asked));
+    writeFileSync(`${dir}/passes.json`, JSON.stringify(Object.fromEntries(this.passes)));
     return true;
   }
 }
+
+/** What makes two prompts the same one: everything the model is given. */
+const promptKey = (p: Omit<Pending, 'id'>) =>
+  createHash('sha1')
+    .update(
+      JSON.stringify([
+        p.system,
+        p.prompt,
+        p.max_tokens,
+        p.history ?? null,
+        p.image ?? null,
+        p.edge ?? null,
+        p.visual_tokens ?? null,
+      ]),
+    )
+    .digest('hex');
 
 /** A stable number for a case's id (FNV-1a), the same on every machine. */
 function hash(id: string): number {
