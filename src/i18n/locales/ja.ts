@@ -1856,6 +1856,8 @@ const table: Record<string, string> = {
   'Your phone app’s notifications show:': '電話アプリの通知の内容:',
   'This version of Sidekick can’t see your call history, so I can’t tell who rang last. Tell me who to call.':
     'このバージョンのSidekickは通話履歴を見られないため、最後に誰からかかってきたかわかりません。誰にかけるか教えてください。',
+  'Sidekick can get things wrong. Check anything important.':
+    'Sidekickは間違えることがあります。大切なことは確認してください。',
 };
 
 export default table;

@@ -1897,6 +1897,8 @@ const table: Record<string, string> = {
   'Your phone app’s notifications show:': 'Die Benachrichtigungen deiner Telefon-App zeigen:',
   'This version of Sidekick can’t see your call history, so I can’t tell who rang last. Tell me who to call.':
     'Diese Version von Sidekick kann deine Anrufliste nicht sehen, deshalb weiß ich nicht, wer zuletzt angerufen hat. Sag mir, wen ich anrufen soll.',
+  'Sidekick can get things wrong. Check anything important.':
+    'Sidekick kann sich irren. Prüfe alles Wichtige nach.',
 };
 
 export default table;
