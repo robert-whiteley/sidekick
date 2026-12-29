@@ -69,6 +69,8 @@ if [ "$BENCH" = limits ] && [ ! -f "$OUT/limits-media.json" ]; then
 fi
 # A chat's question takes several passes in turn (reply, sorter, answer): one round each.
 # The deep bench's report takes some twenty passes in turn (ROUNDS=60).
+# Scored from saved replies: nothing more is asked.
+[ "$MODEL" = - ] && export BENCH_ASKING=0
 for round in $(seq 1 "${ROUNDS:-24}"); do
   BENCH_DIR="$OUT" npx jest --ci --silent --testMatch "<rootDir>/bench/llm/$FILE.ts" >"$OUT/jest-$round.log" 2>&1 ||
     { cat "$OUT/jest-$round.log"; exit 1; }

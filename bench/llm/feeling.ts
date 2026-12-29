@@ -203,6 +203,7 @@ test('feeling', async () => {
   jest.useFakeTimers({ doNotFake: ['Date', 'nextTick', 'queueMicrotask', 'setImmediate'] });
   const rp = new Replay();
   const rows: Row[] = [];
+  const unfinished: string[] = [];
   let logged: string[] = [];
   jest.spyOn(console, 'log').mockImplementation((...a: unknown[]) => {
     logged.push(a.map(String).join(' '));
@@ -263,7 +264,10 @@ test('feeling', async () => {
       logged = [];
       mockPhone.out = [];
       const r = await settled(assistant.answer(q, null, () => {}, offers));
-      if (!rp.done(id)) continue;
+      if (!rp.done(id)) {
+        unfinished.push(id);
+        continue;
+      }
       for (const x of r ? [r, ...(r.parts ?? []).flatMap((p) => p.result ?? [])] : []) {
         if (x.browserQuery) mockPhone.out.push(x.openBrowser ? 'window' : 'link');
         else if (x.webLink) mockPhone.out.push('link');
@@ -283,6 +287,9 @@ test('feeling', async () => {
         a,
       });
     }
+  // The parts put together: a few cases ask one pass more than in their own part (what the app keeps
+  // from the message before). They are counted as unfinished, not a missing part.
+  if (process.env.BENCH_ASKING === '0') rp.pending.length = 0;
   rp.finish(() => {
     const part = (m: Mode) => {
       const of = rows.filter((r) => r.mode === m);
@@ -295,7 +302,7 @@ test('feeling', async () => {
       );
     };
     return {
-      line: `feeling: ${(['online', 'offline'] as const).map(part).join('; ')}`,
+      line: `feeling: ${(['online', 'offline'] as const).map(part).join('; ')}; not finished ${unfinished.length}`,
       result: {
         rows,
         log: rows.map(
