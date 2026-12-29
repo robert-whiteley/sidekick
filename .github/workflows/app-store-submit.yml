@@ -5,7 +5,7 @@ name: App Store submit
 # review, and then live, by itself (scripts/asc-submit.mjs --if-ready: the next version, released
 # automatically once approved). Does nothing when there is nothing newer to send.
 #   gh workflow run app-store-submit.yml
-#   ... -f replace_build=<n>   send build n in place of an older build of the same version still
+#   ... -f replace_build=<n>   send build n in place of an older build (of this or an older version) still
 #                              waiting for review (asc-submit.mjs --replace)
 on:
   workflow_dispatch:

@@ -10,8 +10,9 @@
 //   ... --wait                          wait (up to an hour) until that build has processed
 //   ... --if-ready                      only when no version is in review and a processed build is
 //                                       newer than the live version's (scheduled: app-store-submit.yml)
-//   ... --replace                       this version still waiting for review (not yet in review) with an
-//                                       older build: withdraw it and send this build instead
+//   ... --replace                       this version, or an older one, still waiting for review (not yet
+//                                       in review) with an older build: withdraw it and send this
+//                                       build instead (an older version becomes this one)
 //
 // Without --video the recording link already in the App Review notes is kept. With no version
 // being prepared, the next one (the build's version: release.yml may build a higher one than
@@ -106,6 +107,31 @@ if (wait && buildNumber) {
   if (pre) appVersion = pre;
 }
 
+/** Whether version a is higher than version b ("1.2" and "1.2.0" are the same). */
+const newer = (a, b) => {
+  const [x, y] = [a, b].map((v) => v.split('.').map(Number));
+  for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
+  return false;
+};
+
+/** What's New for this version, from the changelog (a version the plan picked may have no entry of
+ *  its own: the newest one then). */
+async function setWhatsNew(versionId) {
+  const { CHANGELOG } = await import(path.join(ROOT, 'src/content/changelog.ts'));
+  const entry = CHANGELOG.find((e) => short(e.version) === short(appVersion)) ?? CHANGELOG[0];
+  if (!entry) return;
+  const locs = (await api('GET', `/v1/appStoreVersions/${versionId}/appStoreVersionLocalizations`))
+    .data;
+  for (const l of locs)
+    await api('PATCH', `/v1/appStoreVersionLocalizations/${l.id}`, {
+      data: {
+        type: 'appStoreVersionLocalizations',
+        id: l.id,
+        attributes: { whatsNew: entry.items.join('\n') },
+      },
+    });
+}
+
 // Apple reviews one version at a time: while one waits or is in review, nothing changes.
 const REVIEWING = ['WAITING_FOR_REVIEW', 'IN_REVIEW', 'PENDING_APPLE_RELEASE'];
 const all = (await api('GET', `/v1/apps/${APP}/appStoreVersions?filter[platform]=IOS&limit=20`))
@@ -113,11 +139,12 @@ const all = (await api('GET', `/v1/apps/${APP}/appStoreVersions?filter[platform]
 let inReview = all.find((x) => REVIEWING.includes(x.attributes.appStoreState));
 // --replace: the same version waiting with an older build (1 Dec: build 16, with fixes found on the
 // phone after it, waited while build 17 was ready) is withdrawn, then sent again with this build.
+// So is an older version still waiting: Apple reviews one at a time, so it would hold this one back.
 if (
   replace &&
   buildNumber &&
   inReview?.attributes.appStoreState === 'WAITING_FOR_REVIEW' &&
-  inReview.attributes.versionString === short(appVersion)
+  !newer(inReview.attributes.versionString, short(appVersion))
 ) {
   const waiting = (await api('GET', `/v1/appStoreVersions/${inReview.id}/build`).catch(() => null))
     ?.data?.attributes?.version;
@@ -224,9 +251,6 @@ if (ifReady) {
 }
 if (!v) {
   // The next version, released automatically once approved, with What's New from the changelog.
-  const { CHANGELOG } = await import(path.join(ROOT, 'src/content/changelog.ts'));
-  // A version the plan picked (next patch) may have no entry of its own: the newest one then.
-  const entry = CHANGELOG.find((e) => short(e.version) === short(appVersion)) ?? CHANGELOG[0];
   const created = (
     await api('POST', '/v1/appStoreVersions', {
       data: {
@@ -241,22 +265,25 @@ if (!v) {
     })
   ).data;
   console.log('created version', created.attributes.versionString);
-  if (entry) {
-    const locs = (
-      await api('GET', `/v1/appStoreVersions/${created.id}/appStoreVersionLocalizations`)
-    ).data;
-    for (const l of locs)
-      await api('PATCH', `/v1/appStoreVersionLocalizations/${l.id}`, {
-        data: {
-          type: 'appStoreVersionLocalizations',
-          id: l.id,
-          attributes: { whatsNew: entry.items.join('\n') },
-        },
-      });
-  }
+  await setWhatsNew(created.id);
   v = await editable();
 }
 if (!v) throw new Error('no iOS version is being prepared or waiting after a rejection');
+// A withdrawn older version is still the one being prepared: it takes this version's number and text
+// (Apple refuses a build whose version differs, and allows one version in preparation).
+if (replace && newer(short(appVersion), v.attributes.versionString)) {
+  const was = v.attributes.versionString;
+  await api('PATCH', `/v1/appStoreVersions/${v.id}`, {
+    data: {
+      type: 'appStoreVersions',
+      id: v.id,
+      attributes: { versionString: short(appVersion), releaseType: 'AFTER_APPROVAL' },
+    },
+  });
+  await setWhatsNew(v.id);
+  v = await editable();
+  console.log(`version ${was} is now ${v.attributes.versionString}`);
+}
 console.log('version', v.attributes.versionString, v.attributes.appStoreState);
 
 const rd = v.relationships.appStoreReviewDetail?.data;
