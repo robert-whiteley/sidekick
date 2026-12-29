@@ -19,6 +19,8 @@ shift 3
 [ "$BENCH" = settingend-held ] && { BENCH=settingend; export BENCH_HELD=1; }
 # pasted-held: the pasted lists, on their held-back cases (pasted-cases.ts).
 [ "$BENCH" = pasted-held ] && { BENCH=pasted; export BENCH_HELD=1; }
+# passages-rules: the passages bench with the search words the rules write (the model's came late).
+[ "$BENCH" = passages-rules ] && { BENCH=passages; export PASSAGES_RULES=1 PASSAGES_KIND=fact,none; }
 PY=${PYTHON:-python3}
 # The chat-context bench asks through the Conversation alone (ask.py --no-prefill): its long
 # free answers were not word for word the same with the system prompt read once.

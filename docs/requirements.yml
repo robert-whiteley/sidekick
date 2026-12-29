@@ -1038,6 +1038,8 @@ requirements:
       - 'file: bench/llm/lookup.ts'
       - 'doc: docs/BENCH.md'
       - 'retest: docs/retest/feat-web-lookup-quality.md'
+      - 'test: __tests__/answer-passages-test.ts'
+      - 'retest: docs/retest/fix-wrong-lookup-facts.md'
     note: 'Measured on SimpleQA, FreshQA and own multi-hop, recent, conditional and ambiguous sets in the cloud; not tried on a phone.'
   - id: app-currency-rates
     req: 'Money conversions from the ECB daily reference rates'
