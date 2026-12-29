@@ -15,6 +15,7 @@ import {
   noEventNamed,
   planDeleteEvents,
   changeOpenDraft,
+  drafts,
   LEFT_WAITING,
   saidOfDraft,
   planIntent,
@@ -147,6 +148,8 @@ import { spanLabel, type RecapRequest } from '@/memory/recap-logic';
 import type { MessageApp, PlannedAction } from '@/integrations/types';
 import { HABIT_SYSTEM, REPEAT_PARTS_SYSTEM, SPACING_SYSTEM } from './repeat-parts-logic';
 import { REPEAT_END_SYSTEM } from './repeat-end-logic';
+import { MOVE_DAY_SYSTEM } from './move-day';
+import { calendarSaid } from './calendar-said';
 import { EVERY_DAY_SYSTEM, SAID_DAY_SYSTEM } from './said-day';
 import { WHO_IN_CHAT_SYSTEM, WHO_NAMED_SYSTEM } from './who-named';
 import { settledArgs, SPOKEN_TIME_SYSTEM } from './spoken-when';
@@ -419,6 +422,7 @@ const defaultAsk = async (
         system === SPOKEN_TIME_SYSTEM ||
         system === SAID_DAY_SYSTEM ||
         system === EVERY_DAY_SYSTEM ||
+        system === MOVE_DAY_SYSTEM ||
         system === RECEIVED_SYSTEM ||
         system === PLACE_NAME_SYSTEM ||
         system === OWN_NAME_SYSTEM ||
@@ -1205,7 +1209,7 @@ async function toolOutcome(
         location: str(a.place),
         repeat: eventRepeat(a.repeat),
         remind: eventRemind(a.remind),
-        calendar: str(a.calendar),
+        calendar: calendarSaid(str(a.calendar), question),
         invite: who?.ok ? who.invite : [],
       });
     }
@@ -1319,7 +1323,11 @@ async function toolOutcome(
           .map((k) => [k, str(d[k]).trim()])
           .filter(([, v]) => v),
       );
-      if (d.do !== 'change' && d.do !== 'send') return intent({ type: 'cancelIt' });
+      const meant = () => {
+        const id = drafts.meantBy(question)?.id;
+        return id ? { id } : {};
+      };
+      if (d.do !== 'change' && d.do !== 'send') return intent({ type: 'cancelIt', ...meant() });
       if (d.do === 'change' && ctx.routine) return null;
       // A refusal filled as a send or a change does neither (actions.ts saidOfDraft).
       const said = await saidOfDraft(question);
@@ -1332,7 +1340,7 @@ async function toolOutcome(
         if (plan) return { kind: 'plan', plan };
       }
       if (said !== 'send') return { kind: 'plan', plan: { kind: 'reply', text: LEFT_WAITING } };
-      return intent({ type: 'sendIt' });
+      return intent({ type: 'sendIt', ...meant() });
     }
     case 'card': {
       // The confirmation card waiting (continue-request.ts): yes is its button, no is Cancel.

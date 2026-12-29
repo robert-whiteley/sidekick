@@ -45,8 +45,8 @@ export type Intent =
       calendar?: string;
       invite?: { name: string; email: string }[];
     }
-  | { type: 'sendIt' }
-  | { type: 'cancelIt' };
+  | { type: 'sendIt'; id?: string }
+  | { type: 'cancelIt'; id?: string };
 
 /** "7", "7:30", "7.30am", "6 pm", "half past six": hour and minute, no am/pm guessing past 12. */
 export function clockTime(s: string): { hour: number; minute: number } | null {

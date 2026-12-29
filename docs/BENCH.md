@@ -8163,6 +8163,39 @@ Known limits:
 - The new check's prompt took the place of three rarely used ones (translate, a forecast) in what is read
   ahead: their first use after an update is slower. Nothing here was timed on a phone.
 
+## An event moved to the day that was said (`movedate`, 28 Dec 2026, branch fix/move-event-date)
+
+An event just added and then moved to "Sunday 14 February" went to the next Sunday (emulator, row `da-w4`).
+The message after a card is read by the `draft` tool, whose day was a weekday or a date with a year; it
+wrote the weekday alone, a wrong year or a time nobody said, and nothing held it to the request. A change
+to an event's card is now read as a move of the event, and its day is held to the request
+(`src/engine/move-day.ts`): the date said stands, a second reading settles a doubt, and where the two do
+not agree the day is asked for. Requests in the nine languages, asked with the app's model in CI, one run
+each. `open` is a card still waiting, `added` one just added, `tool` an event from the calendar.
+
+| Rows                            | main              | this branch       |
+| ------------------------------- | ----------------- | ----------------- |
+| seen (29): `open`               | 5 right, 18 WRONG | 29 right, 0 WRONG |
+| seen (29): `added`              | 6 right, 18 WRONG | 29 right, 0 WRONG |
+| seen (29): `tool`               | 25 right, 0 WRONG | 29 right, 0 WRONG |
+| held back (26): `open`, `added` | 6 right, 17 WRONG | 24 right, 0 WRONG |
+| held back (26): `tool`          | 19 right, 0 WRONG | 23 right, 0 WRONG |
+| short changes to the card (13)  | not scored        | 12 right, 0 WRONG |
+
+The rest is asked about. The main column (run 52328395197) did not yet count a changed title as WRONG; the
+branch column (run 52336342970) does. The held-back rows were looked at after a first score on the branch
+(21 of 26 right, 3 WRONG: a time or title nobody said), so they no longer count as unseen. A change to an
+event's card takes one more argument pass, unless it only gives a time: 2.89 passes a request over all
+rows, 1.75 on main. On the branch `closedcard` has 14 of 15 changes right, 0 WRONG; `closedagain` has 19 of
+20 new requests right with six whole reminders added, the other one made an event with the right day and
+time. Neither was run on main for this.
+
+On the emulator the card's Add also failed whenever the argument step wrote "calendar" or "default" as the
+name of the calendar. A name is now kept only when the request has it (`calendar-said.ts`).
+
+Still asked: "vom Dienstag auf den 9. März" (two days named), and a few translated names of the event. "The
+14th" with no month is counted from today, not from the event's month.
+
 ## Wrong facts from the right page (28 Dec 2026, branch fix/wrong-lookup-facts)
 
 Wrong facts were shown with a Wikipedia citation (emulator, `ev-w18` and `se-pi1`). Replayed from the

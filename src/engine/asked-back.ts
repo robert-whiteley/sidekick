@@ -65,6 +65,9 @@ const EVENT_WHEN = askEventTime('').split('"')[0];
 /** The argument a question of [tool]'s asks for, or null when it is none of these questions. */
 export function askedField(tool: string, ask: string): string | null {
   if (tool === 'alarm' && ask.includes(INSTEAD)) return 'instead';
+  // A move's new day is its `to`; a draft still waits, so its reply is a change to it as any other.
+  if (ask.endsWith(WHICH_DAY) && tool === 'move_event') return 'to';
+  if (ask.endsWith(WHICH_DAY) && tool === 'draft') return null;
   if ((tool === 'event' && ask.startsWith(EVENT_WHEN)) || ask.endsWith(WHICH_DAY)) return 'day';
   // Also with why it is asked before it ("There is no event called …", clarify-logic.ts).
   if (ask.endsWith(ASK_WHICH)) return TARGET_ARGS[tool] ?? null;
@@ -187,7 +190,15 @@ export async function finishAsked(
     (w.field === 'at' && parseWhen(reply, new Date()))
       ? reply
       : undefined;
-  const value = got?.[w.field] || alone;
+  let value = got?.[w.field] || alone;
+  // The clock time said with a move's first day stays with the day given now.
+  if (
+    w.field === 'to' &&
+    w.args.to &&
+    typeof value === 'string' &&
+    parseWhen(value, new Date())?.allDay
+  )
+    value = `${value} ${w.args.to}`;
   if (value === undefined || value === null || STAND_IN.test(String(value).trim())) return null;
   const { [w.field]: _asked, unsure: _open, ...kept } = w.args;
   const said = Object.fromEntries(

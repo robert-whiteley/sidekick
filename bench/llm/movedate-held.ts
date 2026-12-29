@@ -1,0 +1,31 @@
+/** The held-back set of the movedate bench, written before any of it was run. In no prompt or test. */
+import type { MoveCase } from './movedate';
+
+export const MOVE_HELD: MoveCase[] = [
+  ['en', 'Could you shift the lunch with Bruno to Friday 19 March?', '2027-03-19 13:00'],
+  ['en', 'Lunch with Bruno has to go to Wednesday the 27th at 12:30', '2027-01-27 12:30'],
+  ['en', 'Put the lunch with Bruno on 9 March instead', '2027-03-09 13:00'],
+  ['en', 'Reschedule lunch with Bruno for Saturday', '2027-01-02 13:00'],
+  ['de', 'Leg das Mittagessen mit Bruno auf Freitag, den 19. März', '2027-03-19 13:00'],
+  ['de', 'Das Mittagessen mit Bruno bitte auf den 9. März um 12:30 Uhr legen', '2027-03-09 12:30'],
+  ['es', 'Cambia el almuerzo con Bruno al viernes 19 de marzo', '2027-03-19 13:00'],
+  ['es', 'Pasa el almuerzo con Bruno al jueves', '2026-12-31 13:00'],
+  ['fr', 'Décale le déjeuner avec Bruno au mercredi 27 janvier', '2027-01-27 13:00'],
+  ['fr', 'Mets le déjeuner avec Bruno après-demain', '2026-12-30 13:00'],
+  ['it', 'Metti il pranzo con Bruno a venerdì 19 marzo', '2027-03-19 13:00'],
+  ['it', 'Rimanda il pranzo con Bruno al 9 marzo alle 12:30', '2027-03-09 12:30'],
+  ['pt', 'Passa o almoço com o Bruno para quarta, 27 de janeiro', '2027-01-27 13:00'],
+  ['pt', 'Adia o almoço com o Bruno para 9 de março', '2027-03-09 13:00'],
+  ['nl', 'Zet de lunch met Bruno op woensdag 27 januari', '2027-01-27 13:00'],
+  ['nl', 'Verschuif de lunch met Bruno naar overmorgen', '2026-12-30 13:00'],
+  ['pl', 'Przełóż lunch z Bruno na piątek 19 marca', '2027-03-19 13:00'],
+  ['pl', 'Przenieś lunch z Bruno na jutro', '2026-12-29 13:00'],
+  ['ja', 'ブルーノとのランチを3月19日金曜日に移して', '2027-03-19 13:00'],
+  ['ja', 'ブルーノとのランチを明後日に変えて', '2026-12-30 13:00'],
+  ['en', 'Move the lunch with Bruno from Tuesday to Wednesday 27 January', '2027-01-27 13:00'],
+  ['de', 'Verschieb das Mittagessen mit Bruno vom Dienstag auf den 9. März', '2027-03-09 13:00'],
+  ['en', 'Move the lunch with Bruno to 31 April', 'ask'],
+  ['fr', 'Déplace le déjeuner avec Bruno au 30 février', 'ask'],
+  ['en', "Move Tuesday's lunch with Bruno to 3pm", '2027-01-05 15:00'],
+  ['en', 'Move the lunch with Bruno to some other day', 'ask'],
+];
