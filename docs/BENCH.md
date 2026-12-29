@@ -8184,26 +8184,35 @@ English, a year in Japanese text); they are counted right here.
 | Set                | main (83f3b64b)           | this branch            |
 | ------------------ | ------------------------- | ---------------------- |
 | fact, held back    | 15/3/13 of 31, given 16   | 21/3/7 of 31, given 21 |
-| fact, seen         | 14/7/9 of 30, given 17    | 23/2/5 of 30, given 27 |
+| fact, seen         | 14/7/9 of 30, given 17    | 24/2/4 of 30, given 28 |
 | none, both halves  | 10 of 10 said "not found" | 10 of 10               |
 | measure, held back | 5/2/11 of 18              | 7/0/11 of 18           |
-| measure, seen      | 9/0/7 of 16               | 6/0/10 of 16           |
+| measure, seen      | 9/0/7 of 16               | 7/0/9 of 16            |
 | plain, held back   | 15/0/5 of 20              | 15/0/5 of 20           |
 
-The held-back sets ran on 061e6fe4, before the two changes below, and were not run again. The seen ones ran
-on 5918cef1; the same set gave 23/3/4 and 21/2/7 on earlier builds of the day, so two or three either way is noise.
+The held-back sets ran on 061e6fe4, before the changes below, and were not run again. The seen ones ran on
+560d301f; the same set gave 21 to 23 right on earlier builds of the day, so two or three either way is noise.
 
-The emulator found what these sets did not: on aa13c3db `se-pi1` was still wrong 3 times in 3, from the page of
-an older building whose title has the same words in another order. A title that stands in the question as
-written now goes first (5918cef1). That rule was made after seeing the row, so the row is no blind test of it.
+The emulator found two things these sets did not. On aa13c3db `se-pi1` was still wrong 3 times in 3, from the
+page of an older building whose title has the same words in another order. The first cure (5918cef1: a title
+written as in the question goes first) then put a contest's general page before the page of its year, and
+`ev-14` gave the winner of 2024 for this year's, a PASS by the row's own check. Word order now only decides
+between titles made of the same words (560d301f). Both rows were seen while this was made, so neither is a
+blind test of it.
+
+Emulator on 560d301f, all rows of both groups asked: `ev-w18` right (main wrong or no winner, 2 of 2);
+`se-pi1` gives the opening in October 1973, right, 3 of 3 (main 1879, 3 of 3), and still fails its row for the
+missing picture, as on main; `ev-14` right. Lost: `ev-7` (Chile) says "not found" where main gave the winner's
+party. events 17 of 22 (main 16), search 12 of 22 (main 11). The emulator itself was lost in 7 of the 10 runs read,
+main's events run among them, each time within seconds of "web search offered".
 
 `passages-rules` (new): the same seen questions with the search words written by the rules, as when the
 model's come late (a slow phone, the emulator). 17/5/8 of 30, and 4 of 5 honest on `none`: clearly worse than
 with the model's words. Main was not measured on it.
 
-`lookup`, Online on, both started at 16:51 UTC (correct / wrong / not sure): all 18/7/76 on main (51ec4cc5),
-23/6/72 here; `current` 8/2/10 on main, 11/2/9 here. Both are far below the runs above (38 to 42 correct),
-main as much as this branch; why was not looked into. `changing`: looked up 23/24, no fact stated 23/23,
+`lookup`, Online on (correct / wrong / not sure): all 18/7/76 on main (51ec4cc5), 23/6/72 on 061e6fe4 started
+the same minute, 22/6/73 on 560d301f six hours later; `current` 8/2/10, 11/2/9, 9/3/10. Main and branch are
+both far below the runs above (38 to 42 correct); why was not looked into. `changing`: looked up 23/24, no fact stated 23/23,
 settled 21/24. decide 258/297, fill 538/601, multi 46/53. expect 149/183, two under main's usual 151 to
 156: its prompts were compared with and without this change (first round, 1.1 MB) and are the same byte for
 byte, so that is one runner against another.
